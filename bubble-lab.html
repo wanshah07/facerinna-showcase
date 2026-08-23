@@ -12,7 +12,7 @@
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;height:100%;overflow:hidden;background:#D8F0FF;color:var(--ink);
-    font-family:"Trebuchet MS","Avenir Next",Verdana,sans-serif;
+    font-family:var(--fx-font);
     -webkit-user-select:none;user-select:none;}
   #app{position:fixed;inset:0}
   canvas{display:block;width:100%;height:100%}
@@ -28,7 +28,7 @@
 
   .concern{flex:1}
   .concern .name{font-size:17px;font-weight:800;line-height:1.15;color:var(--deep)}
-  .concern .sku{font-size:11px;font-weight:700;opacity:.55;margin-top:2px}
+  .concern .sku{font-size:12px;font-weight:700;opacity:.72;margin-top:3px}
   .timerbar{height:4px;border-radius:99px;background:rgba(10,84,128,.13);margin-top:8px;overflow:hidden}
   .timerbar i{display:block;height:100%;width:100%;background:var(--blue);}
 
@@ -45,15 +45,15 @@
     border-left:6px solid var(--blue);pointer-events:none}
   .toast.show{opacity:1;transform:translateY(0)}
   .toast .verdict{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
-  .toast .claim{font-size:15px;font-weight:800;margin:3px 0 4px;color:var(--ink)}
-  .toast .why{font-size:12.5px;line-height:1.4;opacity:.7}
+  .toast .claim{font-size:16px;font-weight:800;margin:3px 0 4px;color:var(--ink)}
+  .toast .why{font-size:13.5px;line-height:1.45;opacity:.85}
 
   .float{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
     font-size:30px;font-weight:800;pointer-events:none;opacity:0;text-shadow:0 3px 0 rgba(10,84,128,.25)}
 
   .screen{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;
     align-items:center;text-align:center;padding:0 22px calc(40px + env(safe-area-inset-bottom));
-    background:linear-gradient(180deg,rgba(216,240,255,0) 26%,rgba(216,240,255,.94) 60%);
+    background:linear-gradient(180deg,rgba(8,22,34,0) 22%,rgba(8,22,34,.90) 58%);
     overflow-y:auto}
   .screen.hidden{display:none}
   .brand{font-size:11px;letter-spacing:.42em;text-transform:uppercase;font-weight:800;
@@ -61,31 +61,144 @@
   h1{font-size:11vw;font-weight:800;letter-spacing:-.03em;line-height:.88;margin:0 0 10px;
     color:#fff;text-shadow:0 4px 0 var(--blue),0 12px 24px rgba(10,84,128,.28)}
   @media(min-width:520px){h1{font-size:58px}}
-  .lede{font-size:14px;line-height:1.5;max-width:420px;opacity:.72;margin:0 0 18px;font-weight:600}
+  .lede{font-size:15px;line-height:1.6;max-width:420px;color:rgba(255,255,255,.76);margin:0 0 18px;font-weight:600}
   .legend{display:flex;flex-direction:column;gap:7px;margin:0 0 22px;max-width:420px;width:100%}
-  .leg{display:flex;gap:10px;align-items:center;font-size:13px;font-weight:700;text-align:left;
-    background:rgba(255,255,255,.7);border-radius:14px;padding:9px 12px}
+  .leg{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:700;text-align:left;
+    background:rgba(255,255,255,.12);color:rgba(255,255,255,.88);border-radius:14px;padding:9px 12px}
   .swatch{width:14px;height:14px;border-radius:50%;flex:none}
   .btn{pointer-events:auto;border:0;cursor:pointer;font:inherit;font-weight:800;letter-spacing:.05em;
     background:var(--blue);color:#fff;padding:16px 40px;border-radius:99px;font-size:16px;
     box-shadow:0 6px 0 #1B87C6,0 14px 26px rgba(10,84,128,.28)}
   .btn:active{transform:translateY(4px);box-shadow:0 2px 0 #1B87C6}
   .btn:focus-visible{outline:3px solid var(--deep);outline-offset:4px}
-  .btn.ghost{background:transparent;color:var(--deep);box-shadow:none;font-size:13px;padding:12px;opacity:.6}
+  .btn.ghost{background:transparent;color:#9FD8FF;box-shadow:none;font-size:13px;padding:12px;opacity:.7}
 
   .bigscore{font-size:58px;font-weight:800;color:var(--deep);line-height:1;margin:0}
   .stats{display:flex;gap:20px;justify-content:center;margin:12px 0 16px}
-  .stat .n{font-size:20px;font-weight:800;color:var(--deep)}
-  .stat .t{font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;opacity:.5}
+  .stat .n{font-size:20px;font-weight:800;color:#7FE3FF}
+  .stat .t{font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:rgba(255,255,255,.5)}
   .report{width:100%;max-width:440px;text-align:left;margin:0 0 20px}
-  .report h3{font-size:11px;letter-spacing:.2em;text-transform:uppercase;opacity:.5;margin:0 0 8px}
+  .report h3{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:rgba(255,255,255,.5);margin:0 0 8px}
   .miss{background:#fff;border-radius:14px;padding:10px 13px;margin-bottom:7px;
     border-left:5px solid var(--red)}
-  .miss b{font-size:13.5px;display:block;margin-bottom:2px}
-  .miss span{font-size:12px;opacity:.7;line-height:1.35}
-  .fine{font-size:10.5px;opacity:.45;line-height:1.5;max-width:440px;margin:6px 0 0}
+  .miss b{font-size:14.5px;display:block;margin-bottom:2px}
+  .miss span{font-size:13px;opacity:.82;line-height:1.45}
+  .fine{font-size:11.5px;color:rgba(255,255,255,.58);line-height:1.6;max-width:440px;margin:6px 0 0}
   .hint{position:fixed;left:0;right:0;bottom:calc(24px + env(safe-area-inset-bottom));text-align:center;
     font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;opacity:.4}
+
+  /* --- Facerinna wordmark (typographic stand-in for the real lock-up) --- */
+  .fmark{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 14px}
+  .fmark svg{width:22px;height:30px;flex:none}
+  .fmark .wm{font-size:22px;font-weight:700;letter-spacing:.30em;line-height:1;
+    text-indent:.30em}
+  .fmark .sub{display:block !important;font-size:8px;letter-spacing:.34em;font-size:8px;letter-spacing:.34em;font-weight:700;
+    margin-top:5px;opacity:.6;text-indent:.34em}
+  .fmark-sm{display:flex;align-items:center;gap:6px}
+  .fmark-sm svg{width:11px;height:15px;flex:none}
+  .fmark-sm span{font-size:11px;font-weight:700;letter-spacing:.22em;text-indent:.22em}
+
+/* ═══════════════════════════════════════════════════════════
+   FACERINNA CLINICAL — shared UI kit
+   One design language across all four games: tokens, controls,
+   pause layer, transitions, accessibility floor.
+   ═══════════════════════════════════════════════════════════ */
+:root{
+  --fx-brand:#2CA9F0;    --fx-brand-lo:#14608F;  --fx-brand-hi:#7FE3FF;
+  --fx-ink:#08344F;      --fx-deep:#0A5480;
+  --fx-night:#0B1A26;    --fx-night-2:#12283A;
+  --fx-amber:#FFD84D;    --fx-mint:#6FDCC6;      --fx-rose:#FF7BA6;
+  --fx-card:rgba(255,255,255,.90);
+  --fx-veil:rgba(255,255,255,.11);
+  --fx-r-lg:22px; --fx-r-md:16px; --fx-r-sm:12px;
+  --fx-ease:cubic-bezier(.22,.9,.28,1);
+}
+
+/* every number in the UI is tabular so the HUD never jitters */
+.val,.big,.stars,.n,.n2,.st,.stat .n,#hScore,#score,#drops{
+  font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1;
+}
+
+/* ── control cluster: pause + mute ───────────────────────── */
+#fxControls{
+  position:fixed;z-index:50;display:none;gap:8px;
+  right:12px;top:calc(10px + env(safe-area-inset-top));
+}
+#fxControls.on{display:flex}
+.fx-ctl{
+  width:44px;height:44px;border:0;border-radius:50%;cursor:pointer;
+  background:rgba(255,255,255,.90);color:var(--fx-deep);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 18px rgba(3,18,30,.34);backdrop-filter:blur(10px);
+  transition:transform .14s var(--fx-ease), background .14s;
+  padding:0;-webkit-appearance:none;
+}
+.fx-ctl:active{transform:scale(.92)}
+.fx-ctl:focus-visible{outline:3px solid var(--fx-brand-hi);outline-offset:3px}
+.fx-ctl svg{width:19px;height:19px;display:block;fill:currentColor}
+.fx-ctl.off{background:rgba(255,255,255,.44);color:#5B7286}
+
+/* ── pause layer ─────────────────────────────────────────── */
+#fxPause{
+  position:fixed;inset:0;z-index:60;display:none;
+  align-items:center;justify-content:center;padding:24px;
+  background:rgba(6,18,28,.80);backdrop-filter:blur(14px);
+}
+#fxPause.on{display:flex;animation:fxIn .22s var(--fx-ease)}
+.fx-sheet{
+  width:100%;max-width:330px;text-align:center;
+  background:linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.07));
+  border:1px solid rgba(255,255,255,.16);
+  border-radius:26px;padding:26px 22px 22px;
+  box-shadow:0 26px 60px rgba(0,0,0,.5);
+}
+.fx-sheet h2{
+  margin:0 0 4px;font-size:11px;letter-spacing:.34em;text-transform:uppercase;
+  font-weight:800;color:var(--fx-brand-hi);text-indent:.34em;
+}
+.fx-sheet .fx-sub{
+  margin:0 0 20px;font-size:14px;font-weight:700;color:rgba(255,255,255,.62);
+}
+.fx-stack{display:flex;flex-direction:column;gap:9px}
+.fx-btn{
+  border:0;cursor:pointer;font:inherit;font-weight:800;letter-spacing:.04em;
+  font-size:15px;padding:15px 20px;border-radius:99px;min-height:48px;
+  background:var(--fx-veil);color:#DCF3FF;
+  transition:transform .12s var(--fx-ease), background .14s;
+}
+.fx-btn:hover{background:rgba(255,255,255,.18)}
+.fx-btn:active{transform:translateY(2px)}
+.fx-btn:focus-visible{outline:3px solid var(--fx-brand-hi);outline-offset:3px}
+.fx-btn.pri{
+  background:linear-gradient(180deg,#4CBBFA,#2490D8);color:#fff;
+  box-shadow:0 5px 0 var(--fx-brand-lo);
+}
+.fx-btn.pri:hover{background:linear-gradient(180deg,#5CC4FC,#2C99E0)}
+.fx-btn.pri:active{transform:translateY(3px);box-shadow:0 2px 0 var(--fx-brand-lo)}
+
+/* ── screen polish ───────────────────────────────────────── */
+.screen{z-index:40}
+.screen:not(.hidden){animation:fxIn .3s var(--fx-ease)}
+@keyframes fxIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* buttons and cards get a consistent press feel */
+.btn,.lvb,.lv,.key{transition:transform .12s var(--fx-ease), box-shadow .12s var(--fx-ease), background .14s}
+.lvb:hover:not(:disabled),.lv:hover:not(:disabled){background:rgba(255,255,255,.18)}
+.lvb:focus-visible,.lv:focus-visible{outline:3px solid var(--fx-brand-hi);outline-offset:3px}
+
+/* ── accessibility floor ─────────────────────────────────── */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{
+    animation-duration:.01ms !important;animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
+}
+
+  /* Aptos where it exists (Windows / Microsoft 365), with a clean fallback
+     chain everywhere else. One token, used by CSS and the canvas textures. */
+  :root{ --fx-font:'Aptos','Aptos Display','Segoe UI Variable Text','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif; }
+  html,body,button,input{ font-family:var(--fx-font); }
+  body{ -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility; }
 </style>
 </head>
 <body>
@@ -116,7 +229,21 @@
 <div class="float" id="float"></div>
 
 <div class="screen" id="start">
-  <p class="brand">Facerinna · 5% B5 Lab</p>
+  <div class="fmark" style="color:#FFFFFF">
+    <svg viewBox="0 0 40 56" aria-hidden="true">
+      <g fill="#2CA9F0">
+        <circle cx="6" cy="6" r="5.2"/><circle cx="19" cy="6" r="5.2"/>
+        <circle cx="32" cy="6" r="5.2"/>
+        <circle cx="6" cy="19" r="5.2"/>
+        <circle cx="6" cy="32" r="5.2"/><circle cx="19" cy="32" r="5.2"/>
+        <circle cx="6" cy="45" r="5.2"/>
+      </g>
+    </svg>
+    <div>
+      <span class="wm">FACERINNA</span>
+      <span class="sub">DERMOCOSMETIC LAB</span>
+    </div>
+  </div>
   <h1>BUBBLE<br>LAB</h1>
   <p class="lede">Catch only the claims you could legally put in a Facerinna ad. Every bubble is judged against NPRA Annex I, Part 8 — Guideline for Cosmetic Claims.</p>
   <div class="legend">
@@ -144,8 +271,124 @@
 
 <div class="hint" id="hint" style="display:none">Drag anywhere to move</div>
 
+
+<div id="fxControls">
+  <button class="fx-ctl" id="fxMute" aria-label="Mute sound" title="Sound">
+    <svg id="fxMuteIcon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3c0-1.6-.9-3-2.2-3.7v7.3c1.3-.6 2.2-2 2.2-3.6zM14.3 4.5v1.9c2.6.8 4.5 3.2 4.5 6.1s-1.9 5.3-4.5 6.1v1.9c3.7-.8 6.5-4.1 6.5-8s-2.8-7.2-6.5-8z"/>
+    </svg>
+  </button>
+  <button class="fx-ctl" id="fxPauseBtn" aria-label="Pause" title="Pause">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.2v14H7zM13.8 5H17v14h-3.2z"/></svg>
+  </button>
+</div>
+
+<div id="fxPause" role="dialog" aria-modal="true" aria-label="Paused">
+  <div class="fx-sheet">
+    <h2>Paused</h2>
+    <p class="fx-sub" id="fxPauseSub">Take your time</p>
+    <div class="fx-stack">
+      <button class="fx-btn pri" id="fxResume">Resume</button>
+      <button class="fx-btn" id="fxRestart">Restart</button>
+      <button class="fx-btn" id="fxQuit">Back to menu</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+
+/* ═══════════════════════════════════════════════════════════
+   FXUI — shared control layer (pause, mute, keyboard)
+   Games supply callbacks; the kit owns the markup and state.
+   ═══════════════════════════════════════════════════════════ */
+var FXUI = (function(){
+  var els = {
+    wrap:   document.getElementById('fxControls'),
+    mute:   document.getElementById('fxMute'),
+    icon:   document.getElementById('fxMuteIcon'),
+    pause:  document.getElementById('fxPauseBtn'),
+    layer:  document.getElementById('fxPause'),
+    sub:    document.getElementById('fxPauseSub'),
+    resume: document.getElementById('fxResume'),
+    restart:document.getElementById('fxRestart'),
+    quit:   document.getElementById('fxQuit')
+  };
+  var SPEAKER = 'M4 9v6h4l5 4V5L8 9H4zm12.5 3c0-1.6-.9-3-2.2-3.7v7.3c1.3-.6 2.2-2 2.2-3.6zM14.3 4.5v1.9c2.6.8 4.5 3.2 4.5 6.1s-1.9 5.3-4.5 6.1v1.9c3.7-.8 6.5-4.1 6.5-8s-2.8-7.2-6.5-8z';
+  var MUTED   = 'M4 9v6h4l5 4V5L8 9H4zm15.1 3l2.4-2.4-1.3-1.3-2.4 2.4-2.4-2.4-1.3 1.3 2.4 2.4-2.4 2.4 1.3 1.3 2.4-2.4 2.4 2.4 1.3-1.3z';
+
+  var cb = {}, paused = false, muted = false, playing = false;
+
+  function setIcon(){
+    els.icon.setAttribute('d', muted ? MUTED : SPEAKER);
+    els.mute.classList.toggle('off', muted);
+    els.mute.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound');
+  }
+  function open(){
+    if (paused || !playing) return;
+    paused = true;
+    els.layer.classList.add('on');
+    if (cb.onPause) cb.onPause();
+    els.resume.focus();
+  }
+  function close(){
+    if (!paused) return;
+    paused = false;
+    els.layer.classList.remove('on');
+    if (cb.onResume) cb.onResume();
+  }
+
+  els.pause.addEventListener('click', open);
+  els.resume.addEventListener('click', close);
+  els.restart.addEventListener('click', function(){
+    close();
+    if (cb.onRestart) cb.onRestart();
+  });
+  els.quit.addEventListener('click', function(){
+    close();
+    setPlaying(false);
+    if (cb.onQuit) cb.onQuit();
+  });
+  els.mute.addEventListener('click', function(){
+    muted = !muted;
+    setIcon();
+    if (cb.onMute) cb.onMute(muted);
+  });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' || e.key === 'p' || e.key === 'P'){
+      if (!playing) return;
+      paused ? close() : open();
+      e.preventDefault();
+    }
+    if (e.key === 'm' || e.key === 'M'){ els.mute.click(); e.preventDefault(); }
+  });
+
+  // pause automatically when the tab loses focus, so nothing runs unseen
+  document.addEventListener('visibilitychange', function(){
+    if (document.hidden && playing && !paused) open();
+  });
+
+  function setPlaying(v){
+    playing = v;
+    els.wrap.classList.toggle('on', v);
+    if (!v && paused) close();
+  }
+
+  return {
+    init: function(c){
+      cb = c || {};
+      // a game with no audio must not show a mute button that does nothing
+      if (cb.hasSound === false) els.mute.style.display = 'none';
+      setIcon();
+    },
+    setPlaying: setPlaying,
+    setSub: function(t){ els.sub.textContent = t; },
+    isPaused: function(){ return paused; },
+    isMuted: function(){ return muted; }
+  };
+})();
+
 (function(){
 "use strict";
 
@@ -250,18 +493,19 @@ var UNIVERSAL = [
    ============================================================ */
 var app = document.getElementById('app');
 var renderer = new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+var SMALL = Math.min(window.innerWidth, window.innerHeight) < 820;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, SMALL ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.94;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 app.appendChild(renderer.domElement);
 
 var scene = new THREE.Scene();
-scene.background = new THREE.Color(0xD8F0FF);
-scene.fog = new THREE.Fog(0xD8F0FF, 20, 46);
+scene.background = new THREE.Color(0x0C1F2E);
+scene.fog = new THREE.Fog(0x0C1F2E, 16, 44);
 
 var camera = new THREE.PerspectiveCamera(46, window.innerWidth/window.innerHeight, 0.1, 120);
 camera.position.set(0, 3.4, 11.5);
@@ -294,10 +538,10 @@ camera.lookAt(0, LOOK_Y, 0);
   cv.width = 512; cv.height = 256;
   var g = cv.getContext('2d');
   var grad = g.createLinearGradient(0,0,0,256);
-  grad.addColorStop(0,'#FFFFFF');
-  grad.addColorStop(0.42,'#EAF7FF');
-  grad.addColorStop(0.62,'#BFE3F7');
-  grad.addColorStop(1,'#7FA9C4');
+  grad.addColorStop(0,'#BACEDD');
+  grad.addColorStop(0.42,'#8AA3B7');
+  grad.addColorStop(0.62,'#4E6579');
+  grad.addColorStop(1,'#222D38');
   g.fillStyle = grad; g.fillRect(0,0,512,256);
   var soft = g.createRadialGradient(150,50,10,150,50,120);
   soft.addColorStop(0,'rgba(255,255,255,1)');
@@ -315,23 +559,28 @@ camera.lookAt(0, LOOK_Y, 0);
   tex.dispose();
 })();
 
-scene.add(new THREE.HemisphereLight(0xFFFFFF, 0xA9D4EC, 0.55));
-var key = new THREE.DirectionalLight(0xFFFFFF, 1.5);
+scene.add(new THREE.HemisphereLight(0x8FB4D0, 0x1A1512, 0.20));
+scene.add(new THREE.AmbientLight(0x33465C, 0.28));
+var key = new THREE.DirectionalLight(0xFFE3B8, 2.4);
 key.position.set(5, 11, 8);
 key.castShadow = true;
-key.shadow.mapSize.width = key.shadow.mapSize.height = 1024;
+key.shadow.mapSize.width = key.shadow.mapSize.height = SMALL ? 768 : 1024;
 key.shadow.camera.near = 1; key.shadow.camera.far = 34;
 key.shadow.camera.left = -9; key.shadow.camera.right = 9;
 key.shadow.camera.top = 12; key.shadow.camera.bottom = -4;
 key.shadow.bias = -0.0012;
 key.shadow.radius = 3;
 scene.add(key);
-var fill = new THREE.DirectionalLight(0xCDEBFF, 0.5);
-fill.position.set(-7, 4, 4);
+var fill = new THREE.DirectionalLight(0x6FC4FF, 0.85);
+fill.position.set(-9, 5, -6);
 scene.add(fill);
-var back = new THREE.DirectionalLight(0xFFFFFF, 0.45);
-back.position.set(-2, 6, -8);
+var back = new THREE.DirectionalLight(0x9FD8FF, 1.05);
+back.position.set(-2, 7, -12);
 scene.add(back);
+// warm practical over the counter, so the mascot is lit from the front
+var practical = new THREE.PointLight(0xFFEFD2, 2.4, 26, 2);
+practical.position.set(1.5, 8.5, 6);
+scene.add(practical);
 
 /* ============================================================
    MATERIALS
@@ -599,6 +848,20 @@ function buildMascot(){
   g.traverse(function(o){
     if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; }
   });
+  
+  // The head gets its own pivot at the neck so it can turn independently of
+  // the body: the body always faces the direction of travel, the head turns
+  // back far enough that his face still reads on screen.
+  var head = new THREE.Group();
+  head.position.set(0, 1.95, 0);
+  var headParts = g.children.filter(function(o){ return o.position.y >= 1.9; });
+  for (var hi=0; hi<headParts.length; hi++){
+    headParts[hi].position.y -= 1.95;
+    head.add(headParts[hi]);
+  }
+  g.add(head);
+  P.head = head;
+
   g.userData.parts = P;
   return g;
 }
@@ -609,15 +872,54 @@ scene.add(player);
 /* ============================================================
    SET
    ============================================================ */
-var floor = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), MAT.floor);
+function roomTex(w, h, base, fn){
+  var cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  var g = cv.getContext('2d');
+  g.fillStyle = base; g.fillRect(0,0,w,h);
+  fn(g,w,h);
+  var t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.encoding = THREE.sRGBEncoding;
+  return t;
+}
+// polished dark terrazzo counter surface
+var floorTex = roomTex(512, 512, '#232D38', function(g,w,h){
+  for (var i=0;i<2200;i++){
+    var r = 1 + Math.random()*4;
+    var pal = ['#3E4C5A','#55636F','#7C8894','#2CA9F0','#6FDCC6'];
+    g.fillStyle = pal[(Math.random()*pal.length)|0];
+    g.globalAlpha = 0.10 + Math.random()*0.30;
+    g.beginPath(); g.arc(Math.random()*w, Math.random()*h, r, 0, Math.PI*2); g.fill();
+  }
+  g.globalAlpha = 1;
+});
+floorTex.repeat.set(9,9);
+var floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80),
+  new THREE.MeshStandardMaterial({map:floorTex, roughness:0.34, metalness:0.22, envMapIntensity:0.9}));
 floor.rotation.x = -Math.PI/2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-var wall = new THREE.Mesh(new THREE.PlaneGeometry(70, 34), MAT.wall);
-wall.position.set(0, 17, -13);
+var wallTex = roomTex(512, 512, '#1E2A36', function(g,w,h){
+  for (var i=0;i<6000;i++){
+    var v = Math.random();
+    g.fillStyle = 'rgba(' + (v<0.5?'8,12,18':'78,94,112') + ',' + (Math.random()*0.15) + ')';
+    g.fillRect(Math.random()*w, Math.random()*h, 3, 3);
+  }
+});
+wallTex.repeat.set(5,3);
+var wall = new THREE.Mesh(new THREE.PlaneGeometry(80, 40),
+  new THREE.MeshStandardMaterial({map:wallTex, roughness:0.95, metalness:0, color:0x9EB2C6}));
+wall.position.set(0, 20, -13);
 wall.receiveShadow = true;
 scene.add(wall);
+
+var ceil = new THREE.Mesh(new THREE.PlaneGeometry(80, 40),
+  new THREE.MeshStandardMaterial({color:0x141C25, roughness:1}));
+ceil.rotation.x = Math.PI/2;
+ceil.position.set(0, 15, 0);
+scene.add(ceil);
 
 // counter + product jars behind the mascot
 function jar(x, tint, h, r){
@@ -643,11 +945,65 @@ scene.add(jar(-2.5, 0xB9F0E4, 0.95, 0.52));
 scene.add(jar(0,    0xFFE9B8, 1.10, 0.48));
 scene.add(jar(2.5,  0xCFE6FF, 0.90, 0.55));
 
+/* ---------- Facerinna wordmark ----------
+   NOTE: typographic stand-in, not the real brand asset. Point
+   LOGO_IMAGE_URL at the official file when you have it. */
+var LOGO_IMAGE_URL = null;
+(function(){
+  function drawTracked(g, text, cx, y, size, tracking){
+    g.font = '700 ' + size + 'px "Aptos","Segoe UI",system-ui,-apple-system,Arial,sans-serif';
+    var widths = [], total = 0, i;
+    for (i=0;i<text.length;i++){
+      var w = g.measureText(text[i]).width;
+      widths.push(w); total += w + (i<text.length-1?tracking:0);
+    }
+    var x = cx - total/2;
+    for (i=0;i<text.length;i++){ g.fillText(text[i], x, y); x += widths[i] + tracking; }
+  }
+  var W = 1024, H = 300;
+  var cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  var g = cv.getContext('2d');
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  var cells = [[0,0],[1,0],[2,0],[3,0],[0,1],[0,2],[1,2],[2,2],[0,3],[0,4],[0,5]];
+  g.fillStyle = '#2CA9F0';
+  for (var i=0;i<cells.length;i++){
+    g.beginPath(); g.arc(96 + cells[i][0]*15, 108 + cells[i][1]*15, 5.4, 0, Math.PI*2); g.fill();
+  }
+  g.fillStyle = '#FFFFFF';
+  drawTracked(g, 'FACERINNA', W/2, 150, 116, 15);
+  g.strokeStyle = '#2CA9F0'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(W/2-240, 208); g.lineTo(W/2+240, 208); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.72)';
+  drawTracked(g, 'DERMOCOSMETIC LAB', W/2, 240, 30, 11);
+  var tex = new THREE.CanvasTexture(cv);
+  tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+
+  var panel = new THREE.Mesh(new THREE.PlaneGeometry(15, 5.4),
+    new THREE.MeshStandardMaterial({color:0x16202C, roughness:0.55, metalness:0.3}));
+  panel.position.set(0, 8.6, -12.7);
+  scene.add(panel);
+  var sign = new THREE.Mesh(new THREE.PlaneGeometry(13, 3.8),
+    new THREE.MeshBasicMaterial({map:tex, transparent:true, opacity:0.96, depthWrite:false}));
+  sign.position.set(0, 8.6, -12.55);
+  scene.add(sign);
+  var wash = new THREE.PointLight(0x9FD8FF, 1.8, 20, 2);
+  wash.position.set(0, 8.6, -8.5);
+  scene.add(wash);
+
+  // small plate on the front of the counter
+  var plate = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 1.5),
+    new THREE.MeshBasicMaterial({map:tex, transparent:true, opacity:0.6, depthWrite:false}));
+  plate.position.set(0, 0.6, -5.15);
+  scene.add(plate);
+})();
+
 // ambient decorative bubbles
 var ambient = [];
 for (var a=0;a<16;a++){
-  var ab = new THREE.Mesh(new THREE.SphereGeometry(0.10 + Math.random()*0.20, 16, 14),
-    vinyl(0xFFFFFF, {rough:0.02, opacity:0.20, transparent:true, depthWrite:false, env:1.8}));
+  var ab = new THREE.Mesh(new THREE.SphereGeometry(0.05 + Math.random()*0.10, 10, 8),
+    new THREE.MeshBasicMaterial({color:0xFFE9C4, transparent:true,
+      opacity:0.10 + Math.random()*0.22, depthWrite:false}));
   ab.position.set((Math.random()-0.5)*16, Math.random()*11, -4 - Math.random()*5);
   ab.userData.sp = 0.25 + Math.random()*0.5;
   scene.add(ab); ambient.push(ab);
@@ -661,7 +1017,7 @@ function labelTexture(text){
   cv.width = W; cv.height = H;
   var g = cv.getContext('2d');
   // wrap
-  g.font = '700 42px "Trebuchet MS", Verdana, sans-serif';
+  g.font = '700 42px "Aptos","Segoe UI",system-ui,-apple-system,Arial,sans-serif';
   var words = text.split(' '), lines = [], cur = '';
   for (var i=0;i<words.length;i++){
     var test = cur ? cur + ' ' + words[i] : words[i];
@@ -702,7 +1058,12 @@ var bubbles = [];
 function makeBubble(claim){
   var grp = new THREE.Group();
   var shell = new THREE.Mesh(new THREE.SphereGeometry(1.28, 34, 28),
-    vinyl(0xFFFFFF, {rough:0.02, opacity:0.30, transparent:true, depthWrite:false, env:2.0}));
+    vinyl(0xBFE9FF, {rough:0.02, opacity:0.42, transparent:true, depthWrite:false, env:2.4}));
+  // a soft additive glow ring so each bubble separates from the dark room
+  var aura = new THREE.Mesh(new THREE.SphereGeometry(1.55, 20, 16),
+    new THREE.MeshBasicMaterial({color:0x8FD8FF, transparent:true, opacity:0.14,
+      depthWrite:false, blending:THREE.AdditiveBlending}));
+  grp.add(aura);
   grp.add(shell);
   var sheen = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 14),
     new THREE.MeshBasicMaterial({color:0xFFFFFF, transparent:true, opacity:0.55}));
@@ -738,9 +1099,9 @@ function killBubble(b){
 /* ============================================================
    AUDIO (tiny, optional)
    ============================================================ */
-var actx = null;
+var actx = null, sfxMuted = false;
 function blip(freq, dur, type, vol){
-  if (!actx) return;
+  if (!actx || sfxMuted) return;
   try {
     var o = actx.createOscillator(), g2 = actx.createGain();
     o.type = type || 'sine';
@@ -923,10 +1284,13 @@ function startGame(){
   el.over.classList.add('hidden');
   el.hint.style.display = 'block';
   setTimeout(function(){ el.hint.style.display = 'none'; }, 3000);
+  FXUI.setPlaying(true);
+  FXUI.setSub('Catch the compliant claims');
 }
 
 function endGame(){
   S.playing = false;
+  FXUI.setPlaying(false);
   var acc = S.caught ? Math.round((S.correct/S.caught)*100) : 0;
   el.fScore.textContent = S.score;
   el.fCaught.textContent = S.caught;
@@ -954,6 +1318,18 @@ function endGame(){
   el.hint.style.display = 'none';
   el.toast.classList.remove('show');
 }
+
+FXUI.init({
+  hasSound:  true,
+  onMute:    function(m){ sfxMuted = m; },
+  onRestart: function(){ startGame(); },
+  onQuit:    function(){
+    S.playing = false;
+    for (var i=bubbles.length-1;i>=0;i--) killBubble(bubbles[i]);
+    el.over.classList.add('hidden');
+    el.start.classList.remove('hidden');
+  }
+});
 
 document.getElementById('playBtn').addEventListener('click', startGame);
 document.getElementById('againBtn').addEventListener('click', startGame);
@@ -997,7 +1373,7 @@ function tick(){
     if (toastT <= 0) el.toast.classList.remove('show');
   }
 
-  if (S.playing){
+  if (S.playing && !FXUI.isPaused()){
     S.t += dt;
 
     // concern rotation
@@ -1028,6 +1404,17 @@ function tick(){
   var walk = Math.abs(S.targetX - S.x) > 0.06 ? Math.sin(S.t*13)*0.42 : Math.sin(S.t*2.2)*0.05;
   P.legs[0].rotation.x = walk;
   P.legs[1].rotation.x = -walk;
+
+  // head tracks the lowest live bubble, so he watches what he is catching
+  var lookX = S.x, lowest = 1e9;
+  for (var bi=0; bi<bubbles.length; bi++){
+    var bb = bubbles[bi];
+    if (bb.userData.pop > 0) continue;
+    if (bb.position.y < lowest){ lowest = bb.position.y; lookX = bb.position.x; }
+  }
+  var hw = Math.max(-0.65, Math.min(0.65, (lookX - S.x) * 0.18));
+  P.head.rotation.y += (hw - P.head.rotation.y) * Math.min(1, dt*5);
+  P.head.rotation.x = -0.06;
 
   if (S.armT > 0) S.armT -= dt;
   var reach = S.armT > 0 ? -1.95 : (-0.18 + Math.sin(S.t*2.2)*0.10);
@@ -1067,6 +1454,8 @@ function tick(){
       if (u.pop <= 0) killBubble(b);
       continue;
     }
+
+    if (FXUI.isPaused()) continue;
 
     u.sway += dt;
     b.position.y += u.vy*dt;
