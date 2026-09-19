@@ -2970,7 +2970,13 @@ var giftCfg = null, giftCfgAt = 0;
 function giftConfig(){
   if(giftCfg && Date.now()-giftCfgAt < 60000) return Promise.resolve(giftCfg);
   return post({action:'config'}, 6000).then(function(j){
-    if(j && j.ok && j.settings){ giftCfg = j.settings; giftCfgAt = Date.now(); }
+    /* the whole answer: gift_needs rides beside settings, and it is the
+       script that works out what each game must score -- a format parsed on
+       the page too is a format that drifts between them */
+    if(j && j.ok && j.settings){
+      giftCfg = { gift_active: j.settings.gift_active, gift_needs: j.gift_needs || {} };
+      giftCfgAt = Date.now();
+    }
     return giftCfg;
   }).catch(function(){ return giftCfg; });
 }
@@ -2992,7 +2998,8 @@ function giftCheck(){
   if(!API) return;
   giftConfig().then(function(cfg){
     if(!cfg || !/^(yes|y|true|1|on)$/i.test(String(cfg.gift_active||'no'))) return;
-    var need = parseInt(cfg.gift_points,10) || 6000;
+    var need = (cfg.gift_needs || {})['facy-run'];
+    if(!need) return;                     /* no figure set for this game */
     if(S.score < need){
       giftShow('Gift at '+need+' points', (need - S.score)+' more points and the QR code is yours. Play again!', null);
       return;
@@ -3008,7 +3015,7 @@ function giftCheck(){
         el.claimBtn.textContent = 'Claim my gift';
         if(!j || j.ok !== true){
           var why = (j && j.reason) || 'error';
-          if(why==='inactive') giftShow('Gifts are not on right now', 'Ask the FACERINNA team at the counter.', null);
+          if(why==='inactive' || why==='nogame') giftShow('Gifts are not on right now', 'Ask the FACERINNA team at the counter.', null);
           else if(why==='short') giftShow('Gift at '+(j.need||need)+' points', 'This run fell short. Play again!', null);
           else giftShow('Could not fetch your code', 'Show this screen at the counter instead — your score is on it.', null);
           return;
