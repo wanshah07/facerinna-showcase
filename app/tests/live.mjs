@@ -42,9 +42,12 @@ console.log('\nthe invited admin');
 const A = await ctx(); await login(A.p, 'admin');
 { const p = A.p;
   chk('first log-in makes the profile from the sign-up details: greeted by name', /Welcome, Temp Admin/.test(await text(p)), (await text(p)).slice(0, 200));
-  await p.goto(BASE + '#/admin'); await sleep(1500);
+  await p.goto(BASE + '#/admin'); await p.waitForSelector('text=Booth admin', { timeout: 20000 }); await sleep(300);
   const tabs = await p.$$eval('nav[aria-label="Admin sections"] a', a => a.map(x => x.textContent));
-  chk('an admin has all three tabs', tabs.join() === 'Case studies,Members,Content', tabs);
+  chk('an admin has every tab', tabs.join() === 'Overview,Case studies,Members,Content,Activity', tabs);
+  chk('the overview says what is still missing before a study can open', /still needs the contact for data requests/.test(await text(p)) || /Content still needs/.test(await text(p)), (await text(p)).slice(0, 300));
+  chk('the overview leads to the booth admin', await p.locator('a[href="/admin.html"]').count() === 1);
+  await p.goto(BASE + '#/admin/case-studies'); await sleep(1200);
   await p.click('button:has-text("New study")'); await p.fill('#st-code', 'fcs'); await p.fill('#st-title', 'Barrier repair case study'); await p.fill('#st-sum', 'Four weeks, one product.'); await p.fill('#st-det', 'Use the product twice a day.\nSend photographs each week.');
   await p.click('button:has-text("Add as a draft")'); await sleep(1500);
   chk('a new study starts as a draft', await p.locator('[data-study="FCS"]').innerText().then(t => /draft/i.test(t)));
@@ -90,9 +93,10 @@ const P = await ctx(); await login(P.p, 'patient'); let ticket = '';
   await p.goto(BASE + '#/case-studies'); await sleep(1500); chk('the study now shows the ticket in place of Join', new RegExp('You have joined: ?' + ticket).test((await text(p)).replace(/\n/g, ' ')), (await text(p)).slice(0, 400)); }
 
 console.log('\nstaff with the Case studies area');
-{ const p = S.p; await p.goto(BASE + '#/admin'); await p.reload(); await sleep(2500);
+{ const p = S.p; await p.goto(BASE + '#/admin'); await p.reload(); await p.waitForSelector('text=Booth admin', { timeout: 20000 }); await sleep(300);
   const tabs = await p.$$eval('nav[aria-label="Admin sections"] a', a => a.map(x => x.textContent));
-  chk('they have the Case studies tab only', tabs.join() === 'Case studies', tabs);
+  chk('they have Overview and Case studies only', tabs.join() === 'Overview,Case studies', tabs);
+  await p.goto(BASE + '#/admin/activity'); await sleep(1200); chk('Activity stays closed to them', !/activity/.test(p.url()), p.url());
   await p.goto(BASE + '#/admin/members'); await sleep(1200); chk('Members stays closed to them', !/members/.test(p.url()), p.url());
   await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('text=' + ticket); await p.screenshot({ path: OUT + '/staff-list.png' });
   await p.click('tr:has-text("' + ticket + '")'); await p.waitForSelector('#pt-status');
@@ -115,5 +119,13 @@ console.log('\nthe patient again');
   for (const h of ['#/admin/case-studies', '#/admin/members', '#/admin/content']) { await p.goto(BASE + h); await sleep(1500); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); chk('phone 360px, ' + h + ': no sideways scroll', w <= 1, w); }
   await p.setViewportSize({ width: 1280, height: 860 }); await p.goto(BASE + '#/admin/members'); await sleep(1500); await p.screenshot({ path: OUT + '/members.png', fullPage: true });
   await p.click('text=Log out'); await sleep(1200); chk('log out returns to the signed-out portal', await p.locator('a:has-text("Log in")').count() > 0); }
+console.log('\nthe activity log, and an expired link');
+{ const p = A.p; await login(p, 'admin'); await p.goto(BASE + '#/admin/activity'); await p.waitForSelector('table'); const t = await text(p);
+  chk('the admin sees who did what: the access change, the join, the status moves', /Changed a member's access/.test(t) && /A patient joined/.test(t) && /Ticket status/.test(t) && /Temp Staff/.test(t), t.slice(0, 400));
+  await p.screenshot({ path: OUT + '/activity.png' }); await p.goto(BASE + '#/admin/overview'); await p.waitForSelector('text=Tickets issued', { timeout: 20000 }).catch(() => {}); await sleep(300); await p.screenshot({ path: OUT + '/overview.png', fullPage: true });
+  chk('the overview counts people and tickets', /Tickets issued/.test(await text(p)) && /FACERINNA staff/.test(await text(p))); }
+{ const { c, p, errs } = await ctx(); await p.goto(BASE + '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'); await sleep(2500);
+  chk('an expired e-mail link says so and offers a way on, instead of waiting for ever', /expired or was already used/.test(await text(p)) && await p.locator('a:has-text("Log in")').count() > 0, (await text(p)).slice(0, 200));
+  chk('no page errors', errs.length === 0, errs); await c.close(); }
 for (const x of [A, S, P]) chk('no page errors', x.errs.length === 0, x.errs);
 await b.close(); srv.close(); console.log(bad ? '\n' + bad + ' FAILED' : '\nall passed'); process.exit(bad ? 1 : 0);

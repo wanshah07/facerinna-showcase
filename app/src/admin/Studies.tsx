@@ -43,8 +43,9 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
   const [status, setStatus] = useState<EnrolStatus>(e.status); const [note, setNote] = useState(e.staff_note);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
   async function save() {
+    if (status === 'withdrawn' && e.status !== 'withdrawn' && !confirm('Record that this patient withdrew? It cannot be undone: they would have to join again themselves.')) return;
     setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note }).eq('id', e.id);
+    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note, ...(status === 'withdrawn' && e.status !== 'withdrawn' ? { withdrawn_reason: 'Recorded by staff at the patient\'s request' } : {}) }).eq('id', e.id);
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
@@ -69,7 +70,7 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
         <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
           <div><label className="label" htmlFor="pt-status">Status</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
-              {ENROL_STATUSES.filter(s => s !== 'withdrawn' || e.status === 'withdrawn').map(s => <option key={s} value={s}>{s}</option>)}
+              {ENROL_STATUSES.map(s => <option key={s} value={s}>{s === 'withdrawn' && e.status !== 'withdrawn' ? 'withdrawn (the patient asked)' : s}</option>)}
             </select></div>
           <div><label className="label" htmlFor="pt-note">Staff note (the patient never sees this)</label><textarea id="pt-note" className="field" rows={3} maxLength={2000} value={note} onChange={ev => setNote(ev.target.value)} /></div>
         </div>

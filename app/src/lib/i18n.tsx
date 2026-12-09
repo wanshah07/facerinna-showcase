@@ -58,6 +58,10 @@ const D = {
   disabled: ['This account has been switched off. Please contact FACERINNA.', 'Akaun ini telah dinyahaktifkan. Sila hubungi FACERINNA.'],
   finish: ['One more step', 'Satu langkah lagi'], finishBody: ['Tell us your name to finish setting up your account.', 'Beritahu kami nama anda untuk melengkapkan akaun anda.'],
   continue: ['Continue', 'Teruskan'],
+  retry: ['Try again', 'Cuba lagi'],
+  loadFailed: ['We could not load your account. Check your connection and try again.', 'Akaun anda tidak dapat dimuatkan. Semak sambungan anda dan cuba lagi.'],
+  linkExpired: ['This link has expired or was already used. Log in, or ask for a new link.', 'Pautan ini telah tamat tempoh atau telah digunakan. Log masuk, atau minta pautan baharu.'],
+  adultConfirm: ['By signing, I confirm that I am 18 years old or older.', 'Dengan menandatangani, saya mengesahkan bahawa saya berumur 18 tahun ke atas.'],
 } as const;
 export type Key = keyof typeof D;
 
