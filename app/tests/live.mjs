@@ -1,0 +1,119 @@
+/* The portal, end to end, in a real browser against the real database.
+
+   It needs three confirmed logins made for the purpose (admin@, staff@ and patient@fx-test.invalid, one
+   password, an fx_invites row making the first an admin) and it needs them removed afterwards, with the
+   study, ticket and audit rows it creates. It is therefore run by hand, never in CI:
+     npm run build && FXPW='<the temporary password>' OUT=/tmp node tests/live.mjs
+   No real person's data is involved and none must ever be added to this file. */
+import pkg from 'playwright';
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
+const { chromium } = pkg;
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..'), PORT = 8391, BASE = 'http://127.0.0.1:' + PORT + '/portal/', PW = process.env.FXPW, OUT = process.env.OUT;
+let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PASS  ' : '  FAIL  ') + l + (!ok && x !== undefined ? '  -> ' + JSON.stringify(x) : '')); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2' };
+const srv = http.createServer((req, res) => { let f = decodeURIComponent(new URL(req.url, BASE).pathname); if (f.endsWith('/')) f += 'index.html';
+  const fp = path.join(ROOT, f); if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(fp)] || 'application/octet-stream' }); res.end(fs.readFileSync(fp)); }).listen(PORT, '127.0.0.1');
+if (!PW) { console.log('FXPW is not set: nothing run.'); process.exit(0); }
+const b = await chromium.launch(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } } : {});
+async function ctx(opt = {}) { const c = await b.newContext({ viewport: { width: 1280, height: 860 }, ...opt }); const p = await c.newPage(); const errs = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return { c, p, errs }; }
+async function login(p, who) { await p.goto(BASE + '#/login'); await p.fill('#li-email', who + '@fx-test.invalid'); await p.fill('#li-pass', PW); await p.click('button:has-text("Log in")'); await p.waitForSelector('text=Log out', { timeout: 20000 }); await p.waitForSelector('text=/Welcome, Temp/', { timeout: 15000 }).catch(() => {}); await sleep(600); }
+const text = p => p.evaluate(() => document.body.innerText);
+
+console.log('nobody signed in');
+{ const { c, p, errs } = await ctx();
+  await p.goto(BASE); await sleep(2500);
+  chk('the portal opens at /portal/ with its welcome line', /join a FACERINNA case study/i.test(await text(p)), (await text(p)).slice(0, 200));
+  await p.goto(BASE + '#/case-studies'); await sleep(1500);
+  chk('no case study is shown before one is opened', /No case study is open/.test(await text(p)));
+  await p.goto(BASE + '#/my'); await sleep(1000); chk('My tickets asks a visitor to log in', /#\/login\?next=%2Fmy/.test(p.url()), p.url());
+  await p.goto(BASE + '#/admin/members'); await sleep(1000); chk('Admin asks a visitor to log in', /#\/login/.test(p.url()), p.url());
+  let sent = null; await p.route('**/auth/v1/signup**', r => { sent = { url: r.request().url(), body: r.request().postDataJSON() }; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'x@fx-test.invalid', confirmation_sent_at: new Date().toISOString() }) }); });
+  await p.goto(BASE + '#/signup'); await p.fill('#su-name', 'New Person'); await p.fill('#su-phone', '0123456789'); await p.fill('#su-email', 'x@fx-test.invalid'); await p.fill('#su-pass', 'longenough1');
+  await p.check('input[value="staff"]'); await p.fill('#su-note', 'Sales'); await p.click('button:has-text("Sign up")'); await sleep(1200);
+  chk('sign-up says to check the e-mail', /Check your e-mail/.test(await text(p)));
+  chk('the sign-up is tagged as a FACERINNA one and asks for staff access', sent && sent.body.data.app === 'facerinna' && sent.body.data.wants_staff === true && sent.body.data.staff_note === 'Sales', sent && sent.body.data);
+  chk('the confirmation e-mail comes back to this portal, nowhere else', sent && decodeURIComponent(sent.url).includes('redirect_to=' + BASE), sent && sent.url);
+  chk('no page errors', errs.length === 0, errs); await c.close(); }
+
+console.log('\nthe invited admin');
+const A = await ctx(); await login(A.p, 'admin');
+{ const p = A.p;
+  chk('first log-in makes the profile from the sign-up details: greeted by name', /Welcome, Temp Admin/.test(await text(p)), (await text(p)).slice(0, 200));
+  await p.goto(BASE + '#/admin'); await sleep(1500);
+  const tabs = await p.$$eval('nav[aria-label="Admin sections"] a', a => a.map(x => x.textContent));
+  chk('an admin has all three tabs', tabs.join() === 'Case studies,Members,Content', tabs);
+  await p.click('button:has-text("New study")'); await p.fill('#st-code', 'fcs'); await p.fill('#st-title', 'Barrier repair case study'); await p.fill('#st-sum', 'Four weeks, one product.'); await p.fill('#st-det', 'Use the product twice a day.\nSend photographs each week.');
+  await p.click('button:has-text("Add as a draft")'); await sleep(1500);
+  chk('a new study starts as a draft', await p.locator('[data-study="FCS"]').innerText().then(t => /draft/i.test(t)));
+  await p.click('[data-study="FCS"] button:has-text("Open to patients")'); await sleep(1500);
+  chk('it cannot be opened while nobody is named as responsible for the data', /Fill in who is responsible/.test(await text(p)));
+  await p.goto(BASE + '#/admin/content'); await p.waitForSelector('#ct-name'); await p.fill('#ct-name', 'Temp Test Sdn Bhd'); await p.fill('#ct-contact', 'privacy@fx-test.invalid'); await p.fill('#ct-addr', '1 Test Road, Kuala Lumpur');
+  await p.click('button:has-text("Save content")'); await sleep(1500); chk('content saves', /Saved\./.test(await text(p)));
+  await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('[data-study="FCS"]'); await p.click('[data-study="FCS"] button:has-text("Open to patients")'); await sleep(1500);
+  chk('now it opens', await p.locator('[data-study="FCS"]').innerText().then(t => /open to patients/i.test(t))); }
+
+console.log('\nsomeone who asked for staff access');
+const S = await ctx(); await login(S.p, 'staff');
+{ const p = S.p; const t = await text(p);
+  chk('they are a public user until an admin says otherwise, and are told so', /Staff access is given by an admin/.test(t) && !/\nAdmin\n/.test(t), t.slice(0, 300));
+  await p.goto(BASE + '#/admin/case-studies'); await sleep(1200); chk('the admin area is closed to them', !/#\/admin/.test(p.url()), p.url()); }
+{ const p = A.p; await p.goto(BASE + '#/admin/members'); await p.waitForSelector('[data-member="staff@fx-test.invalid"]');
+  const row = p.locator('[data-member="staff@fx-test.invalid"]');
+  chk('the admin sees the request and what they said', /asks for staff access/i.test(await row.innerText()) && /Medical affairs/.test(await row.innerText()));
+  await row.locator('select').first().selectOption('staff'); await row.locator('label:has-text("Case studies")').click(); await row.locator('button:has-text("Save")').click(); await sleep(1500);
+  chk('the admin makes them staff with the Case studies area', /staff/i.test(await p.locator('[data-member="staff@fx-test.invalid"]').innerText()) && !/asks for staff/i.test(await p.locator('[data-member="staff@fx-test.invalid"]').innerText()));
+  const me = p.locator('[data-member="admin@fx-test.invalid"]'); await me.locator('select').first().selectOption('public'); await me.locator('button:has-text("Save")').click(); await sleep(1500);
+  chk('the only admin cannot demote themself', /only admin/.test(await text(p))); }
+
+console.log('\na patient joins');
+const P = await ctx(); await login(P.p, 'patient'); let ticket = '';
+{ const p = P.p; await p.goto(BASE + '#/case-studies'); await p.waitForSelector('text=Barrier repair case study'); await p.click('a:has-text("Join this case study")'); await p.waitForSelector('#j-year');
+  chk('name and phone come from the account', await p.inputValue('#j-name') === 'Temp Patient' && await p.inputValue('#j-phone') === '0100000003');
+  const notice = await p.locator('[data-testid="notice"]').innerText();
+  chk('the notice names who is responsible, with no blanks left', /Temp Test Sdn Bhd, 1 Test Road/.test(notice) && !/\{name\}|\{address\}|\{contact\}/.test(notice));
+  await p.fill('#j-year', '1992'); await p.selectOption('#j-gender', 'female'); await p.selectOption('#j-state', 'Selangor'); await p.selectOption('#j-skin', 'dry'); await p.selectOption('#j-preg', 'no');
+  await p.click('label:has-text("Dryness")'); await p.click('label:has-text("Eczema")'); await p.fill('#j-note', 'Flares in air conditioning'); await p.fill('#j-all', '=cmd|calc');
+  await p.fill('#j-sign', 'Someone Else');
+  chk('a signature that is not the name is refused on the page', /must match your full name/.test(await text(p)));
+  await p.fill('#j-sign', 'temp patient'); await p.click('button:has-text("Agree and join")'); await sleep(800);
+  chk('the form will not send without the three required ticks', !(await p.locator('[data-testid="ticket"]').count()));
+  for (const s of ['I have read and understood', 'explicit consent', 'photographs of the skin area being taken']) await p.locator('label', { hasText: s }).locator('input').check();
+  await p.click('button:has-text("Agree and join")'); await p.waitForSelector('[data-testid="ticket"]', { timeout: 20000 });
+  ticket = await p.locator('[data-testid="ticket"]').innerText();
+  chk('the patient gets a ticket in the series', /^FCS-\d\d-0001$/.test(ticket), ticket);
+  await p.screenshot({ path: OUT + '/ticket.png' });
+  await p.goto(BASE + '#/my'); await p.waitForSelector('text=' + ticket); chk('My tickets shows it as Received', /Received/i.test(await text(p)));
+  await p.click('button:has-text("BM")'); await sleep(400); chk('the same page in Bahasa Malaysia', /Tiket saya/.test(await text(p)) && /Diterima/i.test(await text(p))); await p.click('button:has-text("EN")');
+  await p.goto(BASE + '#/case-studies'); await sleep(1500); chk('the study now shows the ticket in place of Join', new RegExp('You have joined: ?' + ticket).test((await text(p)).replace(/\n/g, ' ')), (await text(p)).slice(0, 400)); }
+
+console.log('\nstaff with the Case studies area');
+{ const p = S.p; await p.goto(BASE + '#/admin'); await p.reload(); await sleep(2500);
+  const tabs = await p.$$eval('nav[aria-label="Admin sections"] a', a => a.map(x => x.textContent));
+  chk('they have the Case studies tab only', tabs.join() === 'Case studies', tabs);
+  await p.goto(BASE + '#/admin/members'); await sleep(1200); chk('Members stays closed to them', !/members/.test(p.url()), p.url());
+  await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('text=' + ticket); await p.screenshot({ path: OUT + '/staff-list.png' });
+  await p.click('tr:has-text("' + ticket + '")'); await p.waitForSelector('#pt-status');
+  const d = await p.locator('[role="dialog"]').innerText();
+  chk('the patient record shows what they declared and signed', /Temp Patient/.test(d) && /dryness, eczema/.test(d) && /Signed\s+temp patient/.test(d) && /show without name: no/.test(d), d.slice(0, 500));
+  await p.screenshot({ path: OUT + '/patient.png' });
+  await p.selectOption('#pt-status', 'accepted'); await p.fill('#pt-note', 'Call on Monday'); await p.locator('[role="dialog"] button:has-text("Save")').click(); await sleep(1500);
+  chk('staff moves the ticket to accepted', /accepted/i.test(await p.locator('tr:has-text("' + ticket + '")').innerText()));
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button:has-text("CSV")')]); const csv = fs.readFileSync(await dl.path(), 'utf8');
+  chk('the CSV has the row, and a cell that looks like a formula is written as text', csv.includes(ticket) && csv.includes('"\'=cmd|calc"'), csv.slice(0, 300)); }
+
+console.log('\nthe patient again');
+{ const p = P.p; await p.goto(BASE + '#/my'); await p.reload(); await p.waitForSelector('text=' + ticket); await sleep(800);
+  const t = await text(p); chk('they see Accepted, and never the staff note', /Accepted/i.test(t) && !/Call on Monday/.test(t));
+  await p.click('button:has-text("Withdraw my consent")'); await sleep(2000); chk('they can withdraw', /Withdrawn/i.test(await text(p)));
+  await p.setViewportSize({ width: 360, height: 740 }); await p.goto(BASE + '#/case-studies'); await sleep(1200);
+  for (const h of ['#/', '#/my', '#/account']) { await p.goto(BASE + h); await sleep(700); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); chk('phone 360px, ' + h + ': no sideways scroll', w <= 1, w); }
+  await p.screenshot({ path: OUT + '/phone-account.png' }); }
+{ const p = A.p; await p.setViewportSize({ width: 360, height: 740 });
+  for (const h of ['#/admin/case-studies', '#/admin/members', '#/admin/content']) { await p.goto(BASE + h); await sleep(1500); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); chk('phone 360px, ' + h + ': no sideways scroll', w <= 1, w); }
+  await p.setViewportSize({ width: 1280, height: 860 }); await p.goto(BASE + '#/admin/members'); await sleep(1500); await p.screenshot({ path: OUT + '/members.png', fullPage: true });
+  await p.click('text=Log out'); await sleep(1200); chk('log out returns to the signed-out portal', await p.locator('a:has-text("Log in")').count() > 0); }
+for (const x of [A, S, P]) chk('no page errors', x.errs.length === 0, x.errs);
+await b.close(); srv.close(); console.log(bad ? '\n' + bad + ' FAILED' : '\nall passed'); process.exit(bad ? 1 : 0);

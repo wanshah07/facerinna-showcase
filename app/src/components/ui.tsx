@@ -1,0 +1,41 @@
+import type { ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
+
+export function Page({ title, eyebrow, aside, children }: { title: string; eyebrow?: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-5xl px-4 py-6 sm:py-8">
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
+          <h1 className="font-display text-2xl font-semibold text-ink sm:text-3xl">{title}</h1>
+        </div>
+        {aside}
+      </div>
+      {children}
+    </div>
+  );
+}
+export function Spinner({ label }: { label?: string }) {
+  return <div className="flex items-center justify-center gap-2 py-10 text-ink-soft"><Loader2 className="h-5 w-5 animate-spin" aria-hidden />{label && <span>{label}</span>}</div>;
+}
+export function Note({ tone = 'info', children }: { tone?: 'info' | 'error' | 'ok' | 'warn'; children: ReactNode }) {
+  const c = { info: 'border-brand/30 bg-brand-soft/60 text-ink', error: 'border-rose-200 bg-rose-50 text-rose-800', ok: 'border-emerald-200 bg-emerald-50 text-emerald-800', warn: 'border-amber-200 bg-amber-50 text-amber-900' }[tone];
+  return <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-xl border px-3 py-2.5 text-sm ${c}`}>{children}</div>;
+}
+const TONES: Record<string, string> = {
+  slate: 'bg-slate-100 text-slate-700', blue: 'bg-brand-soft text-brand-deep', green: 'bg-emerald-100 text-emerald-800',
+  amber: 'bg-amber-100 text-amber-900', red: 'bg-rose-100 text-rose-800', purple: 'bg-violet-100 text-violet-800',
+};
+export function Badge({ tone = 'slate', children }: { tone?: keyof typeof TONES; children: ReactNode }) {
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${TONES[tone]}`}>{children}</span>;
+}
+export const STATUS_TONE: Record<string, keyof typeof TONES> = {
+  submitted: 'blue', screening: 'amber', accepted: 'green', active: 'purple', completed: 'green', declined: 'slate', withdrawn: 'red',
+  draft: 'slate', open: 'green', closed: 'amber', admin: 'purple', staff: 'blue', public: 'slate', disabled: 'red',
+};
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="card px-4 py-10 text-center text-ink-soft">{children}</div>;
+}
+export function fmtDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+}
