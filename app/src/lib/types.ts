@@ -1,0 +1,32 @@
+export type Role = 'admin' | 'staff' | 'public';
+export type Area = 'case_studies' | 'content' | 'products';
+export const AREAS: { key: Area; label: string; note: string }[] = [
+  { key: 'case_studies', label: 'Case studies', note: 'Open a study, see who joined, move a ticket along' },
+  { key: 'content', label: 'Content', note: 'The welcome line and the PDPA notice' },
+  { key: 'products', label: 'Products', note: 'Product information and pictures (coming next)' },
+];
+
+export interface Profile {
+  id: string; email: string | null; full_name: string | null; phone: string | null;
+  role: Role; status: 'active' | 'disabled'; wants_staff: boolean; staff_note: string | null;
+  areas: Area[]; created_at: string;
+}
+export interface Study {
+  id: string; code: string; title: string; summary: string; details: string;
+  status: 'draft' | 'open' | 'closed'; created_at: string;
+}
+export type EnrolStatus = 'submitted' | 'screening' | 'accepted' | 'active' | 'completed' | 'declined' | 'withdrawn';
+export const ENROL_STATUSES: EnrolStatus[] = ['submitted', 'screening', 'accepted', 'active', 'completed', 'declined', 'withdrawn'];
+export interface Enrolment {
+  id: string; ticket: string; study_id: string; user_id: string; full_name: string; email: string | null; phone: string;
+  birth_year: number; gender: string; state: string; skin_type: string; concerns: string[]; concern_note: string;
+  current_treatment: string; allergies: string; pregnant_or_nursing: string;
+  consent_publish: boolean; signature_name: string; consent_version: string; consent_lang: string; consent_notice: string;
+  consented_at: string; status: EnrolStatus; staff_note: string; withdrawn_at: string | null; withdrawn_reason: string | null;
+}
+export interface MyTicket {
+  id: string; ticket: string; study_id: string; study_title: string; study_code: string; status: EnrolStatus;
+  consented_at: string; consent_version: string; consent_publish: boolean; withdrawn_at: string | null;
+}
+export const STATES = ['Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis',
+  'Pulau Pinang', 'Putrajaya', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu'];

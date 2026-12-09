@@ -6,7 +6,13 @@ https://my.facerinna.com/ (GitHub Pages, `main` → deploy).
 ## Shape of the repo
 
 Static HTML + vanilla JS. No build step, no bundler, no framework — a page you
-can open is a page that ships. Every page is self-contained: CSS and JS inline in
+can open is a page that ships.
+
+The one exception is the **portal** (`/portal/`: sign-in, case studies, the member admin). Its source
+is `app/` (Vite + React + TypeScript + Tailwind, Supabase for accounts and data); the Pages workflow
+builds it into `portal/`, which is not committed. Its database rules live in
+`app/supabase/migrations/` and every table, function and policy there is prefixed `fx_`. Patient data
+is only ever in that database: never in this repository, a test, a screenshot or a commit message. Every page is self-contained: CSS and JS inline in
 the `.html`, shared behaviour in small `fx-*.js` files that the pages include.
 
 - `index.html` — the booth page: games wheel (`#gameRing`), publications, talks

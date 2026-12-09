@@ -1,0 +1,172 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Download, Plus, X } from 'lucide-react';
+import { supabase, message } from '../lib/supabase';
+import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
+import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+
+const blank = { code: '', title: '', summary: '', details: '' };
+
+function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void }) {
+  const [f, setF] = useState(study ? { code: study.code, title: study.title, summary: study.summary, details: study.details } : blank);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
+  async function save(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setErr('');
+    const row = { code: f.code.trim().toUpperCase(), title: f.title.trim(), summary: f.summary.trim(), details: f.details.trim() };
+    const { error } = study ? await supabase.from('fx_studies').update(row).eq('id', study.id) : await supabase.from('fx_studies').insert(row);
+    setBusy(false);
+    if (error) setErr(/duplicate key/.test(error.message) ? 'Another study already uses that code.' : message(error)); else onDone();
+  }
+  return (
+    <form onSubmit={save} className="card grid gap-3 p-4 sm:grid-cols-[130px_1fr]">
+      <div><label className="label" htmlFor="st-code">Ticket code</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">2 to 6 letters. Tickets read {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
+      <div><label className="label" htmlFor="st-title">Title</label><input id="st-title" className="field" required minLength={3} maxLength={160} value={f.title} onChange={set('title')} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">One-line summary</label><input id="st-sum" className="field" maxLength={300} value={f.summary} onChange={set('summary')} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-det">What taking part involves</label><textarea id="st-det" className="field" rows={4} maxLength={4000} value={f.details} onChange={set('details')} /></div>
+      {err && <div className="sm:col-span-2"><Note tone="error">{err}</Note></div>}
+      <div className="flex gap-2 sm:col-span-2"><button className="btn" disabled={busy}>{study ? 'Save changes' : 'Add as a draft'}</button><button type="button" className="btn-ghost" onClick={onDone}>Cancel</button></div>
+    </form>
+  );
+}
+
+function csv(rows: Enrolment[], code: string) {
+  const cols: (keyof Enrolment)[] = ['ticket', 'status', 'full_name', 'email', 'phone', 'birth_year', 'gender', 'state', 'skin_type', 'concerns', 'concern_note',
+    'current_treatment', 'allergies', 'pregnant_or_nursing', 'consent_publish', 'signature_name', 'consent_version', 'consent_lang', 'consented_at', 'staff_note', 'withdrawn_at'];
+  /* a cell that starts with = + - or @ would run as a formula in a spreadsheet: it is written as text */
+  const cell = (v: unknown) => { let s = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+  const text = '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  a.download = `${code}-patients-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; onSaved: () => void }) {
+  const [status, setStatus] = useState<EnrolStatus>(e.status); const [note, setNote] = useState(e.staff_note);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
+  async function save() {
+    setBusy(true); setErr('');
+    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note }).eq('id', e.id);
+    setBusy(false);
+    if (error) setErr(message(error)); else onSaved();
+  }
+  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
+  return (
+    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={`Ticket ${e.ticket}`} onClick={onClose}>
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div></div>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
+        </div>
+        <dl className="mt-3">
+          {row('E-mail', e.email)}{row('Phone', e.phone)}{row('Born', e.birth_year)}{row('Gender', e.gender)}{row('State', e.state)}
+          {row('Skin type', e.skin_type)}{row('Concerns', e.concerns.join(', '))}{row('More', e.concern_note)}{row('Now using', e.current_treatment)}{row('Allergies', e.allergies)}
+          {row('Pregnant / nursing', e.pregnant_or_nursing)}
+          {row('Consent', `PDPA, sensitive data, photos for assessment: yes · show without name: ${e.consent_publish ? 'yes' : 'no'}`)}
+          {row('Signed', `${e.signature_name} · ${new Date(e.consented_at).toLocaleString('en-MY')} · notice ${e.consent_version} (${e.consent_lang === 'ms' ? 'BM' : 'EN'})`)}
+          {e.withdrawn_at && row('Withdrew', `${new Date(e.withdrawn_at).toLocaleString('en-MY')} ${e.withdrawn_reason ?? ''}`)}
+        </dl>
+        <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{showNotice ? 'Hide' : 'Show'} the notice this patient signed</button>
+        {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}
+        <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
+          <div><label className="label" htmlFor="pt-status">Status</label>
+            <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
+              {ENROL_STATUSES.filter(s => s !== 'withdrawn' || e.status === 'withdrawn').map(s => <option key={s} value={s}>{s}</option>)}
+            </select></div>
+          <div><label className="label" htmlFor="pt-note">Staff note (the patient never sees this)</label><textarea id="pt-note" className="field" rows={3} maxLength={2000} value={note} onChange={ev => setNote(ev.target.value)} /></div>
+        </div>
+        {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">This patient withdrew their consent. Their data must not be used for the study any more.</Note></div>}
+        {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
+        <div className="mt-4 flex gap-2"><button type="button" className="btn" disabled={busy} onClick={save}>Save</button><button type="button" className="btn-ghost" onClick={onClose}>Close</button></div>
+      </div>
+    </div>
+  );
+}
+
+export default function Studies() {
+  const [studies, setStudies] = useState<Study[] | null>(null); const [err, setErr] = useState('');
+  const [editing, setEditing] = useState<Study | 'new' | null>(null); const [sel, setSel] = useState<string>('');
+  const [rows, setRows] = useState<Enrolment[] | null>(null); const [open, setOpen] = useState<Enrolment | null>(null);
+  const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all');
+
+  const loadStudies = useCallback(async () => {
+    const { data, error } = await supabase.from('fx_studies').select('*').order('created_at', { ascending: false });
+    if (error) { setErr(message(error)); return; }
+    setStudies(data as Study[]); setSel(s => s || (data as Study[])[0]?.id || '');
+  }, []);
+  const loadRows = useCallback(async (id: string) => {
+    if (!id) { setRows([]); return; }
+    setRows(null);
+    const { data, error } = await supabase.from('fx_enrolments').select('*').eq('study_id', id).order('consented_at', { ascending: false });
+    if (error) setErr(message(error)); else setRows(data as Enrolment[]);
+  }, []);
+  useEffect(() => { loadStudies(); }, [loadStudies]);
+  useEffect(() => { loadRows(sel); }, [sel, loadRows]);
+
+  async function setStatus(s: Study, status: Study['status']) {
+    setErr('');
+    const { error } = await supabase.from('fx_studies').update({ status }).eq('id', s.id);
+    if (error) setErr(message(error)); else loadStudies();
+  }
+  const current = studies?.find(s => s.id === sel) ?? null;
+  const shown = useMemo(() => (rows ?? []).filter(r => (st === 'all' || r.status === st)
+    && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st]);
+
+  return (
+    <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
+      {err && <Note tone="error">{err}</Note>}
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-semibold">Studies</h2>
+          {!editing && <button type="button" className="btn !py-2" onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden />New study</button>}</div>
+        {editing && <div className="mb-3"><StudyForm study={editing === 'new' ? null : editing} onDone={() => { setEditing(null); loadStudies(); }} /></div>}
+        {!studies && !err && <Spinner label="Loading studies" />}
+        {studies && studies.length === 0 && !editing && <Empty>No case study yet. Add one: it starts as a draft that only staff can see.</Empty>}
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
+          {studies?.map(s => (
+            <li key={s.id} className={`card p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" className="min-w-0 text-left" onClick={() => setSel(s.id)}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
+                <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? 'open to patients' : s.status}</Badge>
+              </div>
+              {s.summary && <p className="mt-1 text-sm text-ink-soft">{s.summary}</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {s.status !== 'open' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>Open to patients</button>}
+                {s.status === 'open' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'closed')}>Close</button>}
+                {s.status === 'closed' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'draft')}>Back to draft</button>}
+                <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setEditing(s)}>Edit</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {current && (
+        <section>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto w-full font-semibold sm:w-auto">Patients who joined: {current.title} ({rows?.length ?? 0})</h2>
+            <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder="Search ticket, name, phone" aria-label="Search patients" value={q} onChange={e => setQ(e.target.value)} />
+            <select className="field !w-auto !py-2" aria-label="Status" value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">Every status</option>{ENROL_STATUSES.map(s => <option key={s}>{s}</option>)}</select>
+            <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => csv(shown, current.code)}><Download className="h-4 w-4" aria-hidden />CSV</button>
+          </div>
+          {!rows && <Spinner label="Loading patients" />}
+          {rows && shown.length === 0 && <Empty>Nobody has joined yet.</Empty>}
+          {shown.length > 0 && (
+            <div className="card overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">Ticket</th><th className="px-3 py-2">Name</th><th className="px-3 py-2">Phone</th><th className="px-3 py-2">State</th><th className="px-3 py-2">Joined</th><th className="px-3 py-2">Status</th></tr></thead>
+                <tbody>
+                  {shown.map(r => (
+                    <tr key={r.id} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40" onClick={() => setOpen(r)}>
+                      <td className="px-3 py-2 font-semibold text-brand-deep"><button type="button" className="hover:underline">{r.ticket}</button></td>
+                      <td className="px-3 py-2">{r.full_name}</td><td className="px-3 py-2">{r.phone}</td><td className="px-3 py-2">{r.state}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.consented_at)}</td><td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+      {open && <Patient e={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} />}
+    </div>
+  );
+}
