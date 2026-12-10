@@ -156,6 +156,10 @@ body.slides .slide-fit .wrap{max-width:calc(var(--maxw) / min(1, var(--k,1)))}
 .nav-admin-i{width:20px;height:20px;flex:0 0 auto;display:block;
   fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .nav-lk.nav-admin .nav-admin-t{display:none}
+/* The portal link lives in the menu, not on the full bar: at 1460 and wider the bar has no slack left
+   (see the note above), and one more word put the admin icon on top of the full-screen button. Wide
+   screens reach the portal from the footer. */
+@media(min-width:1460px){ #portalLink{display:none} }
 @media(max-width:1459px){
   .nav-lk.nav-admin{font-size:inherit}
   /* beside the word in the dropdown it is an icon, not the whole meaning,
@@ -2465,6 +2469,8 @@ body:not(.slides) .hp-visual img{height:min(calc(220px * var(--pv)), calc(var(--
       <!-- A page of its own, not a section: nav-ext keeps it out of the
            scrollspy, which matches on "#"+id and would only ever clear it. -->
       <a href="events/" class="nav-ext">Events</a>
+      <!-- the portal: accounts, case studies and tickets. A page of its own, like Events. -->
+      <a href="portal/" class="nav-ext" id="portalLink">Log in</a>
       <a href="#game" class="nav-cta">Play &amp; Win</a>
       <!-- the one way in that is a conversation rather than a section, so it
            is dressed as the primary action, apart from Play & Win's navy -->
@@ -3644,6 +3650,8 @@ body:not(.slides) .hp-visual img{height:min(calc(220px * var(--pv)), calc(var(--
         <a href="#evidence">Clinical Study</a>
         <a href="#clinic">Clinic Activation</a>
         <a href="#game">Games &amp; gifts</a>
+        <a href="portal/#/case-studies">Case studies</a>
+        <a href="portal/">Log in or sign up</a>
         <a href="#contact">Contact us</a>
       </div>
       <div>
