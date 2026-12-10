@@ -18,6 +18,8 @@ import Content from './admin/Content';
 import Overview from './admin/Overview';
 import Activity from './admin/Activity';
 import Booth from './admin/Booth';
+import Work from './work/Work';
+import { PrefsProvider } from './lib/prefs';
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function Private({ children }: { children: ReactNode }) {
@@ -58,6 +60,11 @@ function Routed() {
         <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
+        <Route path="work/projects" element={<Private><Work kind="project" /></Private>} />
+        <Route path="work/events" element={<Private><Work kind="event" /></Private>} />
+        <Route path="work/training" element={<Private><Work kind="training" /></Private>} />
+        <Route path="work/activation" element={<Private><Work kind="activation" /></Private>} />
+        <Route path="work/products" element={<Private><Work kind="product" /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
@@ -73,5 +80,5 @@ function Routed() {
   );
 }
 export default function App() {
-  return <LangProvider><AuthProvider><HashRouter><Routed /></HashRouter></AuthProvider></LangProvider>;
+  return <LangProvider><AuthProvider><PrefsProvider><div className="app-bg" aria-hidden /><HashRouter><Routed /></HashRouter></PrefsProvider></AuthProvider></LangProvider>;
 }
