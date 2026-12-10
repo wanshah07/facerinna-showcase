@@ -2,3 +2,5 @@ node_modules/
 # built by the Pages workflow from app/
 /portal/
 *.tsbuildinfo
+/site/
+/next.html

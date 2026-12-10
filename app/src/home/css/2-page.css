@@ -1,0 +1,2166 @@
+/* ============================================================
+   FACERINNA Malaysia — the official site
+   Content sourced from the official FACERINNA Brand Intro deck.
+   Hero product photos & the VISIA before/after are real brand assets.
+   ============================================================ */
+
+:root{
+  /* --brand-deep was #2E7CBE and --muted #8299AD. Measured against WCAG AA on
+     5 Nov 2026: the deep blue read 4.4:1 on white and 3.9:1 on --surface-2 under
+     the 12px chips and eyebrows, the muted grey 2.95:1 on white under the 11px
+     metric notes and form labels. The same hues one step deeper: 5.7 / 5.0 and
+     4.8 / 4.2. The aurora theme sets its own values below and is untouched. */
+  --brand:#4898D8; --brand-deep:#276AA5; --brand-soft:#D9EAF8;
+  --navy:#16324F; --teal:#0E9AA3; --teal-deep:#0A7278; --gold:#C9A24B;
+  --bg:#EFF5FA; --surface:#FFFFFF; --surface-2:#E9F2FA; --line:#D9E5F1;
+  --ink:#1D344E; --ink-2:#52697F; --muted:#5F7589;
+  --shadow-sm:0 1px 2px rgba(23,50,79,.06), 0 4px 14px rgba(23,50,79,.05);
+  --shadow-md:0 10px 30px rgba(23,50,79,.10), 0 2px 6px rgba(23,50,79,.06);
+  --shadow-lg:0 26px 60px rgba(23,50,79,.16);
+  --radius:20px; --maxw:1180px;
+}
+*{box-sizing:border-box}
+/* The page does not snap. That was already true on a phone, and the reason
+   given there holds everywhere: a flick carries momentum and a section snap
+   cuts it short, so the page stops at a boundary instead of where it was sent
+   and every section becomes a wall. It was only ever half an argument that
+   the same thing is fine with a mouse.
+
+   It matters more now that a section can be taller than the screen — the
+   clinic brochure is, at any real desktop width — because proximity snapping
+   fights a reader working down a long section instead of past it.
+
+   Slide-by-slide is what the deck is for, and the deck keeps it: body.slides
+   sets `scroll-snap-type: y mandatory` on itself and `scroll-snap-align` on
+   each slide, neither of which is inherited from here. Smooth behaviour stays
+   so anchor jumps glide, and the padding still clears the sticky header. */
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:'Inter',system-ui,-apple-system,sans-serif;
+  line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+/* On a phone the page must never scroll sideways, and body alone does not
+   guarantee that: iOS Safari ignores overflow-x on body while html is left
+   free, so one element poking past the edge -- a marquee mid-swing, a card
+   that has not re-measured after a rotation -- gives the whole page a
+   sideways wobble and everything on it looks displaced. clip is preferred
+   over hidden where the browser knows it, because clip does not turn html
+   into a scroll container, so fixed and sticky things keep behaving. */
+html{overflow-x:hidden}
+@supports(overflow-x:clip){html,body{overflow-x:clip}}
+h1,h2,h3,.serif{font-family:'Fraunces',Georgia,serif;letter-spacing:-.01em;line-height:1.12;font-weight:600}
+img{max-width:100%;display:block}
+a{color:inherit}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+/* In the deck a slide that scales down gets a wrapper WIDER than the viewport
+   — that is what scaling by k does — but a max-width in fixed px ignored it,
+   so the content rendered at --maxw * k and left the rest of the screen
+   empty. At 1366 Clinical Study sat at 0.63 and used barely half the width.
+   Dividing the cap by k pins the rendered width to the design width whatever
+   the scale. Only on the way down: a slide scaling up already fills. */
+body.slides .slide-fit .wrap{max-width:calc(var(--maxw) / min(1, var(--k,1)))}
+.eyebrow{font-family:'Inter';font-weight:600;font-size:.72rem;letter-spacing:.22em;text-transform:uppercase;color:var(--brand-deep)}
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+
+/* NAV */
+/* top:var(--rb) rather than top:0 -- see --rb under .booth-ribbon. It is 0px
+   for every visitor, so this is the same rule it has always been except when
+   the admin ribbon is on screen. */
+.nav{position:sticky;top:var(--rb,0px);z-index:60;background:rgba(251,246,244,.82);backdrop-filter:blur(14px);
+  border-bottom:1px solid var(--line);transition:box-shadow .3s}
+.nav.scrolled{box-shadow:var(--shadow-sm)}
+/* The header row is not the body column: brand, two certification marks,
+   eight links, the CTA and the TV button need more than 1180px, and at that
+   width they were already spilling past the wrap — adding Gallery pushed the
+   TV button clean off the right edge. The bar is full-bleed anyway, so its
+   row gets its own width, and the links tighten a little before that runs
+   out rather than after. */
+/* Centred, not spread and not packed left: space-between opened a canyon
+   between the brand lockup and Home, and flex-start left the whole bar
+   hanging off one edge. The lockup and the links are centred together as one
+   group; the two right-hand controls come out of the flow so that centring
+   measures the group alone and is not thrown off by their width. */
+.nav-in{display:flex;align-items:center;justify-content:center;gap:14px;height:64px;
+  max-width:min(1560px,100vw)}
+.nav-in .tv-btn,.nav-in .burger{position:absolute;right:24px;margin:0}
+.nav-in .tv-btn{top:13px}
+.nav-in .burger{top:9px}
+@media(max-width:1459px){.nav-in .tv-btn{right:70px}}
+/* The gear rides with the links rather than being pinned to the corner: the
+   corner is taken at every width -- by the Play & Win badge and the
+   full-screen button on a desk, by the partner lockup on a phone -- and an
+   absolutely placed icon there sits on top of them. In the bar it is the icon
+   alone; in the dropdown a phone gets, it carries its word too. */
+/* The bar centres brand + links over its whole width while the full-screen
+   button is pinned to the corner, so a long enough row of links runs under
+   it -- it already did, before the gear was added. Reserving the corner
+   pushes the centred group clear of it. Only where the links are in the bar:
+   below 1060 they are behind the burger. */
+@media(min-width:1460px){ .nav-in{padding-right:70px} }
+/* 22px, not the 15px it started at. The other items in this bar are words at
+   13.76px, and a gear glyph at that scale reads far smaller than a letter
+   does -- it sat in the row looking like a stray mark rather than one of the
+   items. line-height:1 keeps the taller glyph inside the same 38px row the
+   words occupy, so the bar's baseline does not move. Under 1460 the rule
+   below hands it back to the dropdown's own size, where it is an icon beside
+   the word "Admin" and does not need to carry the meaning alone. */
+/* A drawn silhouette rather than a glyph, so its size is a number here and
+   not whatever the font decides. 20px square is the weight that sits level
+   with 13.76px words beside it.
+   The side padding stays at 10px, not the 14px a word gets: at 14px the item
+   is 48px wide where the old 15px glyph was 41px, and at 1460 -- the width at
+   which the bar still holds every link -- those 7px are the whole of the
+   slack, so it landed on the full-screen button. At 10px it is 40px wide and
+   the corner keeps the clearance it had. */
+.nav-lk.nav-admin{display:inline-flex;align-items:center;gap:7px;line-height:1;
+  padding:9px 10px}          /* 9 + 20 + 9 = the 38px row the words fill */
+.nav-admin-i{width:20px;height:20px;flex:0 0 auto;display:block;
+  fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.nav-lk.nav-admin .nav-admin-t{display:none}
+/* The portal link lives in the menu, not on the full bar: at 1460 and wider the bar has no slack left
+   (see the note above), and one more word put the admin icon on top of the full-screen button. Wide
+   screens reach the portal from the footer. */
+@media(min-width:1460px){ #portalLink{display:none} }
+@media(max-width:1459px){
+  .nav-lk.nav-admin{font-size:inherit}
+  /* beside the word in the dropdown it is an icon, not the whole meaning,
+     and the dropdown's own 12px rows are what it has to match there */
+  .nav-lk.nav-admin{padding:12px 10px}
+  .nav-admin-i{width:17px;height:17px}
+  .nav-lk.nav-admin .nav-admin-t{display:inline}
+}
+/* MOVE NOTE 1 of 2. The inline stylesheet had one closing brace too many here. A browser does not skip a
+   stray brace: it reads it as the start of the next rule's selector and throws that whole rule away. The
+   brace is gone (the build will not accept it), and the rule it was silently cancelling is fenced off
+   below (MOVE NOTE 2), so the page is exactly as browsers have been drawing it. */
+
+/* ── COLLAPSING NAV ───────────────────────────────────────────────────
+   The animated-nav component's behaviour, applied to the header this page
+   already has rather than to a four-link demo bar: scrolling down past
+   150px folds it into a pill, scrolling back up 80px unfolds it, and
+   clicking the pill unfolds it too. Every header feature — brand, both
+   certification marks, all seven links, Play & Win, the TV button and the
+   burger — is still in the bar; they only fade out with the same staggered
+   in/out the component uses.
+
+   The header keeps its 64px slot in the flow no matter what state it is
+   in, so nothing below it ever moves: the pill is the *inner* row
+   shrinking, not the bar's box. That is also why this cannot cost a
+   full-page reflow — `contain` holds the work to the header itself, and
+   everything the children animate is opacity and transform, which the
+   compositor handles without touching layout at all. */
+/* The bar's own box is pinned. Without this it sizes to the inner row, so
+   the row's height and margin animating during a fold shrinks the header by
+   a few pixels, the page below shifts, the browser adjusts the scroll
+   position to compensate — and that adjustment arrives back at the scroll
+   handler as a real scroll, which folds or unfolds the bar again. A fixed
+   height breaks that loop at the source. */
+/* MOVE NOTE 2 of 2. This rule has not been reaching any browser (see MOVE NOTE 1), so it stays off until
+   someone decides to switch it on and checks the header with it:
+.nav{height:64px;box-sizing:border-box;contain:layout style;
+  transition:box-shadow .3s, background-color .42s ease, border-color .42s ease}
+*/
+body.nav-collapsed .nav{background:transparent;border-bottom-color:transparent;
+  box-shadow:none !important;-webkit-backdrop-filter:none;backdrop-filter:none;
+  pointer-events:none}
+.nav-in{position:relative;border-radius:0;
+  transition:max-width .52s cubic-bezier(.22,1.1,.36,1),
+             border-radius .42s ease, background-color .42s ease,
+             box-shadow .42s ease, margin .52s cubic-bezier(.22,1.1,.36,1),
+             transform .2s ease}
+/* The pill is deliberately opaque. Giving it its own backdrop-filter meant
+   tearing down the bar's blur layer and building a second one in the same
+   frame, which was the single 116ms hitch at the start of every fold; a flat
+   fill is indistinguishable at 52px and costs nothing. */
+body.nav-collapsed .nav-in{max-width:52px;min-width:0;padding:0;margin:6px auto;
+  height:52px;border-radius:999px;justify-content:center;overflow:hidden;
+  background:#FBF6F4;box-shadow:var(--shadow-md);cursor:pointer;pointer-events:auto}
+/* the layer is promoted only while a fold is actually running */
+body.nav-anim .nav-in{will-change:max-width,transform}
+body.nav-collapsed .nav-in:hover{transform:scale(1.08)}
+body.nav-collapsed .nav-in:active{transform:scale(.95)}
+
+/* the contents fade and slide, staggered — forwards on the way in,
+   in reverse on the way out, as the component does */
+.nav-in > *:not(.nav-pill-icon){
+  transition:opacity .26s ease, transform .26s ease, visibility 0s linear 0s;
+  transition-delay:calc(var(--ni,0) * .055s), calc(var(--ni,0) * .055s), 0s}
+.nav-in > *:nth-child(1){--ni:0}
+.nav-in > *:nth-child(2){--ni:1}
+.nav-in > *:nth-child(3){--ni:2}
+.nav-in > *:nth-child(4){--ni:3}
+.nav-in > *:nth-child(5){--ni:4}
+body.nav-collapsed .nav-in > *:not(.nav-pill-icon){
+  opacity:0;transform:translateX(-20px) scale(.95);visibility:hidden;
+  transition-delay:calc((4 - var(--ni,0)) * .04s), calc((4 - var(--ni,0)) * .04s), .26s}
+/* the menu glyph that stands in for the whole bar */
+.nav-pill-icon{position:absolute;left:50%;top:50%;
+  transform:translate(-50%,-50%) scale(.8);opacity:0;pointer-events:none;
+  transition:opacity .2s ease, transform .2s ease}
+.nav-pill-icon span{display:block;width:18px;height:2px;border-radius:2px;
+  background:var(--ink);margin:4px 0}
+body.nav-collapsed .nav-pill-icon{opacity:1;transform:translate(-50%,-50%) scale(1);
+  transition:opacity .3s ease .15s, transform .3s cubic-bezier(.22,1.2,.36,1) .15s}
+/* on the dark skies the pill has to read as a pill */
+body.space-theme.nav-collapsed .nav-in{background:#141A2E}
+body.space-theme .nav-pill-icon span{background:#F1F5FB}
+@media(prefers-reduced-motion:reduce){
+  .nav,.nav-in,.nav-in > *,.nav-pill-icon{transition-duration:0s !important}}
+/* FACERINNA and Hello Doktor are one lockup: their own flex pair, so the
+   spacing between them does not inherit the header row's gap.
+   The nav links sit 6px apart but carry 14px of padding each, so their labels
+   actually breathe about 34px apart. Two bare logos at 6px read as jammed
+   together, which is what they looked like. 13px either side of a hairline
+   puts the pair on the same visual rhythm as the links, and the rule makes
+   them read as one lockup rather than two logos that happen to be adjacent. */
+.nav-lockup{display:flex;align-items:center;gap:13px;flex:0 0 auto}
+.brand{flex:0 0 auto;padding-right:0;padding-block:9px;position:relative}
+.brand{display:flex;align-items:center;text-decoration:none}
+.logo-img{height:32px;width:auto;display:block}
+/* the partner lockup that sits beside the brand: a caption stacked over the
+   mark, with a hairline separating it from FACERINNA's own logo */
+.nav-trust{display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  flex:0 0 auto;padding-left:13px;position:relative}
+.nav-trust::before{content:"";position:absolute;left:0;top:50%;width:1px;height:26px;
+  margin-top:-13px;background:var(--line)}
+.nav-trust-note{font-family:'Inter',sans-serif;font-size:.54rem;font-weight:600;
+  letter-spacing:.15em;text-transform:uppercase;color:var(--muted);line-height:1;
+  white-space:nowrap}
+.nav-trust-logo{height:19px;width:auto;display:block}
+body.space-theme .nav-trust-logo{background:rgba(255,255,255,.94);border-radius:5px;
+  padding:2px 4px}
+.logo-footer{height:42px;filter:brightness(1.35) saturate(.9)}
+.nav-links{display:flex;gap:6px;align-items:center}
+.nav-links a{padding:8px 14px;border-radius:999px;font-size:.86rem;font-weight:500;color:var(--ink-2);text-decoration:none;transition:.2s;white-space:nowrap}
+.nav-links a:hover{color:var(--brand-deep);background:var(--surface-2)}
+.nav-links a.active{color:var(--brand-deep);background:var(--brand-soft)}
+.nav-cta{background:var(--navy);color:#fff !important;padding:9px 18px !important;font-weight:600}
+.nav-cta:hover{background:var(--brand-deep) !important}
+/* Contact: the brand-blue gradient of the page's primary buttons, with a lift
+   and an icon, so it reads as the call to action rather than a nav item.
+   Fixed hexes, not tokens: the dark sky lightens --brand-deep, and white on
+   that would fall below AA. */
+.nav-cta.nav-cta-contact{display:inline-flex;align-items:center;gap:7px;
+  background:linear-gradient(120deg,#2A76B8,#1E5E98);box-shadow:0 6px 16px rgba(46,124,190,.35)}
+.nav-cta.nav-cta-contact:hover{background:linear-gradient(120deg,#1E5E98,#16324F) !important;
+  box-shadow:0 8px 20px rgba(46,124,190,.45);transform:translateY(-1px)}
+.nav-cta-contact svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round}
+/* These sit after .nav-links a so they actually win — a media query adds no
+   specificity, and the base rule is declared further down. Between 900px and
+   1366px the row tightens instead of pushing the TV button off the edge. */
+/* 1460-1520: the full row, Contact CTA included, fits only with the items a
+   little tighter; below 1460 the burger takes over as before */
+@media(max-width:1520px){.nav-links{gap:2px}.nav-links a{padding:8px 8px}
+  .nav-cta{padding:9px 15px !important}}
+@media(max-width:1400px){.nav-links{gap:2px}.nav-links a{padding:8px 10px;font-size:.82rem}}
+@media(max-width:1240px){.nav-links a{padding:7px 7px;font-size:.75rem}
+  .nav-cta{padding:8px 13px !important}.logo-img{height:27px}
+  .brand{padding-right:12px}.nav-in{gap:10px}.tv-btn{margin-left:6px}
+  .nav-trust{padding-left:9px}.nav-lockup{gap:9px}.nav-trust-logo{height:16px}
+  .nav-trust-note{font-size:.48rem;letter-spacing:.12em}}
+/* Centring the lockup measures it alone, so as the screen narrows it walks
+   right underneath the TV button and the burger — 2px of overlap at 441,
+   37px at 320. Aligning the row left instead spends the space the centring
+   was wasting; the collapsed pill keeps its own centring because
+   body.nav-collapsed .nav-in outranks a media query. These must sit after
+   the 1240px block: equal specificity, so source order decides. */
+@media(max-width:480px){.nav-in{justify-content:flex-start;padding-right:104px}}
+/* Left-alignment alone runs out below ~356px, so the lockup itself tightens.
+   The partner mark is capped by width rather than height because it is a
+   wordmark five times wider than it is tall. */
+@media(max-width:380px){
+  .nav-lockup{gap:8px}
+  .logo-img{height:22px}
+  .nav-trust{padding-left:8px}
+  .nav-trust-logo{height:14px;max-width:70px;object-fit:contain}
+  .nav-trust-note{font-size:.44rem;letter-spacing:.08em}
+}
+/* 320px is the last 4px short. The partner mark is not dropped — the brand
+   strip carries no alt text, so the nav may be the only place it is
+   credited — it is just tightened again for the smallest phones only. */
+@media(max-width:336px){
+  .nav-lockup{gap:5px}
+  .nav-trust{padding-left:5px}
+  .nav-trust-logo{max-width:64px}
+}
+.tv-btn{margin-left:10px;width:38px;height:38px;flex:0 0 auto;border-radius:10px;border:1px solid var(--line);
+  background:var(--surface);color:var(--brand-deep);font-size:1.05rem;line-height:1;cursor:pointer;transition:.2s}
+.tv-btn:hover{background:var(--brand-soft);transform:scale(1.06)}
+/* TV / kiosk mode drops the BROWSER's chrome only — the page keeps its full
+   header, nav and chat exactly as they are, so the booth screen shows the
+   whole showcase and nothing of the browser. The badges are forced back on
+   because the narrow breakpoint hides them. */
+/* ── PRESENTATION MODE ────────────────────────────────────────────────
+   Every top-level section becomes exactly one screen and the deck advances
+   either vertically or horizontally. Sections taller than one screen keep
+   their own inner scroll, so nothing on a long section is unreachable —
+   The Range runs several screens — and the deck advances once that inner
+   scroll hits its end. */
+.pres-ctl{position:fixed;left:16px;bottom:16px;z-index:95;display:flex;align-items:center;gap:4px;
+  padding:5px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.93);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:var(--shadow-md)}
+.pres-ctl button{width:36px;height:36px;flex:0 0 auto;border:1px solid transparent;border-radius:10px;
+  background:transparent;color:var(--brand-deep);font-size:1rem;line-height:1;cursor:pointer;
+  display:grid;place-items:center;transition:background .18s,border-color .18s,transform .18s}
+.pres-ctl button:hover{background:var(--surface-2);transform:translateY(-1px)}
+/* collapses to just its grip when left alone, and can be dragged anywhere */
+.pres-ctl{transition:padding .22s ease, opacity .22s ease}
+.pres-ctl.dragging{transition:none;cursor:grabbing}
+.pres-ctl.collapsed{opacity:.5}
+.pres-ctl.collapsed:hover{opacity:1}
+/* !important because `body.slides .pres-ctl .pres-step{display:grid}` scores
+   higher than this selector and would keep the arrows showing when collapsed */
+.pres-ctl.collapsed > :not(.pres-grip){display:none !important}
+.pres-grip{cursor:grab;color:var(--muted);font-size:.95rem;touch-action:none}
+.pres-ctl.dragging .pres-grip{cursor:grabbing}
+.pres-ctl button[aria-pressed="true"]{background:var(--brand-soft);border-color:var(--brand);font-weight:700}
+.pres-ctl .pres-step,.pres-count{display:none}
+body.slides .pres-ctl .pres-step{display:grid}
+/* slide one ends in the welcome marquee, a full-width band the control was
+   sitting on top of; in the deck it rides above whatever the slide ends with */
+/* Outside the deck this is a control for a mode you are not in, and it is a
+   third floating thing landing on product names and headings all the way down
+   the page. The header's own button starts the deck; the orientation buttons
+   live inside it. */
+body:not(.slides) .pres-ctl{display:none}
+body.slides .pres-ctl{bottom:84px}
+/* 84px clears whatever a slide ends with, except on the welcome slide, where it
+   sat on the moving partner marks. Swept expanded (263x48) at six sizes in 10px
+   steps: 210-320 is clear at all of them, so 240. */
+body.slides.bleed-slide .pres-ctl{bottom:240px}
+/* ...and outside the deck the page keeps scrolling, so a fixed offset would
+   leave these floating high on every other section. The lift is measured
+   instead, and only applied while the band is actually under them. */
+body:not(.slides).mq-near .pres-ctl{bottom:var(--mq-lift,16px)}
+body.slides .pres-count{display:block}
+.pres-count{padding:0 8px;font-size:.78rem;font-weight:700;color:var(--muted);white-space:nowrap;
+  font-variant-numeric:tabular-nums}
+
+/* in normal flow the per-series sections stack as one continuous list */
+.series-slide{padding:0 0 34px}
+html.slides-on{height:100%;overflow:hidden;scroll-snap-type:none}
+body.slides{--slide-top:calc(118px + var(--rb,0px));scrollbar-width:none}   /* header + docked series chips */
+/* the chips only dock on the range and series slides; everywhere else that
+   54px was dead space that pushed every slide's first line down the screen */
+body.slides.chips-off{--slide-top:calc(76px + var(--rb,0px))}
+body.slides::-webkit-scrollbar{width:0;height:0}
+body.slides > #eventsNow{display:none}
+body.slides > .wrap{display:none}          /* the 1px inter-section dividers */
+/* the HEADER, not anything with class "nav" — the hero slideshow's arrows are
+   .nav too, and this rule was pinning them both to the top-left corner of the
+   deck instead of leaving them either side of the key visual */
+body.slides > header.nav{position:fixed;top:var(--rb,0px);left:0;right:0}
+/* Every slide is one whole screen in BOTH directions. It used to be only the
+   horizontal deck that scaled an oversized slide down; vertically the section
+   kept its full height and scrolled inside its own screen, so slide one's
+   welcome marquee sat below the fold and read as belonging to slide two. */
+body.slides > section,body.slides > footer{
+  height:100vh;padding-top:var(--slide-top);padding-bottom:14px;
+  overflow:hidden;scroll-snap-align:start;
+  /* every slide starts under the header, so the eye lands in the same place on
+     each one — centring floated short slides down the screen */
+  display:flex;flex-direction:column;justify-content:flex-start}
+/* The chat button and the slide-grid button are fixed to the bottom corners,
+   so they sit OVER the slide and no spill or bounds check can see them. Once
+   the series slides grew to fill the screen their outermost product names ran
+   straight under both. A safe area in the bottom corners costs nothing: the
+   scale solver takes the narrower box and lands on the same scale, so the
+   packs measure the same to the pixel either way. #top is left full-bleed —
+   its hero art is meant to reach the edges. */
+body.slides > section:not(#top),body.slides > footer{padding-left:92px;padding-right:92px}
+body.slides .slide-fit{width:calc(100% / var(--k,1));transform:scale(var(--k,1));transform-origin:0 0}
+/* The wrapper is created once and never removed, on the claim that it is
+   layout-neutral while --k is 1. That is true inside a block parent and FALSE
+   inside a flex one. #top is a flex column whose stage shrinks to fit the
+   section; wrapping its children makes them one flex item, the stage then
+   takes its full calc() height inside it, and the hero grew 979px inside an
+   836px section -- the marquee band landing on the range heading below. That
+   is what leaving full screen looked like. display:contents removes the
+   wrapper from layout entirely, so the children are flex items of the section
+   again, which is the neutrality the comment assumed. The two selectors are
+   mutually exclusive, so source order cannot decide this one. */
+body:not(.slides) .slide-fit{display:contents}
+/* the shelf is 100vh in normal flow, which would overflow its own slide */
+body.slides .shelf-stage{height:calc(100vh - var(--slide-top) - 290px);min-height:220px;max-height:none}
+body.slides-v{height:100vh;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;scroll-behavior:smooth}
+body.slides-h{height:100vh;display:flex;flex-direction:row;flex-wrap:nowrap;
+  overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:smooth}
+body.slides-h > section,body.slides-h > footer{flex:0 0 100vw;width:100vw}
+/* The wrapper is widened by 1/k before it is scaled so that afterwards it
+   still spans the full slide — otherwise a scaled slide would leave bands of
+   background down both sides. */
+@media(max-width:700px){body.slides{--slide-top:112px}
+  .range-filters.filters-dock{top:56px;padding:8px 12px}
+  body.slides .shelf-stage{height:calc(100vh - var(--slide-top) - 400px)}
+  /* a phone column would stack one product per row and make a series slide
+     three screens deep; two compact columns keep it on one screen */
+  body.slides-h .thumb-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  body.slides-h .thumb{padding:10px}
+  body.slides-h .thumb .art{height:104px;margin:2px 0 8px}
+  body.slides-h .thumb .art img{max-height:96px}
+  body.slides-h .thumb h3{font-size:.84rem}}
+.burger{display:none;background:none;border:0;cursor:pointer;padding:8px}
+.burger span{display:block;width:22px;height:2px;background:var(--ink);margin:4px 0;border-radius:2px;transition:.3s}
+
+/* HERO */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* Page one is a fixed screen, laid out as a column: the key-visual stage
+   takes whatever is left after the footnote strip and the welcome marquee,
+   so both of them are on screen when the page opens instead of the marquee
+   being pushed under the fold by whatever sits above it. The stage used to
+   subtract two hard-coded heights, which stopped being true the moment the
+   strip was added. */
+.hero{position:relative;padding:0;background:var(--bg);
+  height:calc(100vh - 64px);display:flex;flex-direction:column}
+.hero .hero-stage{flex:1 1 auto;min-height:0}
+.hero .brandstrip,.hero .hero-marquee{flex:0 0 auto}
+.hero-stage{position:relative;height:calc(100vh - 64px - 104px);min-height:340px;overflow:hidden;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#F7F8FC 0%,#EFF3F9 44%,#DCE7F1 80%,#CFDDEA 100%)}
+.hero-frame{position:relative;height:100%;max-width:100%;display:flex}
+
+/* HERO SLIDESHOW
+   The slideshow component's arrangement — stacked slides that cross-fade,
+   two lines of overlay type, an arrow either side and a zero-padded counter.
+   One departure: its slides are photographs set with background-size:cover,
+   and every image on this page is designed art — a key visual with its own
+   typography, and product renders cut out on transparent. Cropping either to
+   fill would destroy it, so slides are contained and centred on the brand
+   gradient instead. */
+/* touch-action:pan-y is what makes the swipe below work at all. Left at the
+   default `auto`, the browser treats a drag across the slideshow as a gesture
+   it owns, claims it part-way through and sends pointercancel -- so the swipe
+   handler, which correctly drops a cancelled pointer, never saw a pointerup
+   and never advanced a slide. The arrows worked, so nothing looked broken;
+   the swipe simply did nothing, on every touch device in the hall. pan-y
+   keeps vertical scrolling with the page and gives horizontal drags to us. */
+.slideshow{position:relative;width:100%;height:100%;overflow:hidden;touch-action:pan-y}
+/* and the same gesture with a mouse used to start a native image drag, which
+   ends in pointercancel just the same */
+.slideshow img{-webkit-user-drag:none;user-select:none}
+.slide{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  opacity:0;visibility:hidden;transition:opacity .9s ease,visibility 0s linear .9s;
+  background-size:cover;background-position:center}
+.slide.active{opacity:1;visibility:visible;transition:opacity .9s ease,visibility 0s}
+/* fit:'cover' — the component's own treatment, for photographs: the picture
+   fills the slide and the caption rides a scrim so it stays readable */
+.slide-fill{position:absolute;inset:0;background-size:cover;background-position:center}
+.slide-scrim{position:absolute;inset:0;
+  background:linear-gradient(90deg,rgba(6,20,34,.78) 0%,rgba(6,20,34,.46) 46%,rgba(6,20,34,.06) 82%)}
+.slide.cover .slide-text span{color:#fff}
+.slide.cover .slide-text .slide-sub{color:#9FDBFB}
+@media(max-width:900px){
+  .slide.cover .slide-scrim{background:linear-gradient(0deg,rgba(6,20,34,.86) 0%,rgba(6,20,34,.42) 42%,rgba(6,20,34,.05) 78%)}}
+
+/* product slides: art held in the right half so it never crowds the type */
+.slide-kv{position:absolute;top:0;right:0;bottom:0;width:56%;
+  display:flex;align-items:center;justify-content:center;padding:4vh 3vw}
+.slide-kv img{max-height:100%;max-width:100%;width:auto;height:auto;object-fit:contain;
+  display:block;filter:drop-shadow(0 26px 44px rgba(16,40,66,.24))}
+.slide-text{position:absolute;left:clamp(20px,5vw,72px);top:50%;transform:translateY(-50%);
+  max-width:min(570px,44vw);display:flex;flex-direction:column;gap:2px;text-align:left;
+  pointer-events:none}
+/* sized so even the longest product name lands on the component's two lines */
+.slide-text span{font-family:'Fraunces',serif;font-weight:600;line-height:1.1;
+  font-size:clamp(1.1rem,2.05vw,1.78rem);letter-spacing:-.01em;color:var(--navy);
+  text-transform:uppercase}
+.slide-text .slide-sub{margin-top:14px;font-family:'Inter',sans-serif;font-weight:600;
+  font-size:clamp(.64rem,.95vw,.76rem);letter-spacing:.16em;line-height:1.6;
+  color:var(--brand-deep);text-transform:uppercase}
+/* controls */
+.slideshow .nav{position:absolute;top:50%;transform:translateY(-50%);z-index:4;
+  width:46px;height:46px;border-radius:50%;border:1px solid var(--line);
+  background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  color:var(--navy);font-size:1.15rem;line-height:1;cursor:pointer;
+  display:grid;place-items:center;box-shadow:var(--shadow-sm);
+  transition:background .2s,transform .2s}
+.slideshow .nav:hover{background:#fff;transform:translateY(-50%) scale(1.06)}
+.slideshow .nav.left{left:clamp(10px,2vw,24px)}
+.slideshow .nav.right{right:clamp(10px,2vw,24px)}
+.slideshow .counter{position:absolute;right:clamp(14px,3vw,32px);bottom:clamp(14px,3vh,28px);
+  z-index:4;font-family:'Inter',sans-serif;font-weight:600;font-size:.78rem;
+  letter-spacing:.18em;color:#5B7089;pointer-events:none}
+/* The stage keeps its own light gradient under every backdrop — it is the
+   brand's key-visual panel — so the deck's type stays navy in all themes and
+   must not follow the page into a dark palette. */
+@media(prefers-reduced-motion:reduce){.slide{transition:none}}
+.hero-stage{padding-bottom:clamp(10px,1.6vh,20px)}
+.hero-kv-img{height:100%;width:auto;max-width:100%;object-fit:contain;display:block;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 3.5%,#000 96.5%,transparent 100%);
+  mask-image:linear-gradient(90deg,transparent 0,#000 3.5%,#000 96.5%,transparent 100%),linear-gradient(180deg,#000 94%,transparent 100%);
+  -webkit-mask-composite:source-in;mask-composite:intersect}
+/* ── FOOTNOTE STRIP ───────────────────────────────────────────────────
+   The hero's footnote from the pixel-hero component: a small caption over
+   a marquee of partner marks, faded at both ends so the logos drift in and
+   out rather than being cut off, and dimmed until hovered.
+
+   The component's set is duplicated once and the track translated -50% for
+   a seamless loop. That works because its two halves are identical — with
+   only two marks here the set is repeated until it is wider than any
+   screen first, otherwise the loop would jump. The animation is a single
+   transform on one element, so it costs the compositor and nothing else. */
+.brandstrip{padding:26px 0 30px;text-align:center;background:transparent}
+.brandstrip-label{display:block;margin-bottom:18px;font-family:'Inter',sans-serif;
+  font-size:.78rem;font-weight:600;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--muted)}
+.brandstrip-mask{position:relative;width:100%;overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);
+  mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.brandstrip-track{display:flex;width:max-content;align-items:center;gap:74px;padding:6px 37px;
+  animation:brandDrift 30s linear infinite;will-change:transform}
+.brandstrip-track .bs-mark{width:auto;display:block;flex:0 0 auto;
+  opacity:.82;transition:opacity .3s}
+/* each mark is drawn at a different scale, so they are sized to read as
+   equals rather than to a single shared height */
+.brandstrip-track .bs-sgs{height:54px}
+.brandstrip-track .bs-inbiosis{height:56px}
+.brandstrip-track .bs-mark:hover{opacity:1}
+@keyframes brandDrift{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+.brandstrip:hover .brandstrip-track{animation-play-state:paused}
+@media(max-width:900px){.brandstrip{padding:20px 0 22px}
+  .brandstrip-label{margin-bottom:14px;font-size:.68rem;letter-spacing:.16em}
+  .brandstrip-track{gap:48px;padding:4px 24px}
+  .brandstrip-track .bs-sgs{height:38px}
+  .brandstrip-track .bs-inbiosis{height:40px}
+}
+@media(max-width:520px){.brandstrip-track{gap:34px}
+  .brandstrip-track .bs-sgs{height:30px}
+  .brandstrip-track .bs-inbiosis{height:32px}
+}
+@media(prefers-reduced-motion:reduce){.brandstrip-track{animation:none}}
+
+.hero-marquee{position:relative;overflow:hidden;padding:24px 0;background:var(--navy);white-space:nowrap}
+/* A crowd walks past behind the welcome, faded into the band: Open Peeps
+   (CC0, Pablo Stanley) after Zadvorsky's pen and the Skiper UI rebuild,
+   drawn by our own few lines below rather than GSAP, so it runs with the
+   hall wifi off. It is texture, not content: low opacity, and faded out at
+   both ends and towards the top so the lettering always wins. */
+.hm-crowd{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;opacity:.27;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(0deg,#000 55%,rgba(0,0,0,.35));
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent),linear-gradient(0deg,#000 55%,rgba(0,0,0,.35));
+  mask-composite:intersect}
+.marquee-track{position:relative;z-index:1;display:inline-flex;width:max-content;animation:marquee-rtl 18s linear infinite}
+/* Read from across a hall: heavier, larger, spaced, with a dark halo that
+   keeps every letter clear of the figures walking behind it. */
+.marquee-track span{display:inline-block;padding:0 2.4rem;font-family:'Fraunces';font-weight:800;
+  font-size:clamp(1.3rem,3.2vw,2.15rem);letter-spacing:.07em;color:#fff;text-transform:uppercase;
+  text-shadow:0 1px 0 rgba(8,22,40,.6),0 0 18px rgba(8,22,40,.95),0 0 4px rgba(8,22,40,.9)}
+@keyframes marquee-rtl{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.marquee-track{animation:none}}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:13px 26px;border-radius:999px;font-weight:600;font-size:.95rem;
+  text-decoration:none;cursor:pointer;border:0;transition:transform .2s,box-shadow .2s,background .2s;font-family:'Inter'}
+.btn-primary{background:linear-gradient(120deg,var(--brand),var(--brand-deep));color:#fff;box-shadow:0 12px 28px rgba(46,124,190,.34)}
+.btn-primary:hover{transform:translateY(-3px);box-shadow:0 18px 38px rgba(46,124,190,.46)}
+.btn-ghost{background:var(--surface);color:var(--navy);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.btn-ghost:hover{transform:translateY(-3px);border-color:var(--brand);color:var(--brand-deep)}
+
+/* STANDARDS STRIP */
+
+/* SECTION SHELL */
+section{padding:74px 0;position:relative}
+.sec-head{max-width:46rem;margin-bottom:40px}
+/* Clinic Activation carries a full-width brochure, so its head is the one
+   that has to give: a step down in scale and half the trailing margin, plus
+   a tighter section, is what lets the whole section land on one screen. */
+/* the padding lives on a class, not on #clinic: an id beat the deck's own
+   padding-top rule and the section's eyebrow ended up under the fixed header */
+.sec-tight{padding:44px 0}
+#clinic{--flyer-oh:590px}
+#clinic .sec-head{margin-bottom:20px}
+#clinic .sec-head h2{font-size:clamp(1.5rem,2.4vw,1.95rem);margin:.35rem 0 .3rem}
+#clinic .sec-head p{font-size:.94rem}
+/* On a laptop screen the brochure was being squeezed to a thumbnail because
+   the furniture around it took its full size first and left the sheet the
+   remainder. The furniture compacts instead — smaller padding, tighter head,
+   a leaner giveaway card — and every pixel saved goes straight back into the
+   sheet via --flyer-oh. Nothing is hidden; it is the same section, drawn
+   smaller around a larger brochure.
+   This is deliberately not gated on viewport height. Keying it to a height
+   breakpoint made a 900px-tall window draw a SMALLER brochure than an
+   820px one, because the two sides of the breakpoint were measuring against
+   different overheads. One overhead for every desktop size, and the sheet
+   grows monotonically with the window. */
+@media(min-width:901px){
+  /* measured overhead is 456px; the extra ~20px is slack for a font that
+     wraps the heading to one more line than it does here */
+  .sec-tight{padding:24px 0}
+  /* Measured overhead runs 434px at a 640-tall window to 459px at 1200 —
+     it tracks the viewport because the card and buttons are sized in vh —
+     so the constant carries a vh term rather than being flat, plus ~20px of
+     slack for a font that wraps a line further than it does here. */
+  #clinic{--flyer-oh:calc(429px + 4.5vh)}
+  #clinic .sec-head{margin-bottom:12px}
+  #clinic .sec-head h2{font-size:clamp(1.35rem,2.1vw,1.6rem);margin:.25rem 0 .2rem}
+  #clinic .sec-head p{font-size:.86rem}
+  #clinic .flyer-strip{padding:12px;margin-bottom:12px}
+  #clinic .flyer-head{margin-bottom:6px}
+  #clinic .flyer-head h4{font-size:1rem;margin:.15rem 0 0}
+  #clinic .flyer-note{margin-top:8px;font-size:.8rem}
+  #clinic .flyer-strip .offer{margin-top:10px;padding:10px}
+  #clinic .flyer-strip .offer .btn{padding:8px 18px;font-size:.8rem;margin-top:6px}
+}
+.sec-head.center{margin-left:auto;margin-right:auto;text-align:center}
+.sec-head h2{font-size:clamp(1.9rem,3.6vw,2.85rem);margin:.5rem 0 .4rem;text-wrap:balance}
+.sec-head p{color:var(--ink-2);font-size:1.04rem}
+.divider-line{height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
+
+/* RANGE / THUMBNAILS */
+#range{background:linear-gradient(180deg,var(--surface),#FFF)}
+/* 3D PRODUCT SHELF — full-screen, full-bleed section */
+/* The toolbar rides at the top-right of the heading, where the column is empty
+   at every width worth the deck's time, so it costs the slide no height. Under
+   700px the heading fills that corner, so it drops to its own row instead. */
+#range .wrap{position:relative}
+.shelf-tools{position:absolute;right:24px;top:0;z-index:6;
+  display:flex;align-items:center;gap:10px}
+/* The heading is capped at 46rem, so it only reaches the toolbar when the
+   column itself is narrower than the two of them together — about 950px. Below
+   that it gives up the width; above it, it never needed to, and reserving the
+   space anyway broke the title across two lines on a screen with room to
+   spare. */
+@media(min-width:701px) and (max-width:1150px){
+  #range .sec-head{max-width:calc(100% - 210px)}}
+@media(max-width:700px){
+  .shelf-tools{position:static;justify-content:flex-end;margin:-4px 0 10px}}
+.shelf-wrap{margin:8px 0 34px;width:100%}
+/* the stage was a painted panel because it held a rendered scene; now it is
+   just the frame the carousel turns in, so the page's backdrop shows through */
+.shelf-stage{position:relative;width:100%;height:100vh;min-height:520px;max-height:900px;overflow:hidden;
+  background:transparent;cursor:grab}
+.shelf-stage.dragging{cursor:grabbing}
+.shelf-fs{flex:0 0 auto;width:46px;height:46px;border-radius:12px;
+  border:1px solid var(--line);background:rgba(255,255,255,.88);backdrop-filter:blur(6px);
+  font-size:1.35rem;line-height:1;cursor:pointer;box-shadow:var(--shadow-sm);color:var(--brand-deep);
+  transition:transform .2s}
+.shelf-fs:hover{transform:scale(1.08)}
+.shelf-stage:fullscreen{max-height:none}
+.shelf-controls{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:20px}
+.shelf-nav{width:48px;height:48px;flex:0 0 auto;border-radius:50%;border:1px solid var(--line);
+  background:var(--surface);font-size:1.5rem;line-height:1;cursor:pointer;box-shadow:var(--shadow-sm);
+  color:var(--brand-deep);transition:transform .2s}
+.shelf-nav:hover{transform:scale(1.08)}
+.shelf-label{text-align:center;min-width:240px}
+.shelf-series{display:block;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--teal-deep)}
+.shelf-name{display:block;font-size:1.15rem;font-weight:700;color:var(--ink);margin-top:2px}
+.shelf-hint{text-align:center;margin-top:12px;font-size:.82rem;color:var(--muted)}
+
+/* ── COVERFLOW CAROUSEL ───────────────────────────────────────────────
+   Ported from the supplied React component into plain DOM: same maths,
+   same feel. Every card is transformed straight from a rAF loop rather
+   than through re-renders, and the ring loops by folding each card's
+   distance into the shorter way round — no cloned nodes. */
+/* The card was sized off the window's width alone. On a short screen the stage
+   is short too, and a card sized for the width did not fit it — at 1280x720 the
+   packs were cut off 20px from the bottom by the stage's own clip, at 1024x640
+   by 33px. Height is in the size now, so the cards shrink when the stage does
+   and the cut never happens. Above about 1500px nothing binds and the card is
+   the same 340px it was. */
+.cf{--cf-card:var(--cf-size,clamp(190px,min(26vw,34vh),340px));
+  position:absolute;inset:0;z-index:3;display:grid;place-items:center;
+  perspective:calc(var(--cf-card) * 3);cursor:grab;outline:none;touch-action:pan-y}
+.cf:active{cursor:grabbing}
+.cf:focus-visible{box-shadow:inset 0 0 0 2px var(--brand)}
+.cf-track{position:relative;width:100%;height:var(--cf-card);transform-style:preserve-3d}
+.cf-card{position:absolute;left:50%;top:0;width:var(--cf-card);aspect-ratio:1;
+  border-radius:22px;overflow:hidden;will-change:transform,opacity;
+  background:linear-gradient(158deg,rgba(255,255,255,.97),rgba(232,242,251,.93));
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 26px 50px rgba(16,32,52,.34), 0 2px 0 rgba(255,255,255,.7) inset;
+  display:grid;place-items:center;padding:calc(var(--cf-card) * .09);cursor:pointer}
+/* sized off the card variable, not percentages: a percentage here
+   resolves against the track, not the card */
+.cf-card img{max-width:calc(var(--cf-card) * .80);max-height:calc(var(--cf-card) * .80);
+  width:auto;height:auto;object-fit:contain;
+  filter:drop-shadow(0 14px 16px rgba(23,50,79,.22));pointer-events:none;user-select:none}
+.cf-card .cf-tag{position:absolute;top:10px;left:12px;font-size:.58rem;font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;color:#fff;background:var(--brand-deep);
+  padding:3px 8px;border-radius:999px}
+/* --brand-deep rather than the card's own --accent: white 10px capitals on the
+   series accents read 2.7 to 3.1:1; the deep blue is 5.7:1 and matches the
+   tag on the grid thumbnails below the shelf. */
+/* On the radial ground the card's own translucency lets the violet through
+   and a white packshot loses its edge against it, so here the glass is
+   solid. */
+body.radial-theme .cf-card{
+  background:linear-gradient(158deg,#fff,#EDF3FB);border-color:rgba(23,50,79,.10)}
+/* the glass reads differently against the void */
+.shelf-stage[data-dark] .cf-card{
+  background:linear-gradient(160deg,rgba(30,38,62,.72),rgba(16,20,38,.68));
+  border-color:rgba(255,255,255,.16);box-shadow:0 26px 54px rgba(0,0,0,.55)}
+@media(prefers-reduced-motion:reduce){.cf-card{transition:none}}
+
+/* ── AURORA BACKDROP (WebGL "Mesh drift" shader) ──────────────────────
+   The default sky. One full-viewport WebGL canvas running the 21st.dev
+   Shader Builder recipe: four colours (deep teal → launch blue → cyan →
+   near-white) advected through a domain-warped fBm field, with the pointer
+   twisting the field locally. Fixed behind the page like the space sky, so
+   it dresses the whole showcase, not just the shelf.
+
+   The CSS gradient underneath is the fallback: if WebGL is unavailable or
+   the shader fails to compile, the canvas is removed and the gradient is
+   what the booth shows — never a blank panel. */
+#shaderBg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;
+  opacity:0;transition:opacity .9s ease;
+  background:radial-gradient(120% 100% at 18% 12%, #12536f 0%, #06283a 48%, #031C26 100%)}
+body.aurora-theme #shaderBg{opacity:1}
+html.aurora-bg{background:#031C26}
+#shaderBg canvas{display:block;width:100%;height:100%}
+/* the shader's bright cyan lobes would eat light text on their own, so a
+   fixed scrim rides on top — dark enough to hold contrast, thin enough that
+   the mesh still reads as motion behind the content */
+/* the fallback sky: only shown when the shader has been withdrawn. Two soft
+   lobes of the same palette on one transform-animated layer — compositor
+   work only, so it stays smooth on the hardware that couldn't manage WebGL */
+#shaderBg .shader-fallback{display:none;position:absolute;inset:-25%;
+  background:
+    radial-gradient(38% 34% at 30% 34%, rgba(90,210,244,.30) 0%, rgba(90,210,244,0) 70%),
+    radial-gradient(34% 30% at 72% 66%, rgba(27,108,168,.34) 0%, rgba(27,108,168,0) 72%),
+    radial-gradient(26% 22% at 62% 22%, rgba(234,249,255,.14) 0%, rgba(234,249,255,0) 74%)}
+body.aurora-static #shaderBg .shader-fallback{display:block;
+  animation:auroraDrift 46s ease-in-out infinite;will-change:transform}
+@keyframes auroraDrift{
+  0%,100%{transform:translate3d(0,0,0) scale(1)}
+  50%{transform:translate3d(3.5%,-2.5%,0) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){
+  body.aurora-static #shaderBg .shader-fallback{animation:none}}
+#shaderBg .shader-scrim{position:absolute;inset:0;display:block;
+  background:
+    radial-gradient(120% 86% at 50% 44%, rgba(2,16,26,0) 40%, rgba(2,16,26,.55) 100%),
+    linear-gradient(180deg, rgba(3,20,32,.46) 0%, rgba(3,20,32,.30) 38%, rgba(3,20,32,.56) 100%)}
+
+/* ── LIGHT BACKDROP ───────────────────────────────────────────────────
+   The supplied background, ported from its Tailwind arbitrary values to
+   plain CSS: white paper ruled in a 6rem x 4rem grid, with one soft glow
+   thrown in from the top right. It is a fixed layer behind the page rather
+   than a wash on one section, so every screen of the showcase stands on the
+   same ground.
+
+   The glow's #d5c5ff is a violet tint; FACERINNA's blue at the same
+   lightness and saturation is #C2E0FF, so the ground reads as the brand's
+   rather than as a stock snippet's.
+
+   The rule is lighter than the snippet's #f0f0f0, and thinner where the
+   screen has the pixels to spare. Half a pixel is a true one-device-pixel
+   hairline on a retina display, but on a 1x screen it antialiases away to
+   nothing, so that only applies above 1.5dppx — the booth's own screen keeps
+   a full pixel, which is as thin as it can draw, and takes the lighter tone
+   on its own. */
+#radialBg{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  opacity:0;transition:opacity .9s ease;background:#fff;
+  background-image:
+    linear-gradient(to right, #f4f6f9 1px, transparent 1px),
+    linear-gradient(to bottom, #f4f6f9 1px, transparent 1px);
+  background-size:6rem 4rem}
+@media (min-resolution:1.5dppx){
+  #radialBg{background-image:
+    linear-gradient(to right, #eaeef4 .5px, transparent .5px),
+    linear-gradient(to bottom, #eaeef4 .5px, transparent .5px)}}
+/* the component's inner div, which the grid has to show through. Bigger and
+   stronger than the snippet's 800px: at 800px it only tinted the right-hand
+   margin and read as an artefact rather than as light. The explicit middle
+   stop is what makes it carry — a straight two-stop fade spends most of its
+   radius almost transparent. */
+#radialBg::after{content:"";position:absolute;inset:0;
+  background:radial-gradient(circle 1400px at 100% 180px,
+    #ABD5F8 0%, rgba(171,213,248,.55) 48%, rgba(171,213,248,0) 100%)}
+body.radial-theme #radialBg{opacity:1}
+html.radial-bg{background:#fff}
+/* the layer sits at z-index:-1, so the body's own fill has to step aside
+   for it — the same thing the dark theme does with --bg */
+body.radial-theme{background:transparent}
+/* the painted section gradients would hide it, exactly as they hide the sky */
+body.radial-theme section,body.radial-theme .hero,body.radial-theme #range,
+body.radial-theme #heroes,body.radial-theme #evidence,body.radial-theme #game,
+body.radial-theme #clinic,body.radial-theme #qrcore,body.radial-theme #contact,
+body.radial-theme .series-slide{background:transparent}
+
+
+/* ── SPACE THEME ──────────────────────────────────────────────────────
+   Selecting Space re-tokenises the page for a dark ground so every piece
+   of text keeps its contrast: surfaces become translucent slate panels the
+   sky shows through, ink inverts, and the section gradients step aside.
+   White text on #0B0B10 is ~18:1; the muted tone is still above 4.5:1. */
+body.space-theme{
+  --bg:transparent;
+  --surface:rgba(20,26,46,.70); --surface-2:rgba(32,40,66,.70);
+  --line:rgba(255,255,255,.16);
+  --ink:#F1F5FB; --ink-2:#C6D4E8; --muted:#9BADC7;
+  --brand-soft:rgba(59,130,246,.24);
+  /* the deep brand navy is an eyebrow colour for white paper; on a dark sky
+     it disappears, so the accent lifts to the light end of the same blue */
+  --brand-deep:#7FC4F2;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.45), 0 4px 14px rgba(0,0,0,.35);
+  --shadow-md:0 12px 34px rgba(0,0,0,.50);
+  --shadow-lg:0 26px 60px rgba(0,0,0,.58);
+  color:var(--ink)}
+/* the painted section gradients would hide the sky */
+body.space-theme section,body.space-theme .hero,body.space-theme #range,
+body.space-theme #heroes,body.space-theme #evidence,body.space-theme #game,
+body.space-theme #clinic,body.space-theme #qrcore,body.space-theme #contact,body.space-theme .series-slide{background:transparent}
+body.space-theme .nav{background:rgba(11,14,26,.78);border-bottom-color:rgba(255,255,255,.10)}
+/* this rule is later in the sheet than the collapse rule and carries the
+   same weight, so the folded bar needs the dark-sky case spelled out or the
+   band stays painted across the top */
+body.space-theme.nav-collapsed .nav{background:transparent;border-bottom-color:transparent}
+body.space-theme .footer{background:rgba(7,9,18,.82)}
+body.space-theme .range-filters.filters-dock{background:rgba(11,14,26,.82);
+  border-bottom-color:rgba(255,255,255,.10)}
+body.space-theme .pres-ctl,body.space-theme .shelf-nav{
+  background:rgba(18,22,40,.86);border-color:rgba(255,255,255,.16);color:#E8EFF9}
+body.space-theme .pres-ctl button{color:#DCE6F5}
+body.space-theme .pres-ctl button:hover{background:rgba(255,255,255,.10)}
+/* panels that hardcode a light fill */
+body.space-theme .knob,body.space-theme .knob--about{background:rgba(232,239,249,.92)}
+body.space-theme .cpanel,body.space-theme .chat-panel{background:#141a2e;color:var(--ink)}
+body.space-theme .thumb h3{color:var(--ink)}
+body.space-theme .series-head{border-bottom-color:rgba(255,255,255,.16)}
+body.space-theme .tag-best{box-shadow:0 4px 10px rgba(0,0,0,.5)}
+/* The wordmark is brand blue and reads fine on dark, but the certification
+   marks are dark artwork made for paper — they get their own light chip
+   rather than being brightened into mush. */
+body.space-theme .nav-trust::before{background:rgba(255,255,255,.22)}
+
+/* backdrop switch */
+.shelf-bg{display:flex;gap:4px;padding:4px;
+  border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.88);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);box-shadow:var(--shadow-sm)}
+.shelf-bg button{min-width:64px;height:38px;padding:0 12px;border:1px solid transparent;border-radius:9px;
+  background:transparent;color:var(--ink-2);font:inherit;font-size:.8rem;font-weight:600;cursor:pointer;
+  transition:background .18s,color .18s}
+.shelf-bg button:hover{background:var(--surface-2)}
+.shelf-bg button[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+#range[data-dark] .shelf-bg{background:rgba(16,18,32,.72);border-color:rgba(255,255,255,.16)}
+#range[data-dark] .shelf-bg button{color:rgba(248,250,252,.72)}
+#range[data-dark] .shelf-bg button:hover{background:rgba(255,255,255,.10)}
+#range[data-dark] .shelf-bg button[aria-pressed="true"]{background:#3B82F6;border-color:#3B82F6;color:#fff}
+#range[data-dark] .shelf-fs{background:rgba(16,18,32,.72);border-color:rgba(255,255,255,.16);color:#F8FAFC}
+@media(max-width:700px){.shelf-bg{top:10px;left:10px}
+  .shelf-bg button{min-width:0;padding:0 10px;height:36px;font-size:.72rem}}
+@media(max-width:700px){.shelf-stage{height:70vh;min-height:420px}.shelf-nav{width:40px;height:40px;font-size:1.25rem}}
+/* 40 + 240 + 40 plus two 18px gaps does not fit a 320px phone, and the 18px
+   it overran was enough to make the whole document scroll sideways. The
+   label has no need of a floor once there is no room for one. */
+@media(max-width:380px){.shelf-controls{gap:10px}.shelf-label{min-width:0;flex:1 1 auto}}
+/* one line, scrolling sideways rather than wrapping to a second row */
+.range-filters{display:flex;gap:9px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;
+  margin-bottom:38px;padding-bottom:4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.range-filters::-webkit-scrollbar{height:0}
+.rf-chip{flex:0 0 auto;white-space:nowrap}
+/* In presentation mode the chips become the deck's series navigation, docked
+   under the header on every slide. It has to be moved out to <body> to do
+   that: a transformed ancestor (the fit wrapper) makes position:fixed
+   resolve against itself instead of the viewport. */
+.range-filters.filters-dock{position:fixed;top:64px;left:0;right:0;z-index:80;margin:0;
+  padding:9px 16px;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(10px);
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--line);box-shadow:0 4px 14px rgba(16,21,13,.06);
+  justify-content:center;transition:padding .25s ease}
+/* Idle collapses the bar down to whichever series is on screen; hovering,
+   tapping or tabbing into it brings the full row back. */
+.range-filters.collapsed .rf-chip:not([aria-pressed="true"]){display:none}
+/* The chips filter the range and nothing else, so they only belong on the
+   range slides. Everywhere else in the deck the bar is simply not there. */
+.range-filters.filters-off{display:none}
+.rf-chip{display:inline-flex;align-items:center;gap:7px;background:var(--surface);border:1.5px solid var(--line);
+  color:var(--ink-2);font-size:.83rem;font-weight:600;padding:8px 16px;border-radius:999px;cursor:pointer;
+  transition:.18s;font-family:'Inter'}
+.rf-chip .rf-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:var(--accent,var(--brand))}
+.rf-chip .rf-n{font-variant-numeric:tabular-nums;opacity:.65;font-weight:500}
+.rf-chip:hover{border-color:var(--brand);color:var(--ink)}
+.rf-chip[aria-pressed="true"]{background:var(--navy);border-color:var(--navy);color:#fff}
+.rf-chip[aria-pressed="true"] .rf-dot{background:#fff}
+.rf-chip[aria-pressed="true"] .rf-n{opacity:.75;color:#fff}
+.series-group{margin-bottom:44px}
+.series-group:last-child{margin-bottom:0}
+.series-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px;padding-bottom:14px;
+  border-bottom:2px solid var(--accent,var(--line))}
+.series-head .sdot{width:11px;height:11px;border-radius:50%;background:var(--accent,var(--brand));flex:0 0 auto;
+  align-self:center}
+.series-head h3{font-size:1.28rem;margin:0;font-weight:600}
+.series-head .scount{font-size:.76rem;color:var(--ink-2);font-weight:600;background:var(--surface-2);
+  padding:3px 10px;border-radius:999px;align-self:center}
+.series-desc{color:var(--ink-2);font-size:.87rem;margin:8px 0 20px}
+/* capped tracks so the widest series (5 products) still lands on one row,
+   and centred so a 2- or 3-product series does not sprawl */
+/* the series slides get a wider stage than the rest of the page so the
+   products can be big and a five-product series still lands on one row */
+.series-slide{--maxw:1400px}
+/* Chrome sizes an auto-fit repeat from the track's MAX, so five 248px tracks
+   demand 1328px of grid; at 1366 there was only 1263 and the fifth product
+   was orphaned onto a row of its own, which made the slide tall enough to
+   force the whole section down to 0.77. A series knows how many products it
+   has, so the column count is stated rather than inferred, and the tracks
+   share whatever width there is. */
+.series-slide .thumb-grid{grid-template-columns:repeat(var(--cols,4),minmax(0,248px))}
+/* align-items:start lines the ART boxes up, so the packs sit at one height
+   across the row. Ending the cards instead lined up the title baselines and
+   let the packs float at different heights whenever one name wrapped to two
+   lines and its neighbour did not. */
+.thumb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,248px));
+  gap:28px 22px;align-items:start;justify-content:center}
+/* The top padding is the badge's band. It is placed at the card's top-right
+   corner, and a wide pack reaches that corner — in a narrow column the two
+   ended up on top of each other. The band keeps the artwork clear of it, and
+   the badge is pulled back out over the gutter so it clears the pack's
+   shoulder rather than sitting on it. */
+.thumb{background:none;border:0;border-radius:0;padding:20px 6px 2px;box-shadow:none;text-align:center;
+  transition:transform .35s var(--ease,ease);cursor:pointer;position:relative;overflow:visible}
+/* Products float on the page rather than sitting in cards: no frame, no
+   plate behind them, and the shadow follows the bottle's own silhouette
+   (drop-shadow reads the alpha) so it looks like it is standing there.
+   Title only — the actives line lives in the clinical sheet a tap away. */
+.thumb:hover{transform:translateY(-10px)}
+.thumb .art{height:300px;display:grid;place-items:center;margin:0 0 16px;border-radius:0;background:none}
+.thumb .art img{max-height:292px;max-width:100%;width:auto;transition:transform .4s var(--ease,ease);
+  filter:drop-shadow(0 22px 20px rgba(23,50,79,.20)) drop-shadow(0 4px 6px rgba(23,50,79,.10))}
+.thumb:hover .art img{transform:translateY(-8px) scale(1.06)}
+.thumb h3{font-size:1.02rem;margin:0;font-weight:600;line-height:1.3;color:var(--ink);
+  overflow-wrap:anywhere}
+/* The series grid states its column count so five products do not orphan one,
+   which is right on a screen but not on a phone: four or five stated columns
+   left each name 69px to live in, it could not break that small, and the
+   overflow let the whole page be dragged sideways. Below 640px the count goes
+   back to two and the names fit. */
+@media(max-width:640px){
+  .series-slide .thumb-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}}
+.thumb .active{display:none}
+/* --brand-deep, not --brand: white 10px capitals on the lighter blue were 3.1:1 */
+.thumb .tag-best{position:absolute;top:0;right:-2px;background:var(--brand-deep);color:#fff;font-size:.6rem;font-weight:700;
+  letter-spacing:.06em;padding:4px 9px;border-radius:999px;box-shadow:0 4px 10px rgba(46,124,190,.4)}
+
+/* HERO PRODUCTS */
+#heroes{background:linear-gradient(180deg,var(--bg),#F2F8FD)}
+#heroProducts{display:grid;grid-template-columns:repeat(2,1fr);gap:24px;--card-h:420px}
+/* A 2x2 grid of 420px cards needs about 1000px of slide height. Below that the
+   deck scales the whole section down to fit — at 1366x768 it landed on 0.61,
+   which left the cards using barely half the screen width. One row of four
+   asks for the height that is actually there, so the section stays at scale. */
+@media(min-width:901px) and (max-height:1000px){
+  #heroProducts{grid-template-columns:repeat(4,1fr);gap:20px}
+  #heroProducts .hp-visual{padding-left:16px;padding-right:16px}
+}
+.hero-prod{position:relative;display:flex;flex-direction:column;justify-content:flex-end;
+  min-height:var(--card-h);border-radius:22px;overflow:hidden;cursor:pointer;outline:none;
+  background:radial-gradient(circle at 50% 32%,#fff,var(--surface-2));
+  border:1px solid var(--line);box-shadow:var(--shadow-md)}
+.hp-visual{position:absolute;inset:0;display:grid;place-items:center;padding:34px 22px calc(var(--peek,106px) + 12px)}
+.hp-visual img{height:min(220px, calc(var(--card-h) - var(--peek,106px) - 46px));width:auto;max-width:100%;filter:drop-shadow(0 20px 26px rgba(23,50,79,.2));
+  transition:transform .4s cubic-bezier(.22,1,.36,1)}
+.hero-prod.open .hp-visual img{transform:translateY(-12px) scale(1.03)}
+.hp-rank{position:absolute;top:16px;left:18px;font-family:'Fraunces';font-weight:700;font-size:2rem;color:var(--brand-soft);z-index:2}
+.hp-drawer{position:relative;z-index:3;background:var(--surface);border-top:1px solid var(--line);
+  border-radius:22px 22px 0 0;box-shadow:0 -14px 26px rgba(23,50,79,.1);
+  padding:14px 22px 20px;transform:translateY(max(0px, calc(100% - var(--peek,106px))));
+  transition:transform .45s cubic-bezier(.22,1,.36,1)}
+.hero-prod.open .hp-drawer{transform:translateY(0)}
+.hp-drag{width:34px;height:4px;border-radius:99px;background:var(--line);margin:0 auto 12px}
+.hp-peek .sub{color:var(--teal-deep);font-weight:600;font-size:.76rem;letter-spacing:.03em;
+  text-transform:uppercase;line-height:1.35;min-height:calc(var(--sub-lines,1) * 1.35em)}
+.hp-peek h3{margin:.15rem 0 0;font-size:1.15rem;line-height:1.3;min-height:calc(var(--title-lines,1) * 1.3em)}
+.hp-body{max-height:0;opacity:0;overflow:hidden;transition:max-height .45s ease,opacity .3s ease}
+.hero-prod.open .hp-body{max-height:var(--body-max,480px);opacity:1;margin-top:12px}
+.hp-body p{color:var(--ink-2);margin:0 0 12px;font-size:.9rem;line-height:1.5}
+@media (hover:hover) and (pointer:fine){
+  .hero-prod:hover .hp-visual img,.hero-prod:focus-within .hp-visual img{transform:translateY(-12px) scale(1.03)}
+  .hero-prod:hover .hp-drawer,.hero-prod:focus-within .hp-drawer{transform:translateY(0)}
+  .hero-prod:hover .hp-body,.hero-prod:focus-within .hp-body{max-height:var(--body-max,480px);opacity:1;margin-top:12px}
+}
+.kmsg{margin:12px 0 0;padding:12px 16px;border-left:4px solid var(--brand);background:var(--surface-2);
+  border-radius:0 14px 14px 0;font-size:.86rem;color:var(--ink-2);font-style:italic;line-height:1.5}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.chip{background:var(--surface-2);border:1px solid var(--brand-soft);color:var(--brand-deep);font-size:.76rem;font-weight:600;padding:6px 12px;border-radius:999px}
+.hp-benefits{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.hp-benefits div{display:flex;align-items:center;gap:8px;font-size:.83rem;color:var(--ink)}
+.hp-benefits .tick{color:var(--teal);flex:0 0 auto}
+
+/* EVIDENCE */
+#evidence{background:linear-gradient(180deg,#F2F8FD,#EDF3FB)}
+.clin-note{display:inline-flex;align-items:center;gap:8px;background:#FFF7E6;border:1px solid #F0D9A0;color:#8A6417;
+  font-size:.78rem;font-weight:500;padding:7px 14px;border-radius:999px;margin-bottom:22px}
+.ev-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:26px;align-items:center}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--shadow-sm)}
+.card h3{font-size:1.15rem;margin:0 0 4px}
+.card .cap{font-size:.82rem;color:var(--muted);margin-bottom:16px}
+/* before/after slider */
+.ba{--w:min(360px,100%);width:var(--w);position:relative;aspect-ratio:330/360;border-radius:16px;overflow:hidden;
+  user-select:none;touch-action:none;margin:6px auto 4px;box-shadow:var(--shadow-md);cursor:ew-resize}
+.ba .layer{position:absolute;inset:0;height:100%}
+.ba .layer img{width:var(--w);height:100%;object-fit:cover;display:block}
+.ba .top{overflow:hidden;width:50%;z-index:2;border-right:2px solid #fff}
+.ba .lbl{position:absolute;bottom:12px;font-size:.7rem;font-weight:700;letter-spacing:.04em;color:#fff;
+  background:rgba(23,50,79,.62);padding:4px 10px;border-radius:999px;z-index:3}
+.ba .lbl.l{left:12px}.ba .lbl.r{right:12px}
+.ba .handle{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#fff;z-index:4;transform:translateX(-1px)}
+.ba .handle::after{content:"⟺";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  width:34px;height:34px;background:#fff;border-radius:50%;display:grid;place-items:center;color:var(--brand-deep);
+  font-size:.8rem;box-shadow:var(--shadow-md)}
+.ba-cap{text-align:center;font-size:.82rem;color:var(--ink-2);margin-top:6px}
+/* evidence cards */
+.ev-cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ev-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow-sm);
+  transition:transform .25s,box-shadow .25s}
+.ev-card:hover{transform:translateY(-4px);box-shadow:var(--shadow-md)}
+.ev-card .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;margin-bottom:11px;color:#fff}
+.ev-card h4{margin:0 0 3px;font-size:.98rem;font-weight:700;font-family:'Inter'}
+.ev-card p{margin:0;font-size:.82rem;color:var(--ink-2);line-height:1.5}
+
+/* CONTACT -- vanilla port of the 21st.dev "contact-with-globe" component.
+   Motion's fade-ups are the page's own .reveal; the shadcn Button is .btn;
+   the d3 globe is a canvas drawn from a border mesh carried in the file. */
+#contact{background:linear-gradient(180deg,#FFF,#EFF5FA)}
+.ct-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;max-width:64rem;margin:0 auto;align-items:start}
+.ct-side h3,.ct-card h3{font-family:'Inter';font-weight:700;font-size:1.2rem;margin:0 0 4px;color:var(--ink)}
+.ct-side>p,.ct-card>p{margin:0;font-size:.9rem;color:var(--ink-2);line-height:1.55;max-width:24rem}
+.ct-links{list-style:none;margin:22px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.ct-links a,.ct-links .ct-addr{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;
+  font-size:.92rem;color:var(--ink-2);text-decoration:none;transition:color .2s}
+.ct-links a:hover{color:var(--ink)}
+.ct-ic{width:34px;height:34px;flex:none;border-radius:10px;display:grid;place-items:center;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--muted);transition:all .2s}
+.ct-ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ct-links a:hover .ct-ic{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-deep)}
+.ct-links span:last-child{min-width:0;overflow-wrap:anywhere}
+/* the globe rises out of the column: only its upper part shows, and the
+   lower edge fades out, as in the original's h-52 window. A mask rather than
+   a painted gradient, so it fades into whichever backdrop theme is on. */
+.ct-globe{position:relative;margin-top:18px;aspect-ratio:1/.62;overflow:hidden;color:var(--brand-deep);
+  -webkit-mask-image:linear-gradient(to bottom,#000 55%,transparent);
+          mask-image:linear-gradient(to bottom,#000 55%,transparent)}
+.ct-globe canvas{position:absolute;top:0;left:0;width:100%;aspect-ratio:1;display:block;
+  cursor:grab;touch-action:pan-y;opacity:0;transition:opacity 1s}
+.ct-globe canvas.on{opacity:1}
+.ct-globe canvas.drag{cursor:grabbing}
+.ct-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:30px;
+  box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:18px}
+.ct-dots{height:14px;background-image:radial-gradient(circle,currentColor .8px,transparent .8px);
+  background-size:6px 100%;color:var(--muted);opacity:.7;
+  -webkit-mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent);
+          mask-image:linear-gradient(to right,transparent,#000 10%,#000 90%,transparent)}
+.ct-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ct-f{display:flex;flex-direction:column;gap:7px;min-width:0}
+.ct-f label{font-family:'Inter';font-size:.7rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.ct-f input,.ct-f textarea{width:100%;box-sizing:border-box;font:inherit;font-size:.92rem;color:var(--ink);
+  background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;outline:none;
+  transition:border-color .2s,box-shadow .2s}
+.ct-f textarea{resize:vertical;min-height:112px}
+.ct-f input::placeholder,.ct-f textarea::placeholder{color:var(--muted);opacity:.8}
+.ct-f input:focus,.ct-f textarea:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.ct-send{align-self:flex-start}
+.ct-send svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.ct-send:hover svg{transform:translateX(4px)}
+.ct-note{margin:0;font-size:.78rem;color:var(--muted);line-height:1.5}
+.ct-note a{color:inherit;display:inline-block;padding:6px 0;margin:-6px 0}
+.ct-status{margin:0;font-size:.85rem;color:var(--brand-deep);min-height:1.2em}
+@media (max-width:900px){.ct-grid{grid-template-columns:minmax(0,1fr)}.ct-side>p{max-width:none}}
+@media (max-width:560px){.ct-row{grid-template-columns:minmax(0,1fr)}.ct-card{padding:22px}}
+
+/* GAME */
+#game{background:linear-gradient(180deg,#EDF3FB,#FFF)}
+.game-shell{background:linear-gradient(150deg,var(--navy),#1F4A75);border-radius:28px;padding:6px;box-shadow:var(--shadow-lg);position:relative;overflow:hidden}
+.game-inner{background:var(--surface);border-radius:24px;padding:36px;position:relative;overflow:hidden;min-height:430px}
+.game-glow{position:absolute;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(72,152,216,.18),transparent 70%);top:-90px;right:-60px;pointer-events:none;
+  animation:glowDrift 9s ease-in-out infinite}
+@keyframes glowDrift{0%,100%{transform:translate(0,0) scale(1);opacity:.9}50%{transform:translate(-26px,20px) scale(1.15);opacity:1}}
+.game-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.game-head .t{font-family:'Fraunces';font-weight:600;font-size:1.5rem}
+.game-meta{display:flex;gap:12px;align-items:center}
+.pill{background:var(--surface-2);border:1px solid var(--line);border-radius:999px;padding:7px 15px;font-size:.82rem;font-weight:600}
+.pill .k{color:var(--brand-deep)}
+.progress{height:7px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-bottom:24px}
+.progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--brand),var(--teal));width:0;transition:width .4s;border-radius:999px}
+.q-text{font-family:'Fraunces';font-weight:600;font-size:1.32rem;margin-bottom:6px;text-wrap:balance}
+.q-sub{color:var(--ink-2);font-size:.9rem;margin-bottom:22px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.opt{text-align:left;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:16px 18px;cursor:pointer;
+  font-size:.94rem;font-weight:500;color:var(--ink);transition:.2s;display:flex;align-items:center;gap:12px}
+.opt:hover:not(.locked){border-color:var(--brand);transform:translateY(-3px);box-shadow:var(--shadow-md)}
+.opt .k{width:30px;height:30px;border-radius:8px;background:var(--surface-2);display:grid;place-items:center;font-weight:700;color:var(--brand-deep);flex:0 0 auto}
+.opt.correct{border-color:var(--teal);background:#E9FBF7}
+.opt.correct .k{background:var(--teal);color:#fff}
+.opt.wrong{border-color:#E06A6A;background:#FDECEC}
+.opt.wrong .k{background:#E06A6A;color:#fff}
+.opt.locked{cursor:default}
+.feedback{margin-top:18px;font-size:.9rem;padding:14px 16px;border-radius:14px;display:none}
+.feedback.show{display:block}
+.feedback.good{background:#E9FBF7;color:var(--teal-deep);border:1px solid #B7EDE6}
+.feedback.bad{background:#FDECEC;color:#B5433F;border:1px solid #F3C9C9}
+.game-actions{margin-top:22px;display:flex;justify-content:flex-end;gap:12px}
+.game-start{text-align:center;padding:24px 0}
+.game-icon-wrap{position:relative;display:grid;place-items:center;width:88px;height:88px;margin:0 auto}
+.game-icon-ring{position:absolute;inset:0;border-radius:50%;border:2px solid var(--brand-soft);
+  animation:iconPulse 2.6s ease-out infinite}
+.game-icon-ring::after{content:"";position:absolute;inset:0;border-radius:50%;border:2px solid var(--brand-soft);
+  animation:iconPulse 2.6s ease-out infinite;animation-delay:1.3s}
+@keyframes iconPulse{0%{transform:scale(.7);opacity:.8}100%{transform:scale(1.7);opacity:0}}
+.game-icon{font-size:2.6rem;position:relative;z-index:1;display:inline-block;animation:iconFloat 3.6s ease-in-out infinite}
+@keyframes iconFloat{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
+.game-start h3{font-size:1.8rem;margin:.6rem 0 .4rem}
+.game-start p{color:var(--ink-2);max-width:31rem;margin:0 auto 22px}
+.game-start .btn-primary{position:relative;overflow:hidden}
+.game-start .btn-primary::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;
+  background:linear-gradient(115deg,transparent,rgba(255,255,255,.6),transparent);
+  transform:skewX(-20deg);animation:btnShimmer 3.4s ease-in-out infinite}
+@keyframes btnShimmer{0%{left:-60%}55%,100%{left:130%}}
+.result{text-align:center;display:none}
+.result.show{display:block}
+.result .score-ring{width:150px;height:150px;margin:0 auto 12px;position:relative}
+.result .score-ring .num{position:absolute;inset:0;display:grid;place-items:center;font-family:'Fraunces';font-weight:700;font-size:2.4rem;color:var(--navy)}
+.result h3{font-size:1.9rem;margin:.3rem 0}
+.result p{color:var(--ink-2);max-width:32rem;margin:0 auto 14px}
+.prize{display:inline-flex;flex-direction:column;gap:4px;align-items:center;background:linear-gradient(150deg,var(--brand-soft),#FFF);
+  border:1.5px dashed var(--brand);border-radius:18px;padding:18px 30px;margin:10px 0 20px}
+.prize .big{font-family:'Fraunces';font-weight:700;font-size:1.3rem;color:var(--brand-deep)}
+.prize .sm{font-size:.8rem;color:var(--ink-2)}
+.confetti{position:absolute;top:-10px;width:9px;height:14px;opacity:.9;will-change:transform;z-index:8;border-radius:2px}
+
+/* CLINICAL MODAL */
+.cmodal{position:fixed;inset:0;z-index:100;display:none}
+.cmodal.open{display:block}
+.cmodal .backdrop{position:absolute;inset:0;background:rgba(13,32,52,.55);backdrop-filter:blur(6px)}
+.cpanel{position:relative;max-width:780px;margin:4vh auto;max-height:92vh;overflow-y:auto;
+  background:var(--surface);border-radius:24px;box-shadow:var(--shadow-lg);padding:30px;
+  animation:cpop .3s cubic-bezier(.2,.7,.3,1.1)}
+@keyframes cpop{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+.cclose{position:sticky;top:0;float:right;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);
+  background:var(--surface);cursor:pointer;font-size:1.05rem;color:var(--ink-2);z-index:5;box-shadow:var(--shadow-sm)}
+.cclose:hover{color:var(--brand-deep);border-color:var(--brand)}
+/* The question mark beside the games heading, and the panel behind it. The
+   panel arrives from the booth script and is built from text nodes, so these
+   are the only shapes it can take. */
+.ghelp{appearance:none;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;
+  margin-left:.42em;width:1.15em;height:1.15em;min-width:28px;min-height:28px;padding:0;
+  border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--brand-deep);
+  font:inherit;font-size:max(15px,.44em);font-weight:800;line-height:1;cursor:pointer;
+  box-shadow:var(--shadow-sm);transition:background .2s,color .2s,border-color .2s,transform .2s}
+.ghelp:hover,.ghelp:focus-visible{background:var(--brand);border-color:var(--brand);color:#fff;transform:scale(1.09)}
+.guide-panel{max-width:660px}
+.guide-panel .g-top{margin:0 0 16px}
+.guide-panel .g-top h3{margin:0;font-size:clamp(20px,3.4vw,26px)}
+.guide-panel .g-top .g-who{margin:4px 0 0;font-size:12.5px;color:var(--ink-2);font-weight:600}
+.guide-panel h4{margin:22px 0 8px;font-size:16px;color:var(--brand-deep);letter-spacing:-.01em}
+.guide-panel h4:first-child{margin-top:0}
+.guide-panel p{margin:0 0 10px;font-size:14.5px;line-height:1.62;color:var(--ink-2)}
+.guide-panel ol,.guide-panel ul{margin:0 0 12px;padding-left:22px}
+.guide-panel li{font-size:14.5px;line-height:1.6;color:var(--ink-2);margin-bottom:6px}
+.guide-panel b{color:var(--ink)}
+.g-note{background:var(--surface-2);border-left:3px solid var(--brand);border-radius:0 12px 12px 0;
+  padding:11px 14px;margin:0 0 14px;font-size:13.5px;line-height:1.55;color:var(--ink-2);font-weight:600}
+.g-tablewrap{overflow-x:auto;margin:0 0 14px}
+.guide-panel table{border-collapse:collapse;width:100%;font-size:13.5px}
+.guide-panel th,.guide-panel td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);
+  color:var(--ink-2);line-height:1.45}
+.guide-panel th{font-weight:800;color:var(--ink);white-space:nowrap}
+.iq-board{margin:14px auto 0;max-width:340px;font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.iq-board form{display:flex;gap:8px;margin-top:8px}
+.iq-board input{flex:1;min-width:0;appearance:none;padding:10px 12px;border:1px solid var(--line);
+  border-radius:10px;font:inherit;font-size:16px;background:var(--surface);color:var(--ink)}
+.iq-board button{appearance:none;border:0;border-radius:10px;padding:10px 16px;font:inherit;
+  font-size:14px;font-weight:800;cursor:pointer;background:var(--brand);color:#fff}
+.iq-board button[disabled]{opacity:.6;cursor:default}
+.g-gate{text-align:center;padding:14px 4px}
+.g-form{display:flex;flex-direction:column;gap:10px;max-width:300px;margin:0 auto}
+.g-in{appearance:none;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;
+  font:inherit;font-size:16px;background:var(--surface);color:var(--ink)}
+.g-in:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+.g-off{display:none}
+.g-form input[inputmode="numeric"]{letter-spacing:.42em;text-align:center;font-weight:800}
+.g-say{margin:12px auto 0;max-width:340px;font-size:13px;line-height:1.5}
+.g-gate h3{margin:0 0 8px;font-size:20px}
+.g-gate p{margin:0 auto 14px;max-width:380px}
+.g-bad{color:#b3342a}
+@media (max-width:640px){.cpanel.guide-panel{margin:3vh 12px;padding:24px 18px}}
+.chead{display:flex;gap:22px;align-items:center;margin-bottom:20px}
+.chead .cimg{flex:0 0 128px;height:150px;display:grid;place-items:center;border-radius:16px;
+  background:radial-gradient(circle at 50% 35%,#fff,var(--surface-2))}
+.chead .cimg img{max-height:132px;width:auto;filter:drop-shadow(0 10px 14px rgba(23,50,79,.2))}
+.chead .cat{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal-deep)}
+.chead h3{font-size:1.32rem;margin:.15rem 0 .3rem}
+.chead .active{font-size:.85rem;color:var(--ink-2)}
+.study{border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin-bottom:14px;background:linear-gradient(180deg,#FDFEFF,var(--surface))}
+.study .st-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.study .st-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;flex:0 0 auto;font-size:.85rem}
+.study h4{margin:0;font-size:.98rem;font-family:'Inter';font-weight:700}
+.study .st-sub{font-size:.76rem;color:var(--muted)}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:10px 0 4px}
+.stat-box{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.stat-box .v{font-family:'Fraunces';font-weight:700;font-size:1.22rem;color:var(--brand-deep);font-variant-numeric:tabular-nums}
+.stat-box .l{font-size:.72rem;color:var(--ink-2);margin-top:2px;line-height:1.35}
+.mbars{display:flex;flex-direction:column;gap:9px;margin:12px 0 4px}
+.mbar{display:grid;grid-template-columns:172px 1fr 74px;align-items:center;gap:10px;font-size:.82rem}
+.mbar .mtrack{height:12px;background:var(--surface-2);border-radius:999px;overflow:hidden}
+.mbar .mfill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--brand),var(--brand-deep));width:0;transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.mbar .mval{font-weight:700;color:var(--brand-deep);text-align:right;font-variant-numeric:tabular-nums}
+.tp-row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 4px}
+.tp{background:#E9FBF7;border:1px solid #B7EDE6;color:var(--teal-deep);border-radius:12px;padding:8px 14px;text-align:center;font-size:.78rem;font-weight:600}
+.tp b{display:block;font-size:.92rem}
+.rep{font-size:.72rem;color:var(--muted);margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.se-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.se{background:var(--brand-soft);color:var(--brand-deep);border-radius:999px;padding:6px 13px;font-size:.76rem;font-weight:600}
+.ingr{border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:18px;background:linear-gradient(180deg,#FDFEFF,var(--surface))}
+.ingr-lbl{font-size:.68rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--teal-deep);margin-top:12px}
+.ingr-list{font-size:.78rem;line-height:1.55;color:var(--ink-2);margin:4px 0 0;overflow-wrap:anywhere}
+.spf-compare{display:flex;flex-direction:column;gap:8px;margin:12px 0 2px}
+.spf-row{display:grid;grid-template-columns:150px 1fr 60px;gap:10px;align-items:center;font-size:.82rem}
+.spf-row .strack{height:14px;background:var(--surface-2);border-radius:999px;overflow:hidden}
+.spf-row .sfill{height:100%;border-radius:999px}
+.thumb .hint{font-size:.7rem;color:var(--muted);margin-top:8px}
+/* evidence metric row */
+.metric-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin:6px 0 26px}
+.metric{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px 16px;text-align:center;box-shadow:var(--shadow-sm)}
+.metric .big{font-family:'Fraunces';font-weight:700;font-size:1.9rem;color:var(--brand-deep);line-height:1;font-variant-numeric:tabular-nums}
+.metric .lbl{font-size:.8rem;color:var(--ink);margin-top:6px;font-weight:600}
+.metric .sub{font-size:.68rem;color:var(--muted);margin-top:3px;line-height:1.4}
+@media(max-width:900px){.metric-row{grid-template-columns:1fr 1fr}.chead{flex-direction:column;text-align:center}.mbar{grid-template-columns:120px 1fr 64px}}
+
+/* CLINIC ACTIVATION + QR CORE */
+#clinic{background:linear-gradient(180deg,#FFF,#F2F8FD)}
+.pillars{display:grid;grid-template-columns:1.15fr .85fr;gap:22px}
+.pillar{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:26px;box-shadow:var(--shadow-md)}
+.pillar-tag{display:inline-block;background:linear-gradient(135deg,var(--brand),var(--brand-deep));color:#fff;
+  font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;border-radius:999px;padding:8px 18px;margin-bottom:10px}
+.pillar-sub{color:var(--ink-2);font-size:.92rem;margin:.2rem 0 18px}
+.pitem{display:flex;gap:14px;margin-bottom:16px}
+.pitem .sn{flex:0 0 auto;width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,var(--brand),var(--brand-deep));
+  color:#fff;font-family:'Fraunces';font-weight:700;font-size:1.1rem;display:grid;place-items:center}
+.pitem h4{margin:2px 0 4px;font-size:.98rem;font-family:'Inter';font-weight:700}
+.pitem p{margin:0;font-size:.84rem;color:var(--ink-2);line-height:1.55}
+.offer{margin-top:20px;background:linear-gradient(150deg,var(--brand-soft),#FFF);border:1.5px dashed var(--brand);
+  border-radius:18px;padding:20px;text-align:center}
+.offer-eyebrow{font-size:.74rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--brand-deep)}
+.offer-worth{font-size:1.05rem;color:var(--ink);margin-top:8px}
+.offer-worth b{font-family:'Fraunces';font-size:2rem;color:var(--brand-deep)}
+.offer-worth span{color:var(--muted)}
+@media(max-width:900px){.pillars{grid-template-columns:1fr}.values{grid-template-columns:1fr 1fr}}
+#qrcore{background:linear-gradient(180deg,#F2F8FD,#FFF)}
+.qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,340px));gap:24px;justify-content:center}
+.qr-card{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:26px;text-align:center;box-shadow:var(--shadow-md)}
+.qr-card h4{margin:16px 0 6px;font-size:1.05rem;font-family:'Inter';font-weight:700}
+.qr-link{display:inline-block;padding:8px 2px;font-weight:700;color:var(--brand-deep);text-decoration:none;border-bottom:1px solid currentColor}
+.qr-link:hover,.qr-link:focus-visible{color:var(--navy)}
+.qr-card p{margin:0;font-size:.84rem;color:var(--ink-2);line-height:1.5}
+.qr-slot{width:min(210px,100%);aspect-ratio:1;height:auto;margin:0 auto;border-radius:16px;display:grid;place-items:center;background:#fff;
+  border:1px solid var(--line);overflow:hidden}
+.qr-slot img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+/* The code itself is the way in, not just the words under it. A QR is useless
+   to the person already holding the screen, and on a phone the obvious thing
+   to press is the big square -- so pressing it does what scanning it would.
+   Out of the tab order and hidden from screen readers on purpose: the visible
+   link below goes to the same place, and one destination should not be two
+   stops. */
+.qr-tap{display:block;width:100%;height:100%;border-radius:inherit;
+  -webkit-tap-highlight-color:transparent;transition:transform .12s ease}
+.qr-tap:active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){.qr-tap{transition:none}.qr-tap:active{transform:none}}
+.qr-slot.pending{border:2px dashed var(--brand);background:var(--surface-2);font-size:.78rem;color:var(--ink-2);padding:18px;line-height:1.5}
+@media(max-width:900px){.qr-grid{grid-template-columns:1fr}}
+
+
+/* FLYER STRIP + LIGHTBOX */
+/* One column again, and the sheet gets the full width: title above it,
+   description under it, and the two actions floating on the brochure itself
+   rather than sitting in a row of their own. */
+.flyer-strip{background:var(--surface);border:1px solid var(--line);border-radius:22px;
+  padding:16px;box-shadow:var(--shadow-md);margin-bottom:26px;text-align:center}
+.flyer-head{margin-bottom:10px}
+.flyer-head h4{margin:.3rem 0 0;font-size:1.15rem;font-family:'Inter';font-weight:700}
+/* the buttons are positioned against this, not against the image: the image
+   scales a touch on hover and the buttons must not travel with it */
+/* Sized so the whole section lands on one screen. The sheet is 1755x1242, so
+   width = height x 1.413; capping the WIDTH keeps the ratio exact and the
+   sheet hugging its own edges, where a max-height on the image would have
+   letterboxed it inside a box that stayed full width.
+   Everything around the brochure — section padding, head, strip head,
+   description and giveaway — is what the sheet has to share the screen with,
+   so the sheet gets whatever the viewport has left over that (--flyer-oh),
+   and never more than 60vh. It grows on a tall screen and gives way on a
+   short one, instead of a fixed cap that fits one window and overflows the
+   next. The overhead is a variable because a short screen compacts the
+   furniture and hands the difference straight back to the brochure. */
+/* Nothing sits on the artwork at all now. The frame IS the sheet — rounded,
+   clipped, bordered — and the giveaway card and the two actions are ordinary
+   flow below it, so the print is untouched end to end. The positioning
+   wrapper that used to hold an overlay went with the overlay. */
+.flyer-frame{position:relative;margin-inline:auto;border-radius:14px;overflow:hidden;
+  border:1px solid var(--line);box-shadow:var(--shadow-sm);background:#fff;
+  width:100%;max-width:min(96vh, calc((100vh - var(--flyer-oh)) * 1.413))}
+/* Off the deck, none of that applies. A scrolling page has no one screen to
+   fit into, so sizing the sheet by viewport height was deck thinking in the
+   wrong place — and it cost the brochure most of its width: 608px inside a
+   1132px card at 1440, 473px at 1280, both SMALLER than the same sheet gets
+   on the slide, which actually does have to fit. This is a dense gatefold
+   whose benefit list and fine print are the point, so it takes the width it
+   is given and the section is simply taller. A phone was already doing this,
+   because min(96vh, …) resolves past 100% on a narrow screen; this is the
+   desktop catching up rather than a new idea. */
+body:not(.slides) .flyer-frame{max-width:100%}
+/* The session poster, laid out like the brochure above it but portrait
+   (960x1200): full width on a phone, capped on a desk so it does not run to
+   1400px tall, and on the slide sized by the height left over the furniture,
+   at its own 0.8 ratio. */
+#talk .sec-head{margin-bottom:20px}
+#talk .sec-head h2{font-size:clamp(1.4rem,2.2vw,1.85rem);margin:.35rem 0 .3rem}
+#talk .sec-head p{font-size:.94rem}
+#talk{--flyer-oh:300px}
+body:not(.slides) #talk .flyer-frame{max-width:min(100%, 620px)}
+body.slides #talk .flyer-frame{max-width:min(100%, calc((100vh - var(--flyer-oh)) * 0.8))}
+@media(min-width:901px){
+  body.slides #talk .flyer-strip{
+    display:grid;align-items:start;
+    grid-template-columns:minmax(0,1fr) minmax(210px,280px);
+    grid-template-rows:auto auto 1fr;
+    grid-template-areas:"frame head" "frame below" "frame note";
+    column-gap:clamp(16px,2vw,28px)}
+  body.slides #talk .flyer-head{grid-area:head;margin:0 0 10px;text-align:left}
+  body.slides #talk .flyer-frame{grid-area:frame;margin-inline:auto}
+  body.slides #talk .flyer-below{grid-area:below;flex-direction:column;align-items:stretch;margin-top:0}
+  body.slides #talk .flyer-note{grid-area:note;margin:12px 0 0;max-width:none;text-align:left}
+  body.slides #talk{--flyer-oh:200px}
+}
+/* the folded sheet shown whole — height:auto on its own 1.413 ratio, so all
+   three panels are on screen rather than a crop of the first one */
+.flyer-thumb{width:100%;height:auto;display:block;cursor:zoom-in;
+  transition:transform .25s}
+.flyer-frame:hover .flyer-thumb{transform:scale(1.015)}
+/* the giveaway and the two actions under the brochure. Side by side wherever
+   there is width for it: stacked, the pair charge the section ~55px more
+   height, and at this section's 1.413 ratio that is ~78px off the brochure. */
+.flyer-below{display:flex;flex-direction:column;align-items:center;
+  gap:clamp(8px,1.4vh,14px);margin-top:clamp(10px,1.7vh,16px)}
+@media(min-width:901px){
+  .flyer-below{flex-direction:row;justify-content:center;align-items:center;
+    gap:clamp(12px,2vw,24px);flex-wrap:wrap}
+}
+.flyer-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+/* a document's Sign button carries its title: it may wrap, never push the page wider */
+.flyer-actions .doc-sign-btn{max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center}
+/* In the deck the brochure was competing with its own furniture for height:
+   the strip head, the giveaway card, the two buttons and the note all stacked
+   under it, and the sheet only gets what is left over (--flyer-oh). Beside it
+   instead of under it — the slide has width to spare, the sheet does not have
+   height to spare — and the overhead collapses to the section head alone. */
+@media(min-width:901px){
+  body.slides #clinic .flyer-strip{
+    display:grid;align-items:start;
+    grid-template-columns:minmax(0,1fr) minmax(210px,250px);
+    grid-template-rows:auto auto 1fr;
+    grid-template-areas:"frame head" "frame below" "frame note";
+    column-gap:clamp(16px,2vw,28px)}
+  body.slides #clinic .flyer-head{grid-area:head;margin:0 0 10px}
+  body.slides #clinic .flyer-frame{grid-area:frame}
+  body.slides #clinic .flyer-below{grid-area:below;flex-direction:column;
+    align-items:stretch;margin-top:0}
+  body.slides #clinic .flyer-below .offer{max-width:none}
+  body.slides #clinic .flyer-note{grid-area:note;margin:12px 0 0;max-width:none}
+  /* the strapline is in the brochure itself; on the slide it was costing the
+     sheet ~50px of height to repeat it */
+  body.slides #clinic .sec-head{margin-bottom:10px}
+  body.slides #clinic .sec-head p{display:none}
+  /* the furniture no longer sits under the sheet, so the sheet stops paying
+     for it: what is left above it is the section head and the strip padding */
+  body.slides #clinic{--flyer-oh:260px}
+}
+/* sized off the viewport's height like everything else in this section, so a
+   short screen spends its pixels on the brochure rather than on the buttons */
+.flyer-actions .btn{padding:clamp(6px,1vh,10px) clamp(12px,2vh,22px);
+  font-size:clamp(.72rem,1.35vh,.86rem)}
+.flyer-note{margin:12px auto 0;max-width:52rem;font-size:.86rem;color:var(--ink-2)}
+/* back on the strip's own surface, so it goes back to the flat brand tint it
+   had before it was ever put over the print */
+.flyer-below .offer{margin:0;width:100%;max-width:520px;
+  padding:clamp(8px,1.5vh,14px) clamp(14px,2.4vh,22px)}
+.flyer-below .offer-eyebrow{font-size:clamp(.6rem,1.05vh,.72rem)}
+.flyer-below .offer-worth{font-size:clamp(.86rem,1.7vh,1.05rem)}
+.flyer-below .offer-worth b{font-size:clamp(1.05rem,2.3vh,1.5rem)}
+.flyer-below .offer .btn{padding:clamp(6px,1vh,10px) clamp(14px,2vh,22px);
+  font-size:clamp(.72rem,1.35vh,.86rem);margin-top:clamp(5px,.9vh,10px)}
+@media(max-width:900px){
+  .flyer-strip{padding:18px}
+  .flyer-frame{max-width:100%}
+  .flyer-below .offer{max-width:none}
+  .flyer-frame::after{display:none}
+}
+
+
+/* ── DOCUMENT GALLERY — card fan ──────────────────────────────────────
+   The card-fan component's layout: cards stacked on one spot, each rotated,
+   scaled and offset onto its slot in the fan, with the middle card upright
+   and full size. Its GSAP tweens are CSS transitions here — the page ships
+   as one self-contained file with no bundler, and every property the fan
+   animates (transform, opacity) is one the compositor handles on its own,
+   so nothing has to be pulled off a CDN to make it move.
+
+   Card proportions are A4, not the component's 4:7, because these cards
+   show the first page of a real document: at 4:7 object-cover would slice
+   the top and bottom off every page. */
+.fan-wrap{margin-top:26px}
+.fan-layout{--fan-card:clamp(150px,19vw,270px);
+  position:relative;display:flex;justify-content:center;align-items:center;
+  width:100%;height:calc(var(--fan-card) * 1.68 + 4rem);margin:0 auto;
+  perspective:1600px}
+.fan-card{position:absolute;left:50%;top:50%;width:var(--fan-card);
+  aspect-ratio:1 / 1.414;margin-left:calc(var(--fan-card) / -2);
+  margin-top:calc(var(--fan-card) * -0.707);
+  border-radius:14px;overflow:hidden;background:#fff;
+  border:1px solid rgba(16,40,66,.12);
+  box-shadow:0 18px 40px rgba(16,32,52,.26), 0 2px 6px rgba(16,32,52,.12);
+  text-decoration:none;color:inherit;cursor:pointer;opacity:0;
+  transform-origin:50% 118%;   /* pivot below the card, so they fan like a hand */
+  will-change:transform,opacity;
+  transition:transform .62s cubic-bezier(.22,1.15,.36,1), opacity .45s ease}
+.fan-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  display:block}
+/* the document's name, printed on the card */
+.fan-cap{position:absolute;left:0;right:0;bottom:0;padding:12px 13px 11px;color:#fff;
+  background:linear-gradient(to top, rgba(6,20,34,.94) 0%, rgba(6,20,34,.74) 52%, rgba(6,20,34,0) 100%)}
+/* clamped so a long title or a long meta line can never run off the bottom
+   of the card, whatever gets added to the library later */
+.fan-cap b{display:block;font-family:'Fraunces',serif;font-weight:600;
+  font-size:clamp(.74rem,1.05vw,.94rem);line-height:1.22;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fan-cap i{margin-top:4px;font-style:normal;font-weight:500;
+  font-size:clamp(.56rem,.72vw,.68rem);letter-spacing:.05em;opacity:.76;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fan-open{position:absolute;top:10px;right:10px;padding:4px 9px;border-radius:999px;
+  background:rgba(255,255,255,.9);color:var(--brand-deep);
+  font-size:.6rem;font-weight:700;letter-spacing:.1em}
+/* controls, only shown once the fan has more cards than it can hold */
+.fan-ctl{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:26px}
+.fan-ctl[hidden]{display:none}
+.fan-arrow{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  border:1.5px solid rgba(16,40,66,.12);background:rgba(16,40,66,.05);
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  color:rgba(16,40,66,.42);cursor:pointer;
+  box-shadow:0 4px 20px rgba(0,0,0,.1);transition:color .3s,border-color .3s}
+.fan-arrow svg{width:19px;height:19px}
+.fan-arrow:hover{border-color:rgba(16,40,66,.28);color:rgba(16,40,66,.75)}
+.fan-arrow:active{opacity:.7}
+.fan-dots{display:flex;align-items:center;gap:8px}
+.fan-dots span{width:8px;height:8px;border-radius:50%;background:rgba(16,40,66,.16);
+  transition:background .3s,transform .3s}
+.fan-dots span.on{background:rgba(16,40,66,.7);transform:scale(1.3)}
+body.space-theme .fan-arrow{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06);
+  color:rgba(255,255,255,.6)}
+body.space-theme .fan-arrow:hover{border-color:rgba(255,255,255,.3);color:#fff}
+body.space-theme .fan-dots span{background:rgba(255,255,255,.16)}
+body.space-theme .fan-dots span.on{background:rgba(255,255,255,.82)}
+body.space-theme .fan-card{border-color:rgba(255,255,255,.18);
+  box-shadow:0 18px 44px rgba(0,0,0,.55)}
+@media(hover:hover){.fan-card:hover{box-shadow:0 26px 56px rgba(16,32,52,.34)}}
+/* THE FAN ON A PHONE.
+   The fan spreads by a multiplier that is 0.28 under 480px, so on a 390px
+   screen seven A4 cards land almost on the same spot: every caption but the
+   middle one is covered by the next card, the outer two sit under the chat
+   button and the halal mark, and the whole thing reads as a pile rather than
+   a hand. Nothing overflowed -- the fit pass sees to that, which is why every
+   overflow test passed on this section -- it was simply unreadable.
+
+   Under 640px the same cards are dealt as a plain two-column grid: all seven
+   visible at once, every caption legible, nothing overlapping, nothing behind
+   a corner button and no gesture to discover. The fan is a pointer-and-room
+   flourish; a phone has neither. */
+.fan-layout.fan-list{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;
+  height:auto;perspective:none;align-items:start}
+/* the inline transform, opacity and z-index are written by the fan's own
+   placer, so the grid has to outrank them */
+/* relative, NOT static: the image, the caption and the PDF badge inside a
+   card are all position:absolute, so a static card hands them to the next
+   positioned ancestor -- .fan-layout -- and all six images stack up covering
+   the whole grid instead of sitting one to a card. */
+.fan-list .fan-card{position:relative;left:auto;top:auto;width:auto;margin:0;
+  transform:none!important;opacity:1!important;transition:none;will-change:auto;
+  box-shadow:0 8px 20px rgba(16,32,52,.18)}
+.fan-list .fan-cap{padding:10px 11px 9px}
+.fan-list .fan-cap b{font-size:.8rem}
+.fan-list .fan-cap i{font-size:.6rem}
+@media(prefers-reduced-motion:reduce){.fan-card{transition:opacity .2s ease}}
+/* While the fan is being measured it is placed twice in one task; a live
+   transition would hand back the pose it is animating away from, not the one
+   just written. */
+.fan-layout.measuring .fan-card{transition:none !important}
+
+/* ── THE FLIPBOOK ─────────────────────────────────────────────────────
+   Tapping a gallery card opens the document as a book you can leaf
+   through. It is a real two-page spread, not a slideshow: each sheet is
+   one leaf carrying an odd page on its front and the next even page on its
+   back, hinged on the spine, so turning it lands page 2 on the left while
+   page 3 comes up on the right — the way paper actually behaves.
+
+   Page pictures are fetched when a book is opened rather than carried in
+   the page, so the showcase does not haul ten A4 renders around for a
+   panel most visitors never open. */
+.bookmodal{position:fixed;inset:0;z-index:200;display:none;place-items:center;
+  padding:clamp(10px,2.5vh,28px)}
+.bookmodal.open{display:grid}
+.bookmodal-bg{position:absolute;inset:0;background:rgba(6,16,28,.82);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.bookmodal-in{position:relative;z-index:2;display:flex;flex-direction:column;
+  align-items:center;gap:14px;max-width:100%;max-height:100%}
+.book-head{display:flex;align-items:center;gap:14px;color:#fff;max-width:100%}
+.book-head h4{margin:0;font-family:'Fraunces',serif;font-weight:600;
+  font-size:clamp(.95rem,1.6vw,1.25rem);line-height:1.2}
+.book-head .book-x{margin-left:auto;width:36px;height:36px;flex:0 0 auto;border-radius:50%;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.1);color:#fff;
+  font-size:1rem;line-height:1;cursor:pointer}
+.book-head .book-x:hover{background:rgba(255,255,255,.2)}
+/* --bp is one page's width; the spread is two of them */
+.book{--bp:min(52vh, 42vw, 500px);position:relative;perspective:2600px;
+  width:calc(var(--bp) * 2);height:calc(var(--bp) * 1.414);
+  filter:drop-shadow(0 34px 64px rgba(0,0,0,.55))}
+/* The block of paper the leaves sit on. Both halves are drawn, each with a
+   stack of hairlines along its outer edge — that is what tells the eye this
+   is a bound object with thickness rather than two pictures side by side.
+   The right half also stands in as the back cover, so page 1 never floats
+   on nothing. */
+/* z-index 0 is load-bearing: ::after paints after an element's children, so
+   without it the left-hand block covers the leaf that has just been turned
+   onto it and every even page reads as blank paper. */
+.book::before,.book::after{content:'';position:absolute;top:-3px;bottom:-3px;width:var(--bp);
+  z-index:0;background:
+    repeating-linear-gradient(90deg,
+      rgba(16,32,52,.13) 0px, rgba(16,32,52,.13) 1px,
+      rgba(255,255,255,.85) 1px, rgba(255,255,255,.85) 3px),
+    #eef2f7}
+.book::before{left:50%;border-radius:0 7px 7px 0}
+.book::after{right:50%;border-radius:7px 0 0 7px}
+/* the spine: a crease down the middle, over the paper and under the leaves */
+.book-spine{position:absolute;left:50%;top:-3px;bottom:-3px;width:22px;
+  transform:translateX(-50%);pointer-events:none;z-index:60;
+  background:linear-gradient(90deg,
+    rgba(16,32,52,0) 0%, rgba(16,32,52,.16) 34%, rgba(16,32,52,.30) 50%,
+    rgba(16,32,52,.16) 66%, rgba(16,32,52,0) 100%)}
+.book-sheet{position:absolute;left:50%;top:0;width:var(--bp);height:100%;
+  transform-origin:left center;transform-style:preserve-3d;
+  transition:transform .8s cubic-bezier(.42,.06,.24,1)}
+.book-sheet.turned{transform:rotateY(-180deg)}
+.book-face{position:absolute;inset:0;overflow:hidden;background:#fff;
+  -webkit-backface-visibility:hidden;backface-visibility:hidden;
+  box-shadow:inset 0 0 34px rgba(16,32,52,.10)}
+.book-face img{width:100%;height:100%;object-fit:cover;display:block}
+.book-face.f{border-radius:0 6px 6px 0}
+.book-face.b{transform:rotateY(180deg);border-radius:6px 0 0 6px}
+/* the gutter shadow that makes the spread read as one bound object */
+.book-face.f::after,.book-face.b::after{content:'';position:absolute;top:0;bottom:0;width:30px;
+  pointer-events:none}
+.book-face.f::after{left:0;background:linear-gradient(90deg,rgba(16,32,52,.24),transparent)}
+.book-face.b::after{right:0;background:linear-gradient(270deg,rgba(16,32,52,.24),transparent)}
+.book-blank{background:#eef2f7}
+/* A leaf caught mid-turn is lit from the side: it darkens as it lifts off
+   the stack and comes back up as it lands. Paper does this, and without it
+   the turn reads as a picture sliding rather than a page moving. */
+.book-sheet::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:5;
+  border-radius:inherit;background:rgba(10,22,38,0);opacity:0;
+  transition:opacity .4s ease}
+.book-sheet.lifting::after{background:rgba(10,22,38,.34);opacity:1;
+  transition:opacity .34s ease}
+/* ── WHOLE-PAGE PAGER ─────────────────────────────────────────────────
+   Everything that is not a bound book is read here: one page at a time,
+   the whole of it on screen at once — fitted to the box rather than
+   cropped or scrolled — and turning it flips the outgoing page away like a
+   leaf, so a brochure still feels like something you leaf through.
+
+   The box is sized by the viewport and the page fitted inside with
+   object-fit:contain, which is what makes a portrait letter and a
+   landscape brochure sheet both come out whole with no per-document
+   arithmetic. */
+/* The cap is an explicit length, not 100%: the pager's single grid row is
+   auto-sized, so a percentage max-height on the page has nothing definite to
+   resolve against and a tall page simply overflowed the box. */
+.pager{--ph:min(76vh,880px);position:relative;display:grid;place-items:center;
+  width:min(94vw,1180px);height:var(--ph);
+  perspective:2200px;isolation:isolate}
+.pager[hidden]{display:none}
+.pager img{max-width:100%;max-height:var(--ph);width:auto;height:auto;
+  object-fit:contain;display:block;background:#fff;border-radius:5px;
+  box-shadow:0 26px 56px rgba(0,0,0,.5)}
+/* the outgoing page, flipped away on its own layer */
+.pager-leaf{position:absolute;display:grid;place-items:center;inset:0;
+  transform-origin:left center;pointer-events:none;z-index:2;
+  backface-visibility:hidden}
+.pager-leaf.go{transition:transform .62s cubic-bezier(.42,.06,.24,1),
+  opacity .62s ease;opacity:0}
+.pager-leaf.go.fwd{transform:rotateY(-105deg)}
+.pager-leaf.go.back{transform:rotateY(105deg)}
+/* the switch between the folded sheet and its separate panels */
+.pager-modes{display:flex;gap:6px;padding:4px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07)}
+.pager-modes[hidden]{display:none}
+.pager-modes button{padding:6px 14px;border:0;border-radius:999px;cursor:pointer;
+  background:transparent;color:rgba(255,255,255,.66);font:inherit;font-size:.76rem;
+  font-weight:600;letter-spacing:.04em;transition:background .2s,color .2s}
+.pager-modes button[aria-pressed="true"]{background:rgba(255,255,255,.9);color:#0F2B47}
+@media(max-width:700px){.pager{--ph:min(66vh,620px);width:96vw}
+  .pager-modes button{padding:5px 11px;font-size:.7rem}}
+
+/* ── ZOOM ─────────────────────────────────────────────────────────────
+   A detailing aid at spread size and a brochure panel at full height are
+   both readable as layouts but not as text. Zoom scales the reader itself
+   — book and pager alike — and lets it be dragged, so the print can be read
+   at the size it was set. Scale and offset are one transform on one
+   element: the compositor's job, not the layout engine's. */
+.bookmodal-in{--zoom:1}
+.book,.pager{transform:scale(var(--zoom));transform-origin:center center;
+  transition:transform .28s ease}
+.bookmodal-in.zoomed .book,.bookmodal-in.zoomed .pager{cursor:grab;transition:none}
+.bookmodal-in.zoomed .book:active,.bookmodal-in.zoomed .pager:active{cursor:grabbing}
+/* A page is an <img>, and an <img> is draggable by default: pressing one and
+   moving handed the gesture to the browser's own drag-and-drop, which fires
+   pointercancel and killed the pan after its first step. The pages are
+   something you drag the READER by, never a file you drag out of it. */
+.book img,.pager img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
+/* and while zoomed the same gesture must not be spent scrolling the page
+   out from under a touch */
+.bookmodal-in.zoomed .book-viewport{touch-action:none}
+/* the frame the zoomed reader is dragged inside, so it never escapes the
+   modal and push the page's own scrollbars around */
+.book-viewport{position:relative;overflow:hidden;display:grid;place-items:center;
+  max-width:100vw}
+.book-zoom{display:flex;align-items:center;gap:4px;padding:4px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07)}
+.book-zoom button{width:32px;height:32px;border:0;border-radius:50%;cursor:pointer;
+  background:transparent;color:rgba(255,255,255,.75);font:inherit;font-size:1rem;
+  line-height:1;display:grid;place-items:center;transition:background .2s}
+.book-zoom button:hover:not(:disabled){background:rgba(255,255,255,.16)}
+.book-zoom button:disabled{opacity:.32;cursor:default}
+.book-zoom .lvl{min-width:44px;text-align:center;font-size:.72rem;font-weight:600;
+  letter-spacing:.06em;color:rgba(255,255,255,.8)}
+
+/* controls */
+.book-ctl{display:flex;align-items:center;justify-content:center;gap:16px;color:#fff}
+/* an explicit display beats the hidden attribute's UA rule, so the plain
+   document view could not put the page-turn arrows away */
+.book-nav[hidden]{display:none}
+.book-nav{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;
+  border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.1);color:#fff;
+  font-size:1.05rem;line-height:1;cursor:pointer;transition:background .2s}
+.book-nav:hover:not(:disabled){background:rgba(255,255,255,.22)}
+.book-nav:disabled{opacity:.3;cursor:default}
+.book-count{font-size:.8rem;letter-spacing:.14em;font-weight:600;opacity:.85;min-width:92px;
+  text-align:center}
+.book-pdf{color:#9FDBFB;font-size:.8rem;font-weight:600;text-decoration:none;
+  border-bottom:1px solid rgba(159,219,251,.4);padding-bottom:1px}
+/* On a phone a two-page spread is width-bound by definition — each page can
+   never be more than half the screen — so it takes every pixel of it. */
+@media(max-width:700px){.book{--bp:min(52vh,47.5vw,300px)}
+  .bookmodal{padding:8px}
+  .book-head h4{font-size:.9rem}
+  .book-face.f::after,.book-face.b::after{width:14px}}
+@media(prefers-reduced-motion:reduce){.book-sheet{transition-duration:.01s}}
+
+/* GAME GALLERY — circular 3D gallery
+   Six poster cards on a ring, turned by page scroll, by dragging, and by a
+   slow idle orbit so an untouched booth screen still moves. Card geometry
+   (size, radius, perspective) is driven by three custom properties, which is
+   the only thing the breakpoints below have to change. */
+/* The wheel's side cards swing past the stage on a narrow screen — at 390px
+   they reached 27px beyond the right edge and the whole page could be dragged
+   sideways to follow them. Clipped here rather than on the ring itself:
+   `overflow` on the ring would flatten its 3D, and `clip` on this plain
+   wrapper leaves the vertical flow alone, unlike `hidden`. */
+.cg-wrap{margin-top:30px;text-align:center;overflow-x:clip}
+/* Radius is set for six cards, not the component's ten. A ring closes when
+   radius ≈ width / (2·tan(180°/n)); at n=6 that is ~260px for a 300px card,
+   so 340 keeps the cards just clear of each other. Holding the component's
+   600 here would spread six cards around a ten-card circle and leave a hole
+   in the middle of the wheel. */
+.cg{--cg-w:320px;--cg-h:430px;--cg-r:365px;max-width:min(1060px,94vw);
+  /* The front card sits radius-deep toward the viewer, so perspective
+     magnifies it by persp/(persp − radius) ≈ 1.43. The stage has to be tall
+     enough for the *drawn* card, not the laid-out one, or the nearest card
+     is clipped by the section below it. */
+  position:relative;width:100%;height:calc(var(--cg-h) * 1.24 + 64px);margin:0 auto;
+  display:flex;align-items:center;justify-content:center;
+  perspective:2000px;cursor:grab;touch-action:pan-y;
+  -webkit-user-select:none;user-select:none}
+.cg.dragging{cursor:grabbing}
+.cg-ring{position:relative;width:100%;height:100%;transform-style:preserve-3d;
+  transform:rotateY(var(--cg-rot,0deg));will-change:transform}
+/* each item is placed on the ring; the JS only writes its opacity */
+.cg-item{position:absolute;left:50%;top:50%;width:var(--cg-w);height:var(--cg-h);
+  margin-left:calc(var(--cg-w) / -2);margin-top:calc(var(--cg-h) / -2);
+  transform:rotateY(calc(var(--i) * var(--cg-step,60deg))) translateZ(var(--cg-r));
+  /* The component's cards are photographs, so its far side reads fine
+     reversed. These carry type: a card turned past 90° would show every
+     game name mirrored, so the back of the ring is hidden instead and the
+     opacity ramp alone carries the depth. */
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  transition:opacity .3s linear}
+.cg-card{position:relative;display:block;width:100%;height:100%;overflow:hidden;
+  border-radius:14px;border:1px solid var(--line);background:var(--surface);
+  box-shadow:0 25px 50px -12px rgba(16,32,52,.45);
+  text-decoration:none;color:inherit;-webkit-user-drag:none;
+  transition:box-shadow .3s,border-color .3s}
+.cg-card:hover{box-shadow:0 30px 60px -10px rgba(23,50,79,.55);border-color:var(--brand-soft)}
+.cg-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cg-num{position:absolute;top:14px;right:18px;font-family:'Fraunces',serif;
+  font-size:1.9rem;font-weight:600;line-height:1;color:rgba(255,255,255,.42)}
+/* the caption plate: dark enough for white type over any poster */
+.cg-cap{position:absolute;left:0;bottom:0;width:100%;padding:18px;text-align:left;color:#fff;
+  background:linear-gradient(to top, rgba(4,14,26,.92) 0%, rgba(4,14,26,.72) 42%, rgba(4,14,26,0) 100%)}
+.cg-cap h4{margin:0;font-size:1.22rem;font-weight:700;line-height:1.2;color:#fff}
+.cg-cap em{display:block;margin-top:3px;font-size:.86rem;font-style:italic;opacity:.82}
+.cg-cap p{margin:9px 0 0;font-size:.76rem;line-height:1.5;opacity:.74}
+.cg-cap .cc-play{display:inline-block;margin-top:11px;font-weight:700;font-size:.84rem;color:#8FD0F7}
+.cg-hint{margin-top:30px;font-size:.82rem;color:var(--muted)}
+/* The scored games each keep their own board on the device they are
+   played on. Same origin, same localStorage — so the booth screen can read
+   them all and put them together without a server. */
+.rank-cta{margin-top:18px;text-align:center;display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.rank-cta [hidden]{display:none!important}
+/* It shows itself now, so it stops short of blacking the booth screen out:
+   the wheel and the cards stay readable behind a light wash, and the card
+   itself is glass rather than paper. */
+#rankModal .backdrop{background:rgba(13,32,52,.28);
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.rank-panel{max-width:620px;
+  background:rgba(255,255,255,.90);
+  backdrop-filter:blur(16px) saturate(1.25);-webkit-backdrop-filter:blur(16px) saturate(1.25);
+  border:1px solid rgba(255,255,255,.7)}
+.rank-panel .cclose{background:rgba(255,255,255,.75)}
+/* The ten seconds, drawn, when the board opened itself. It rides the top of
+   the panel rather than the bottom: the panel scrolls on a short screen, and an
+   absolutely placed bar would scroll away with the content. */
+.rank-bar{position:sticky;top:0;display:block;height:3px;border-radius:3px;margin:-6px 0 8px;
+  background:linear-gradient(90deg,var(--brand),var(--brand-deep));
+  transform-origin:left center;transform:scaleX(1);opacity:0;z-index:6}
+.rank-bar.arm{opacity:1;transition:none}
+.rank-bar.run{opacity:1;transform:scaleX(0);transition:transform 10s linear}
+.rank-head .cat{font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--teal-deep)}
+.rank-head h3{font-size:1.32rem;margin:.15rem 0 .35rem}
+.rank-head p{margin:0 0 18px;font-size:.86rem;line-height:1.55;color:var(--ink-2);max-width:46ch}
+.rank-sub{margin:22px 0 10px;font-size:.7rem;font-weight:700;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--muted)}
+.rank-row{display:grid;grid-template-columns:30px 1fr auto auto;align-items:center;gap:12px;
+  padding:11px 12px;border-radius:12px;font-size:.92rem;font-weight:600;color:var(--navy)}
+.rank-row+.rank-row{margin-top:4px}
+.rank-row.alt{background:var(--surface-2)}
+.rank-row.lead{background:linear-gradient(90deg,rgba(212,163,60,.20),rgba(212,163,60,.04))}
+.rank-row .rp{font-family:'Fraunces';font-weight:700;font-size:1.02rem;color:var(--brand-deep);
+  font-variant-numeric:tabular-nums}
+.rank-row .rn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-row .rg{font-size:.74rem;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.rank-row .rv{font-weight:700;color:var(--brand-deep);font-variant-numeric:tabular-nums;
+  min-width:56px;text-align:right}
+.rank-row.lead .rp{color:#C8901E}
+/* one line per game: who is holding it, and with what */
+.rank-game{display:grid;grid-template-columns:1fr auto auto;align-items:baseline;gap:12px;
+  padding:9px 12px;font-size:.86rem;border-top:1px solid var(--line)}
+.rank-game:first-of-type{border-top:0}
+.rank-game .gname{font-weight:700;color:var(--navy)}
+.rank-game .gwho{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-game .gsc{font-weight:700;color:var(--brand-deep);font-variant-numeric:tabular-nums}
+.rank-game .gnone{color:var(--muted);font-style:italic}
+.rank-empty{background:var(--surface-2);border-radius:14px;padding:18px 20px;
+  font-size:.88rem;line-height:1.6;color:var(--ink-2)}
+.rank-note{margin:16px 0 0;font-size:.76rem;line-height:1.55;color:var(--muted)}
+@media(max-width:560px){
+  .rank-panel{margin:4vh 12px;padding:24px 20px}
+  .rank-row{grid-template-columns:26px 1fr auto;gap:9px;font-size:.86rem}
+  .rank-row .rg{display:none}}
+@media(max-width:1100px){.cg{--cg-w:250px;--cg-h:335px;--cg-r:285px}}
+@media(max-width:820px){.cg{--cg-w:210px;--cg-h:285px;--cg-r:240px;perspective:1500px}
+  .cg-cap{padding:14px}.cg-cap h4{font-size:1.06rem}.cg-cap p{font-size:.72rem}}
+@media(max-width:520px){.cg{--cg-w:180px;--cg-h:245px;--cg-r:205px;perspective:1200px}
+  .cg-cap p{display:none}.cg-num{font-size:1.5rem}}
+/* on the dark skies the plate is already dark — only the frame needs to lift */
+body.space-theme .cg-card{border-color:rgba(255,255,255,.18);
+  box-shadow:0 25px 50px -12px rgba(0,0,0,.6)}
+
+/* RINNA CHAT WIDGET */
+.chat-fab{position:fixed;right:22px;bottom:var(--fab-bottom,22px);z-index:90;width:64px;height:64px;border-radius:50%;
+  background:linear-gradient(135deg,#3FA6EE,var(--brand-deep));border:0;cursor:pointer;box-shadow:0 12px 28px rgba(46,124,190,.45);
+  display:grid;place-items:center;transition:transform .25s,bottom .3s ease}
+.chat-fab:hover{transform:scale(1.08)}
+/* Every other slide keeps a 92px safe area in the bottom corners, so the
+   button sits over nothing. The welcome slide is full-bleed by design — its
+   hero art is meant to reach the edges — so the button has to find a gap in a
+   busy slide. Sweeping every visible element in it at five viewports: 22px
+   sits on the marquee, 140px on the partner marks, 220px on the slideshow
+   counter, and 380px and up on the slideshow's next arrow at some sizes.
+   300px is the one height that is clear at every size. */
+body.slides.bleed-slide{--fab-bottom:300px}
+/* Same band, same problem, outside the deck — see .pres-ctl above. One
+   variable rather than a rule each, because the halal mark rides on it too. */
+body:not(.slides).mq-near{--fab-bottom:var(--mq-lift,22px)}
+.chat-fab svg{width:46px;height:46px}
+.chat-fab .dot{position:absolute;top:4px;right:4px;width:13px;height:13px;border-radius:50%;background:#2ECC8F;border:2.5px solid #fff}
+/* In the deck the pill floats over the slide and covered a product's name at
+   1366x768 — a fixed overlay is invisible to the fit, which measures the
+   section. The robot itself stays, so the chat is still one tap away. */
+.chat-panel{position:fixed;right:22px;bottom:98px;z-index:95;width:min(370px,calc(100vw - 32px));height:min(540px,calc(100vh - 130px));
+  background:var(--surface);border-radius:22px;box-shadow:0 24px 60px rgba(23,50,79,.3);display:none;flex-direction:column;overflow:hidden;
+  border:1px solid var(--line)}
+/* 100vh on a phone is the LARGEST the viewport ever gets -- address bar
+   hidden -- and it is what these blocks were sized against. With the bar
+   showing, and for a beat after every rotation, that is taller than what is
+   on screen, so the hero and the shelf ran past the bottom and the section
+   under them started out of reach. svh is the smallest the viewport gets,
+   which is the only size that is never wrong; the chat panel takes dvh so it
+   shrinks with the bar rather than sitting under it. Older browsers keep the
+   vh rules above; these only apply where the unit is understood. */
+@supports(height:100svh){
+  .hero{height:calc(100svh - 64px)}
+  .hero-stage{height:calc(100svh - 64px - 104px)}
+  .shelf-stage{height:100svh}
+  @media(max-width:700px){.shelf-stage{height:70svh}}
+}
+@supports(height:100dvh){
+  .chat-panel{height:min(540px,calc(100dvh - 130px))}
+}
+.chat-panel.open{display:flex;animation:cpop .3s cubic-bezier(.2,.7,.3,1.1)}
+.chat-head{background:linear-gradient(135deg,#3FA6EE,var(--brand-deep));color:#fff;padding:13px 16px;display:flex;gap:11px;align-items:center}
+.chat-head .av{width:42px;height:42px;border-radius:50%;background:#fff;display:grid;place-items:center;flex:0 0 auto}
+.chat-head .av svg{width:34px;height:34px}
+.chat-head .nm{font-weight:700;font-size:.95rem;line-height:1.2}
+.chat-head .st{font-size:.72rem;opacity:.85;display:flex;align-items:center;gap:5px}
+.chat-head .st::before{content:"";width:7px;height:7px;border-radius:50%;background:#7FFFC4;display:inline-block}
+.chat-head .x{margin-left:auto;background:rgba(255,255,255,.18);border:0;color:#fff;width:30px;height:30px;border-radius:50%;cursor:pointer;font-size:.9rem}
+.chat-msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.cmsg{max-width:86%;padding:10px 13px;border-radius:16px;font-size:.86rem;line-height:1.45}
+.cmsg.bot{background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:6px;align-self:flex-start;box-shadow:var(--shadow-sm)}
+.cmsg.user{background:linear-gradient(135deg,#3FA6EE,var(--brand-deep));color:#fff;border-bottom-right-radius:6px;align-self:flex-end}
+.cmsg b{color:var(--brand-deep)}
+.cmsg.user b{color:#fff}
+.cprod{display:flex;gap:10px;align-items:center;background:var(--surface-2);border-radius:12px;padding:8px 10px;margin-top:8px}
+.cprod img{height:46px;width:auto}
+.cprod .n{font-size:.78rem;font-weight:700;line-height:1.25}
+.cprod button{margin-top:3px;background:none;border:0;color:var(--brand-deep);font-size:.72rem;font-weight:700;cursor:pointer;padding:0;text-decoration:underline}
+.chips-row{display:flex;flex-wrap:wrap;gap:7px;padding:0 14px 10px;background:var(--bg)}
+.cchip{background:var(--surface);border:1.5px solid var(--brand-soft);color:var(--brand-deep);font-size:.76rem;font-weight:600;
+  border-radius:999px;padding:6px 12px;cursor:pointer;transition:.15s}
+.cchip:hover{background:var(--brand-soft)}
+.chat-input{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface)}
+.chat-input input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:999px;padding:9px 15px;font:inherit;font-size:.86rem;outline:none}
+.chat-input input:focus{border-color:var(--brand)}
+.chat-input button{width:40px;height:40px;border-radius:50%;border:0;background:var(--brand);color:#fff;cursor:pointer;font-size:1rem}
+.typing{display:inline-flex;gap:4px;padding:4px 2px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:tbounce 1.1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes tbounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}
+
+/* Outside the deck the page keeps scrolling under these two, and on a small
+   screen they land on a product name here, a paragraph there — there is no
+   fixed height that avoids everything on a page fifteen sections long. So they
+   step back instead: when there is text directly behind them they fade, and
+   they come straight back on hover, on tap, and the moment the text moves on.
+   Still there, still one tap away, no longer sitting on a word. */
+body.fab-duck .halal-fab,body.fab-duck .chat-fab{opacity:.2}
+.halal-fab,.chat-fab{transition:opacity .28s ease}
+.chat-fab{transition:transform .25s,bottom .3s ease,opacity .28s ease}
+
+/* BPJPH halal certification mark. It rides on the same --fab-bottom the chat
+   button uses, so wherever that button moves to clear something, this moves
+   with it and the gap between the two never changes. Nothing to click here —
+   it states a fact — so it lets taps through to whatever is under it. */
+/* The column is exactly the chat button's width, so the two circles share a
+   centre — centring the column on the label instead put the mark 25px off the
+   button below it. On two lines the label is narrower than the column, so it
+   centres over both without reaching past the edge of the screen, and it fits
+   the deck's 92px gutter as well. */
+/* Contact us, riding the same column as the chat button and the halal mark.
+   It sits above the mark, so the stack reads chat, certification, contact
+   from the bottom up, and it moves with --fab-bottom like the other two.
+   Unlike the mark it IS a tap target, so pointer events stay on. */
+.wa-fab{position:fixed;right:22px;bottom:calc(var(--fab-bottom,22px) + 194px);z-index:91;
+  width:64px;display:flex;flex-direction:column;align-items:center;gap:5px;
+  text-decoration:none;transition:bottom .3s ease,transform .25s ease,opacity .28s ease}
+.wa-fab:hover{transform:translateY(-2px)}
+.wa-lbl{font-size:.55rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  line-height:1.25;text-align:center;color:#0d6b3f;background:rgba(255,255,255,.94);
+  border:1px solid rgba(13,107,63,.22);padding:4px 7px;border-radius:12px;
+  box-shadow:0 3px 10px rgba(23,50,79,.14);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.wa-badge{width:64px;height:64px;border-radius:50%;background:#25D366;
+  box-shadow:0 12px 28px rgba(18,140,78,.34);display:grid;place-items:center}
+.wa-badge svg{width:38px;height:38px;display:block}
+body.fab-duck .wa-fab{opacity:.2}
+@media(max-width:520px){
+  .wa-badge{width:52px;height:52px}
+  .wa-badge svg{width:31px;height:31px}
+  .wa-fab{bottom:calc(var(--fab-bottom,22px) + 178px)}
+  .wa-lbl{font-size:.54rem;padding:2px 7px}}
+body.slides .wa-badge{width:52px;height:52px}
+body.slides .wa-badge svg{width:31px;height:31px}
+
+.halal-fab{position:fixed;right:22px;bottom:calc(var(--fab-bottom,22px) + 78px);z-index:90;
+  width:64px;display:flex;flex-direction:column;align-items:center;gap:5px;
+  pointer-events:none;transition:bottom .3s ease}
+.halal-lbl{font-size:.55rem;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+  line-height:1.25;text-align:center;color:#5C2A72;background:rgba(255,255,255,.94);
+  border:1px solid rgba(92,42,114,.22);padding:4px 7px;border-radius:12px;
+  box-shadow:0 3px 10px rgba(23,50,79,.14);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.halal-badge{width:64px;height:64px;border-radius:50%;background:#fff;
+  border:1px solid rgba(92,42,114,.18);box-shadow:0 12px 28px rgba(92,42,114,.26);
+  display:grid;place-items:center}
+.halal-badge img{height:42px;width:auto;display:block}
+@media(max-width:520px){
+  .halal-badge{width:52px;height:52px}
+  .halal-badge img{height:34px}
+  .halal-fab{bottom:calc(var(--fab-bottom,22px) + 72px)}
+  .halal-lbl{font-size:.54rem;padding:2px 7px}}
+/* In the deck what keeps the chat button off every slide is the 92px gutter
+   each one holds down both sides: the button is 64px wide at right:22, so it
+   never leaves that strip at any height. The mark has to obey the same rule,
+   and the stack is only as narrow as its widest part — the label. On one line
+   that pill is ~115px and reached out of the gutter onto a product name here,
+   a caption there; on two it fits the 64px column with the mark. */
+/* At 1024x640 the range slide's shelf art reaches 74px past the gutter and
+   caught the bottom of the 64px mark. 52px, centred on the same column, clears
+   it and sits lighter on a scaled slide. */
+body.slides .halal-fab{align-items:center}
+body.slides .halal-badge{width:52px;height:52px}
+body.slides .halal-badge img{height:34px}
+/* Moving the shelf's toolbar up into the heading cost that slide a line of
+   type, which pushed the pack band 10px lower and left the mark clipping it
+   again at 1024x640. Between the packs and the chat button there is 58px there
+   — 40px with a gap either side is what fits, and it clears by 9px at 1280 and
+   1366 too. */
+@media(max-width:1100px){
+  body.slides .halal-fab{bottom:calc(var(--fab-bottom,22px) + 73px)}
+  body.slides .halal-badge{width:40px;height:40px}
+  body.slides .halal-badge img{height:26px}}
+/* On two lines the label is narrower than the button's own column, so the deck
+   keeps it now — it was only ever dropped there for being too wide. */
+/* The welcome slide is the exception: it is full-bleed, so it has no gutter to
+   hide in, and the only band clear of the art, the arrows, the counter and the
+   marks at every screen size already belongs to the chat button. Measured at
+   six sizes, the seat beside it is clear from 210px up at all of them, so on
+   that one slide the mark sits alongside rather than above. */
+body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
+
+/* FOOTER */
+.footer{background:var(--navy);color:#D7E5F2;padding:52px 0 30px}
+.footer-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:34px}
+.footer .brand{color:#fff}
+/* #6FB6E8, not var(--brand): the brand blue read 4.2:1 on the navy under 12px capitals; this is 6:1 */
+.footer h4{font-family:'Inter';font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:#6FB6E8;margin:0 0 14px}
+.footer a{color:#BCD2E6;text-decoration:none;font-size:.9rem;display:block;padding:6px 0;margin-bottom:3px;transition:.2s}
+.footer a:hover{color:#fff}
+.footer .fine{border-top:1px solid rgba(255,255,255,.12);margin-top:34px;padding-top:20px;font-size:.78rem;color:#8FA9C0;
+  display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;align-items:center}
+/* The bottom bar reads copyright first on a desk and legal first on a phone,
+   which is the way the 21st.dev footer-7 block orders it. */
+.footer .fine .fine-c{order:2}
+.footer .fine .fine-legal{order:1;display:flex;flex-wrap:wrap;gap:8px 18px;margin:0;padding:0;list-style:none}
+@media(min-width:768px){ .footer .fine .fine-c{order:1} .footer .fine .fine-legal{order:2} }
+.footer .fine a{display:inline;padding:0;margin:0;font-size:.78rem;color:#8FA9C0}
+.footer .fine a:hover{color:#fff}
+/* The accounts, as round outline buttons -- the shape the 21st.dev
+   footer-section block uses for them. Drawn in the page's own stroke style
+   rather than pulled from an icon package: every page here is one file that
+   has to work with the hall's wifi off. */
+.footer-soc{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:18px 0 0;padding:0;list-style:none}
+.footer-soc a{display:inline-flex;align-items:center;justify-content:center;
+  width:40px;height:40px;padding:0;margin:0;border-radius:999px;color:#CFE0F0;
+  border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.03);transition:.2s}
+.footer-soc a:hover{color:#0A2540;background:var(--brand,#3FA6EE);border-color:transparent;transform:translateY(-2px)}
+.footer-soc svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* The "reach us" column: one line each, and the WhatsApp button under them. */
+.footer .f-contact{margin:0;padding:0;font-style:normal}
+.footer .f-contact p{margin:0 0 8px;font-size:.9rem;color:#BCD2E6;line-height:1.5}
+/* padding for a thumb-sized hit box, cancelled by the margin so the lines sit where they did */
+.footer .f-contact a{display:inline-block;padding:6px 0;margin:-6px 0;font-size:.9rem}
+.footer .fine .fine-legal a{display:inline-block;padding:7px 0;margin:-7px 0}
+.footer .btn-wa{display:inline-flex;align-items:center;gap:9px;margin-top:6px;padding:10px 18px;
+  border-radius:999px;background:var(--brand,#3FA6EE);color:#06243B;font-weight:700;font-size:.88rem;
+  text-decoration:none;transition:.2s}
+.footer .btn-wa:hover{color:#06243B;filter:brightness(1.08);transform:translateY(-1px)}
+.footer .btn-wa svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round}
+
+/* PUBLICATION -- a filmstrip hero for the posters, under the gallery.
+   Vanilla port of the 21st.dev HeroCarousel. Kept from it: one shared top
+   edge for every card, the focused card at full height and its neighbours
+   clipped to half, the whole backdrop re-graded to the focused image's hue,
+   headlines that wipe up line by line, a 01/02 rail, drag, keys, and every
+   size read as a ratio of the stage so it is the same at 390px and at 4K.
+   Changed for what it holds: the cards are the posters' own landscape shape
+   rather than 3:4 portraits, the backdrop is softened because a poster is
+   dense text rather than a photograph, and only a SIDEWAYS wheel steps it.
+   The original takes the vertical wheel too, which is right for a full-page
+   hero and wrong for one section of a long page: it would catch the reader
+   scrolling past. */
+#publications{padding-bottom:0}
+.pubx{position:relative;width:100%;height:clamp(560px,86vh,900px);overflow:hidden;
+  background:#0b1620;color:#fff;-webkit-user-select:none;user-select:none;outline:none;
+  touch-action:pan-y}
+.pubx:focus-visible{box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.pubx-bgl{position:absolute;inset:0;opacity:0;transition:opacity .7s ease-out}
+.pubx-bgl.on{opacity:1}
+.pubx-bgl img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  filter:blur(14px);transform:scale(1.42);transition:transform 6s linear}
+.pubx-bgl.on img{transform:scale(1.28)}
+.pubx-bgl .pubx-hue{position:absolute;inset:0;mix-blend-mode:color}
+.pubx-bgl .pubx-mul{position:absolute;inset:0;mix-blend-mode:multiply;opacity:.55}
+.pubx-wash{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(0,0,0,.42),transparent 45%,rgba(0,0,0,.5))}
+.pubx-grain{position:absolute;inset:0;pointer-events:none;opacity:.22;mix-blend-mode:overlay;background-size:180px 180px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.pubx-head{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:column;justify-content:flex-end}
+.pubx-row{display:flex;flex-direction:column;align-items:flex-start;gap:12px;width:100%}
+.pubx-title{margin:0;font-family:'Fraunces',Georgia,serif;font-weight:600;line-height:.95;letter-spacing:-.02em;color:#fff}
+.pubx-title > span{display:block;overflow:hidden;padding-bottom:.06em}
+.pubx-title > span > span{display:block;animation:pubxUp .62s cubic-bezier(.22,1,.36,1) both}
+@keyframes pubxUp{from{transform:translateY(110%)}to{transform:none}}
+.pubx-credit,.pubx-meta span{font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+  text-transform:uppercase;letter-spacing:.14em;opacity:.82;animation:pubxIn .5s ease-out both}
+.pubx-meta{display:flex;align-items:baseline;flex-wrap:wrap}
+.pubx-meta span{white-space:nowrap}
+@keyframes pubxIn{from{opacity:0;transform:translateY(6px)}to{opacity:.82;transform:none}}
+.pubx-strip{position:absolute;left:0;right:0}
+.pubx-track{display:flex;align-items:flex-start;will-change:transform;cursor:grab;
+  transition:transform .7s cubic-bezier(.22,1,.36,1)}
+.pubx-track.drag{transition:none;cursor:grabbing}
+.pubx-card{position:relative;flex:0 0 auto;padding:0;border:0;margin:0;overflow:hidden;cursor:pointer;
+  background:rgba(255,255,255,.06);box-shadow:0 18px 40px rgba(0,0,0,.35);
+  transition:height .6s cubic-bezier(.22,1,.36,1)}
+.pubx-card img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 0%;pointer-events:none}
+.pubx-card::after{content:"";position:absolute;inset:0;background:#000;opacity:.12;transition:opacity .6s}
+.pubx-card[aria-current="true"]::after{opacity:0}
+.pubx-card:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.pubx-rail{position:absolute;font-family:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace}
+.pubx-nums{display:flex;justify-content:space-between;opacity:.82;font-variant-numeric:tabular-nums}
+.pubx-bar{position:relative;margin-top:8px;height:1px;background:rgba(255,255,255,.25)}
+.pubx-bar i{position:absolute;top:0;bottom:0;background:#fff;transition:left .6s cubic-bezier(.22,1,.36,1)}
+.pubx-read{position:absolute;display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,.5);
+  background:rgba(0,0,0,.28);color:#fff;border-radius:999px;cursor:pointer;font:600 .86rem/1 'Inter',system-ui,sans-serif;
+  padding:10px 16px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:.2s}
+.pubx-read:hover{background:#fff;color:#0b1620}
+@media (max-width:600px){ .pubx{height:clamp(520px,72vh,640px)} }
+@media (prefers-reduced-motion:reduce){
+  .pubx-track,.pubx-card,.pubx-bar i,.pubx-bgl,.pubx-bgl img{transition:none!important}
+  .pubx-title > span > span,.pubx-credit,.pubx-meta span{animation:none!important}}
+/* The reader: the poster at a readable size, scrolled rather than shrunk. */
+.pubr{position:fixed;inset:0;z-index:250;display:flex;flex-direction:column;background:#060e18}
+.pubr[hidden]{display:none}
+.pubr-bar{display:flex;align-items:center;gap:14px;padding:12px 16px;color:#fff;border-bottom:1px solid rgba(255,255,255,.12)}
+.pubr-bar h4{flex:1;min-width:0;margin:0;font:600 .95rem/1.35 'Inter',system-ui,sans-serif;color:#fff;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pubr-count{flex:none;font:600 .8rem/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;color:#cfe0f0;
+  padding:6px 9px;border:1px solid rgba(255,255,255,.22);border-radius:999px}
+/* Next and previous ride the reader's edges, over the poster, at its middle.
+   Round and dark so they read on any poster, and out of the way of the
+   text columns a poster keeps at its margins. */
+.pubr-nav{position:absolute;top:50%;z-index:2;width:48px;height:48px;margin-top:-24px;border-radius:50%;
+  border:1px solid rgba(255,255,255,.35);background:rgba(6,14,24,.72);color:#fff;cursor:pointer;
+  display:grid;place-items:center;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:.2s}
+.pubr-nav:hover{background:#fff;color:#0b1620}
+.pubr-nav[disabled]{opacity:0;pointer-events:none}
+.pubr-nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.pubr-prev{left:14px}.pubr-next{right:14px}
+.pubr-body img.pubr-in{animation:pubrIn .32s cubic-bezier(.22,1,.36,1) both}
+.pubr-body img.pubr-in.from-left{animation-name:pubrInL}
+@keyframes pubrIn{from{opacity:0;transform:translateX(48px)}to{opacity:1;transform:none}}
+@keyframes pubrInL{from{opacity:0;transform:translateX(-48px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pubr-body img.pubr-in{animation:none}}
+.pubr-bar a{color:#cfe0f0;font:600 .85rem 'Inter',system-ui,sans-serif;text-decoration:none;white-space:nowrap}
+.pubr-bar a:hover{color:#fff}
+.pubr-x{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.3);
+  background:transparent;color:#fff;font-size:18px;cursor:pointer}
+/* Centred up and down when it fits, so the arrows at the reader's middle sit
+   beside the poster rather than under it on a phone; "safe" keeps a poster
+   taller than the screen starting from its top. */
+.pubr-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:16px;display:flex;justify-content:center;
+  align-items:flex-start;align-items:safe center}
+.pubr-body img{display:block;width:100%;max-width:1400px;height:auto;cursor:zoom-in;background:#fff}
+/* At fit, a sideways gesture is ours -- it moves to the next poster -- and
+   the browser keeps vertical scroll and pinch. Zoomed in, the browser has
+   all of it back, to pan the poster. */
+.pubr-body{touch-action:pan-y pinch-zoom}
+.pubr-body.big{justify-content:flex-start;touch-action:auto}
+.pubr-body.big img{width:2000px;max-width:none;cursor:zoom-out}
+
+/* RESPONSIVE */
+@media(max-width:900px){
+  .brand{padding-right:14px}
+  /* Stacked slides need a definite height, so the stage takes the key
+     visual's own 5:4 ratio — the banner still fills the width edge to edge,
+     exactly as before, and the product slides sit inside the same box. */
+  /* narrow screens scroll instead: the hero grows to its content and the
+     stage keeps the key visual's own 5:4 ratio */
+  .hero{height:auto;display:block}
+  .hero .hero-stage{flex:none}
+  .hero-stage{height:auto;min-height:0;aspect-ratio:5/4;display:block;padding-bottom:0}
+  /* ...but a deck slide is a whole screen whatever shape the screen is. Left on
+     the scrolling layout's auto height, slide one ended 300px short of the
+     bottom on a 900x1440 screen and the welcome band — and the two buttons that
+     step over it — sat in the middle of nowhere. */
+  body.slides #top > .slide-fit{min-height:100vh;display:flex;flex-direction:column}
+  body.slides #top .hero-stage{flex:1 1 auto;min-height:0;aspect-ratio:auto;height:auto}
+  body.slides #top .hero-frame{height:100%;display:flex}
+  body.slides #top .hero-kv-img{height:100%;width:100%;object-fit:cover}
+  .hero-frame{height:100%;width:100%;display:block}
+  /* contain, not cover. The stage takes the key visual's 5:4 on a narrow
+     screen, and when this rule was written slide 01 was the only slide there
+     -- hero-banner.webp is 2000x1600, which IS 5:4, so cover cropped nothing
+     and "fills the width edge to edge" was true. Slides 02-05 arrived later
+     as finished artwork at 1600x683, and cover cut 47% of their width away:
+     on a phone the type on them read "FAC... DERM... CE... BA... SE...".
+     Contain shows the whole artwork; slide 01 still fills the box exactly,
+     because its own ratio is the box's, and the wider slides letterbox onto
+     the hero's background rather than losing half their message. */
+  .hero-kv-img{width:100%;height:100%;object-fit:contain;-webkit-mask-image:none;mask-image:none}
+  /* stacked instead of side by side: art in the upper two-thirds, type below */
+  .slide-kv{position:absolute;inset:0 0 38% 0;width:auto;padding:5% 8%}
+  /* the right inset keeps the caption clear of the counter */
+  .slide-text{left:18px;right:84px;top:auto;bottom:14px;transform:none;max-width:none}
+  .slide-text span{font-size:clamp(1.05rem,4.6vw,1.5rem)}
+  .slide-text .slide-sub{margin-top:8px;font-size:.6rem;letter-spacing:.13em}
+  /* centred arrows would sit on the model's face on slide 01 and on the
+     bottle on the rest; the top corners are empty on every slide, and swipe
+     is the primary gesture here anyway */
+  .slideshow .nav{top:10px;transform:none;width:34px;height:34px;font-size:.92rem}
+  .slideshow .nav:hover{transform:none}
+  .slideshow .nav.left{left:10px}
+  .slideshow .nav.right{right:10px}
+  /* the counter lands on the artwork at this size, so it gets a plate */
+  .slideshow .counter{background:rgba(255,255,255,.78);border-radius:999px;
+    padding:3px 9px;font-size:.68rem;right:10px;bottom:10px}
+      .ev-grid{grid-template-columns:1fr}
+  #heroProducts{grid-template-columns:1fr}
+  /* minmax(0,1fr) rather than 1fr: the e-mail address in the Reach us column
+     is one unbreakable word, and a plain 1fr lets its min-content width push
+     that column out -- which it did, to 196px against the other's 112, and
+     the Evidence links wrapped three lines deep to pay for it. */
+  .footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .footer .f-contact a{overflow-wrap:anywhere}
+  /* The brand column carries a paragraph; in half a phone's width it reads as
+     one word a line. It takes the full row and the link columns pair up under
+     it, which is how the block stacks on a phone anyway. */
+  .footer-grid > div:first-child{grid-column:1 / -1}
+}
+/* At a phone's width half a row is about 160px, and overflow-wrap:anywhere
+   then breaks the e-mail address mid-word ("facerinnamalaysi / a.com"). The
+   Reach us column takes the whole row there; Explore and Evidence still pair. */
+@media(max-width:480px){
+  .footer-grid > div:last-child{grid-column:1 / -1}
+}
+/* The links hand over to the burger at 1460.
+   It was 1060, and that was too low by about four hundred pixels: measured on
+   the published page, the row of links ended at x=1238 in a 1280 window while
+   the full-screen button starts at x=1218, and at 1061 the brand lockup was
+   pushed to x=-23, off the left edge. The bar centres brand and links over its
+   whole width while that button is pinned to the corner, so once the row is
+   wide enough it simply runs underneath it -- which it already did, before the
+   admin gear was added; the gear made it about forty pixels worse.
+   The row needs 1376px for itself plus 70 for the corner, so 1460 is where it
+   actually fits. Below that the burger holds the links, which is the honest
+   answer when the content does not fit: a menu, not an overlap. */
+@media(max-width:1459px){
+  .nav-links{display:none;position:absolute;top:64px;left:0;right:0;background:var(--surface);flex-direction:column;
+    padding:14px;gap:4px;box-shadow:var(--shadow-md);border-bottom:1px solid var(--line)}
+  .nav-links.open{display:flex}
+  .nav-links a{padding:12px 14px;font-size:.9rem}
+  .burger{display:block}
+}
+@media(max-width:520px){
+  .opts{grid-template-columns:1fr}
+  .ev-cards{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .reveal{transition:none;opacity:1;transform:none}
+  .hero-banner img{animation:none}
+  .game-glow,.game-icon-ring,.game-icon-ring::after,.game-icon,.game-start .btn-primary::after{animation:none}
+}
