@@ -19,6 +19,7 @@ import Overview from './admin/Overview';
 import Activity from './admin/Activity';
 import Booth from './admin/Booth';
 import Work from './work/Work';
+import { PrefsProvider } from './lib/prefs';
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function Private({ children }: { children: ReactNode }) {
@@ -79,5 +80,5 @@ function Routed() {
   );
 }
 export default function App() {
-  return <LangProvider><AuthProvider><HashRouter><Routed /></HashRouter></AuthProvider></LangProvider>;
+  return <LangProvider><AuthProvider><PrefsProvider><div className="app-bg" aria-hidden /><HashRouter><Routed /></HashRouter></PrefsProvider></AuthProvider></LangProvider>;
 }
