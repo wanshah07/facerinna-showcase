@@ -59,7 +59,7 @@ const D = {
   finish: ['One more step', 'Satu langkah lagi'], finishBody: ['Tell us your name to finish setting up your account.', 'Beritahu kami nama anda untuk melengkapkan akaun anda.'],
   continue: ['Continue', 'Teruskan'],
   retry: ['Try again', 'Cuba lagi'],
-  menu: ['Menu', 'Menu'], grpStudy: ['Case study', 'Kajian kes'], grpAdmin: ['Admin', 'Admin'], grpAccount: ['Account', 'Akaun'],
+  menu: ['Menu', 'Menu'], grpStudy: ['Case study', 'Kajian kes'], grpWork: ['Work', 'Kerja'], grpAdmin: ['Admin', 'Admin'], grpAccount: ['Account', 'Akaun'],
   photosResults: ['Photos and results', 'Gambar dan keputusan'],
   uploadIntro: ['Add photographs of the skin area and tell us how it is going. Only you and the FACERINNA case study team can see these.', 'Tambah gambar bahagian kulit dan beritahu kami perkembangannya. Hanya anda dan pasukan kajian kes FACERINNA boleh melihatnya.'],
   uKind: ['What is this?', 'Apakah ini?'], k_before: ['Before', 'Sebelum'], k_progress: ['Progress', 'Perkembangan'], k_after: ['After', 'Selepas'], k_result: ['Result or feedback', 'Keputusan atau maklum balas'],
