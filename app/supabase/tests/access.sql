@@ -87,7 +87,20 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   begin update public.fx_enrolments set status='active' where id=e; r := r || E'\n' || 'FAIL un-withdrew'; exception when others then r := r || E'\n' || ('ok withdrawn stays: '||sqlerrm); end;
+  -- staff records a withdrawal for the second patient: the date is the database's, and publishing consent ends
+  select x.id into e from public.fx_enrolments x where x.ticket like 'FCS-%-0002';
+  update public.fx_enrolments set status='withdrawn', withdrawn_at='2000-01-01', withdrawn_reason='asked by phone' where id=e;
+  select (x.withdrawn_at > now() - interval '1 minute')::text||'/'||x.consent_publish::text||'/'||x.withdrawn_reason into t from public.fx_enrolments x where x.id=e;
+  r := r || E'\n' || ('staff-recorded withdrawal (want true/false/asked by phone): '||t);
   execute 'reset role';
+  -- a member cannot stuff their own profile, and a join without a state is refused
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin update public.fx_profiles set full_name = repeat('x', 5000) where id = p; r := r || E'\n' || 'FAIL oversized name stored'; exception when check_violation then r := r || E'\n' || 'ok oversized name refused'; end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  begin perform public.rls_auto_enable(); r := r || E'\n' || 'FAIL anon ran rls_auto_enable'; exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot run rls_auto_enable'; when others then r := r || E'\n' || ('ok rls_auto_enable not callable: '||sqlstate); end;
+  execute 'reset role';
+  select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('audit rows written: '||n);
   raise exception E'RESULTS (rolled back):%', r;
 end $t$;
