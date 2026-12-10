@@ -67,7 +67,7 @@ const D = {
   uCaption: ['Short caption (optional)', 'Kapsyen ringkas (pilihan)'], uNote: ['Your result or feedback', 'Keputusan atau maklum balas anda'],
   uAdd: ['Add', 'Tambah'], uAdding: ['Uploading…', 'Memuat naik…'], uNone: ['Nothing added yet.', 'Belum ada apa-apa ditambah.'],
   uNeed: ['Choose a file, or write your result.', 'Pilih fail, atau tulis keputusan anda.'], uBig: ['That file is larger than 6 MB.', 'Fail itu melebihi 6 MB.'],
-  uRemove: ['Remove', 'Buang'], uRemoveAsk: ['Remove this entry?', 'Buang entri ini?'], uOpen: ['Open file', 'Buka fail'],
+  uRemove: ['Remove', 'Buang'], uRemoveAsk: ['Remove this entry?', 'Buang entri ini?'], uOpen: ['Open file', 'Buka fail'], uBad: ['This picture cannot be read. Please use a JPEG or PNG photograph.', 'Gambar ini tidak dapat dibaca. Sila gunakan gambar JPEG atau PNG.'],
   loadFailed: ['We could not load your account. Check your connection and try again.', 'Akaun anda tidak dapat dimuatkan. Semak sambungan anda dan cuba lagi.'],
   linkExpired: ['This link has expired or was already used. Log in, or ask for a new link.', 'Pautan ini telah tamat tempoh atau telah digunakan. Log masuk, atau minta pautan baharu.'],
   adultConfirm: ['By signing, I confirm that I am 18 years old or older.', 'Dengan menandatangani, saya mengesahkan bahawa saya berumur 18 tahun ke atas.'],
