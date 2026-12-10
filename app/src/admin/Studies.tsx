@@ -84,6 +84,49 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
   );
 }
 
+/** Who may see and join this case study. It is private: nobody else is shown it, signed in or not. */
+function Invited({ study }: { study: Study }) {
+  const [rows, setRows] = useState<{ email: string; created_at: string }[] | null>(null); const [open, setOpen] = useState(false);
+  const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('fx_study_access').select('email,created_at').eq('study_id', study.id).order('email');
+    if (error) setMsg({ ok: false, text: message(error) }); else setRows(data as { email: string; created_at: string }[]);
+  }, [study.id]);
+  useEffect(() => { load(); }, [load]);
+  async function add(e: FormEvent) {
+    e.preventDefault(); setMsg(null);
+    const all = [...new Set(text.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean))];
+    const bad = all.filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+    if (!all.length) return; if (bad.length) { setMsg({ ok: false, text: `Not an e-mail address: ${bad.join(', ')}` }); return; }
+    const fresh = all.filter(x => !(rows ?? []).some(r => r.email === x));
+    setBusy(true);
+    const { error } = fresh.length ? await supabase.from('fx_study_access').insert(fresh.map(email => ({ study_id: study.id, email }))) : { error: null };
+    setBusy(false);
+    if (error) { setMsg({ ok: false, text: message(error) }); return; }
+    setText(''); setMsg({ ok: true, text: fresh.length ? `Invited ${fresh.length}. They see this case study once they log in with that address.` : 'Already invited.' }); load();
+  }
+  async function remove(email: string) {
+    if (!confirm(`Remove the invitation for ${email}? A ticket they already hold is kept.`)) return;
+    const { error } = await supabase.from('fx_study_access').delete().eq('study_id', study.id).eq('email', email);
+    if (error) setMsg({ ok: false, text: message(error) }); else load();
+  }
+  return (
+    <div className="mt-3 border-t border-line pt-3" data-invited={study.code}>
+      <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={open} onClick={() => setOpen(v => !v)}>Invited patients ({rows ? rows.length : '…'})</button>
+      {open && <div className="mt-2 grid gap-2">
+        <p className="text-sm text-ink-soft">Only the people listed here can see and join this case study, and only while it is open. Everyone else sees no case study at all. They must sign up with the same e-mail address.</p>
+        <form onSubmit={add} className="grid gap-2 sm:grid-cols-[1fr_auto]">
+          <label className="sr-only" htmlFor={`inv-${study.code}`}>E-mail addresses to invite</label>
+          <textarea id={`inv-${study.code}`} className="field !py-2 text-sm" rows={2} placeholder="patient@example.com, one or several" value={text} onChange={e => setText(e.target.value)} />
+          <button className="btn !py-2 self-start" disabled={busy || !text.trim()}>Invite</button>
+        </form>
+        {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
+        {rows && rows.length > 0 && <ul className="grid gap-1">{rows.map(r => <li key={r.email} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-1.5 text-sm"><span className="min-w-0 break-all">{r.email}</span><button type="button" className="shrink-0 text-rose-700 hover:underline" onClick={() => remove(r.email)}>Remove</button></li>)}</ul>}
+      </div>}
+    </div>
+  );
+}
+
 export default function Studies() {
   const [studies, setStudies] = useState<Study[] | null>(null); const [err, setErr] = useState('');
   const [editing, setEditing] = useState<Study | 'new' | null>(null); const [sel, setSel] = useState<string>('');
@@ -121,21 +164,22 @@ export default function Studies() {
           {!editing && <button type="button" className="btn !py-2" onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden />New study</button>}</div>
         {editing && <div className="mb-3"><StudyForm study={editing === 'new' ? null : editing} onDone={() => { setEditing(null); loadStudies(); }} /></div>}
         {!studies && !err && <Spinner label="Loading studies" />}
-        {studies && studies.length === 0 && !editing && <Empty>No case study yet. Add one: it starts as a draft that only staff can see.</Empty>}
+        {studies && studies.length === 0 && !editing && <Empty>No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.</Empty>}
         <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
           {studies?.map(s => (
             <li key={s.id} className={`card p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <button type="button" className="min-w-0 text-left" onClick={() => setSel(s.id)}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
-                <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? 'open to patients' : s.status}</Badge>
+                <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? 'open to invited patients' : s.status}</Badge>
               </div>
               {s.summary && <p className="mt-1 text-sm text-ink-soft">{s.summary}</p>}
               <div className="mt-3 flex flex-wrap gap-2">
-                {s.status !== 'open' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>Open to patients</button>}
+                {s.status !== 'open' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>Open to invited patients</button>}
                 {s.status === 'open' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'closed')}>Close</button>}
                 {s.status === 'closed' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'draft')}>Back to draft</button>}
                 <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setEditing(s)}>Edit</button>
               </div>
+              <Invited study={s} />
             </li>
           ))}
         </ul>

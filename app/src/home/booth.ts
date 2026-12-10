@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 8012-8534 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* ---- what the admin sheet says ----------------------------------------
    Fetched on every load, network first with a short wait, and kept in
    localStorage so a phone with no signal shows what it last saw. Three
@@ -523,3 +525,4 @@
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
+}

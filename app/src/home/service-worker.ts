@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 7748-7812 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* Registered from every page rather than only the home page: a visitor can
    arrive on any of them straight from a QR code, and whichever they land on
    is the one that has to work when the hall wifi does not. Registering more
@@ -65,3 +67,4 @@ if ('serviceWorker' in navigator) addEventListener('load', function(){
     if(e.data && e.data.type === 'fx-updated') whenIdle();
   });
 });
+}

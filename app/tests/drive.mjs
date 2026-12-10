@@ -38,7 +38,8 @@ const A = await ctx(); await login(A.p, 'admin');
 { const p = A.p; await p.goto(BASE + '#/admin/case-studies'); await sleep(1200);
   if (!(await p.locator('[data-study="ZZT"]').count())) { await p.click('button:has-text("New study")'); await p.fill('#st-code', 'zzt'); await p.fill('#st-title', 'Test study, not a real one'); await p.fill('#st-sum', 'x'); await p.fill('#st-det', 'x');
   await p.click('button:has-text("Add as a draft")'); await sleep(1500); }
-  if (await p.locator('[data-study="ZZT"] button:has-text("Open to patients")').count()) { await p.click('[data-study="ZZT"] button:has-text("Open to patients")'); await sleep(1500); } }
+  if (await p.locator('[data-study="ZZT"] button:has-text("Open to invited patients")').count()) { await p.click('[data-study="ZZT"] button:has-text("Open to invited patients")'); await sleep(1500); }
+  if (!/\(1\)/.test(await p.locator('[data-invited="ZZT"] button').first().innerText())) { await p.click('[data-invited="ZZT"] button'); await p.fill('#inv-ZZT', 'patient@fx-test.invalid'); await p.click('[data-invited="ZZT"] form button'); await p.waitForSelector('[data-invited="ZZT"] li', { timeout: 20000 }); } }
 const S = await ctx(); await login(S.p, 'staff');
 { await A.p.goto(BASE + '#/admin/members'); await A.p.waitForSelector('[data-member="staff@fx-test.invalid"]', { timeout: 20000 }); const row = A.p.locator('[data-member="staff@fx-test.invalid"]'); await row.locator('select').first().selectOption('staff'); if (!(await row.locator('label:has-text("Case studies") input').isChecked())) await row.locator('label:has-text("Case studies")').click(); if (await row.locator('button:has-text("Save")').isEnabled()) await row.locator('button:has-text("Save")').click(); await sleep(1500); }
 const P = await ctx(); await login(P.p, 'patient'); let ticket = '';

@@ -46,6 +46,10 @@ function writePage(): Plugin {
 export default defineConfig({
   plugins: [writePage()],
   publicDir: false,
+  resolve: { alias: { '@': here('./src') } },
+  /* React (the orbit hero and the series runway, src/home/islands.tsx) asks process.env.NODE_ENV, which a
+     library build does not fill in. */
+  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   build: {
     outDir: here('./.home-build'),
     emptyOutDir: true,

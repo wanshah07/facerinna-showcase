@@ -1,0 +1,7 @@
+@config "../../tailwind.islands.config.js";
+@tailwind base;
+@tailwind utilities;
+
+/* inside each shadow root */
+:host { display: block; }
+.island { height: 100%; }
