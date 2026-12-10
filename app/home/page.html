@@ -36,13 +36,14 @@
     var saved=raw ? JSON.parse(raw) : null, cfg=(saved && saved.cfg) || {}, st=cfg.settings || {};
     /* No settings yet, or ones older than the page's own three-minute rhythm: the parts an admin can hide
        wait (html.booth-wait) until the live answer arrives, so a hidden section is never painted for a
-       beat and then pulled out from under the visitor. A page that never gets an answer lets go after 20 s. */
+       beat and then pulled out from under the visitor. A page that never gets an answer lets go after 3 s.
+       The header's links are never held back: the header is there, complete, from the first frame. */
     /* (A local copy of the file, opened from disk or from localhost with no script address of its own, a test or
        a developer's browser, has no settings coming and so nothing to wait for.) */
     var local = (location.protocol === 'file:' || /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) && typeof window.__BOOTH_API !== 'string';
     if(!local && (!saved || !(saved.at > 0) || Date.now() - saved.at > 180000)){
       de.classList.add('booth-wait');
-      setTimeout(function(){ de.classList.remove('booth-wait'); }, 20000);
+      setTimeout(function(){ de.classList.remove('booth-wait'); }, 3000);
     }
     if(!raw) return;
     var open = sessionStorage.getItem('fx.booth.unlocked')==='1';
@@ -88,14 +89,13 @@
            scrollspy, which matches on "#"+id and would only ever clear it. -->
       <a href="events/" class="nav-ext">Events</a>
       <!-- the portal: accounts, case studies and tickets. A page of its own, like Events. -->
-      <a href="portal/" class="nav-ext" id="portalLink">Log in</a>
+      <a href="portal/#/login" class="nav-ext" id="portalLink">Log in</a>
       <a href="#game" class="nav-cta">Play &amp; Win</a>
       <!-- the one way in that is a conversation rather than a section, so it
            is dressed as the primary action, apart from Play & Win's navy -->
       <a href="#contact" class="nav-cta nav-cta-contact"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>Contact</a>
-      <a href="admin.html" class="nav-lk nav-admin" id="adminBtn" rel="nofollow" aria-label="Booth admin" title="Booth admin"><svg class="nav-admin-i" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.6"/><path d="M4.6 20.2a7.4 7.4 0 0 1 14.8 0"/></svg><span class="nav-admin-t">Admin</span></a>
+      <!-- the booth admin is in the portal now (Log in, then Admin, Booth controls): no separate icon here -->
     </nav>
-    <button class="tv-btn" id="tvBtn" type="button" aria-label="Full screen TV mode" title="Full screen (TV mode)">⛶</button>
     <button class="burger" id="burger" aria-label="Menu"><span></span><span></span><span></span></button>
     <!-- shown only while the bar is collapsed to its pill -->
     <span class="nav-pill-icon" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -938,8 +938,10 @@
         <a href="#evidence">Clinical Study</a>
         <a href="#clinic">Clinic Activation</a>
         <a href="#game">Games &amp; gifts</a>
-        <a href="portal/">Log in or sign up</a>
+        <a href="portal/#/login">Log in or sign up</a>
         <a href="#contact">Contact us</a>
+        <!-- full screen for a booth TV: kept, but here rather than as a symbol in the header -->
+        <button class="footer-tv" id="tvBtn" type="button">Full screen (TV mode)</button>
       </div>
       <div>
         <h4>Evidence</h4>

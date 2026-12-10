@@ -146,9 +146,9 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   await p.click('#segModal .sm-x'); await sleep(200);
   chk('open: and it closes', await p.evaluate(()=>!document.getElementById('segModal')));
   chk('open: the config is remembered for offline', await p.evaluate(()=>{ try{ return !!JSON.parse(localStorage.getItem('fx.booth.config')).cfg.settings; }catch(e){ return false; } }));
-  /* the way into the admin moved from the footer to a gear in the header */
-  chk('open: the header gear is the way into the admin', await p.evaluate(()=>
-    !!document.querySelector('header.nav a#adminBtn[href="admin.html"]') && !document.querySelector('footer a[href="admin.html"]')));
+  /* the way into the admin is Log in now: the booth controls are inside the portal's admin */
+  chk('open: Log in is the way into the admin, with no separate icon', await p.evaluate(()=>
+    !!document.querySelector('header.nav a#portalLink[href="portal/#/login"]') && !document.querySelector('a[href="admin.html"]')));
   chk('open: no page errors'+(errs.length?': '+errs[0]:''), errs.length===0);
 
   /* the same visitor, the page now locked */
@@ -460,64 +460,40 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
 {
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   S.settings.page_mode='open'; S.segments=[]; S.sectionRows.forEach(x=>{ x.mode='show'; x.passcode=''; });
-  /* Not "is it left of the full-screen button" -- the first cut passed that
-     while sitting on top of the Play & Win badge and, on a phone, the partner
-     lockup. Ask the real question: does it overlap ANYTHING else up there. */
-  const gear = p => p.evaluate(()=>{
-    const a=document.getElementById('adminBtn'); if(!a) return null;
-    const r=a.getBoundingClientRect();
-    const hits=[];
+  /* The header carries no symbols: the admin icon became Log in (the booth controls are in the portal's admin)
+     and full screen moved to the footer. Log in must sit on top of nothing and stay on the screen. */
+  const login = p => p.evaluate(()=>{
+    const a=document.getElementById('portalLink'); if(!a) return null;
+    const r=a.getBoundingClientRect(); const hits=[];
     document.querySelectorAll('header.nav a, header.nav button, header.nav img').forEach(function(el){
       if(el===a || a.contains(el) || el.contains(a)) return;
       const s=getComputedStyle(el); if(s.display==='none'||s.visibility==='hidden') return;
       const b=el.getBoundingClientRect(); if(!b.width||!b.height) return;
-      if(r.left<b.right && b.left<r.right && r.top<b.bottom && b.top<r.bottom)
-        hits.push((el.id||el.className||el.tagName)+'');
+      if(r.left<b.right && b.left<r.right && r.top<b.bottom && b.top<r.bottom) hits.push((el.id||el.className||el.tagName)+'');
     });
-    return { href:a.getAttribute('href'), inNav:!!a.closest('.nav-links'),
-             shown:getComputedStyle(a).display!=='none' && r.width>0,
-             onScreen:r.left>=-1 && r.right<=innerWidth+1, hits:hits,
-             footer:!!document.querySelector('footer a[href="admin.html"]') };
+    return { href:a.getAttribute('href'), shown:getComputedStyle(a).display!=='none' && r.width>0,
+             onScreen:r.left>=-1 && r.right<=innerWidth+1, hits,
+             symbols:!!document.querySelector('header #adminBtn, header #tvBtn, header .nav-admin'),
+             footerTv:!!document.querySelector('footer #tvBtn') };
   });
-
-  /* on a desk the bar shows it; on a phone the bar hands its links to the
-     burger, and the gear goes with them */
   let g;
-  /* 1460 is the tightest the bar ever is: the width at which the links stop
-     handing over to the burger, so every link is in it with nothing to spare */
   for(const w of [1460, 1560, 1800]){
     await p.setViewportSize({width:w,height:844});
     await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(900);
-    g=await gear(p);
-    chk(`${w}: a gear in the header goes to the admin`, g && g.href==='admin.html' && g.shown && g.inNav, g);
+    g=await login(p);
+    chk(`${w}: Log in in the header goes to the portal's log in`, g && g.href==='portal/#/login' && g.shown, g);
     chk(`${w}: it is on top of nothing else in the header`, g.hits.length===0, g.hits);
     chk(`${w}: and stays on the screen`, g.onScreen, g);
+    chk(`${w}: no admin icon and no full-screen symbol in the header; full screen is in the footer`, !g.symbols && g.footerTv, g);
   }
-  /* in the bar it is the icon alone; the word only appears in the dropdown */
-  await p.setViewportSize({width:1560,height:844});
-  await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(900);
-  g=await gear(p);
-  chk('1560: it is the icon alone, no word', await p.evaluate(()=>
-    getComputedStyle(document.querySelector('#adminBtn .nav-admin-t')).display==='none'));
-  chk('1560: the footer no longer carries a second one', g.footer===false);
-
-  /* Narrower than that -- a phone, and a 1280 laptop too, now that the
-     breakpoint sits where the row actually fits -- the links are behind the
-     burger and the gear goes with them. */
   for(const w of [390, 1280]){
     await p.setViewportSize({width:w,height:844});
     await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(900);
-    chk(`${w}: the links are behind the burger, the gear with them`, await p.evaluate(()=>
-      getComputedStyle(document.querySelector('.nav-links')).display==='none'));
     await p.click('#burger'); await sleep(400);
-    g=await gear(p);
-    chk(`${w}: opening the menu shows it`, g && g.shown && g.onScreen, g);
+    g=await login(p);
+    chk(`${w}: opening the menu shows Log in`, g && g.shown && g.onScreen, g);
     chk(`${w}: it is on top of nothing else`, g.hits.length===0, g.hits);
-    chk(`${w}: and it says Admin there, where an icon alone would not do`, await p.evaluate(()=>
-      getComputedStyle(document.querySelector('#adminBtn .nav-admin-t')).display!=='none'
-      && /Admin/.test(document.getElementById('adminBtn').innerText)));
   }
-  /* the row that used to run under the corner button does not any more */
   for(const w of [1061, 1280, 1460, 1560]){
     await p.setViewportSize({width:w,height:844});
     await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(700);
@@ -537,11 +513,11 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
     chk(`${w}: nothing in the header sits on anything else`, clash.bad.length===0, clash.bad);
     chk(`${w}: and the brand is not pushed off the left edge`, clash.lockupOnScreen, clash);
   }
-  await p.click('#adminBtn');
-  await p.waitForURL(/admin\.html$/,{timeout:10000}).catch(()=>{});
-  chk('the gear opens the admin in the same tab', /admin\.html$/.test(p.url()) && c.pages().length===1, p.url());
-  chk('...with a way back for anyone who tapped it by mistake',
-      await p.evaluate(()=>!!document.querySelector('#viewLogin a[href="index.html"]')));
+  /* the header never folds away into the pill, however far the page is scrolled */
+  await p.setViewportSize({width:1560,height:844});
+  await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(600);
+  await p.mouse.wheel(0, 2400); await sleep(900);
+  chk('the header stays open after scrolling down', await p.evaluate(()=>!document.body.classList.contains('nav-collapsed') && getComputedStyle(document.getElementById('portalLink')).display!=='none'));
   chk('no page errors'+(errs.length?': '+errs[0]:''), errs.length===0);
   await c.close();
 }

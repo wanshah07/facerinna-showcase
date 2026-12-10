@@ -1767,8 +1767,11 @@ addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passi
    CSS, contained to the header.
    ============================================================ */
 (function(){
+  /* The header stays open: the owner asked for it never to fold away. The fold code below is kept, switched
+     off here, in case a booth ever wants it back. */
+  const KEEP_OPEN=true;
   const navIn=document.getElementById('navIn');
-  if(!navIn) return;
+  if(!navIn || KEEP_OPEN) return;
   const EXPAND_SCROLL_THRESHOLD=80;
   /* The component reacts to any change of direction, which assumes scrolling
      is monotonic. This page snaps (scroll-snap-type: y proximity), so the
@@ -1882,7 +1885,7 @@ addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passi
     const on=!!fsEl();
     document.body.classList.toggle('tv-mode', on);
     syncDeck(on);
-    btn.textContent=on?'✕':'⛶';
+    btn.textContent=on?'Exit full screen (Esc)':'Full screen (TV mode)';
     btn.setAttribute('aria-label', on?'Exit full screen':'Full screen TV mode');
     btn.title=on?'Exit full screen (Esc)':'Full screen (TV mode)';
     dispatchEvent(new Event('facerinna:tvchange'));

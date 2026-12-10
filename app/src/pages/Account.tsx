@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { AREAS } from '../lib/types';
 import { Badge, Note, Page, STATUS_TONE } from '../components/ui';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 export default function Account() {
   const { profile, refresh } = useAuth(); const { t } = useLang();
@@ -30,6 +31,7 @@ export default function Account() {
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
       </div>
+      <ThemeToggle className="mt-5 max-w-3xl" />
     </Page>
   );
 }
