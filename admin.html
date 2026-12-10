@@ -240,7 +240,10 @@ table.vt .bar{display:block;height:4px;border-radius:2px;background:var(--brand2
   <section class="login" id="viewLogin" hidden>
     <div class="card">
       <h1>Sign in</h1>
-      <p class="note" id="loginLead">Only people an admin has added can sign in. Enter your address and a six-digit code will be mailed to you. No password.</p>
+      <!-- the way in for admins and staff: their FACERINNA portal account, no second sign-in -->
+      <p style="margin:0 0 14px"><a class="btn" id="portalIn" href="portal/#/admin/booth">Log in with your FACERINNA account</a></p>
+      <p class="note" id="portalSay" hidden></p>
+      <p class="note" id="loginLead">Counter staff without a portal account: Only people an admin has added can sign in. Enter your address and a six-digit code will be mailed to you. No password.</p>
       <form id="loginForm">
         <label for="loginEmail">Your e-mail</label>
         <input type="email" id="loginEmail" autocomplete="email" required placeholder="you@facerinna.com">
@@ -1722,9 +1725,30 @@ $('adminList').addEventListener('change', function(e){
   });
 });
 
+/* ---- inside the portal -------------------------------------------------
+   Opened inside the portal's admin (Booth controls), the page asks the portal for its sign-in and trades it with
+   the script for a booth session: no second sign-in. The portal is the same site, and nothing from any other
+   origin is listened to. */
+var inPortal = window.parent !== window;
+function portalSay(t){ $('portalSay').textContent = t || ''; show('portalSay', !!t); }
+if(inPortal){
+  addEventListener('message', function(e){
+    if(e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'fx-portal-signin') return;
+    var sb = String(e.data.token || '');
+    if(!sb || state.token) return;
+    show('viewLogin', true); portalSay('Opening the booth controls with your portal account…');
+    api('portal', { sb:sb }).then(function(r){ portalSay(''); return enter(r.token, r.email); })
+      .catch(function(err){ toLogin(); show('portalIn', false); portalSay(err.message === 'unknown action'
+        ? 'The booth script has not been updated for portal sign-in yet. Until it is, use the code below.'
+        : err.message); });
+  });
+}
+function askPortal(){ if(inPortal) window.parent.postMessage({ type:'fx-booth-ready' }, location.origin); }
+
 /* ---- start ------------------------------------------------------------ */
 function start(){
   if(!ADMIN_API){ show('notConfigured', true); toLogin(); return; }
+  if(inPortal) show('portalIn', false);
   var m = /[#&]k=([0-9a-f-]{36})/i.exec(location.hash||'');
   if(m){
     history.replaceState(null, '', location.pathname);
@@ -1736,8 +1760,8 @@ function start(){
   if(t){
     state.token = t;
     api('whoami').then(function(r){ return enter(t, r.email); })
-      .catch(function(){ state.token=null; try{ sessionStorage.removeItem(KEY); }catch(e){} toLogin(); });
-  } else toLogin();
+      .catch(function(){ state.token=null; try{ sessionStorage.removeItem(KEY); }catch(e){} toLogin(); askPortal(); });
+  } else { toLogin(); askPortal(); }
 }
 start();
 
