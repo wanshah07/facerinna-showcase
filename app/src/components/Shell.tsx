@@ -17,11 +17,11 @@ export function LangToggle() {
     </div>
   );
 }
-export function Wordmark() {
+export function Wordmark({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <img src="/icon-192.png" alt="" className="h-8 w-8 rounded-lg" />
-      <span className="leading-none"><span className="block text-[15px] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[10px] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
+      <span className={`leading-none ${compact ? 'hidden min-[420px]:block' : ''}`}><span className="block text-[15px] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[10px] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
     </span>
   );
 }
@@ -103,9 +103,9 @@ function Workspace() {
       <div className="min-w-0 flex-1">
         <header className="glass sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line px-3 sm:px-5">
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
-          <span className="lg:hidden"><Wordmark /></span>
+          <span className="lg:hidden"><Wordmark compact /></span>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <LangToggle /><ModeSwitch /><AppearancePanel />
+            <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
             <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep" aria-hidden>{(who[0] || '?').toUpperCase()}</span>
               <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[10.5px] text-ink-mute">{role}</span></span>
