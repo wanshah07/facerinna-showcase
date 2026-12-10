@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, type Key } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
@@ -46,6 +46,7 @@ function useItems(): Item[] {
     { to: '/admin/case-studies', label: 'Case studies', icon: ClipboardList, group: 'admin', show: can('case_studies') },
     { to: '/admin/members', label: 'Members', icon: Users, group: 'admin', show: isAdmin },
     { to: '/admin/content', label: 'Content', icon: FileText, group: 'admin', show: can('content') },
+    { to: '/admin/site', label: 'Main page', icon: PanelsTopLeft, group: 'admin', show: can('content') },
     { to: '/admin/booth', label: 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff },
     { to: '/admin/activity', label: 'Activity', icon: Activity, group: 'admin', show: isAdmin },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },

@@ -176,9 +176,12 @@ for(const [tag,w,h] of DESKS){
 }
 
 /* ------------------------------------------------------- 2. the slideshow */
+/* The orbit hero (2c) is the default now; the cross-fading slideshow is still there for an editor who
+   picks the 'classic' style in the portal, so it is opened that way here (the portal's preview). */
+const CLASSIC = ()=>{ try{ localStorage.setItem('fx.site.preview', JSON.stringify({hero:{style:'classic'}})); }catch(e){} };
 console.log('\nthe hero slideshow, under a thumb');
 for(const [tag,w,h] of VIEWS){
-  const {c,p,errs}=await open_('index.html',w,h);
+  const {c,p,errs}=await open_('index.html?site-preview',w,h,CLASSIC);
   await p.waitForTimeout(1500);
   const g=await p.evaluate(()=>{
     const q=s=>document.querySelector(s), R=e=>e.getBoundingClientRect();
@@ -249,7 +252,7 @@ for(const [tag,w,h] of VIEWS){
    screen. */
 console.log('\nthe banner artwork, whole');
 for(const [tag,w,h] of VIEWS){
-  const {c,p,errs}=await open_('index.html',w,h);
+  const {c,p,errs}=await open_('index.html?site-preview',w,h,CLASSIC);
   await p.waitForTimeout(1500);
   const n=await p.evaluate(()=>document.querySelectorAll('#heroShow .slide').length);
   for(let i=0;i<n;i++){
@@ -270,6 +273,51 @@ for(const [tag,w,h] of VIEWS){
     chk(`${tag}: slide ${i+1} (${r.src}) shows the whole artwork, not a crop`, r.loaded && whole,
         {fit:r.fit, artwork:+r.natAR.toFixed(2), frame:+r.boxAR.toFixed(2)});
   }
+  chk(`${tag}: no page errors`, errs.length===0, errs[0]);
+  await c.close();
+}
+
+/* ------------------------------------------------ 2d. the orbit hero */
+/* The default hero: a React slider in a shadow root of its own (src/home/islands.tsx). It must fill the
+   stage the slideshow had, keep its arrows on the screen and big enough to press, move on for the arrow
+   and for a finger, and show the finished banners whole. */
+console.log('\nthe orbit hero');
+for(const [tag,w,h] of VIEWS){
+  const {c,p,errs}=await open_('index.html',w,h);
+  await p.waitForTimeout(1800);
+  const g=await p.evaluate(()=>{
+    const R=e=>{const b=e.getBoundingClientRect();return{x:Math.round(b.x),y:Math.round(b.y),w:Math.round(b.width),h:Math.round(b.height)};};
+    const host=document.getElementById('heroOrbit'), root=host&&host.shadowRoot;
+    if(!root) return {none:true, show:!document.getElementById('heroShow').hidden};
+    const sec=root.querySelector('section');
+    const prev=root.querySelector('[aria-label="Previous slide"]'), next=root.querySelector('[aria-label="Next slide"]');
+    const img=sec.querySelector('img');
+    return {stage:R(document.querySelector('.hero-stage')), host:R(host), sec:R(sec),
+      prev:prev&&R(prev), next:next&&R(next), live:(root.querySelector('[aria-live]')||{}).textContent||'',
+      fit:img?getComputedStyle(img).objectFit:'', showHidden:document.getElementById('heroShow').hidden, W:innerWidth, H:innerHeight};
+  });
+  chk(`${tag}: the orbit hero is up, in place of the slideshow`, !g.none && g.showHidden===true, g);
+  if(g.none){ await c.close(); continue; }
+  const on = b => b && b.x>=-1 && b.y>=-1 && b.x+b.w<=g.W+1 && b.y+b.h<=g.H+1;
+  chk(`${tag}: it fills the hero's stage`, Math.abs(g.sec.w-g.host.w)<=2 && Math.abs(g.sec.h-g.host.h)<=2 && g.sec.h>200, g);
+  chk(`${tag}: both arrows are on the screen`, on(g.prev)&&on(g.next), {prev:g.prev,next:g.next});
+  chk(`${tag}: the arrows are big enough to press`, g.prev && Math.min(g.prev.w,g.prev.h,g.next.w,g.next.h)>=34, {prev:g.prev,next:g.next});
+  chk(`${tag}: finished banners are shown whole`, g.fit==='contain', g.fit);
+  const say=()=>p.evaluate(()=>(document.getElementById('heroOrbit').shadowRoot.querySelector('[aria-live]')||{}).textContent||'');
+  const first=await say();
+  await p.evaluate(()=>document.getElementById('heroOrbit').shadowRoot.querySelector('[aria-label="Next slide"]').click());
+  await p.waitForTimeout(1600);
+  const afterTap=await say();
+  chk(`${tag}: the arrow moves it on`, afterTap!==first, {from:first,to:afterTap});
+  const cy=Math.round(g.sec.y+g.sec.h/2), cx=Math.round(g.sec.x+g.sec.w/2);
+  const cdp=await c.newCDPSession(p);
+  const touch=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type, touchPoints: type==='touchEnd'?[]:[{x, y:cy, id:1}]});
+  await touch('touchStart', cx+120);
+  for(const x of [cx+100,cx+60,cx+10,cx-40,cx-90,cx-120]){ await touch('touchMove', x); await new Promise(r=>setTimeout(r,35)); }
+  await touch('touchEnd', cx-120);
+  await p.waitForTimeout(1600);
+  const afterSwipe=await say();
+  chk(`${tag}: a finger swipe moves it on`, afterSwipe!==afterTap, {from:afterTap,to:afterSwipe});
   chk(`${tag}: no page errors`, errs.length===0, errs[0]);
   await c.close();
 }
