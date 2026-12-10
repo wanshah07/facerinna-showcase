@@ -56,7 +56,7 @@ function Routed() {
         <Route path="login" element={<Login />} />
         <Route path="signup" element={<Signup />} />
         <Route path="forgot" element={<Forgot />} />
-        <Route path="case-studies" element={<CaseStudies />} />
+        <Route path="case-studies" element={<Private><CaseStudies /></Private>} />
         <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />

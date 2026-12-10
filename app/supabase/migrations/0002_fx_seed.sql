@@ -1,7 +1,7 @@
 -- First content. All of it is editable in the portal (Admin, Content). The owner confirmed the notice wording on 10 Dec 2026; {name}, {address} and {contact} are filled from pdpa.controller when it is shown
 -- and when a patient signs it. No case study can open while pdpa.controller is empty.
 insert into public.fx_content (key, value) values
-  ('portal.welcome', to_jsonb('Sign in to join a FACERINNA case study and follow your ticket.'::text)),
+  ('portal.welcome', to_jsonb('Sign in to your FACERINNA account.'::text)),
   ('pdpa.version', to_jsonb('2026-12-10b'::text)),
   ('pdpa.controller', jsonb_build_object('name', '', 'address', '', 'contact', '')),
   ('pdpa.notice_en', to_jsonb($en$Personal Data Protection Notice: FACERINNA case study

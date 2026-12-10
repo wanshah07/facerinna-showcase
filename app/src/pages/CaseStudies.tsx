@@ -12,7 +12,7 @@ export default function CaseStudies() {
   useEffect(() => {
     let alive = true;
     (async () => {
-      const s = await supabase.from('fx_studies').select('*').eq('status', 'open').order('created_at', { ascending: false });
+      const s = await supabase.rpc('fx_my_studies');   /* only what this person was invited to */
       if (!alive) return;
       if (s.error) { setErr(message(s.error)); return; }
       setRows(s.data as Study[]);
@@ -21,7 +21,7 @@ export default function CaseStudies() {
     return () => { alive = false; };
   }, [session]);
   return (
-    <Page title={t('caseStudies')} eyebrow={t('openStudies')}>
+    <Page title={t('myStudy')} eyebrow={t('openStudies')}>
       {err && <Note tone="error">{err}</Note>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{t('noStudies')}</Empty>}
