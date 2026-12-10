@@ -14,14 +14,14 @@ const MAX = 6 * 1024 * 1024;
     device: quicker on mobile data, and no location or camera details travel with it (a redrawn picture has none). */
 async function shrink(file: File): Promise<Blob> {
   if (!file.type.startsWith('image/')) return file;
-  try {
-    const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-    const out = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.86));
-    return out ?? file;
-  } catch { return file; }
+  /* never fall back to sending the original picture: it may carry where and when it was taken */
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  const out = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.86));
+  if (!out) throw new Error('unreadable');
+  return out;
 }
 
 /* Where photographs are kept. An admin may point the portal at the Drive script (tools/case-photos.gs); with
@@ -85,7 +85,8 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd }: { e
     setBusy(true);
     let path: string | null = null;
     if (file) {
-      const body = await shrink(file);
+      let body: Blob;
+      try { body = await shrink(file); } catch { setBusy(false); setErr(t('uBad')); return; }
       if (body.size > MAX) { setBusy(false); setErr(t('uBig')); return; }
       const url = await getDriveUrl();
       if (url) {
