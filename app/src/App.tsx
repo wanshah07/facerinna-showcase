@@ -17,6 +17,7 @@ import Studies from './admin/Studies';
 import Content from './admin/Content';
 import Overview from './admin/Overview';
 import Activity from './admin/Activity';
+import Booth from './admin/Booth';
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function Private({ children }: { children: ReactNode }) {
@@ -61,6 +62,7 @@ function Routed() {
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
           <Route path="activity" element={<Gate adminOnly><Activity /></Gate>} />
+          <Route path="booth" element={<Booth />} />
           <Route path="case-studies" element={<Gate area="case_studies"><Studies /></Gate>} />
           <Route path="members" element={<Gate adminOnly><Members /></Gate>} />
           <Route path="content" element={<Gate area="content"><Content /></Gate>} />

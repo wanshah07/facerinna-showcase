@@ -1,7 +1,8 @@
-import { NavLink, Outlet } from 'react-router-dom';
-import { ArrowLeft, LogOut } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Activity, ArrowLeft, ClipboardList, FileText, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, type Key } from '../lib/i18n';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -23,32 +24,107 @@ export function Wordmark() {
   );
 }
 
-export default function Shell() {
-  const { session, profile, isStaff, signOut } = useAuth();
+interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'admin' | 'account'; show: boolean }
+
+/** Everything the signed-in person may open, and nothing else: an item they have no access to is not
+    drawn, and the database refuses it anyway. */
+function useItems(): Item[] {
+  const { isAdmin, isStaff, can } = useAuth(); const { t } = useLang();
+  return [
+    { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
+    { to: '/case-studies', label: t('caseStudies'), icon: FlaskConical, group: 'study', show: true },
+    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: true },
+    { to: '/admin/overview', label: 'Overview', icon: LayoutDashboard, group: 'admin', show: isStaff },
+    { to: '/admin/case-studies', label: 'Case studies', icon: ClipboardList, group: 'admin', show: can('case_studies') },
+    { to: '/admin/members', label: 'Members', icon: Users, group: 'admin', show: isAdmin },
+    { to: '/admin/content', label: 'Content', icon: FileText, group: 'admin', show: can('content') },
+    { to: '/admin/booth', label: 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff },
+    { to: '/admin/activity', label: 'Activity', icon: Activity, group: 'admin', show: isAdmin },
+    { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
+  ].filter(i => i.show) as Item[];
+}
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const items = useItems(); const { t } = useLang();
+  const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
+  return (
+    <div className="flex h-full flex-col">
+      <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label="FACERINNA Portal home"><Wordmark /></NavLink></div>
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label="Portal">
+        {groups.map(([g, label]) => { const list = items.filter(i => i.group === g); if (!list.length) return null; return (
+          <div key={g}>
+            <p className="mb-1 px-3 text-[10.5px] font-semibold uppercase tracking-[.08em] text-ink-mute">{t(label)}</p>
+            <ul className="space-y-0.5">
+              {list.map(i => (
+                <li key={i.to}>
+                  <NavLink to={i.to} end={i.end} onClick={onNavigate} data-group={g}
+                    className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-brand-soft text-ink' : 'text-ink-soft hover:bg-slate-900/[0.04] hover:text-ink'}`}>
+                    <i.icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} aria-hidden /><span className="min-w-0 break-words leading-tight">{i.label}</span>
+                  </NavLink>
+                </li>))}
+            </ul>
+          </div>); })}
+      </nav>
+      <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
+        <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToSite')}</a>
+        <p className="mt-1.5 flex gap-3"><a href="/privacy.html" className="hover:text-brand-deep">Privacy</a><a href="/terms.html" className="hover:text-brand-deep">Terms</a></p>
+      </div>
+    </div>
+  );
+}
+
+/** Signed in: a sidebar on the left, the page on the right (a drawer on a phone). */
+function Workspace() {
+  const { profile, isAdmin, signOut } = useAuth(); const { t } = useLang();
+  const [open, setOpen] = useState(false); const loc = useLocation();
+  useEffect(() => setOpen(false), [loc.pathname]);
+  const who = profile?.full_name || profile?.email || '';
+  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : 'Public user';
+  return (
+    <div className="flex min-h-screen">
+      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line bg-white/85 backdrop-blur lg:block"><Sidebar /></aside>
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl">
+            <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-soft hover:bg-page" aria-label="Close menu"><X className="h-5 w-5" /></button>
+            <Sidebar onNavigate={() => setOpen(false)} />
+          </aside>
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-white/85 px-3 backdrop-blur sm:px-5">
+          <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
+          <span className="lg:hidden"><Wordmark /></span>
+          <div className="ml-auto flex min-w-0 items-center gap-2">
+            <LangToggle />
+            <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep" aria-hidden>{(who[0] || '?').toUpperCase()}</span>
+              <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[10.5px] text-ink-mute">{role}</span></span>
+            </NavLink>
+            <button type="button" onClick={signOut} className="btn-ghost !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('logout')}</span><span className="sr-only sm:hidden">{t('logout')}</span></button>
+          </div>
+        </header>
+        <main><Outlet /></main>
+      </div>
+    </div>
+  );
+}
+
+/** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */
+function Front({ children }: { children: ReactNode }) {
   const { t } = useLang();
-  const link = ({ isActive }: { isActive: boolean }) =>
-    `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold ${isActive ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-brand-soft hover:text-ink'}`;
+  const link = ({ isActive }: { isActive: boolean }) => `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold ${isActive ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-brand-soft hover:text-ink'}`;
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
           <NavLink to="/" aria-label="FACERINNA Portal home"><Wordmark /></NavLink>
-          <nav className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto px-1 sm:order-none sm:w-auto sm:flex-1" aria-label="Portal">
-            <NavLink to="/" end className={link}>{t('home')}</NavLink>
-            <NavLink to="/case-studies" className={link}>{t('caseStudies')}</NavLink>
-            {session && <NavLink to="/my" className={link}>{t('myTickets')}</NavLink>}
-            {isStaff && <NavLink to="/admin" className={link}>{t('admin')}</NavLink>}
-            {session && <NavLink to="/account" className={link}>{t('account')}</NavLink>}
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <LangToggle />
-            {session
-              ? <button type="button" onClick={signOut} className="btn-ghost !px-3 !py-1.5 text-sm" title={profile?.email ?? ''}><LogOut className="h-4 w-4" aria-hidden />{t('logout')}</button>
-              : <NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink>}
-          </div>
+          <nav className="flex flex-1 gap-1" aria-label="Portal"><NavLink to="/" end className={link}>{t('home')}</NavLink><NavLink to="/case-studies" className={link}>{t('caseStudies')}</NavLink></nav>
+          <div className="ml-auto flex items-center gap-2"><LangToggle /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
         </div>
       </header>
-      <main className="flex-1"><Outlet /></main>
+      <main className="flex-1">{children}</main>
       <footer className="border-t border-line bg-white/70">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-ink-soft">
           <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-4 w-4" aria-hidden />{t('backToSite')}</a>
@@ -57,4 +133,9 @@ export default function Shell() {
       </footer>
     </div>
   );
+}
+
+export default function Shell() {
+  const { session, profile } = useAuth();
+  return session && profile && profile.status === 'active' ? <Workspace /> : <Front><Outlet /></Front>;
 }
