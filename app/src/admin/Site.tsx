@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
+import { ZoomThumb } from '../components/ui/zoom';
 import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Spinner } from '../components/ui';
@@ -201,7 +202,7 @@ function Upload_({ id, f, value, onChange, sec, label }: { id: string; f: Field;
   return (
     <div>{label}
       <div className="flex flex-wrap items-center gap-3">
-        {pic && value && <img src={abs(value)} alt="" className="h-16 w-16 shrink-0 rounded-lg border border-line bg-page object-contain" />}
+        {pic && value && <ZoomThumb src={abs(value)} alt={f.label} className="h-16 w-16 rounded-lg border border-line bg-page" />}
         <input id={id} className="field min-w-0 flex-1 font-mono !text-sm" maxLength={600} value={value} onChange={e => onChange(e.target.value)} placeholder={pic ? 'products/name.webp or https://…' : 'document.pdf or https://…'} data-field={f.k} />
         <label className={`btn-ghost cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
           <Upload size={16} aria-hidden /> {busy ? 'Uploading…' : pic ? 'Upload a picture' : 'Upload a PDF'}
@@ -216,6 +217,9 @@ function Upload_({ id, f, value, onChange, sec, label }: { id: string; f: Field;
 
 function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list' }>; value: SiteData[]; onChange: (v: unknown) => void; sec: string }) {
   const [open, setOpen] = useState<number | null>(null);
+  /* cards or a table, remembered for every list */
+  const [view, setViewState] = useState<'cards' | 'table'>(() => { try { return localStorage.getItem('fx.site.view') === 'table' ? 'table' : 'cards'; } catch { return 'cards'; } });
+  const setView = (v: 'cards' | 'table') => { setViewState(v); try { localStorage.setItem('fx.site.view', v); } catch { /* ignore */ } };
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= value.length) return; const n = value.slice(); [n[i], n[j]] = [n[j], n[i]]; onChange(n); setOpen(o => (o === i ? j : o === j ? i : o)); };
   const remove = (i: number) => { const row = value[i]; const name = String(row?.[f.title] || 'this one'); if (!confirm(`Remove "${name}"?`)) return; onChange(value.filter((_, k) => k !== i)); setOpen(null); };
   const add = () => {
@@ -224,29 +228,80 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
     onChange([...value, blank]); setOpen(value.length);
   };
   const full = f.max != null && value.length >= f.max;
+  const picKey = f.item.find(g => g.type === 'image')?.k;
+  // the two short fields worth seeing at a glance, after the title
+  const glance = f.item.filter(g => g.k !== f.title && (g.type === 'text' || g.type === 'select' || g.type === 'color')).slice(0, 2);
+  const show = (g: Field, v: unknown) => g.type === 'select' ? (g.options.find(o => o[0] === v)?.[1] ?? '') : String(v ?? '');
+  const title = (row: SiteData) => String(row[f.title] || '(untitled)');
+  const tools = (i: number) => (
+    <div className="flex items-center gap-0.5">
+      <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
+      <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
+      <button type="button" className="rounded-lg p-1.5 text-rose-700 hover:bg-rose-50" aria-label={`Remove ${title(value[i])}`} onClick={() => remove(i)}><Trash2 size={16} /></button>
+    </div>
+  );
+  const pic = (row: SiteData, size: string) => picKey && row[picKey]
+    ? <ZoomThumb src={abs(String(row[picKey]))} alt={title(row)} className={`${size} rounded-lg border border-line bg-page`} />
+    : picKey ? <span className={`${size} shrink-0 rounded-lg border border-dashed border-line bg-page`} aria-hidden /> : null;
   return (
-    <fieldset className="grid gap-2" data-list={f.k}>
-      <legend className="label">{f.label} <span className="font-normal text-ink-mute">({value.length})</span></legend>
+    <fieldset className="grid gap-2" data-list={f.k} data-view={view}>
+      <legend className="label flex w-full items-center justify-between gap-2">
+        <span>{f.label} <span className="font-normal text-ink-mute">({value.length})</span></span>
+      </legend>
+      <div className="-mt-1 flex justify-end">
+        <div className="inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={`Show ${f.label.toLowerCase()} as`}>
+          {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table']] as const).map(([v, Icon, label]) => (
+            <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view-btn={v}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}><Icon size={14} aria-hidden />{label}</button>
+          ))}
+        </div>
+      </div>
       {value.length === 0 && <p className="text-sm text-ink-mute">None yet.</p>}
-      <ol className="grid gap-2">
-        {value.map((row, i) => (
-          <li key={i} className="rounded-xl border border-line" data-row={i}>
-            <div className="flex items-center gap-2 p-2">
-              <button type="button" className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-semibold hover:bg-page" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>
-                <span className="mr-2 text-ink-mute">{i + 1}.</span>{String(row[f.title] || '(untitled)')}
-              </button>
-              <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
-              <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
-              <button type="button" className="rounded-lg p-1.5 text-rose-700 hover:bg-rose-50" aria-label={`Remove ${String(row[f.title] || 'this one')}`} onClick={() => remove(i)}><Trash2 size={16} /></button>
-            </div>
-            {open === i && (
-              <div className="grid gap-3 border-t border-line p-3">
-                {f.item.map(g => <FieldEdit key={g.k} f={g} value={row[g.k]} sec={sec} onChange={v => onChange(value.map((r, k) => (k === i ? { ...r, [g.k]: v } : r)))} />)}
+      {value.length > 0 && view === 'cards' && (
+        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {value.map((row, i) => (
+            <li key={i} data-row={i} className={`flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 ${open === i ? 'border-brand bg-brand-soft/30' : 'border-line bg-white'}`}>
+              <div className="flex min-w-0 items-start gap-2.5">
+                {pic(row, 'h-16 w-16')}
+                <button type="button" data-title className="min-w-0 flex-1 rounded-lg text-left hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>
+                  <span className="block text-xs text-ink-mute">{i + 1}</span>
+                  <span data-name className="line-clamp-2 break-words text-sm font-semibold">{title(row)}</span>
+                  {glance.map(g => row[g.k] ? <span key={g.k} className="block truncate text-xs text-ink-soft">{show(g, row[g.k])}</span> : null)}
+                </button>
               </div>
-            )}
-          </li>
-        ))}
-      </ol>
+              <div className="mt-auto flex items-center justify-between">
+                <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-deep hover:bg-page" onClick={() => setOpen(o => (o === i ? null : i))}><Pencil size={13} aria-hidden />{open === i ? 'Close' : 'Edit'}</button>
+                {tools(i)}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {value.length > 0 && view === 'table' && (
+        <div className="overflow-x-auto rounded-xl border border-line">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
+              <th className="w-10 px-2 py-2">#</th>{picKey && <th className="px-2 py-2">Picture</th>}<th className="px-2 py-2">{f.item.find(g => g.k === f.title)?.label.split(' (')[0] ?? 'Title'}</th>
+              {glance.map(g => <th key={g.k} className="px-2 py-2">{g.label.split(' (')[0]}</th>)}<th className="px-2 py-2"><span className="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody>{value.map((row, i) => (
+              <tr key={i} data-row={i} className={`border-b border-line/70 last:border-0 ${open === i ? 'bg-brand-soft/30' : ''}`}>
+                <td className="px-2 py-1.5 text-ink-mute">{i + 1}</td>
+                {picKey && <td className="px-2 py-1.5">{pic(row, 'h-11 w-11')}</td>}
+                <td className="max-w-[260px] px-2 py-1.5"><button type="button" data-title className="line-clamp-2 text-left font-semibold hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>{title(row)}</button></td>
+                {glance.map(g => <td key={g.k} className="max-w-[200px] truncate px-2 py-1.5 text-ink-soft">{show(g, row[g.k]) || '-'}</td>)}
+                <td className="px-2 py-1.5"><div className="flex justify-end">{tools(i)}</div></td>
+              </tr>))}</tbody>
+          </table>
+        </div>
+      )}
+      {open != null && value[open] && (
+        <div className="grid gap-3 rounded-xl border border-brand/40 bg-white p-3" data-editing={open}>
+          <div className="flex items-center justify-between gap-2"><h3 className="min-w-0 truncate text-sm font-semibold">Editing {open + 1}. {title(value[open])}</h3>
+            <button type="button" className="btn-ghost !px-3 !py-1 text-sm" onClick={() => setOpen(null)}>Done</button></div>
+          {f.item.map(g => <FieldEdit key={g.k} f={g} value={value[open][g.k]} sec={sec} onChange={v => onChange(value.map((r, k) => (k === open ? { ...r, [g.k]: v } : r)))} />)}
+        </div>
+      )}
       <div><button type="button" className="btn-ghost" disabled={full} onClick={add} data-testid={`add-${f.k}`}><Plus size={16} aria-hidden /> Add {full ? `(up to ${f.max})` : ''}</button></div>
     </fieldset>
   );

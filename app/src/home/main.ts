@@ -4,6 +4,7 @@
 // @ts-nocheck
 /* Sections an editor switched on in the portal (src/home/site.ts): the lists below are swapped for theirs. */
 import { site, siteList } from './site';
+import { zoomImage } from './zoom';
 /* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
 export default function run() {
 /* Document pictures are ordinary files next to this page. A build that has
@@ -2580,7 +2581,7 @@ function openClin(name){
   document.getElementById('cpanel').innerHTML=`
     <button class="cclose" id="cmClose" aria-label="Close">✕</button>
     <div class="chead">
-      <div class="cimg"><img src="${img}" alt="${name}"></div>
+      <div class="cimg"><button type="button" class="cimg-zoom" aria-label="Look closer at ${name}"><img src="${img}" alt="${name}"></button></div>
       <div><div class="cat">${cat}</div><h3>${name}</h3><div class="active">${active}</div></div>
     </div>
     ${ingHTML}
@@ -2589,6 +2590,9 @@ function openClin(name){
   const m=document.getElementById('cmodal');
   m.classList.add('open');document.body.style.overflow='hidden';
   document.getElementById('cmClose').addEventListener('click',closeClin);
+  /* the product picture opens full screen, to zoom into the pack */
+  const zb=m.querySelector('.cimg-zoom');
+  if(zb) zb.addEventListener('click',()=>{ const i=zb.querySelector('img'); zoomImage(i.currentSrc||i.src, name); });
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     m.querySelectorAll('.mfill-anim').forEach(f=>f.style.width=f.dataset.w+'%');
   }));

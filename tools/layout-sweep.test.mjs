@@ -291,7 +291,7 @@ for(const [tag,w,h] of VIEWS){
     if(!root) return {none:true, show:!document.getElementById('heroShow').hidden};
     const sec=root.querySelector('section');
     const prev=root.querySelector('[aria-label="Previous slide"]'), next=root.querySelector('[aria-label="Next slide"]');
-    const img=sec.querySelector('img');
+    const img=sec.querySelector('img:not([aria-hidden])');
     return {stage:R(document.querySelector('.hero-stage')), host:R(host), sec:R(sec),
       prev:prev&&R(prev), next:next&&R(next), live:(root.querySelector('[aria-live]')||{}).textContent||'',
       fit:img?getComputedStyle(img).objectFit:'', showHidden:document.getElementById('heroShow').hidden, W:innerWidth, H:innerHeight};

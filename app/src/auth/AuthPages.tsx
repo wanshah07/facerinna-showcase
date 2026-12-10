@@ -6,6 +6,7 @@ import { useAuth } from './AuthProvider';
 import { useLang } from '../lib/i18n';
 import { Note } from '../components/ui';
 import AuthSwitch from '@/components/ui/auth-switch';
+import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -17,6 +18,11 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
     </div>
   );
 }
+/** 8 or more characters with a letter, a number and a special character. */
+export const strongPassword = (p: string) => p.length >= 8 && /\p{L}/u.test(p) && /\d/.test(p) && /[^\p{L}\d\s]/u.test(p);
+/** The site's own legal pages, beside the portal. */
+const SITE = new URL('../', location.origin + location.pathname).href;
+
 function useNext() {
   const loc = useLocation();
   const next = new URLSearchParams(loc.search).get('next') || '/';
@@ -30,28 +36,44 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const [li, setLi] = useState({ email: '', password: '' }); const [liBusy, setLiBusy] = useState(false); const [liErr, setLiErr] = useState('');
   const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as 'public' | 'staff', staff_note: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
+  const [legal, setLegal] = useState({ pdpa: false, cookies: false, terms: false });
+  const siteKey = useTurnstileKey();
+  const [liToken, setLiToken] = useState(''); const [suToken, setSuToken] = useState('');
+  const [liReset, setLiReset] = useState(0); const [suReset, setSuReset] = useState(0);
   if (session) return <Navigate to={next} replace />;
+  const guest = f.as === 'public';
+  const legalOk = !guest || (legal.pdpa && legal.cookies && legal.terms);
   const q = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
   const switchTo = (m: 'in' | 'up') => { setMode(m); nav(`/${m === 'in' ? 'login' : 'signup'}${q}`, { replace: true }); };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
   async function login(e: FormEvent) {
-    e.preventDefault(); setLiBusy(true); setLiErr('');
-    const { error } = await supabase.auth.signInWithPassword({ email: li.email.trim(), password: li.password });
+    e.preventDefault();
+    if (siteKey && !liToken) { setLiErr(t('captchaWait')); return; }
+    setLiBusy(true); setLiErr('');
+    const { error } = await supabase.auth.signInWithPassword({ email: li.email.trim(), password: li.password, options: liToken ? { captchaToken: liToken } : undefined });
     setLiBusy(false);
-    if (error) setLiErr(message(error));
+    if (error) { setLiErr(message(error)); if (siteKey) setLiReset(n => n + 1); }
   }
   async function signup(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
+    e.preventDefault();
+    if (!strongPassword(f.password)) { setErr(t('passwordWeak')); return; }
+    if (!legalOk) { setErr(t('legalNeeded')); return; }
+    if (siteKey && !suToken) { setErr(t('captchaWait')); return; }
+    setBusy(true); setErr('');
+    const at = new Date().toISOString();
     const { data, error } = await supabase.auth.signUp({
       email: f.email.trim(), password: f.password,
       options: {
         emailRedirectTo: PORTAL_URL,
         /* "app" marks the login as a FACERINNA one. The name and phone wait here until the e-mail is confirmed. */
-        data: { app: 'facerinna', full_name: f.full_name.trim(), phone: f.phone.trim(), wants_staff: f.as === 'staff', staff_note: f.staff_note.trim() },
+        /* a guest's agreement to the privacy notice, cookie notice and terms is kept with the account, with the time */
+        data: { app: 'facerinna', full_name: f.full_name.trim(), phone: f.phone.trim(), wants_staff: f.as === 'staff', staff_note: f.staff_note.trim(),
+          ...(guest ? { agreed: { privacy: at, cookies: at, terms: at, lang } } : {}) },
+        ...(suToken ? { captchaToken: suToken } : {}),
       },
     });
     setBusy(false);
-    if (error) { setErr(message(error)); return; }
+    if (error) { setErr(message(error)); if (siteKey) setSuReset(n => n + 1); return; }
     if (!data.session) setSent(true);
   }
   const fld = 'field !py-2';
@@ -60,6 +82,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       <h2 id="li-title" className="mb-2 font-display text-3xl font-semibold">{t('login')}</h2>
       <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className={fld} type="email" autoComplete="email" required value={li.email} onChange={e => setLi(v => ({ ...v, email: e.target.value }))} /></div>
       <div><label className="label" htmlFor="li-pass">{t('password')}</label><input id="li-pass" className={fld} type="password" autoComplete="current-password" required value={li.password} onChange={e => setLi(v => ({ ...v, password: e.target.value }))} /></div>
+      {siteKey && mode === 'in' && <Turnstile siteKey={siteKey} onToken={setLiToken} resetKey={liReset} lang={lang} />}
       {liErr && <Note tone="error">{liErr}</Note>}
       <button className="btn w-full !rounded-full" disabled={liBusy}>{t('login')}</button>
       <Link to="/forgot" className="block text-sm font-semibold text-brand-deep hover:underline">{t('forgot')}</Link>
@@ -79,7 +102,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
       </div>
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" required value={f.email} onChange={set('email')} /></div>
-      <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+      <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
       <fieldset>
         <legend className="label">{t('iAm')}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -91,9 +114,21 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
           ))}
         </div>
       </fieldset>
+      {guest && (
+        <fieldset className="grid gap-1.5 rounded-xl border border-line p-2.5" data-testid="legal">
+          <legend className="px-1 text-xs font-semibold text-ink-soft">{t('legalTitle')}</legend>
+          {([['pdpa', 'legalPdpa', 'privacy.html'], ['cookies', 'legalCookies', 'cookies.html'], ['terms', 'legalTerms', 'terms.html']] as const).map(([k, label, page]) => (
+            <label key={k} className="flex items-start gap-2 text-[13px] leading-snug">
+              <input type="checkbox" name={`agree-${k}`} required checked={legal[k]} onChange={e => setLegal(v => ({ ...v, [k]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 accent-[#276AA5]" />
+              <span>{t(label)} <a href={SITE + page} target="_blank" rel="noopener" className="font-semibold text-brand-deep underline">{t('legalRead')}</a></span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
+      {siteKey && mode === 'up' && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
       {err && <Note tone="error">{err}</Note>}
-      <button className="btn w-full !rounded-full" disabled={busy}>{t('signup')}</button>
+      <button className="btn w-full !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>
     </form>
   );
   const ms = lang === 'ms';
@@ -114,17 +149,21 @@ export function Signup() { return <AuthPage initial="up" />; }
 export function Forgot() {
   const { t } = useLang();
   const [email, setEmail] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false); const [err, setErr] = useState('');
+  const siteKey = useTurnstileKey(); const [token, setToken] = useState(''); const [reset, setReset] = useState(0); const { lang } = useLang();
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: PORTAL_URL });
+    e.preventDefault();
+    if (siteKey && !token) { setErr(t('captchaWait')); return; }
+    setBusy(true); setErr('');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: PORTAL_URL, ...(token ? { captchaToken: token } : {}) });
     setBusy(false);
-    if (error) setErr(message(error)); else setDone(true);
+    if (error) { setErr(message(error)); if (siteKey) setReset(n => n + 1); } else setDone(true);
   }
   return (
     <Card title={t('forgot')}>
       {done ? <Note tone="ok">{t('resetSent')}</Note> : (
         <form onSubmit={submit} className="space-y-4">
           <div><label className="label" htmlFor="fg-email">{t('email')}</label><input id="fg-email" className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></div>
+          {siteKey && <Turnstile siteKey={siteKey} onToken={setToken} resetKey={reset} lang={lang} />}
           {err && <Note tone="error">{err}</Note>}
           <button className="btn w-full" disabled={busy}>{t('sendReset')}</button>
         </form>
@@ -139,7 +178,9 @@ export function NewPassword() {
   const { doneRecovering } = useAuth(); const { t } = useLang(); const nav = useNavigate();
   const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
+    e.preventDefault();
+    if (!strongPassword(password)) { setErr(t('passwordWeak')); return; }
+    setBusy(true); setErr('');
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
