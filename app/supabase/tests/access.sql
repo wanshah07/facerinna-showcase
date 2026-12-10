@@ -190,10 +190,12 @@ begin
   delete from public.fx_items where id = u; get diagnostics n = row_count; r := r || E'\n' || ('staff removes their own (want 1): '||n);
   execute 'reset role';
   -- the main page's sections (fx_site): visitors and members read only what is switched on; only the Content area writes
-  update public.fx_profiles set role='staff', areas='{case_studies}' where id = s;
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true);
+  update public.fx_profiles set role='staff', status='active', areas='{case_studies}' where id = s;
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   begin insert into public.fx_site (key, data) values ('zz_test', '{}'); r := r || E'\n' || 'FAIL staff without the Content area wrote the main page'; exception when others then r := r || E'\n' || ('ok staff without the Content area cannot write the main page: '||sqlerrm); end;
   execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true);
   update public.fx_profiles set areas='{content}' where id = s;
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   insert into public.fx_site (key, live, data) values ('zz_draft', false, '{"title":"Draft"}'), ('zz_live', true, '{"title":"Live"}');
