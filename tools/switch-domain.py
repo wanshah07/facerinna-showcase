@@ -86,7 +86,7 @@ def main():
         print('The booth link keeps working until then.')
         return 1
 
-    show = os.path.join(HERE, 'index.html')
+    show = os.path.join(HERE, 'app', 'home', 'page.html')   # the main page's markup; index.html is built from it
     with io.open(show, encoding='utf-8') as f:
         html = f.read()
     html = swap_qr(html, 'More info QR code', NEW)
