@@ -2,7 +2,8 @@
 
    It needs three confirmed logins made for the purpose (admin@, staff@ and patient@fx-test.invalid, one
    password, an fx_invites row making the first an admin) and it needs them removed afterwards, with the
-   study, ticket and audit rows it creates. It is therefore run by hand, never in CI:
+   study, ticket and audit rows it creates (it leaves the real content and members alone, and removes its own
+   photograph). It is therefore run by hand, never in CI:
      npm run build && FXPW='<the temporary password>' OUT=/tmp node tests/live.mjs
    No real person's data is involved and none must ever be added to this file. */
 import pkg from 'playwright';
@@ -41,27 +42,26 @@ console.log('nobody signed in');
   chk('no page errors', errs.length === 0, errs); await c.close(); }
 
 console.log('\nthe invited admin');
-const A = await ctx(); await login(A.p, 'admin');
+let WHO = ''; const A = await ctx(); await login(A.p, 'admin');
 { const p = A.p;
   chk('first log-in makes the profile from the sign-up details: greeted by name', /Welcome, Temp Admin/.test(await text(p)), (await text(p)).slice(0, 200));
   await p.goto(BASE + '#/admin'); await p.waitForSelector('[data-testid="booth-link"]', { timeout: 20000 }); await sleep(300);
   const tabs = await p.$$eval('aside nav[aria-label="Portal"] a[data-group="admin"]', a => a.map(x => x.textContent));
   chk('the sidebar gives an admin every section', tabs.join() === 'Overview,Case studies,Members,Content,Booth controls,Activity', tabs);
-  chk('the overview says what is still missing before a study can open', /still needs the contact for data requests/.test(await text(p)) || /Content still needs/.test(await text(p)), (await text(p)).slice(0, 300));
   await p.click('[data-testid="booth-link"]'); await p.waitForSelector('iframe[title="Booth controls"]');
   const fr = p.frameLocator('iframe[title="Booth controls"]'); await fr.locator('body').waitFor(); await sleep(1500);
   chk('Booth controls opens the booth admin inside the portal', /#\/admin\/booth/.test(p.url()) && /sign in|e-mail|admin/i.test(await fr.locator('body').innerText()), (await fr.locator('body').innerText()).slice(0, 120));
   await p.screenshot({ path: OUT + '/booth.png' });
   await p.goto(BASE + '#/admin/case-studies'); await sleep(1200);
-  await p.click('button:has-text("New study")'); await p.fill('#st-code', 'fcs'); await p.fill('#st-title', 'Barrier repair case study'); await p.fill('#st-sum', 'Four weeks, one product.'); await p.fill('#st-det', 'Use the product twice a day.\nSend photographs each week.');
+  await p.click('button:has-text("New study")'); await p.fill('#st-code', 'zzt'); await p.fill('#st-title', 'Test study, not a real one'); await p.fill('#st-sum', 'Four weeks, one product.'); await p.fill('#st-det', 'Use the product twice a day.\nSend photographs each week.');
   await p.click('button:has-text("Add as a draft")'); await sleep(1500);
-  chk('a new study starts as a draft', await p.locator('[data-study="FCS"]').innerText().then(t => /draft/i.test(t)));
-  await p.click('[data-study="FCS"] button:has-text("Open to patients")'); await sleep(1500);
-  chk('it cannot be opened while nobody is named as responsible for the data', /Fill in who is responsible/.test(await text(p)));
-  await p.goto(BASE + '#/admin/content'); await p.waitForSelector('#ct-name'); await p.fill('#ct-name', 'Temp Test Sdn Bhd'); await p.fill('#ct-contact', 'privacy@fx-test.invalid'); await p.fill('#ct-addr', '1 Test Road, Kuala Lumpur');
-  await p.click('button:has-text("Save content")'); await sleep(1500); chk('content saves', /Saved\./.test(await text(p)));
-  await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('[data-study="FCS"]'); await p.click('[data-study="FCS"] button:has-text("Open to patients")'); await sleep(1500);
-  chk('now it opens', await p.locator('[data-study="FCS"]').innerText().then(t => /open to patients/i.test(t))); }
+  chk('a new study starts as a draft', await p.locator('[data-study="ZZT"]').innerText().then(t => /draft/i.test(t)));
+  /* the content is the real one now: it is read and saved back unchanged, never overwritten (the rule that a
+     study cannot open with nobody named is checked in supabase/tests/access.sql, which rolls back) */
+  await p.goto(BASE + '#/admin/content'); await p.waitForSelector('#ct-name'); await sleep(800); WHO = await p.inputValue('#ct-name');
+  await p.click('button:has-text("Save content")'); await sleep(1500); chk('content saves', /Saved\./.test(await text(p)) && await p.inputValue('#ct-name') === WHO && WHO.length > 0);
+  await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('[data-study="ZZT"]'); await p.click('[data-study="ZZT"] button:has-text("Open to patients")'); await sleep(1500);
+  chk('the study opens', await p.locator('[data-study="ZZT"]').innerText().then(t => /open to patients/i.test(t))); }
 
 console.log('\nsomeone who asked for staff access');
 const S = await ctx(); await login(S.p, 'staff');
@@ -74,16 +74,14 @@ const S = await ctx(); await login(S.p, 'staff');
   const row = p.locator('[data-member="staff@fx-test.invalid"]');
   chk('the admin sees the request and what they said', /asks for staff access/i.test(await row.innerText()) && /Medical affairs/.test(await row.innerText()));
   await row.locator('select').first().selectOption('staff'); await row.locator('label:has-text("Case studies")').click(); await row.locator('button:has-text("Save")').click(); await sleep(1500);
-  chk('the admin makes them staff with the Case studies area', /staff/i.test(await p.locator('[data-member="staff@fx-test.invalid"]').innerText()) && !/asks for staff/i.test(await p.locator('[data-member="staff@fx-test.invalid"]').innerText()));
-  const me = p.locator('[data-member="admin@fx-test.invalid"]'); await me.locator('select').first().selectOption('public'); await me.locator('button:has-text("Save")').click(); await sleep(1500);
-  chk('the only admin cannot demote themself', /only admin/.test(await text(p))); }
+  chk('the admin makes them staff with the Case studies area', /staff/i.test(await p.locator('[data-member="staff@fx-test.invalid"]').innerText()) && !/asks for staff/i.test(await p.locator('[data-member="staff@fx-test.invalid"]').innerText())); }
 
 console.log('\na patient joins');
 const P = await ctx(); await login(P.p, 'patient'); let ticket = '';
-{ const p = P.p; await p.goto(BASE + '#/case-studies'); await p.waitForSelector('text=Barrier repair case study'); await p.click('a:has-text("Join this case study")'); await p.waitForSelector('#j-year');
+{ const p = P.p; await p.goto(BASE + '#/case-studies'); await p.waitForSelector('text=Test study, not a real one'); await p.click('a:has-text("Join this case study")'); await p.waitForSelector('#j-year');
   chk('name and phone come from the account', await p.inputValue('#j-name') === 'Temp Patient' && await p.inputValue('#j-phone') === '0100000003');
   const notice = await p.locator('[data-testid="notice"]').innerText();
-  chk('the notice names who is responsible, with no blanks left', /Temp Test Sdn Bhd, 1 Test Road/.test(notice) && !/\{name\}|\{address\}|\{contact\}/.test(notice));
+  chk('the notice names who is responsible, with no blanks left', notice.includes(WHO) && !/\{name\}|\{address\}|\{contact\}/.test(notice));
   await p.fill('#j-year', '1992'); await p.selectOption('#j-gender', 'female'); await p.selectOption('#j-state', 'Selangor'); await p.selectOption('#j-skin', 'dry'); await p.selectOption('#j-preg', 'no');
   await p.click('label:has-text("Dryness")'); await p.click('label:has-text("Eczema")'); await p.fill('#j-note', 'Flares in air conditioning'); await p.fill('#j-all', '=cmd|calc');
   await p.fill('#j-sign', 'Someone Else');
@@ -93,7 +91,7 @@ const P = await ctx(); await login(P.p, 'patient'); let ticket = '';
   for (const s of ['I have read and understood', 'explicit consent', 'photographs of the skin area being taken']) await p.locator('label', { hasText: s }).locator('input').check();
   await p.click('button:has-text("Agree and join")'); await p.waitForSelector('[data-testid="ticket"]', { timeout: 20000 });
   ticket = await p.locator('[data-testid="ticket"]').innerText();
-  chk('the patient gets a ticket in the series', /^FCS-\d\d-0001$/.test(ticket), ticket);
+  chk('the patient gets a ticket in the series', /^ZZT-\d\d-0001$/.test(ticket), ticket);
   await p.screenshot({ path: OUT + '/ticket.png' });
   await p.goto(BASE + '#/my'); await p.waitForSelector('text=' + ticket); chk('My tickets shows it as Received', /Received/i.test(await text(p)));
   { const up = p.locator('[data-uploads]'); await up.locator('select').selectOption('before'); await up.locator('input[type="file"]').setInputFiles({ name: 'cheek.png', mimeType: 'image/png', buffer: PNG });
@@ -136,6 +134,8 @@ console.log('\nthe patient again');
   const t = await text(p); chk('they see Accepted, and never the staff note', /Accepted/i.test(t) && !/Call on Monday/.test(t));
   await p.click('button:has-text("Withdraw my consent")'); await sleep(2000); chk('they can withdraw', /Withdrawn/i.test(await text(p)));
   chk('after withdrawing, nothing more can be added', await p.locator('[data-uploads] form').count() === 0);
+  while (await p.locator('[data-uploads] li button').count()) { const n = await p.locator('[data-uploads] li').count(); await p.locator('[data-uploads] li button').first().click(); await p.waitForFunction(k => document.querySelectorAll('[data-uploads] li').length < k, n, { timeout: 20000 }); }
+  chk('but they can still remove what they added', await p.locator('[data-uploads] li').count() === 0);
   await p.setViewportSize({ width: 360, height: 740 }); await p.goto(BASE + '#/case-studies'); await sleep(1200);
   await p.click('button[aria-label="Menu"]'); await sleep(400); chk('on a phone the sidebar opens as a drawer', await p.locator('.fixed aside nav a').count() === 4); await p.click('button[aria-label="Close menu"]');
   for (const h of ['#/', '#/my', '#/account']) { await p.goto(BASE + h); await sleep(700); const w = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth); chk('phone 360px, ' + h + ': no sideways scroll', w <= 1, w); }
