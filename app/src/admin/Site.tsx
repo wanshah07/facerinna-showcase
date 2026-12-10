@@ -21,6 +21,16 @@ export default function SiteEditor() {
   const [rows, setRows] = useState<Record<string, Row> | null>(null);
   const [err, setErr] = useState('');
   const [key, setKey] = useState(SECTIONS[0].key);
+  const unsaved = useRef(false);
+  const pick = (k: string) => {
+    if (k === key) return;
+    if (unsaved.current && !confirm('Leave this section without saving? Your changes here will be lost.')) return;
+    unsaved.current = false; setKey(k);
+  };
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (unsaved.current) { e.preventDefault(); e.returnValue = ''; } };
+    addEventListener('beforeunload', warn); return () => removeEventListener('beforeunload', warn);
+  }, []);
   useEffect(() => {
     supabase.from('fx_site').select('key,live,data,updated_at').then(({ data, error }) => {
       if (error) { setErr(message(error)); return; }
@@ -39,7 +49,7 @@ export default function SiteEditor() {
             const r = rows[s.key];
             return (
               <li key={s.key}>
-                <button type="button" onClick={() => setKey(s.key)} aria-current={s.key === key ? 'true' : undefined} data-key={s.key}
+                <button type="button" onClick={() => pick(s.key)} aria-current={s.key === key ? 'true' : undefined} data-key={s.key}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${s.key === key ? 'bg-brand-soft text-brand-deep' : 'hover:bg-page'}`}>
                   <span>{s.label}</span>
                   {r ? (r.live ? <Badge tone="green">Live</Badge> : <Badge tone="amber">Draft</Badge>) : null}
@@ -49,19 +59,18 @@ export default function SiteEditor() {
           })}
         </ul>
       </nav>
-      <SectionEditor key={sec.key} sec={sec} row={rows[sec.key]} onSaved={r => setRows(v => {
+      <SectionEditor key={sec.key} sec={sec} row={rows[sec.key]} onDirty={d => { unsaved.current = d; }} onSaved={r => setRows(v => {
         const next = { ...v }; if (r) next[sec.key] = r; else delete next[sec.key]; return next;
       })} />
     </div>
   );
 }
 
-function SectionEditor({ sec, row, onSaved }: { sec: Section; row?: Row; onSaved: (r: Row | null) => void }) {
+function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row; onSaved: (r: Row | null) => void; onDirty: (d: boolean) => void }) {
   const [data, setData] = useState<SiteData>(() => row ? { ...starting(sec.key), ...row.data } : starting(sec.key));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const dirty = useRef(false);
-  const set = (k: string, v: unknown) => { dirty.current = true; setData(d => ({ ...d, [k]: v })); };
+  const set = (k: string, v: unknown) => { onDirty(true); setData(d => ({ ...d, [k]: v })); };
 
   async function save(live: boolean) {
     setBusy(true); setMsg(null);
@@ -69,7 +78,7 @@ function SectionEditor({ sec, row, onSaved }: { sec: Section; row?: Row; onSaved
     const { data: saved, error } = await supabase.from('fx_site').upsert({ key: sec.key, live, data: clean }).select('key,live,data,updated_at').single();
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); return; }
-    dirty.current = false; forgetMainPageCopy(); onSaved(saved as Row);
+    onDirty(false); forgetMainPageCopy(); onSaved(saved as Row);
     setMsg({ ok: true, text: live ? 'Saved. It is on the main page now.' : 'Saved as a draft. The main page still shows what it showed before.' });
   }
   async function reset() {
@@ -78,7 +87,7 @@ function SectionEditor({ sec, row, onSaved }: { sec: Section; row?: Row; onSaved
     const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); return; }
-    forgetMainPageCopy(); onSaved(null); setData(starting(sec.key)); dirty.current = false;
+    forgetMainPageCopy(); onSaved(null); setData(starting(sec.key)); onDirty(false);
     setMsg({ ok: true, text: 'Back to the page\'s own.' });
   }
   function preview() {

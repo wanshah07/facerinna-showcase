@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 2736-3065 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* PUBLICATION carousel. Plain script: the page ships no framework, and this
    holds two posters. The shape of it is HeroCarousel's; see the CSS block of
    the same name for what changed and why. */
@@ -330,3 +332,4 @@
     readerAt: function(){ return rAt; },
     geometry: function(){ return { w: box.w, h: box.h, fullH: g.fullH, halfH: g.halfH, cardW: g.cardW }; } };
 })();
+}

@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 7813-8011 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* ---- the guide behind the question mark -------------------------------
    Booth staff need the counter routine to hand; visitors have no business
    reading it. So the text is not in this file at all -- it lives in the
@@ -199,3 +201,4 @@
 
   window.__guide = { open: open_, close: close, ask: ask, loaded: function(){ return loaded; } };
 })();
+}

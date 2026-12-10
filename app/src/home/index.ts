@@ -8,6 +8,18 @@
    Otherwise the rest waits for the database, at most a second and a half. */
 import './home.css';
 import { loadSite, applyText } from './site';
+/* Each module only defines its run(): a bundle runs every module's top level the moment it loads, so the
+   work itself is in run(), called below in the page's order once the editable sections are in. */
+import publications from './publications';
+import backdrop from './backdrop';
+import main from './main';
+import orientation from './orientation';
+import serviceWorker from './service-worker';
+import guide from './guide';
+import booth from './booth';
+import contact from './contact';
+import events from './events';
+import islands from './islands';
 
 /* If the wait outlasted the page's own loading, a script that says "when the page has loaded, do X" would
    never be told. Until the modules below have run, such a request is answered straight away instead. */
@@ -24,24 +36,13 @@ function lateLoad(): () => void {
   return () => { window.addEventListener = own; };
 }
 
-const MODULES = [
-  () => import('./publications'),
-  () => import('./backdrop'),
-  () => import('./main'),
-  () => import('./orientation'),
-  () => import('./service-worker'),
-  () => import('./guide'),
-  () => import('./booth'),
-  () => import('./contact'),
-  () => import('./events'),
-  () => import('./islands'),
-];
+const MODULES: (() => void)[] = [publications, backdrop, main, orientation, serviceWorker, guide, booth, contact, events, islands];
 
-loadSite().then(async () => {
+loadSite().then(() => {
   const restore = lateLoad();
   try { applyText(); } catch (e) { console.warn('saved page words not applied', e); }
   for (const m of MODULES) {
-    try { await m(); } catch (e) { console.error(e); }
+    try { m(); } catch (e) { console.error(e); }
   }
   restore();
 });

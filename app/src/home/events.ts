@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 8665-8801 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* The events strip. The rows come from the same public sheet the Events page reads (the owner edits that sheet; a row
    with show = FALSE stays off here too). Only what is on now or still to come is shown, the first three, as short
    cards. The last good answer is kept on the device, so a screen with no signal still shows it. All text goes in
@@ -137,3 +139,4 @@
   }
   if(document.readyState==='complete') load(); else addEventListener('load', load);
 })();
+}
