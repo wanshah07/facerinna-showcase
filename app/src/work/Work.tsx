@@ -7,9 +7,21 @@ import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
 
 export type Kind = 'project' | 'event' | 'training' | 'activation' | 'product';
 interface LinkRow { label: string; url: string }
-interface Item { id: string; kind: Kind; title: string; category: string; status: string; starts_on: string | null; ends_on: string | null; when_note: string; place: string; owner_name: string; summary: string; links: LinkRow[]; created_by: string | null; created_at: string; updated_at: string }
+interface Item { id: string; kind: Kind; title: string; category: string; status: string; starts_on: string | null; ends_on: string | null; when_note: string; place: string; owner_name: string; summary: string; links: LinkRow[]; created_by: string | null; assigned_by: string | null; assignees: string[]; created_at: string; updated_at: string }
 interface Post { id: string; item_id: string; user_id: string | null; author: string; body: string; file_path: string | null; file_name: string; created_at: string }
 type Tone = 'slate' | 'blue' | 'green' | 'amber' | 'red' | 'purple';
+type Dir = Record<string, string>;
+/** Who can be given work: active staff and admins, by name. Asked once per visit. */
+let dirCache: Promise<Dir> | null = null;
+function useDirectory(): Dir {
+  const [d, setD] = useState<Dir>({});
+  useEffect(() => {
+    dirCache ??= Promise.resolve(supabase.rpc('fx_staff_directory')).then(({ data }) => Object.fromEntries(((data ?? []) as { id: string; name: string }[]).map(r => [r.id, r.name])));
+    dirCache.then(setD).catch(() => setD({}));
+  }, []);
+  return d;
+}
+const names = (ids: string[], d: Dir) => ids.map(i => d[i] ?? 'Former staff').join(', ');
 
 /** What differs between the five segments. Everything else (table, form, discussion, attachments) is shared. */
 interface Config { title: string; one: string; intro: string; statuses: string[]; done: string[]; stopped: string[]; categoryLabel: string; ownerLabel: string; dates: 'range' | 'due' | 'none'; place: boolean; flow?: boolean }
@@ -31,6 +43,7 @@ export default function Work({ kind }: { kind: Kind }) {
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Item | null>(null); const [edit, setEdit] = useState<Item | 'new' | null>(null);
+  const dir = useDirectory(); const me = session?.user.id ?? ''; const [who, setWho] = useState<'' | 'to' | 'by'>('');
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_items').select('*').eq('kind', kind).order('starts_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
@@ -41,7 +54,8 @@ export default function Work({ kind }: { kind: Kind }) {
 
   const cats = useMemo(() => [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
-    && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat]);
+    && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
+    && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category, names(r.assignees, dir)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat, who, me, dir]);
   if (!isStaff) return <Navigate to="/" replace />;
 
   const pending = (r: Item) => !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status);
@@ -79,6 +93,7 @@ export default function Work({ kind }: { kind: Kind }) {
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[200px] flex-1"><span className="sr-only">Search</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
           <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">Every status</option>{cfg.statuses.map(s => <option key={s}>{s}</option>)}</select>
+          {kind === 'project' && <select className="field !w-auto !py-2" aria-label="Whose work" value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">Everyone's</option><option value="to">Assigned to me</option><option value="by">Assigned by me</option></select>}
           {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">Every {cfg.categoryLabel.toLowerCase()}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} of {all.length}</span>
         </div>
@@ -88,7 +103,7 @@ export default function Work({ kind }: { kind: Kind }) {
               <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
                 <th className="px-3 py-2.5">{cfg.title === 'Products' ? 'Product' : 'Title'}</th><th className="px-3 py-2.5">{cfg.categoryLabel}</th>
                 {cfg.dates !== 'none' && <th className="px-3 py-2.5">{cfg.dates === 'due' ? 'Due' : 'Date'}</th>}
-                {cfg.place && <th className="px-3 py-2.5">Place</th>}<th className="px-3 py-2.5">{cfg.ownerLabel}</th><th className="px-3 py-2.5">Status</th>
+                {cfg.place && <th className="px-3 py-2.5">Place</th>}{kind === 'project' ? <><th className="px-3 py-2.5">Assigned to</th><th className="px-3 py-2.5">Assigned by</th></> : <th className="px-3 py-2.5">{cfg.ownerLabel}</th>}<th className="px-3 py-2.5">Status</th>
               </tr></thead>
               <tbody>{shown.map(r => (
                 <tr key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
@@ -96,14 +111,16 @@ export default function Work({ kind }: { kind: Kind }) {
                   <td className="px-3 py-2.5 text-ink-soft">{r.category || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && ' (overdue)'}</td>}
                   {cfg.place && <td className="max-w-[200px] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
-                  <td className="px-3 py-2.5 text-ink-soft">{r.owner_name || '-'}</td>
+                  {kind === 'project'
+                    ? <><td className="max-w-[200px] px-3 py-2.5 text-ink-soft" data-assignees><span className="line-clamp-2">{r.assignees.length ? names(r.assignees, dir) : '-'}</span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir) : '-'}</td></>
+                    : <td className="px-3 py-2.5 text-ink-soft">{r.owner_name || '-'}</td>}
                   <td className="px-3 py-2.5">{r.status ? <Badge tone={TONE[r.status] ?? 'slate'}>{r.status}</Badge> : '-'}</td>
                 </tr>))}</tbody>
             </table>
           </div>)}
       </div>}
-      {open && !edit && <Detail item={open} cfg={cfg} canRemove={isAdmin || open.created_by === session?.user.id} isAdmin={isAdmin} me={session?.user.id ?? ''} onClose={() => setOpen(null)} onEdit={() => setEdit(open)} onGone={() => { setOpen(null); load(); }} />}
-      {edit && <Editor kind={kind} cfg={cfg} item={edit === 'new' ? null : edit} cats={cats} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+      {open && !edit && <Detail dir={dir} item={open} cfg={cfg} canRemove={isAdmin || open.created_by === session?.user.id} isAdmin={isAdmin} me={session?.user.id ?? ''} onClose={() => setOpen(null)} onEdit={() => setEdit(open)} onGone={() => { setOpen(null); load(); }} />}
+      {edit && <Editor dir={dir} me={me} kind={kind} cfg={cfg} item={edit === 'new' ? null : edit} cats={cats} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
     </Page>
   );
 }
@@ -117,15 +134,16 @@ function Shellbox({ label, onClose, children }: { label: string; onClose: () => 
   );
 }
 
-function Editor({ kind, cfg, item, cats, onClose, onSaved }: { kind: Kind; cfg: Config; item: Item | null; cats: string[]; onClose: () => void; onSaved: () => void }) {
+function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir; me: string; kind: Kind; cfg: Config; item: Item | null; cats: string[]; onClose: () => void; onSaved: () => void }) {
   const [f, setF] = useState({ title: item?.title ?? '', category: item?.category ?? '', status: item?.status || cfg.statuses[0], starts_on: item?.starts_on ?? '', ends_on: item?.ends_on ?? '', when_note: item?.when_note ?? '', place: item?.place ?? '', owner_name: item?.owner_name ?? '', summary: item?.summary ?? '' });
+  const [by, setBy] = useState(item?.assigned_by ?? me); const [to, setTo] = useState<string[]>(item?.assignees ?? []); const [pick, setPick] = useState('');
   const [links, setLinks] = useState<LinkRow[]>(item?.links ?? []); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
   async function save(e: FormEvent) {
     e.preventDefault(); setErr('');
     const clean = links.map(l => ({ label: l.label.trim(), url: l.url.trim() })).filter(l => l.url);
     if (clean.some(l => !/^https:\/\/\S+$/.test(l.url))) { setErr('A link must start with https://'); return; }
-    const row = { ...f, title: f.title.trim(), starts_on: f.starts_on || null, ends_on: f.ends_on || null, links: clean };
+    const row = { ...f, title: f.title.trim(), starts_on: f.starts_on || null, ends_on: f.ends_on || null, links: clean, ...(kind === 'project' ? { assignees: to, assigned_by: to.length ? (by || me) : null } : {}) };
     setBusy(true);
     const { error } = item ? await supabase.from('fx_items').update(row).eq('id', item.id) : await supabase.from('fx_items').insert({ ...row, kind });
     setBusy(false); if (error) { setErr(message(error)); return; } onSaved();
@@ -141,7 +159,15 @@ function Editor({ kind, cfg, item, cats, onClose, onSaved }: { kind: Kind; cfg: 
         {cfg.dates !== 'none' && <div><label className="label" htmlFor="w-end">{cfg.dates === 'due' ? 'Due date' : 'Last day (if more than one)'}</label><input id="w-end" type="date" className="field" value={f.ends_on} onChange={set('ends_on')} /></div>}
         {cfg.dates !== 'none' && <div><label className="label" htmlFor="w-when">Time or note on the date</label><input id="w-when" className="field" maxLength={200} placeholder="e.g. 9am to 4pm, or TBC" value={f.when_note} onChange={set('when_note')} /></div>}
         {cfg.place && <div><label className="label" htmlFor="w-place">Place</label><input id="w-place" className="field" maxLength={300} value={f.place} onChange={set('place')} /></div>}
-        <div><label className="label" htmlFor="w-owner">{cfg.ownerLabel}</label><input id="w-owner" className="field" maxLength={200} value={f.owner_name} onChange={set('owner_name')} /></div>
+        {kind === 'project' ? <>
+          <div><label className="label" htmlFor="w-by">Assigned by</label><select id="w-by" className="field" value={by} onChange={e => setBy(e.target.value)}>{Object.entries(dir).map(([id, n]) => <option key={id} value={id}>{n}{id === me ? ' (me)' : ''}</option>)}</select></div>
+          <fieldset className="sm:col-span-2"><legend className="label">Assigned to</legend>
+            <div className="flex flex-wrap gap-1.5" data-testid="assignees">{to.map(id => <span key={id} className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-2.5 py-1 text-sm font-semibold">{dir[id] ?? 'Former staff'}<button type="button" aria-label={`Remove ${dir[id] ?? ''}`} className="text-ink-soft hover:text-rose-700" onClick={() => setTo(v => v.filter(x => x !== id))}><X className="h-3.5 w-3.5" /></button></span>)}
+              {!to.length && <span className="text-sm text-ink-mute">Nobody yet.</span>}</div>
+            <div className="mt-2 flex gap-2"><select id="w-to" className="field !py-2" aria-label="Add a person" value={pick} onChange={e => setPick(e.target.value)}><option value="">Add a person…</option>{Object.entries(dir).filter(([id]) => !to.includes(id)).map(([id, n]) => <option key={id} value={id}>{n}{id === me ? ' (me)' : ''}</option>)}</select>
+              <button type="button" className="btn-ghost !py-2" disabled={!pick} onClick={() => { setTo(v => [...v, pick]); setPick(''); }}>Add</button></div>
+          </fieldset>
+        </> : <div><label className="label" htmlFor="w-owner">{cfg.ownerLabel}</label><input id="w-owner" className="field" maxLength={200} value={f.owner_name} onChange={set('owner_name')} /></div>}
         <div className="sm:col-span-2"><label className="label" htmlFor="w-sum">Details</label><textarea id="w-sum" className="field" rows={5} maxLength={8000} value={f.summary} onChange={set('summary')} /></div>
         <fieldset className="grid gap-2 sm:col-span-2"><legend className="label">Links (Google Drive folders, slides, sheets)</legend>
           {links.map((l, i) => <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
@@ -157,7 +183,7 @@ function Editor({ kind, cfg, item, cats, onClose, onSaved }: { kind: Kind; cfg: 
   );
 }
 
-function Detail({ item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGone }: { item: Item; cfg: Config; canRemove: boolean; isAdmin: boolean; me: string; onClose: () => void; onEdit: () => void; onGone: () => void }) {
+function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGone }: { dir: Dir; item: Item; cfg: Config; canRemove: boolean; isAdmin: boolean; me: string; onClose: () => void; onEdit: () => void; onGone: () => void }) {
   const [posts, setPosts] = useState<Post[] | null>(null); const [urls, setUrls] = useState<Record<string, string>>({});
   const [body, setBody] = useState(''); const [file, setFile] = useState<File | null>(null); const [key, setKey] = useState(0);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
@@ -203,7 +229,7 @@ function Detail({ item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGone }: 
           <h2 className="break-words text-lg font-semibold">{item.title}</h2></div>
         <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
       </div>
-      <dl className="mt-3">{fact(cfg.dates === 'due' ? 'Due' : 'Date', cfg.dates === 'due' ? [day(item.ends_on), item.when_note].filter(Boolean).join(' · ') : when(item))}{fact('Place', item.place)}{fact(cfg.ownerLabel, item.owner_name)}{fact('Details', item.summary)}{fact('Last changed', fmtDate(item.updated_at))}</dl>
+      <dl className="mt-3">{fact(cfg.dates === 'due' ? 'Due' : 'Date', cfg.dates === 'due' ? [day(item.ends_on), item.when_note].filter(Boolean).join(' · ') : when(item))}{fact('Place', item.place)}{item.kind === 'project' ? <>{fact('Assigned to', names(item.assignees, dir))}{fact('Assigned by', item.assigned_by ? names([item.assigned_by], dir) : '')}</> : fact(cfg.ownerLabel, item.owner_name)}{fact('Details', item.summary)}{fact('Last changed', fmtDate(item.updated_at))}</dl>
       {item.links.length > 0 && <ul className="mt-3 grid gap-1.5" data-testid="links">{item.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer noopener" className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-brand-deep hover:underline"><ExternalLink className="h-4 w-4 shrink-0" aria-hidden /><span className="truncate">{l.label || l.url}</span></a></li>)}</ul>}
       <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn-ghost !py-2" onClick={onEdit}>Edit</button>{canRemove && <button type="button" className="btn-ghost !py-2 !text-rose-700" onClick={removeItem}>Remove</button>}</div>
       <section className="mt-5 border-t border-line pt-4" data-testid="discussion">

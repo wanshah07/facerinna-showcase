@@ -178,6 +178,15 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   update public.fx_items set place = 'Hall' where id = e; get diagnostics n = row_count; r := r || E'\n' || ('staff edits a record someone else added (want 1): '||n);
   delete from public.fx_items where id = e; get diagnostics n = row_count; r := r || E'\n' || ('staff removes a record someone else added (want 0): '||n);
+  update public.fx_items set assignees = array[s, a] where id = u;
+  select (x.assigned_by = s)::text||'/'||cardinality(x.assignees) into t from public.fx_items x where x.id = u; r := r || E'\n' || ('assigning work records the assigner (want true/2): '||t);
+  begin update public.fx_items set assignees = array[p] where id = u; r := r || E'\n' || 'FAIL work assigned to a public user'; exception when others then r := r || E'\n' || ('ok only staff can be assigned: '||sqlerrm); end;
+  select count(*) into n from public.fx_staff_directory(); r := r || E'\n' || ('staff see the staff directory (the test admin and staff at least, want >=2): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_staff_directory(); r := r || E'\n' || ('a public user sees the staff directory (want 0): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   delete from public.fx_items where id = u; get diagnostics n = row_count; r := r || E'\n' || ('staff removes their own (want 1): '||n);
   execute 'reset role';
   select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
