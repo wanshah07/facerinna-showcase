@@ -44,7 +44,7 @@ export default function Content() {
       </section>
       <section className="card grid gap-3 p-4">
         <h2 className="font-semibold">PDPA notice the patient signs</h2>
-        <Note tone="warn">The wording below is a first draft. Have it checked by whoever advises you on PDPA before a case study opens. When you change the wording, change the version too: each patient's record keeps the exact text and version they signed.</Note>
+        <Note>When you change the wording, change the version too: each patient's record keeps the exact text and version they signed.</Note>
         <div className="max-w-xs"><label className="label" htmlFor="ct-ver">Version</label><input id="ct-ver" className="field" required maxLength={60} value={c.version} onChange={e => setC(v => v && ({ ...v, version: e.target.value }))} /></div>
         {(['en', 'ms'] as const).map(l => (
           <div key={l}>
