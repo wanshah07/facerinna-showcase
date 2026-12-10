@@ -5,7 +5,7 @@ Live: https://my.facerinna.com/
 
 ## Verification
 
-The QR test decodes the images embedded in `index.html` with both zbar and
+The QR test decodes the images embedded in the main page (`app/home/page.html`) with both zbar and
 OpenCV, then checks the decoded destinations against the visible links. It
 requires Python 3.13, the native zbar library, Pillow, NumPy,
 opencv-python-headless, and pyzbar. Exact Python versions are pinned in

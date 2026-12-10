@@ -12,9 +12,10 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
    wifi gets the whole page or none of it, the service worker keeps a single file to have it offline, and
    the page and its script can never be from two different versions.
 
-   While the owner compares it with the page it replaces, the result is written as next.html, beside
-   index.html. PAGE below is the one line that changes when it takes over. */
-const PAGE: string = 'next.html';
+   The page is written to ../index.html: it IS the site's main page. index.html is therefore not in the
+   repository; `npm run build` here makes it, and the Pages workflow does that on every deploy. The page
+   this build replaced is kept beside the markup as home/legacy-index.html. */
+const PAGE: string = 'index.html';
 
 function writePage(): Plugin {
   return {

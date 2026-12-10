@@ -12,7 +12,9 @@ from PIL import Image
 import numpy as np, cv2
 from pyzbar.pyzbar import decode as zbar
 
-PAGE = 'index.html'
+# The cards are markup, and the markup's source is app/home/page.html: index.html is built from it and is
+# not in the repository, so this runs on a fresh checkout with nothing built.
+PAGE = 'app/home/page.html'
 # card label -> the address the QR must carry
 EXPECT = {
     'Clinic registration QR code':

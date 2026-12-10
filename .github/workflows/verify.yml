@@ -41,4 +41,4 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           test -s ../portal/index.html
-          test -s ../next.html
+          test -s ../index.html
