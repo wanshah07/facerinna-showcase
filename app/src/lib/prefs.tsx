@@ -32,7 +32,7 @@ export function clean(x: unknown): Prefs {
     preset: PRESETS.some(p => p.key === o.preset) ? String(o.preset) : DEFAULTS.preset,
     glassOn: o.glassOn === true, glass: (['clear', 'frosted', 'solid'] as const).find(g => g === o.glass) ?? DEFAULTS.glass,
     blur: num(o.blur, 0, 40, DEFAULTS.blur), opacity: num(o.opacity, 30, 100, DEFAULTS.opacity),
-    bg: o.bg === 'custom' || BACKGROUNDS.some(b => b.key === o.bg) ? String(o.bg) : '', bgBlur: num(o.bgBlur, 0, 30, 0),
+    bg: o.bg === 'custom' || o.bg === 'deep' || BACKGROUNDS.some(b => b.key === o.bg) ? String(o.bg) : '', bgBlur: num(o.bgBlur, 0, 30, 0),
     font: FONTS.find(f => f.key === o.font)?.key ?? 'inter',
   };
 }

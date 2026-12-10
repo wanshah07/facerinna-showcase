@@ -133,8 +133,9 @@ for (const w of [1460,1520,1920]) {
   const {c,p}=await open_(w,900);
   const r=await p.evaluate(()=>{const g=id=>document.getElementById(id).getBoundingClientRect();
     const cta=document.querySelector('#navLinks a.nav-cta-contact').getBoundingClientRect();
-    return {gap:Math.round(g('tvBtn').left-g('adminBtn').right),shown:cta.width>0&&cta.right<=innerWidth,burger:getComputedStyle(document.getElementById('burger')).display};});
-  chk(w+': full bar, Contact shown, admin clear of the TV button (gap '+r.gap+')', r.shown&&r.gap>=8&&r.burger==='none', r);
+    const login=g('portalLink');
+    return {login:login.width>0&&login.right<=innerWidth,noSymbols:!document.querySelector('header #adminBtn, header #tvBtn'),shown:cta.width>0&&cta.right<=innerWidth,burger:getComputedStyle(document.getElementById('burger')).display};});
+  chk(w+': full bar, Contact and Log in shown, no admin or TV symbol in the header', r.shown&&r.login&&r.noSymbols&&r.burger==='none', r);
   await c.close();
 }
 {

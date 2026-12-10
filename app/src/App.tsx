@@ -19,7 +19,9 @@ import Overview from './admin/Overview';
 import Activity from './admin/Activity';
 import Booth from './admin/Booth';
 import Work from './work/Work';
-import { PrefsProvider } from './lib/prefs';
+import { PrefsProvider, usePrefs } from './lib/prefs';
+import { ShaderBackground } from '@/components/ui/tipo-1-verde';
+import { DeepBlue, NotFound } from './components/Backdrop';
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function Private({ children }: { children: ReactNode }) {
@@ -28,7 +30,7 @@ function Private({ children }: { children: ReactNode }) {
   if (session && !profile && profileError) return (
     <div className="mx-auto max-w-md px-4 py-10"><Note tone="error">{t('loadFailed')}</Note><button type="button" className="btn mt-4" onClick={() => refresh()}>{t('retry')}</button></div>
   );
-  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  if (!session) return <Navigate to={loc.pathname === '/' ? '/login' : `/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
   if (!profile) return <FinishJoin />;
   if (profile.status !== 'active') return <div className="mx-auto max-w-md px-4 py-10"><Note tone="error">{t('disabled')}</Note></div>;
   return <>{children}</>;
@@ -36,6 +38,11 @@ function Private({ children }: { children: ReactNode }) {
 function Gate({ area, adminOnly, children }: { area?: 'case_studies' | 'content'; adminOnly?: boolean; children: ReactNode }) {
   const { isAdmin, can } = useAuth();
   return (adminOnly ? isAdmin : area ? can(area) : true) ? <>{children}</> : <Navigate to="/admin" replace />;
+}
+/** The backdrop behind every page; with "Deep blue" chosen under Appearance, the moving deep-blue one. */
+function AppBg() {
+  const { prefs } = usePrefs();
+  return <div className="app-bg" aria-hidden>{prefs.bg === 'deep' && <ShaderBackground className="absolute inset-0" />}</div>;
 }
 function Routed() {
   const { recovering, loading } = useAuth(); const { t } = useLang(); const loc = useLocation();
@@ -51,11 +58,13 @@ function Routed() {
   if (recovering) return <NewPassword />;
   return (
     <Routes>
+      {/* log in and sign up: the sliding frame on the deep-blue background, without the portal's frame */}
+      <Route path="login" element={<DeepBlue><Login /></DeepBlue>} />
+      <Route path="signup" element={<DeepBlue><Signup /></DeepBlue>} />
+      <Route path="forgot" element={<DeepBlue><Forgot /></DeepBlue>} />
       <Route element={<Shell />}>
-        <Route index element={<Home />} />
-        <Route path="login" element={<Login />} />
-        <Route path="signup" element={<Signup />} />
-        <Route path="forgot" element={<Forgot />} />
+        {/* signed out, the portal opens straight on log in: there is nothing else to see */}
+        <Route index element={<Private><Home /></Private>} />
         <Route path="case-studies" element={<Private><CaseStudies /></Private>} />
         <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
@@ -74,11 +83,11 @@ function Routed() {
           <Route path="members" element={<Gate adminOnly><Members /></Gate>} />
           <Route path="content" element={<Gate area="content"><Content /></Gate>} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
+      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }
 export default function App() {
-  return <LangProvider><AuthProvider><PrefsProvider><div className="app-bg" aria-hidden /><HashRouter><Routed /></HashRouter></PrefsProvider></AuthProvider></LangProvider>;
+  return <LangProvider><AuthProvider><PrefsProvider><AppBg /><HashRouter><Routed /></HashRouter></PrefsProvider></AuthProvider></LangProvider>;
 }
