@@ -4,6 +4,7 @@ import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megapho
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, type Key } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
+import { useMyStudy } from '../lib/mystudy';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -30,11 +31,12 @@ interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; gro
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
-  const { isAdmin, isStaff, can } = useAuth(); const { t } = useLang();
+  const { isAdmin, isStaff, can } = useAuth(); const { t } = useLang(); const invited = useMyStudy();
   return [
     { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
-    { to: '/case-studies', label: t('caseStudies'), icon: FlaskConical, group: 'study', show: true },
-    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: true },
+    /* a case study is by invitation: someone not invited to one is not shown the section at all */
+    { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited },
+    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited },
     { to: '/work/projects', label: 'Projects', icon: FolderKanban, group: 'work', show: isStaff },
     { to: '/work/events', label: 'Events', icon: CalendarDays, group: 'work', show: isStaff },
     { to: '/work/training', label: 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff },
@@ -126,7 +128,7 @@ function Front({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
           <NavLink to="/" aria-label="FACERINNA Portal home"><Wordmark /></NavLink>
-          <nav className="flex flex-1 gap-1" aria-label="Portal"><NavLink to="/" end className={link}>{t('home')}</NavLink><NavLink to="/case-studies" className={link}>{t('caseStudies')}</NavLink></nav>
+          <nav className="flex flex-1 gap-1" aria-label="Portal"><NavLink to="/" end className={link}>{t('home')}</NavLink></nav>
           <div className="ml-auto flex items-center gap-2"><LangToggle /><ModeSwitch /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
         </div>
       </header>

@@ -21,7 +21,7 @@ begin
   begin select count(*) into n from public.fx_profiles; r := r || E'\n' || ('FAIL anon read profiles '||n); exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot read profiles'; end;
   begin perform public.fx_join('x','1',false,null); r := r || E'\n' || 'FAIL anon join'; exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot join'; end;
   select count(*) into n from public.fx_content where key='pdpa.notice_en'; r := r || E'\n' || ('anon reads the notice (want 1): '||n);
-  select count(*) into n from public.fx_studies; r := r || E'\n' || ('anon sees studies before any is open (want 0): '||n);
+  begin select count(*) into n from public.fx_studies; r := r || E'\n' || ('FAIL anon read case studies '||n); exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot read case studies'; end;
   execute 'reset role';
 
   -- joining
@@ -65,6 +65,24 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
   update public.fx_profiles set role='public' where id = p;
+  execute 'reset role';
+
+  -- the study is open, but private: nobody sees it or joins it without an invitation
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_studies; r := r || E'\n' || ('a member reading the studies table (want 0): '||n);
+  select count(*) into n from public.fx_my_studies(); r := r || E'\n' || ('a member not invited sees case studies (want 0): '||n);
+  begin perform public.fx_enrol(st, det, 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL joined without an invitation'; exception when others then r := r || E'\n' || ('ok no invitation, no joining: '||sqlerrm); end;
+  begin insert into public.fx_study_access (study_id, email) values (st, 'p@test.invalid'); r := r || E'\n' || 'FAIL a member invited themself'; exception when others then r := r || E'\n' || ('ok a member cannot invite themself: '||sqlstate); end;
+  begin select count(*) into n from public.fx_study_access; r := r || E'\n' || ('a member reads the invitation list (want 0): '||n); exception when others then r := r || E'\n' || ('ok invitation list closed: '||sqlstate); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
+  insert into public.fx_study_access (study_id, email) values (st, ' P@Test.Invalid '), (st, 'q@test.invalid');
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_my_studies(); r := r || E'\n' || ('once invited they see their case study (want 1): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_my_studies(); r := r || E'\n' || ('someone else still sees none (want 0): '||n);
   execute 'reset role';
 
   -- a patient joins the study
