@@ -189,6 +189,27 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   delete from public.fx_items where id = u; get diagnostics n = row_count; r := r || E'\n' || ('staff removes their own (want 1): '||n);
   execute 'reset role';
+  -- the main page's sections (fx_site): visitors and members read only what is switched on; only the Content area writes
+  update public.fx_profiles set role='staff', areas='{case_studies}' where id = s;
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin insert into public.fx_site (key, data) values ('zz_test', '{}'); r := r || E'\n' || 'FAIL staff without the Content area wrote the main page'; exception when others then r := r || E'\n' || ('ok staff without the Content area cannot write the main page: '||sqlerrm); end;
+  execute 'reset role';
+  update public.fx_profiles set areas='{content}' where id = s;
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  insert into public.fx_site (key, live, data) values ('zz_draft', false, '{"title":"Draft"}'), ('zz_live', true, '{"title":"Live"}');
+  select count(*) into n from public.fx_site where key like 'zz_%'; r := r || E'\n' || ('Content staff see drafts and live sections (want 2): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',q,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_site where key like 'zz_%'; r := r || E'\n' || ('a member without the Content area sees only live sections (want 1): '||n);
+  update public.fx_site set data = '{}' where key = 'zz_live'; get diagnostics n = row_count; r := r || E'\n' || ('a member without the Content area changed sections (want 0): '||n);
+  delete from public.fx_site where key = 'zz_live'; get diagnostics n = row_count; r := r || E'\n' || ('a member without the Content area removed sections (want 0): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  select count(*) into n from public.fx_site where key like 'zz_%'; r := r || E'\n' || ('a visitor sees only live sections (want 1): '||n);
+  begin insert into public.fx_site (key, live, data) values ('zz_anon', true, '{}'); r := r || E'\n' || 'FAIL a visitor wrote the main page'; exception when others then r := r || E'\n' || 'ok a visitor cannot write the main page'; end;
+  execute 'reset role';
+  select count(*) into n from public.fx_audit where action = 'site.save' and target in ('zz_draft','zz_live'); r := r || E'\n' || ('saving a section is audited (want 2): '||n);
+  select (public and 'application/pdf' = any(allowed_mime_types) and not ('text/html' = any(allowed_mime_types)))::text into t from storage.buckets where id = 'fx-site'; r := r || E'\n' || ('page pictures bucket is public, pictures and PDFs only (want true): '||t);
   select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('audit rows written: '||n);
   raise exception E'RESULTS (rolled back):%', r;
