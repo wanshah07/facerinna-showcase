@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
-export function Page({ title, eyebrow, aside, children }: { title: string; eyebrow?: string; aside?: ReactNode; children: ReactNode }) {
+export function Page({ title, eyebrow, aside, wide, children }: { title: string; eyebrow?: string; aside?: ReactNode; wide?: boolean; children: ReactNode }) {
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl px-4 py-6 sm:py-8">
+    <div className={`mx-auto w-full min-w-0 px-4 py-6 sm:px-6 sm:py-8 ${wide ? 'max-w-6xl' : 'max-w-5xl'}`}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
