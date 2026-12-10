@@ -88,6 +88,13 @@ var ADMIN_URL = 'https://my.facerinna.com/admin.html';
 var LINK_MINUTES = 20;    /* a sign-in link is good for this long */
 var SESSION_DAYS = 30;    /* a session lasts this long after signing in */
 var FROM_NAME    = 'FACERINNA Booth';
+/* The portal (my.facerinna.com/portal) and its sign-in. An admin or staff member signed in there opens the booth
+   controls without a second sign-in: the portal hands this script its sign-in, the script asks the portal's
+   database who that is, and opens a booth session for them. The key below is the public one the portal page
+   itself carries; it grants nothing by itself. */
+var PORTAL_DB      = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
+var PORTAL_KEY     = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';
+var PORTAL_HOURS   = 12;  /* a booth session opened from the portal lasts this long, then the portal renews it */
 
 var T_ADMINS = 'Admins', T_SETTINGS = 'Settings', T_SEGMENTS = 'Segments',
     T_SESSIONS = 'Admin sessions', T_SECTIONS = 'Sections', T_GIFTS = 'Gifts',
@@ -539,11 +546,43 @@ function live_(s) {
    the sheet and the token dies with them. */
 function auth_(b) {
   var s = findSession_(b && b.token);
-  if (!s || s.kind !== 'session' || !live_(s)) return null;
+  if (!s || !live_(s)) return null;
+  var kind = String(s.kind);
+  if (kind !== 'session' && kind !== 'portal-admin' && kind !== 'portal-staff') return null;
   var row = adminRow_(s.email);
-  if (!row || !yes_(row.active)) return null;
+  /* Someone on the booth's own list keeps the role and areas set there. */
+  if (row && yes_(row.active)) { sheet_(T_SESSIONS).getRange(s._row, 7).setValue(now_()); return person_(row); }
+  if (row && !yes_(row.active)) return null;           /* turned off here: off, whatever the portal says */
+  if (kind === 'session') return null;
   sheet_(T_SESSIONS).getRange(s._row, 7).setValue(now_());
-  return person_(row);
+  /* Not on the booth's list: what the portal says. A portal admin is a booth admin; portal staff can look in,
+     and an admin gives them areas under People if they need to change things. */
+  var email = String(s.email || '').trim().toLowerCase();
+  return { email: email, name: '', active: true, role: kind === 'portal-admin' ? 'admin' : 'staff',
+           access: kind === 'portal-admin' ? PERM_KEYS.slice() : [], owner: false };
+}
+
+/* Body: {action:'portal', sb: <the portal sign-in>}
+   Back: {ok:true, token, email, expires} for an active portal admin or staff member; otherwise a refusal.
+   The script never keeps the portal sign-in; it only asks with it, once. */
+function portal_(b) {
+  var sb = String((b && b.sb) || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
+  var u = UrlFetchApp.fetch(PORTAL_DB + '/auth/v1/user', { headers: head, muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
+  var user = JSON.parse(u.getContentText() || '{}');
+  var email = String(user.email || '').trim().toLowerCase();
+  if (!email || !user.email_confirmed_at || !/^[0-9a-f-]{36}$/.test(String(user.id || ''))) return json_({ ok: false, error: 'signed out' });
+  var p = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/fx_profiles?select=role,status&id=eq.' + user.id, { headers: head, muteHttpExceptions: true });
+  var rows = p.getResponseCode() === 200 ? JSON.parse(p.getContentText() || '[]') : [];
+  var me = rows && rows[0];
+  if (!me || me.status !== 'active' || (me.role !== 'admin' && me.role !== 'staff'))
+    return json_({ ok: false, reason: 'noaccess', error: 'Your portal account is not staff or admin, so it has no booth controls.' });
+  var row = adminRow_(email);
+  if (row && !yes_(row.active)) return json_({ ok: false, reason: 'revoked', error: 'That address is turned off in the booth admin list.' });
+  var token = addSession_(me.role === 'admin' ? 'portal-admin' : 'portal-staff', email, PORTAL_HOURS * 60);
+  return json_({ ok: true, token: token, email: email, expires: new Date(Date.now() + PORTAL_HOURS * 3600000).toISOString() });
 }
 
 /* Ask for a link. The answer is the same whether or not the address is an
@@ -2421,6 +2460,7 @@ function doPost(e) {
     if (action === 'unlock')  return unlock_(b);
     if (action === 'login')   return login_(b);
     if (action === 'exchange') return exchange_(b);
+    if (action === 'portal')  return portal_(b);
     if (action === 'whoami')  return whoami_(b);
     if (action === 'logout')  return logout_(b);
     if (action === 'code')    return codeRequest_(b);
