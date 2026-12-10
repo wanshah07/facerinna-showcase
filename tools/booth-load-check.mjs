@@ -35,7 +35,7 @@ const SPREAD_MS = (arg('spread') != null ? Number(arg('spread')) : 3) * 1000;
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const find = (f, re) => { const m = re.exec(read(f)); return m && m[1]; };
 const CONFIG_URL = arg('config-url') || find('admin.html', /ADMIN_API[^]*?'(https:\/\/script\.google\.com\/macros\/s\/[^']+\/exec)'/);
-const SCORES_URL = arg('scores-url') || find('index.html', /BOOTH_SCORES\s*=\s*'([^']+)'/);
+const SCORES_URL = arg('scores-url') || find('app/src/home/main.ts', /BOOTH_SCORES\s*=\s*'([^']+)'/);
 if (!CONFIG_URL || !SCORES_URL) { console.error('could not find the script addresses'); process.exit(2); }
 
 async function timed(label, run) {

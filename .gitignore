@@ -3,4 +3,5 @@ node_modules/
 /portal/
 *.tsbuildinfo
 /app/.home-build/
-/next.html
+# the main page: written by the build in app/ (see app/vite.home.config.ts)
+/index.html
