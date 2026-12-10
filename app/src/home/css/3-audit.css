@@ -6,10 +6,12 @@
 html.booth-veiled body > :not(#boothVeil){visibility:hidden}
 html.booth-no-welcome .hero-marquee{display:none!important}
 /* Until the booth settings are known, everything an admin can hide waits (the head script sets
-   html.booth-wait, apply() lets go): the hero is there at once, the rest follows in a moment. */
+   html.booth-wait, apply() lets go): the hero is there at once, the rest follows in a moment. The header's
+   links are never held back: the header is whole from the first paint, and a link to a segment an admin
+   hid goes when apply() hides that segment. */
 html.booth-wait :is(#eventsNow,#range,#heroes,#evidence,#gallery,#clinic,#qrcore,#talk,#game),
 html.booth-wait [data-media^="builtin-"],
-html.booth-wait :is(header,footer) a:is([href="#eventsNow"],[href="#range"],[href="#heroes"],[href="#evidence"],[href="#gallery"],[href="#clinic"],[href="#qrcore"],[href="#talk"],[href="#game"]){display:none!important}
+html.booth-wait footer a:is([href="#eventsNow"],[href="#range"],[href="#heroes"],[href="#evidence"],[href="#gallery"],[href="#clinic"],[href="#qrcore"],[href="#talk"],[href="#game"]){display:none!important}
 html.booth-wait :is(#eventsNow,#range,#heroes,#evidence,#gallery,#clinic,#qrcore,#talk,#game) + div:has(>.divider-line){display:none!important}
 #boothVeil{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:24px;
   background:radial-gradient(120% 80% at 50% 0%,#1f4c7a,#0b1620 70%);color:#EAF4FF;font-family:'Inter',system-ui,sans-serif;visibility:visible}

@@ -56,8 +56,6 @@ export default defineConfig({
     /* The stylesheet is kept as written (no minifier's rewriting), so the page looks exactly as it did. */
     cssMinify: false,
     lib: { entry: here('./src/home/index.ts'), formats: ['iife'], name: 'FxHome', fileName: () => 'home.js' },
-    /* index.ts imports the modules one after another once the editable sections are read; they stay in the
-       one script (no separate files to fetch at a booth). */
-    rollupOptions: { output: { assetFileNames: 'home[extname]', inlineDynamicImports: true } },
+    rollupOptions: { output: { assetFileNames: 'home[extname]' } },
   },
 });

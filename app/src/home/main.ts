@@ -4,6 +4,8 @@
 // @ts-nocheck
 /* Sections an editor switched on in the portal (src/home/site.ts): the lists below are swapped for theirs. */
 import { site, siteList } from './site';
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* Document pictures are ordinary files next to this page. A build that has
    to be self-contained — the Claude artifact, whose sandbox blocks every
    cross-origin request — drops a map of the same paths to data URIs in
@@ -3504,3 +3506,4 @@ if (window.top !== window.self) {
    read by name from anywhere on the page. A module keeps its names to itself, so they are handed back
    here: the tests, and anything typed into the console at the booth, find them where they always were. */
 Object.assign(window, { thumbHTML, sizeHeroPeek, runCounter, patchSGS, colipa, studyHTML, openClin, closeClin, startGame, renderQ, choose, next, showResult, iqStore, iqRead, iqDevice, iqPost, iqBoard, launchConfetti, PRODUCTS, HEROES, SERIES, QUESTIONS, GALLERY_DOCS, CLIN, INCI });
+}

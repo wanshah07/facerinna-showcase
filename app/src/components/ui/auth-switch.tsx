@@ -16,6 +16,8 @@ export type AuthSwitchProps = {
 
 const CSS = `
 .asw, .asw * { box-sizing: border-box; }
+/* the frame's insides are all positioned, so it takes its width from here, not from its contents */
+.asw { width: 100%; max-width: 960px; }
 .asw-box { position: relative; width: 100%; max-width: 960px; min-height: 660px; margin: 0 auto; background: rgb(var(--surface)); color: rgb(var(--ink));
   border-radius: 22px; box-shadow: 0 30px 80px rgba(3, 11, 24, .45); overflow: hidden; }
 .asw-forms { position: absolute; inset: 0; }

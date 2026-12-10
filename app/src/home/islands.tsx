@@ -56,7 +56,8 @@ function orbitHero() {
       fit={hero.fit === 'cover' ? 'cover' : 'contain'}
       interval={hero.interval ?? 7}
       showCount={slides.some(s => s.title)}
-      controlsInset="max(5vw, 112px)"
+      /* on a desk the page floats Contact / WhatsApp at the bottom right, over the hero: the arrows keep clear */
+      controlsInset={innerWidth >= 768 ? 'max(5vw, 112px)' : undefined}
       ariaLabel="FACERINNA key visuals"
     />
   ));
@@ -112,6 +113,9 @@ function seriesRunway() {
   setTimeout(again, 2500);
 }
 
-for (const run of [orbitHero, seriesRunway]) {
-  try { run(); } catch (e) { console.warn('main page part did not start', e); }
+/* Run by index.ts after main.ts, so the page's lists are final. */
+export default function run() {
+  for (const part of [orbitHero, seriesRunway]) {
+    try { part(); } catch (e) { console.warn('main page part did not start', e); }
+  }
 }
