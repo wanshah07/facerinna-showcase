@@ -39,7 +39,7 @@ export default function Join() {
     setBusy(true);
     const { signature, ...details } = f;
     const { data, error } = await supabase.rpc('fx_enrol', {
-      p_study: id, p_details: { ...details, birth_year: Number(f.birth_year) }, p_signature: signature, p_lang: lang, p_user_agent: navigator.userAgent,
+      p_study: id, p_details: { ...details, birth_year: Number(f.birth_year) }, p_signature: signature, p_lang: lang, p_user_agent: '',
     });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
@@ -112,6 +112,7 @@ export default function Join() {
             <label className="label" htmlFor="j-sign">{t('sign')}</label>
             <input id="j-sign" className="field font-display text-lg italic" required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
             {f.signature.length > 0 && !sigOk && <p className="mt-1 text-sm text-rose-700">{t('signMismatch')}</p>}
+            <p className="mt-1 text-sm text-ink-soft">{t('adultConfirm')}</p>
           </div>
           {err && <Note tone="error">{err}</Note>}
           <div className="flex flex-wrap gap-3"><button className="btn" disabled={busy}>{t('submit')}</button><Link to="/case-studies" className="btn-ghost">{t('cancel')}</Link></div>

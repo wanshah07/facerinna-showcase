@@ -70,7 +70,10 @@ export default function Members() {
   useEffect(() => { load(); }, [load]);
 
   async function invite(e: FormEvent) {
-    e.preventDefault(); setInvBusy(true); setErr('');
+    e.preventDefault(); setErr('');
+    const email = inv.email.trim().toLowerCase();
+    if ((rows ?? []).some(p => (p.email ?? '').toLowerCase() === email)) { setErr('That person already has an account. Change their category in the list below.'); setQ(email); return; }
+    setInvBusy(true);
     const { error } = await supabase.from('fx_invites').upsert({ email: inv.email.trim().toLowerCase(), role: inv.role, areas: inv.role === 'staff' ? inv.areas : [], invited_by: profile?.id });
     setInvBusy(false);
     if (error) setErr(message(error)); else { setInv(v => ({ ...v, email: '' })); load(); }

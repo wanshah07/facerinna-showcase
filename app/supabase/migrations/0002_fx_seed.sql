@@ -25,7 +25,7 @@ How long we keep it
 For as long as the case study runs, and afterwards for as long as we need the record of it, unless you ask us to delete it sooner.
 
 Your choices and rights
-Taking part is voluntary. The details marked required are needed to assess you; without them we cannot enrol you. At any time you may ask to see or correct your data, withdraw your consent, or ask us to stop using your data, from the My tickets page or by writing to the contact above. Withdrawing does not undo what was already done with your consent.
+Taking part is voluntary, and this online form is for people aged 18 and above. The details marked required are needed to assess you; without them we cannot enrol you. At any time you may ask to see or correct your data, withdraw your consent, or ask us to stop using your data, from the My tickets page or by writing to the contact above. Withdrawing does not undo what was already done with your consent.
 
 This notice is also given in Bahasa Malaysia.$en$::text)),
   ('pdpa.notice_ms', to_jsonb($ms$Notis Perlindungan Data Peribadi: kajian kes FACERINNA
@@ -48,7 +48,7 @@ Berapa lama kami menyimpannya
 Selama kajian kes berjalan, dan selepas itu selama kami memerlukan rekodnya, melainkan anda meminta kami memadamkannya lebih awal.
 
 Pilihan dan hak anda
-Penyertaan adalah secara sukarela. Butiran yang ditanda wajib diperlukan untuk menilai anda; tanpanya kami tidak dapat mendaftarkan anda. Pada bila-bila masa anda boleh meminta untuk melihat atau membetulkan data anda, menarik balik persetujuan, atau meminta kami berhenti menggunakan data anda, melalui halaman Tiket saya atau dengan menulis kepada pihak yang dinyatakan di atas. Penarikan balik tidak membatalkan apa yang telah dilakukan dengan persetujuan anda.
+Penyertaan adalah secara sukarela, dan borang dalam talian ini adalah untuk mereka yang berumur 18 tahun ke atas. Butiran yang ditanda wajib diperlukan untuk menilai anda; tanpanya kami tidak dapat mendaftarkan anda. Pada bila-bila masa anda boleh meminta untuk melihat atau membetulkan data anda, menarik balik persetujuan, atau meminta kami berhenti menggunakan data anda, melalui halaman Tiket saya atau dengan menulis kepada pihak yang dinyatakan di atas. Penarikan balik tidak membatalkan apa yang telah dilakukan dengan persetujuan anda.
 
 Notis ini juga diberikan dalam Bahasa Inggeris.$ms$::text))
 on conflict (key) do nothing;

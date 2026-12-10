@@ -9,6 +9,8 @@ interface AuthState {
   /** null while signed out, or signed in but not yet a FACERINNA member (the join step comes next). */
   profile: Profile | null;
   recovering: boolean;
+  /** The profile could not be read (no connection, usually). Not the same as having none. */
+  profileError: boolean;
   isAdmin: boolean;
   isStaff: boolean;
   can: (area: Area) => boolean;
@@ -24,11 +26,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [recovering, setRecovering] = useState(false);
+  const [profileError, setProfileError] = useState(false);
 
   const load = useCallback(async (s: Session | null) => {
-    if (!s) { setProfile(null); return; }
+    if (!s) { setProfile(null); setProfileError(false); return; }
     const { data, error } = await supabase.from('fx_profiles').select('*').eq('id', s.user.id).maybeSingle();
-    if (error) { console.error('Profile load failed:', error.message); return; }   // a passing network fault must not sign anyone out
+    if (error) { console.error('Profile load failed:', error.message); setProfileError(true); return; }   // a passing network fault must not sign anyone out
+    setProfileError(false);
     let row = (data as Profile | null) ?? null;
     if (!row) {
       /* First sign-in after confirming the e-mail: finish what the sign-up form started. */
@@ -61,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isAdmin = Boolean(active && profile?.role === 'admin');
     const isStaff = Boolean(active && (profile?.role === 'admin' || profile?.role === 'staff'));
     return {
-      loading, session, profile, recovering, isAdmin, isStaff,
+      loading, session, profile, recovering, profileError, isAdmin, isStaff,
       can: (area: Area) => isAdmin || Boolean(active && profile?.role === 'staff' && profile.areas.includes(area)),
       join: async (fullName, phone, wantsStaff, staffNote) => {
         const { data, error } = await supabase.rpc('fx_join', { p_full_name: fullName, p_phone: phone, p_wants_staff: wantsStaff, p_staff_note: staffNote });
@@ -72,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut: async () => { await supabase.auth.signOut(); setProfile(null); },
       doneRecovering: () => setRecovering(false),
     };
-  }, [loading, session, profile, recovering, load]);
+  }, [loading, session, profile, recovering, profileError, load]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
