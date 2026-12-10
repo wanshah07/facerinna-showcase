@@ -2166,3 +2166,21 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
   .hero-banner img{animation:none}
   .game-glow,.game-icon-ring,.game-icon-ring::after,.game-icon,.game-start .btn-primary::after{animation:none}
 }
+
+/* The full-screen switch lives in the footer's Explore list now, looking like the links around it. */
+.footer-tv{display:block;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;opacity:.85}
+.footer-tv:hover{opacity:1;text-decoration:underline}
+.footer-tv[hidden]{display:none}
+
+/* ── Editable main page (src/home/site.ts, islands.tsx) ───────────────────────────────────────────── */
+/* the orbit hero fills the hero's stage, over the slideshow it replaces */
+.hero-orbit{position:absolute;inset:0;z-index:2}
+/* an extra section added in the portal: words, and a picture beside them when there is one */
+.site-extra-grid{display:grid;gap:clamp(20px,4vw,48px);align-items:center}
+.site-extra-grid.has-pic{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.site-extra-grid .sec-head{margin:0}
+.site-extra-grid .sec-head p{white-space:normal}
+.site-extra-grid .btn{margin-top:14px}
+.site-extra-pic{width:100%;height:auto;max-height:70vh;object-fit:contain;border-radius:18px}
+@media (max-width:760px){ .site-extra-grid.has-pic{grid-template-columns:1fr} }
+.series-run{padding:0}

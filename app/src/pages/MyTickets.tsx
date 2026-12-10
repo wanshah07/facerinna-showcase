@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { supabase, message } from '../lib/supabase';
 import { useLang, type Key } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
@@ -25,7 +24,7 @@ export default function MyTickets() {
     <Page title={t('myTickets')}>
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
-      {rows && rows.length === 0 && <Empty><p>{t('noTickets')}</p><Link to="/case-studies" className="btn mt-4">{t('caseStudies')}</Link></Empty>}
+      {rows && rows.length === 0 && <Empty><p>{t('noTickets')}</p></Empty>}
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {rows?.map(r => (
           <article key={r.id} className="card p-5">

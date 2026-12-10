@@ -21,7 +21,7 @@ begin
   begin select count(*) into n from public.fx_profiles; r := r || E'\n' || ('FAIL anon read profiles '||n); exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot read profiles'; end;
   begin perform public.fx_join('x','1',false,null); r := r || E'\n' || 'FAIL anon join'; exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot join'; end;
   select count(*) into n from public.fx_content where key='pdpa.notice_en'; r := r || E'\n' || ('anon reads the notice (want 1): '||n);
-  select count(*) into n from public.fx_studies; r := r || E'\n' || ('anon sees studies before any is open (want 0): '||n);
+  begin select count(*) into n from public.fx_studies; r := r || E'\n' || ('FAIL anon read case studies '||n); exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot read case studies'; end;
   execute 'reset role';
 
   -- joining
@@ -65,6 +65,24 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
   update public.fx_profiles set role='public' where id = p;
+  execute 'reset role';
+
+  -- the study is open, but private: nobody sees it or joins it without an invitation
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_studies; r := r || E'\n' || ('a member reading the studies table (want 0): '||n);
+  select count(*) into n from public.fx_my_studies(); r := r || E'\n' || ('a member not invited sees case studies (want 0): '||n);
+  begin perform public.fx_enrol(st, det, 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL joined without an invitation'; exception when others then r := r || E'\n' || ('ok no invitation, no joining: '||sqlerrm); end;
+  begin insert into public.fx_study_access (study_id, email) values (st, 'p@test.invalid'); r := r || E'\n' || 'FAIL a member invited themself'; exception when others then r := r || E'\n' || ('ok a member cannot invite themself: '||sqlstate); end;
+  begin select count(*) into n from public.fx_study_access; r := r || E'\n' || ('a member reads the invitation list (want 0): '||n); exception when others then r := r || E'\n' || ('ok invitation list closed: '||sqlstate); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
+  insert into public.fx_study_access (study_id, email) values (st, ' P@Test.Invalid '), (st, 'q@test.invalid');
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_my_studies(); r := r || E'\n' || ('once invited they see their case study (want 1): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_my_studies(); r := r || E'\n' || ('someone else still sees none (want 0): '||n);
   execute 'reset role';
 
   -- a patient joins the study
@@ -160,8 +178,40 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   update public.fx_items set place = 'Hall' where id = e; get diagnostics n = row_count; r := r || E'\n' || ('staff edits a record someone else added (want 1): '||n);
   delete from public.fx_items where id = e; get diagnostics n = row_count; r := r || E'\n' || ('staff removes a record someone else added (want 0): '||n);
+  update public.fx_items set assignees = array[s, a] where id = u;
+  select (x.assigned_by = s)::text||'/'||cardinality(x.assignees) into t from public.fx_items x where x.id = u; r := r || E'\n' || ('assigning work records the assigner (want true/2): '||t);
+  begin update public.fx_items set assignees = array[p] where id = u; r := r || E'\n' || 'FAIL work assigned to a public user'; exception when others then r := r || E'\n' || ('ok only staff can be assigned: '||sqlerrm); end;
+  select count(*) into n from public.fx_staff_directory(); r := r || E'\n' || ('staff see the staff directory (the test admin and staff at least, want >=2): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_staff_directory(); r := r || E'\n' || ('a public user sees the staff directory (want 0): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   delete from public.fx_items where id = u; get diagnostics n = row_count; r := r || E'\n' || ('staff removes their own (want 1): '||n);
   execute 'reset role';
+  -- the main page's sections (fx_site): visitors and members read only what is switched on; only the Content area writes
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true);
+  update public.fx_profiles set role='staff', status='active', areas='{case_studies}' where id = s;
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin insert into public.fx_site (key, data) values ('zz_test', '{}'); r := r || E'\n' || 'FAIL staff without the Content area wrote the main page'; exception when others then r := r || E'\n' || ('ok staff without the Content area cannot write the main page: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true);
+  update public.fx_profiles set areas='{content}' where id = s;
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  insert into public.fx_site (key, live, data) values ('zz_draft', false, '{"title":"Draft"}'), ('zz_live', true, '{"title":"Live"}');
+  select count(*) into n from public.fx_site where key like 'zz_%'; r := r || E'\n' || ('Content staff see drafts and live sections (want 2): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',q,'role','authenticated')::text, true); execute 'set local role authenticated';
+  select count(*) into n from public.fx_site where key like 'zz_%'; r := r || E'\n' || ('a member without the Content area sees only live sections (want 1): '||n);
+  update public.fx_site set data = '{}' where key = 'zz_live'; get diagnostics n = row_count; r := r || E'\n' || ('a member without the Content area changed sections (want 0): '||n);
+  delete from public.fx_site where key = 'zz_live'; get diagnostics n = row_count; r := r || E'\n' || ('a member without the Content area removed sections (want 0): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  select count(*) into n from public.fx_site where key like 'zz_%'; r := r || E'\n' || ('a visitor sees only live sections (want 1): '||n);
+  begin insert into public.fx_site (key, live, data) values ('zz_anon', true, '{}'); r := r || E'\n' || 'FAIL a visitor wrote the main page'; exception when others then r := r || E'\n' || 'ok a visitor cannot write the main page'; end;
+  execute 'reset role';
+  select count(*) into n from public.fx_audit where action = 'site.save' and target in ('zz_draft','zz_live'); r := r || E'\n' || ('saving a section is audited (want 2): '||n);
+  select (public and 'application/pdf' = any(allowed_mime_types) and not ('text/html' = any(allowed_mime_types)))::text into t from storage.buckets where id = 'fx-site'; r := r || E'\n' || ('page pictures bucket is public, pictures and PDFs only (want true): '||t);
   select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('audit rows written: '||n);
   raise exception E'RESULTS (rolled back):%', r;

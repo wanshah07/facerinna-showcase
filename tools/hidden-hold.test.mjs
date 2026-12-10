@@ -60,7 +60,9 @@ console.log('a first visit, the answer takes 1.5 s');
   chk('the hero is there at once', await shown(p, '#top'));
   chk('the hidden segment (Talk) is not shown while the settings are unknown', !(await shown(p, '#talk')));
   chk('...nor the built-in blocks that are switched off', !(await shown(p, '[data-media="builtin-qr-whatsapp"]')) && !(await shown(p, '[data-media="builtin-poster-session-talk"]')));
-  chk('...nor its link in the header', !(await linkShown(p, 'talk')));
+  /* the header is never held back: it is whole from the first paint, and a link to a hidden segment goes
+     when the answer is in (checked below) */
+  chk('the header keeps its links while the settings are unknown', await linkShown(p, 'range') && await linkShown(p, 'game'));
   chk('the other segments wait too, so nothing can be hidden after being shown', !(await shown(p, '#range')) && !(await shown(p, '#game')));
   await sleep(2200);
   chk('once the answer is in, the segments that stay are shown', await shown(p, '#range') && await shown(p, '#evidence') && await shown(p, '#game'));

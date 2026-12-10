@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 8539-8663 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* ── CONTACT: GLOBE AND MAIL COMPOSER ─────────────────────────────────
    The globe is the "wireframesolid" variant of the 21st.dev component's
    GlobeWireframe, redrawn on a canvas. The original fetches world-atlas
@@ -125,3 +127,4 @@
     st.textContent='Your email app should open with the message ready to send. If nothing opens, write to '+TO+'.';
   });
 })();
+}

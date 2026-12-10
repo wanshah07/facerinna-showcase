@@ -5,6 +5,7 @@ import { supabase, PORTAL_URL, message } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
 import { useLang } from '../lib/i18n';
 import { Note } from '../components/ui';
+import AuthSwitch from '@/components/ui/auth-switch';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -22,40 +23,24 @@ function useNext() {
   return next.startsWith('/') && !next.startsWith('//') ? next : '/';      // only ever a page of this portal
 }
 
-export function Login() {
-  const { session } = useAuth(); const { t } = useLang(); const next = useNext();
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  if (session) return <Navigate to={next} replace />;
-  async function submit(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setErr('');
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    setBusy(false);
-    if (error) setErr(message(error));
-  }
-  return (
-    <Card title={t('login')}>
-      <form onSubmit={submit} className="space-y-4">
-        <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></div>
-        <div><label className="label" htmlFor="li-pass">{t('password')}</label><input id="li-pass" className="field" type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></div>
-        {err && <Note tone="error">{err}</Note>}
-        <button className="btn w-full" disabled={busy}>{t('login')}</button>
-      </form>
-      <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
-        <Link to="/forgot" className="font-semibold text-brand-deep hover:underline">{t('forgot')}</Link>
-        <span className="text-ink-soft">{t('noAccount')} <Link to={`/signup?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-deep hover:underline">{t('signup')}</Link></span>
-      </div>
-    </Card>
-  );
-}
-
-export function Signup() {
-  const { session } = useAuth(); const { t } = useLang(); const next = useNext();
+/** Log in and sign up on one page: the sliding frame, on the deep-blue background. */
+function AuthPage({ initial }: { initial: 'in' | 'up' }) {
+  const { session } = useAuth(); const { t, lang } = useLang(); const next = useNext(); const nav = useNavigate();
+  const [mode, setMode] = useState<'in' | 'up'>(initial);
+  const [li, setLi] = useState({ email: '', password: '' }); const [liBusy, setLiBusy] = useState(false); const [liErr, setLiErr] = useState('');
   const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as 'public' | 'staff', staff_note: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
   if (session) return <Navigate to={next} replace />;
+  const q = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
+  const switchTo = (m: 'in' | 'up') => { setMode(m); nav(`/${m === 'in' ? 'login' : 'signup'}${q}`, { replace: true }); };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
-  async function submit(e: FormEvent) {
+  async function login(e: FormEvent) {
+    e.preventDefault(); setLiBusy(true); setLiErr('');
+    const { error } = await supabase.auth.signInWithPassword({ email: li.email.trim(), password: li.password });
+    setLiBusy(false);
+    if (error) setLiErr(message(error));
+  }
+  async function signup(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
     const { data, error } = await supabase.auth.signUp({
       email: f.email.trim(), password: f.password,
@@ -69,41 +54,62 @@ export function Signup() {
     if (error) { setErr(message(error)); return; }
     if (!data.session) setSent(true);
   }
-  if (sent) return (
-    <Card title={t('checkMail')}>
-      <div className="flex items-start gap-3 text-ink-soft"><MailCheck className="mt-0.5 h-6 w-6 shrink-0 text-brand-deep" aria-hidden /><p>{t('checkMailBody')} <b className="text-ink">{f.email}</b></p></div>
-      <Link to="/login" className="btn-ghost mt-5 w-full">{t('login')}</Link>
-    </Card>
+  const fld = 'field !py-2';
+  const signIn = (
+    <form onSubmit={login} className="space-y-3" aria-labelledby="li-title">
+      <h2 id="li-title" className="mb-2 font-display text-3xl font-semibold">{t('login')}</h2>
+      <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className={fld} type="email" autoComplete="email" required value={li.email} onChange={e => setLi(v => ({ ...v, email: e.target.value }))} /></div>
+      <div><label className="label" htmlFor="li-pass">{t('password')}</label><input id="li-pass" className={fld} type="password" autoComplete="current-password" required value={li.password} onChange={e => setLi(v => ({ ...v, password: e.target.value }))} /></div>
+      {liErr && <Note tone="error">{liErr}</Note>}
+      <button className="btn w-full !rounded-full" disabled={liBusy}>{t('login')}</button>
+      <Link to="/forgot" className="block text-sm font-semibold text-brand-deep hover:underline">{t('forgot')}</Link>
+    </form>
   );
+  const signUp = sent ? (
+    <div className="space-y-4">
+      <h2 className="font-display text-3xl font-semibold">{t('checkMail')}</h2>
+      <div className="flex items-start gap-3 text-ink-soft"><MailCheck className="mt-0.5 h-6 w-6 shrink-0 text-brand-deep" aria-hidden /><p>{t('checkMailBody')} <b className="text-ink">{f.email}</b></p></div>
+      <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); switchTo('in'); }}>{t('login')}</button>
+    </div>
+  ) : (
+    <form onSubmit={signup} className="space-y-2.5" aria-labelledby="su-title">
+      <h2 id="su-title" className="mb-1 font-display text-3xl font-semibold">{t('signup')}</h2>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
+        <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
+      </div>
+      <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" required value={f.email} onChange={set('email')} /></div>
+      <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+      <fieldset>
+        <legend className="label">{t('iAm')}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(['public', 'staff'] as const).map(k => (
+            <label key={k} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${f.as === k ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
+              <input type="radio" name="as" value={k} checked={f.as === k} onChange={() => setF(v => ({ ...v, as: k }))} className="h-4 w-4 accent-[#276AA5]" />
+              {t(k === 'public' ? 'asPublic' : 'asStaff')}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
+      {err && <Note tone="error">{err}</Note>}
+      <button className="btn w-full !rounded-full" disabled={busy}>{t('signup')}</button>
+    </form>
+  );
+  const ms = lang === 'ms';
   return (
-    <Card title={t('signup')}>
-      <form onSubmit={submit} className="space-y-4">
-        <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className="field" autoComplete="name" required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
-        <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className="field" type="tel" autoComplete="tel" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
-        <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className="field" type="email" autoComplete="email" required value={f.email} onChange={set('email')} /></div>
-        <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className="field" type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
-        <fieldset>
-          <legend className="label">{t('iAm')}</legend>
-          <div className="grid gap-2">
-            {(['public', 'staff'] as const).map(k => (
-              <label key={k} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-[15px] ${f.as === k ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
-                <input type="radio" name="as" value={k} checked={f.as === k} onChange={() => setF(v => ({ ...v, as: k }))} className="h-4 w-4 accent-[#276AA5]" />
-                {t(k === 'public' ? 'asPublic' : 'asStaff')}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {f.as === 'staff' && (<>
-          <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className="field" maxLength={300} required value={f.staff_note} onChange={set('staff_note')} /></div>
-          <Note>{t('staffWait')}</Note>
-        </>)}
-        {err && <Note tone="error">{err}</Note>}
-        <button className="btn w-full" disabled={busy}>{t('signup')}</button>
-      </form>
-      <p className="mt-4 text-sm text-ink-soft">{t('haveAccount')} <Link to={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-brand-deep hover:underline">{t('login')}</Link></p>
-    </Card>
+    <AuthSwitch mode={mode} onModeChange={switchTo} signIn={signIn} signUp={signUp} copy={{
+      newHere: ms ? 'Baru di sini?' : 'New here?',
+      newHereBody: ms ? 'Daftar akaun FACERINNA anda dalam masa seminit.' : 'Create your FACERINNA account in a minute.',
+      signUp: t('signup'),
+      oneOfUs: ms ? 'Sudah ada akaun?' : 'Already have an account?',
+      oneOfUsBody: ms ? 'Selamat kembali. Log masuk untuk teruskan.' : 'Welcome back. Log in to carry on.',
+      signIn: t('login'),
+    }} />
   );
 }
+export function Login() { return <AuthPage initial="in" />; }
+export function Signup() { return <AuthPage initial="up" />; }
 
 export function Forgot() {
   const { t } = useLang();

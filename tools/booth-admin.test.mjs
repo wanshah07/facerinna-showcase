@@ -77,6 +77,18 @@ class FakeDate extends RealDate {
   static now(){ return NOW; }
 }
 const Date_ = FakeDate;
+/* The portal's database, for portal sign-in: who each sign-in is, and their portal role. */
+const PORTAL = { 'tok.admin.x': { id:'11111111-1111-4111-8111-111111111111', email:'boss@fx-test.invalid', role:'admin', status:'active' },
+                 'tok.staff.x': { id:'22222222-2222-4222-8222-222222222222', email:'helper@fx-test.invalid', role:'staff', status:'active' },
+                 'tok.public.x': { id:'33333333-3333-4333-8333-333333333333', email:'visitor@fx-test.invalid', role:'public', status:'active' } };
+const UrlFetchApp = { fetch(url, opt) {
+  const t = String(opt.headers.Authorization).replace('Bearer ', ''); const u = PORTAL[t];
+  const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
+  if (!u) return reply(401, { msg: 'bad jwt' });
+  if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: u.id, email: u.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
+  if (/fx_profiles/.test(url)) return reply(200, url.includes(u.id) ? [{ role: u.role, status: u.status }] : []);
+  return reply(404, {});
+} };
 
 const m = eval(`(() => { const Date = Date_; ${src}
   return { doPost, doGet, setUp, preview, SETTING_KEYS }; })()`);
@@ -488,6 +500,24 @@ check('it is a read: it answers with the script lock held, and writes nothing',
          return r.ok===true && JSON.stringify(tabs)===before; })());
 check('the public config still does not carry it',
   !JSON.stringify(call({action:'config'})).match(/at the counter/i));
+
+console.log('\nsigning in from the portal');
+{
+  const a = call({action:'portal', sb:'tok.admin.x'});
+  check('a portal admin gets a booth session with no code or link', a.ok===true && !!a.token && a.email==='boss@fx-test.invalid', a);
+  const w = call({action:'whoami', token:a.token});
+  check('...and is a booth admin with every area', w.ok===true && w.role==='admin' && w.access.length>3, w);
+  check('...that can open the admin', call({action:'admin.get', token:a.token}).ok===true);
+  const st = call({action:'portal', sb:'tok.staff.x'});
+  const ws = call({action:'whoami', token:st.token});
+  check('portal staff not on the booth list get in, with no areas until an admin gives them some', st.ok===true && ws.role==='staff' && ws.access.length===0, ws);
+  check('a public portal user is refused', call({action:'portal', sb:'tok.public.x'}).reason==='noaccess');
+  check('a made-up portal sign-in is refused', call({action:'portal', sb:'tok.nobody.x'}).ok===false);
+  check('something that is not a sign-in at all is refused before anything is asked', call({action:'portal', sb:'<script>'}).ok===false);
+  NOW += 13*3600*1000;
+  check('a booth session from the portal runs out after 12 hours (the portal renews it)', call({action:'whoami', token:a.token}).ok===false);
+  NOW -= 13*3600*1000;
+}
 
 console.log(ok? '\nadmin: sign in by link or code, settings, sections, segments, privacy, gifts, the guide' : '\nSOMETHING IS WRONG');
 process.exit(ok?0:1);

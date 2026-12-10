@@ -2,6 +2,8 @@
    Moved as it was from the inline script of index.html (lines 3685-4265 of the page before the move) into the
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
+/* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
+export default function run() {
 /* ── AURORA BACKDROP ──────────────────────────────────────────────────
    Vanilla port of the 21st.dev Shader Builder "Mesh drift" component
    (kk.tsx). The GLSL and the uniform recipe are the component's, verbatim;
@@ -581,3 +583,4 @@ void main() {
   try{ saved=localStorage.getItem('facerinna:bg')||'radial'; }catch(e){}
   set(saved);
 })();
+}

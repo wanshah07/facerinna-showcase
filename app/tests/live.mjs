@@ -19,7 +19,10 @@ const srv = http.createServer((req, res) => { let f = decodeURIComponent(new URL
 if (!PW) { console.log('FXPW is not set: nothing run.'); process.exit(0); }
 const b = await chromium.launch(process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } } : {});
 async function ctx(opt = {}) { const c = await b.newContext({ viewport: { width: 1280, height: 860 }, ...opt }); const p = await c.newPage(); const errs = [];
-  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); return { c, p, errs }; }
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  /* this run checks the portal's own storage; the Drive path has its own test (drive.mjs), so the saved script address is answered as "none" here */
+  await p.route('**/rest/v1/fx_content*', r => /uploads\.drive_url/.test(decodeURIComponent(r.request().url())) && !/pdpa|portal/.test(decodeURIComponent(r.request().url())) ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ key: 'uploads.drive_url', value: '' }]) }) : r.continue());
+  return { c, p, errs }; }
 async function login(p, who) { await p.goto(BASE + '#/login'); await p.fill('#li-email', who + '@fx-test.invalid'); await p.fill('#li-pass', PW); await p.click('button:has-text("Log in")'); await p.waitForSelector('text=Log out', { timeout: 20000 }); await p.waitForSelector('text=/Welcome, Temp/', { timeout: 15000 }).catch(() => {}); await sleep(600); }
 const text = p => p.evaluate(() => document.body.innerText);
 /* a 40x40 grey square: a stand-in picture with nobody in it */
@@ -28,9 +31,11 @@ const PNG = await (async () => { const { c, p } = await ctx(); const d = await p
 console.log('nobody signed in');
 { const { c, p, errs } = await ctx();
   await p.goto(BASE); await sleep(2500);
-  chk('the portal opens at /portal/ with its welcome line', /join a FACERINNA case study/i.test(await text(p)), (await text(p)).slice(0, 200));
+  chk('the portal opens at /portal/ and says nothing about case studies to a visitor', /FACERINNA Portal/i.test(await text(p)) && !/case stud/i.test(await text(p)), (await text(p)).slice(0, 200));
   await p.goto(BASE + '#/case-studies'); await sleep(1500);
-  chk('no case study is shown before one is opened', /No case study is open/.test(await text(p)));
+  chk('a visitor is not shown any case study: the page asks them to log in', /#\/login/.test(p.url()), p.url());
+  const anon = await p.evaluate(async () => (await fetch('https://hjnqcunyjfnpnunkiacw.supabase.co/rest/v1/fx_studies?select=*', { headers: { apikey: 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf' } })).status);
+  chk('and the database refuses the list of studies to someone signed out', anon === 401 || anon === 403, anon);
   await p.goto(BASE + '#/my'); await sleep(1000); chk('My tickets asks a visitor to log in', /#\/login\?next=%2Fmy/.test(p.url()), p.url());
   await p.goto(BASE + '#/admin/members'); await sleep(1000); chk('Admin asks a visitor to log in', /#\/login/.test(p.url()), p.url());
   let sent = null; await p.route('**/auth/v1/signup**', r => { sent = { url: r.request().url(), body: r.request().postDataJSON() }; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000001', email: 'x@fx-test.invalid', confirmation_sent_at: new Date().toISOString() }) }); });
@@ -59,15 +64,19 @@ let WHO = ''; const A = await ctx(); await login(A.p, 'admin');
   /* the content is the real one now: it is read and saved back unchanged, never overwritten (the rule that a
      study cannot open with nobody named is checked in supabase/tests/access.sql, which rolls back) */
   await p.goto(BASE + '#/admin/content'); await p.waitForSelector('#ct-name'); await sleep(800); WHO = await p.inputValue('#ct-name');
-  await p.click('button:has-text("Save content")'); await sleep(1500); chk('content saves', /Saved\./.test(await text(p)) && await p.inputValue('#ct-name') === WHO && WHO.length > 0);
-  await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('[data-study="ZZT"]'); await p.click('[data-study="ZZT"] button:has-text("Open to patients")'); await sleep(1500);
-  chk('the study opens', await p.locator('[data-study="ZZT"]').innerText().then(t => /open to patients/i.test(t))); }
+  chk('the content page shows who is responsible', WHO.length > 0);
+  if (process.env.FXSAVE) { await p.click('button:has-text("Save content")'); await sleep(1500); chk('content saves', /Saved\./.test(await text(p)) && await p.inputValue('#ct-name') === WHO); }   /* off by default: it writes to the real content and its log */
+  await p.goto(BASE + '#/admin/case-studies'); await p.waitForSelector('[data-study="ZZT"]'); await p.click('[data-study="ZZT"] button:has-text("Open to invited patients")'); await sleep(1500);
+  chk('the study opens, to invited patients only', await p.locator('[data-study="ZZT"]').innerText().then(t => /open to invited patients/i.test(t)));
+  await p.click('[data-invited="ZZT"] button'); await p.fill('#inv-ZZT', 'patient@fx-test.invalid'); await p.click('[data-invited="ZZT"] form button'); await p.waitForSelector('[data-invited="ZZT"] li', { timeout: 20000 });
+  chk('the admin invites a patient by e-mail', /patient@fx-test\.invalid/.test(await p.locator('[data-invited="ZZT"]').innerText())); }
 
 console.log('\nsomeone who asked for staff access');
 const S = await ctx(); await login(S.p, 'staff');
 { const p = S.p; const t = await text(p);
   chk('they are a public user until an admin says otherwise, and are told so', /Staff access is given by an admin/.test(t) && !/\nAdmin\n/.test(t), t.slice(0, 300));
-  chk('their sidebar has no admin section at all', await p.locator('aside nav[aria-label="Portal"] a[data-group="admin"]').count() === 0 && await p.locator('aside nav[aria-label="Portal"] a').count() === 4);
+  chk('their sidebar has no admin section at all', await p.locator('aside nav[aria-label="Portal"] a[data-group="admin"]').count() === 0 && await p.locator('aside nav[aria-label="Portal"] a').count() === 2);
+  chk('not invited: no case study in their sidebar, and none on the page if they type its address', !/case study|My tickets/i.test(await p.locator('aside nav[aria-label="Portal"]').innerText()) && await (async () => { await p.goto(BASE + '#/case-studies'); await sleep(1500); return /You have no case study/.test(await text(p)) && !/Test study/.test(await text(p)); })());
   await p.goto(BASE + '#/admin/case-studies'); await sleep(1200); chk('the admin area is closed to them', !/#\/admin/.test(p.url()), p.url());
   await p.goto(BASE + '#/admin/booth'); await sleep(1200); chk('so are the booth controls', !/#\/admin/.test(p.url()), p.url()); }
 { const p = A.p; await p.goto(BASE + '#/admin/members'); await p.waitForSelector('[data-member="staff@fx-test.invalid"]');

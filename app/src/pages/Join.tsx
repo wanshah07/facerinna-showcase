@@ -22,7 +22,7 @@ export default function Join() {
 
   useEffect(() => {
     let alive = true;
-    supabase.from('fx_studies').select('*').eq('id', id ?? '').maybeSingle().then(({ data }) => { if (alive) setStudy((data as Study | null) ?? null); });
+    supabase.rpc('fx_my_studies').then(({ data }) => { if (alive) setStudy(((data as Study[] | null) ?? []).find(s => s.id === id) ?? null); });
     return () => { alive = false; };
   }, [id]);
 

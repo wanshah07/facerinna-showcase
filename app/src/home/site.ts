@@ -1,0 +1,143 @@
+// @ts-nocheck
+/* The main page's editable sections (see src/site/schema.ts and the portal's admin/site).
+
+   Before the page's own scripts run, this reads the sections an editor has switched on and keeps them in
+   window.__FX_SITE. main.ts then swaps its lists (products, series, hero products, gallery) for the saved
+   ones, and applyText() fills the headings marked data-site="section.field" in home/page.html.
+
+   Nothing saved, nothing switched on, offline, or the database slow to answer: the page is exactly what its
+   own code says. A visitor waits at most WAIT ms on a first visit; after that a copy is kept in the browser
+   for TEN minutes and refreshed behind the page. The portal clears that copy when it saves, so an editor
+   sees a change on their next load. */
+import { cleanSection, safeUrl, AFTER } from '../site/schema';
+
+const DB = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
+const KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   // publishable: reads only what is live
+const CACHE = 'fx.site.v1', PREVIEW = 'fx.site.preview';
+const WAIT = 1500, TEN = 10 * 60 * 1000;
+
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+
+function clean(rows) {
+  const out = {};
+  for (const [k, v] of Object.entries(rows || {})) out[k] = cleanSection(k, v);
+  return out;
+}
+
+async function fetchLive() {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(DB + '/rest/v1/fx_site?select=key,data&live=eq.true', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY }, signal: ctl.signal });
+    if (!r.ok) throw new Error('site ' + r.status);
+    const rows = await r.json(); const data = {};
+    for (const row of rows) data[row.key] = row.data;
+    store.set(CACHE, { at: Date.now(), data });
+    return data;
+  } finally { clearTimeout(t); }
+}
+
+/** Resolves when the page may go on. Never rejects. */
+export function loadSite() {
+  const preview = /[?&]site-preview\b/.test(location.search) ? store.get(PREVIEW) : null;
+  // A copy of this page opened from a file or a test server does not ask the database unless told to.
+  const ask = location.protocol === 'https:' || /[?&]site=1\b/.test(location.search);
+  const done = data => { window.__FX_SITE = clean({ ...(data || {}), ...(preview || {}) }); };
+  const cached = store.get(CACHE);
+  if (!ask) { done(null); return Promise.resolve(); }
+  if (cached && Date.now() - cached.at < TEN) { done(cached.data); fetchLive().catch(() => {}); return Promise.resolve(); }
+  return new Promise(resolve => {
+    let over = false;
+    const finish = data => { if (over) return; over = true; done(data); resolve(); };
+    setTimeout(() => finish(cached && cached.data), WAIT);
+    fetchLive().then(finish, () => finish(cached && cached.data));
+  });
+}
+
+export const site = key => (window.__FX_SITE && window.__FX_SITE[key]) || {};
+
+/* Words go into the page's markup (template strings), so the few characters that could open a tag or end
+   an attribute are taken out. Everything else is shown as typed. */
+const tame = s => String(s).replace(/[<>]/g, '').replace(/"/g, '”');
+const tameRow = o => { const r = {}; for (const [k, v] of Object.entries(o)) r[k] = typeof v === 'string' ? (k === 'img' || k === 'url' || k === 'cover' ? v : tame(v)) : Array.isArray(v) ? v.map(x => typeof x === 'string' ? tame(x) : x) : v; return r; };
+
+/** Swap the contents of one of the page's own lists for the saved one, in place (the array stays the same
+    object, so everything holding it sees the change). `merge` lets a saved row keep what only the page has. */
+export function siteList(arr, key, field, merge) {
+  const rows = site(key)[field];
+  if (!Array.isArray(rows) || !rows.length) return arr;
+  const next = rows.map(r => { const row = tameRow(r); return merge ? merge(row) : row; }).filter(Boolean);
+  arr.splice(0, arr.length, ...next);
+  return arr;
+}
+
+const norm = s => String(s).replace(/\s+/g, ' ').trim();
+
+function setText(el, v) {
+  // An untouched default keeps the page's own markup (its bold, its line breaks).
+  if (norm(el.textContent) === norm(v)) return;
+  const lines = String(v).split('\n');
+  el.textContent = '';
+  lines.forEach((l, i) => { if (i) el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(l)); });
+}
+
+/** Headings, lines, hidden sections, the footer's contact and any extra sections. */
+export function applyText() {
+  const all = window.__FX_SITE || {};
+  document.querySelectorAll('[data-site]').forEach(el => {
+    const [sec, k] = el.dataset.site.split('.');
+    const v = all[sec] && all[sec][k];
+    if (typeof v === 'string' && v.trim()) setText(el, v);
+  });
+  document.querySelectorAll('[data-site-marquee]').forEach(el => {
+    const v = site('hero').marquee;
+    if (typeof v === 'string' && v.trim()) [...el.children].forEach(c => { c.textContent = v; });
+  });
+  const f = site('footer');
+  const tel = document.querySelector('[data-site-tel]');
+  if (tel && f.phone) { tel.textContent = f.phone; tel.href = 'tel:' + f.phone.replace(/[^\d+]/g, ''); }
+  const mail = document.querySelector('[data-site-mail]');
+  if (mail && f.email && /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(f.email)) { mail.textContent = f.email; mail.href = 'mailto:' + f.email; }
+
+  const metrics = site('evidence').metrics, row = document.querySelector('[data-site-list="evidence.metrics"]');
+  if (row && Array.isArray(metrics) && metrics.length) {
+    row.textContent = '';
+    metrics.forEach(m => {
+      const d = document.createElement('div'); d.className = 'metric';
+      for (const [cls, k] of [['big', 'big'], ['lbl', 'lbl'], ['sub', 'sub']]) { const x = document.createElement('div'); x.className = cls; x.textContent = m[k] || ''; d.appendChild(x); }
+      row.appendChild(d);
+    });
+  }
+
+  for (const [key, v] of Object.entries(all)) {
+    if (!v || v.hidden !== true) continue;
+    const el = document.querySelector('[data-site-sec="' + key + '"]');
+    if (el) { el.hidden = true; el.dataset.siteHidden = ''; }
+  }
+
+  const blocks = site('extra').blocks;
+  if (Array.isArray(blocks)) blocks.forEach((b, i) => {
+    if (!b.title && !b.text && !b.img) return;
+    const anchor = AFTER.some(o => o[0] === b.after) ? document.getElementById(b.after) : null;
+    const sec = document.createElement('section');
+    sec.className = 'sec-tight site-extra'; sec.id = 'extra-' + (i + 1);
+    const wrap = document.createElement('div'); wrap.className = 'wrap site-extra-grid' + (b.img ? ' has-pic' : '');
+    const words = document.createElement('div'); words.className = 'sec-head';
+    if (b.eyebrow) { const e = document.createElement('span'); e.className = 'eyebrow'; e.textContent = b.eyebrow; words.appendChild(e); }
+    if (b.title) { const h = document.createElement('h2'); h.textContent = b.title; words.appendChild(h); }
+    if (b.text) String(b.text).split(/\n{2,}/).forEach(par => { const p = document.createElement('p'); setText(p, par); words.appendChild(p); });
+    const href = safeUrl(b.link);
+    if (b.button && href) {
+      const a = document.createElement('a'); a.className = 'btn btn-primary'; a.textContent = b.button; a.href = href;
+      if (/^https:/i.test(href)) { a.target = '_blank'; a.rel = 'noopener'; }
+      words.appendChild(a);
+    }
+    wrap.appendChild(words);
+    if (b.img) { const img = document.createElement('img'); img.className = 'site-extra-pic'; img.src = b.img; img.alt = b.title || ''; img.loading = 'lazy'; wrap.appendChild(img); }
+    sec.appendChild(wrap);
+    if (anchor) anchor.after(sec);
+    else (document.querySelector('footer.footer') || document.body).before(sec);
+  });
+}
