@@ -14,7 +14,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
    While the owner compares it with the page it replaces, the result is written as next.html, beside
    index.html. PAGE below is the one line that changes when it takes over. */
-const PAGE = 'next.html';
+const PAGE: string = 'next.html';
 
 function writePage(): Plugin {
   return {
