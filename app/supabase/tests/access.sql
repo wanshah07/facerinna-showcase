@@ -4,7 +4,7 @@
 do $t$
 declare
   a uuid := gen_random_uuid(); s uuid := gen_random_uuid(); p uuid := gen_random_uuid(); q uuid := gen_random_uuid();
-  r text := ''; n int; t text; st uuid; e uuid;
+  r text := ''; n int; t text; st uuid; e uuid; base int; u uuid;
   det jsonb := '{"full_name":"Test Patient","phone":"0123456789","birth_year":1990,"gender":"female","state":"Selangor","skin_type":"dry","concerns":["dryness"],"pregnant_or_nursing":"no","consent_pdpa":true,"consent_sensitive":true,"consent_photos":true,"consent_publish":true}';
 begin
   insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at) values
@@ -13,6 +13,7 @@ begin
     (p,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','p@test.invalid',now()),
     (q,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','q@test.invalid',now());
   insert into public.fx_invites (email, role) values ('a@test.invalid','admin');
+  select count(*) into base from public.fx_profiles;   -- real members already here; counts below are on top of them
 
   -- nobody signed in
   perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
@@ -26,6 +27,10 @@ begin
   -- joining
   perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
   select f.role into t from public.fx_join('Admin A','1',false,null) f; r := r || E'\n' || ('invited admin joins as (want admin): '||t);
+  -- for the length of this test only (all of it is rolled back): the test admin is the only admin and nobody
+  -- is named as responsible, so the two rules that depend on that can be seen to hold
+  update public.fx_profiles set role='public' where role='admin' and id <> a;
+  update public.fx_content set value = '{"name":"","address":"","contact":""}' where key='pdpa.controller';
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   select f.role||'/'||f.wants_staff into t from public.fx_join('Staff S','2',true,'Marketing') f; r := r || E'\n' || ('staff applicant joins as (want public/true): '||t);
@@ -42,7 +47,7 @@ begin
 
   -- admin
   perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
-  select count(*) into n from public.fx_profiles; r := r || E'\n' || ('admin sees profiles (want 3): '||n);
+  select count(*) - base into n from public.fx_profiles; r := r || E'\n' || ('admin sees the three new profiles (want 3): '||n);
   update public.fx_profiles set role='staff', areas='{case_studies}' where id = s;
   insert into public.fx_studies (code,title,summary) values ('FCS','Barrier repair case study','x') returning id into st;
   begin update public.fx_studies set status='open' where id=st; r := r || E'\n' || 'FAIL opened with nobody named as responsible'; exception when others then r := r || E'\n' || ('ok cannot open yet: '||sqlerrm); end;
@@ -60,6 +65,13 @@ begin
   begin perform public.fx_enrol(st, det, 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL joined twice'; exception when others then r := r || E'\n' || ('ok twice: '||sqlerrm); end;
   select count(*) into n from public.fx_enrolments; r := r || E'\n' || ('patient reading the enrolments table directly (want 0): '||n);
   select count(*) into n from public.fx_my_enrolments(); r := r || E'\n' || ('patient my tickets (want 1): '||n);
+  -- photographs and results on the ticket
+  insert into public.fx_uploads (enrolment_id, kind, path, caption, user_id) values (e, 'before', e::text||'/a.jpg', 'day 0', a) returning id into u;
+  select (x.user_id = p)::text into t from public.fx_uploads x where x.id = u; r := r || E'\n' || ('upload is recorded under the patient, whatever was sent (want true): '||t);
+  insert into public.fx_uploads (enrolment_id, kind, note) values (e, 'result', 'less tight');
+  begin insert into public.fx_uploads (enrolment_id, kind, path) values (e, 'after', gen_random_uuid()::text||'/b.jpg'); r := r || E'\n' || 'FAIL file filed under another ticket'; exception when others then r := r || E'\n' || ('ok file must sit under its ticket: '||sqlerrm); end;
+  begin insert into public.fx_uploads (enrolment_id, kind) values (e, 'after'); r := r || E'\n' || 'FAIL empty entry'; exception when check_violation then r := r || E'\n' || 'ok an entry needs a file or a note'; end;
+  select public.fx_my_open_enrolment(e)::text into t; r := r || E'\n' || ('storage rule for the patient on their ticket (want true): '||t);
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub',q,'role','authenticated')::text, true); execute 'set local role authenticated';
   begin perform public.fx_enrol(st, det, 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL enrolled without an account profile'; exception when others then r := r || E'\n' || ('ok not a member: '||sqlerrm); end;
@@ -67,6 +79,13 @@ begin
   select f.ticket into t from public.fx_enrol(st, det || '{"full_name":"Second Patient"}', 'Second Patient', 'en', 'ua') f; r := r || E'\n' || ('second ticket (want FCS-YY-0002): '||t);
   select count(*) into n from public.fx_my_enrolments(); r := r || E'\n' || ('second patient my tickets (want 1): '||n);
   begin perform public.fx_withdraw(e, 'x'); r := r || E'\n' || 'FAIL withdrew another patient'; exception when others then r := r || E'\n' || ('ok cannot withdraw another patient: '||sqlerrm); end;
+  select count(*) into n from public.fx_uploads; r := r || E'\n' || ('second patient sees the first patient''s uploads (want 0): '||n);
+  begin insert into public.fx_uploads (enrolment_id, kind, note) values (e, 'result', 'not mine'); r := r || E'\n' || 'FAIL added to another patient''s ticket'; exception when others then r := r || E'\n' || ('ok cannot add to another ticket: '||sqlstate); end;
+  delete from public.fx_uploads where enrolment_id = e; get diagnostics n = row_count; r := r || E'\n' || ('second patient removed rows from the first ticket (want 0): '||n);
+  select (public.fx_my_enrolment(e) or public.fx_can('case_studies'))::text into t; r := r || E'\n' || ('storage read rule for the second patient on the first ticket (want false): '||t);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  begin select count(*) into n from public.fx_uploads; r := r || E'\n' || ('FAIL anon read uploads '||n); exception when insufficient_privilege then r := r || E'\n' || 'ok anon cannot read uploads'; end;
   execute 'reset role';
 
   -- staff with the case studies area only
@@ -78,12 +97,17 @@ begin
   update public.fx_content set value='"x"' where key='portal.welcome'; get diagnostics n = row_count; r := r || E'\n' || ('staff without the content area changed rows (want 0): '||n);
   select count(*) into n from public.fx_profiles; r := r || E'\n' || ('staff sees profiles (want 1): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('staff sees audit rows (want 0): '||n);
+  select count(*) into n from public.fx_uploads where enrolment_id = e; r := r || E'\n' || ('staff sees the uploads on the ticket (want 2): '||n);
+  begin insert into public.fx_uploads (enrolment_id, kind, note) values (e, 'result', 'staff'); r := r || E'\n' || 'FAIL staff added an upload'; exception when others then r := r || E'\n' || ('ok staff cannot add: '||sqlstate); end;
+  delete from public.fx_uploads where enrolment_id = e; get diagnostics n = row_count; r := r || E'\n' || ('staff removed uploads (want 0): '||n);
   execute 'reset role';
 
   -- the patient withdraws; staff cannot undo it
   perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
   perform public.fx_withdraw(e, 'changed my mind');
   select m.status||'/'||m.consent_publish::text into t from public.fx_my_enrolments() m where m.id=e; r := r || E'\n' || ('after withdraw (want withdrawn/false): '||t);
+  begin insert into public.fx_uploads (enrolment_id, kind, note) values (e, 'result', 'late'); r := r || E'\n' || 'FAIL added after withdrawing'; exception when others then r := r || E'\n' || ('ok nothing added after withdrawing: '||sqlstate); end;
+  delete from public.fx_uploads where enrolment_id = e; get diagnostics n = row_count; r := r || E'\n' || ('patient removes their own entries after withdrawing (want 2): '||n);
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   begin update public.fx_enrolments set status='active' where id=e; r := r || E'\n' || 'FAIL un-withdrew'; exception when others then r := r || E'\n' || ('ok withdrawn stays: '||sqlerrm); end;

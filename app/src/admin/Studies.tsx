@@ -3,6 +3,7 @@ import { Download, Plus, X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import Uploads from '../components/Uploads';
 
 const blank = { code: '', title: '', summary: '', details: '' };
 
@@ -52,7 +53,7 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   return (
     <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={`Ticket ${e.ticket}`} onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}>
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div></div>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
@@ -67,6 +68,7 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
         </dl>
         <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{showNotice ? 'Hide' : 'Show'} the notice this patient signed</button>
         {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}
+        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">Photos and results from the patient</h3><Uploads enrolmentId={e.id} canAdd={false} /></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
           <div><label className="label" htmlFor="pt-status">Status</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>

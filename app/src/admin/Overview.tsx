@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { ENROL_STATUSES } from '../lib/types';
@@ -66,10 +66,10 @@ export default function Overview() {
       </section>}
 
       <section><h2 className="mb-2 font-semibold">Booth and site controls</h2>
-        <a href="/admin.html" className="card flex items-start justify-between gap-3 p-4 transition hover:border-brand">
-          <span><span className="block font-semibold">Booth admin</span><span className="block text-sm text-ink-soft">Games and gifts, sections of the main page, QR codes and posters, tournament, visitors. It still signs in with its own e-mail link.</span></span>
-          <ExternalLink className="mt-1 h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
-        </a>
+        <Link to="/admin/booth" className="card flex items-start justify-between gap-3 p-4 transition hover:border-brand" data-testid="booth-link">
+          <span><span className="block font-semibold">Booth controls</span><span className="block text-sm text-ink-soft">Games and gifts, sections of the main page, QR codes and posters, tournament, visitors. Shown here in the admin; it still asks for its own e-mail link.</span></span>
+          <SlidersHorizontal className="mt-1 h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
+        </Link>
       </section>
     </div>
   );
