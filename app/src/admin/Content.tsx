@@ -2,16 +2,18 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
+import { useAuth } from '../auth/AuthProvider';
 
 /** What an admin (or staff with the Content area) can change without touching code. */
 export default function Content() {
-  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string }>(null);
+  const { isAdmin } = useAuth();
+  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms']).then(v => setC({
+    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url']).then(v => setC({
       welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
-      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''),
+      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''),
     })).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
   if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label="Loading content" />;
@@ -23,6 +25,7 @@ export default function Content() {
       { key: 'portal.welcome', value: c!.welcome.trim() }, { key: 'pdpa.version', value: c!.version.trim() },
       { key: 'pdpa.controller', value: { name: c!.controller.name.trim(), address: c!.controller.address.trim(), contact: c!.controller.contact.trim() } },
       { key: 'pdpa.notice_en', value: c!.en }, { key: 'pdpa.notice_ms', value: c!.ms },
+      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }] : []),
     ];
     const { error } = await supabase.from('fx_content').upsert(rows);
     setBusy(false);
@@ -56,6 +59,11 @@ export default function Content() {
           </div>
         ))}
       </section>
+      {isAdmin && <section className="card grid gap-3 p-4">
+        <h2 className="font-semibold">Where photographs are kept</h2>
+        <p className="text-sm text-ink-soft">Empty: in the portal's own private storage. To keep them in Google Drive, deploy the script <span className="font-mono">tools/case-photos.gs</span> and paste its web app address here (it ends in /exec). The Drive folder must be Restricted, not shared by link; the script refuses to work otherwise. If you change this, say where photographs are stored in the notice above and change its version.</p>
+        <div><label className="label" htmlFor="ct-drive">Google Drive script address</label><input id="ct-drive" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.drive} onChange={e => setC(v => v && ({ ...v, drive: e.target.value }))} /></div>
+      </section>}
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
       <div><button className="btn" disabled={busy}>Save content</button></div>
     </form>
