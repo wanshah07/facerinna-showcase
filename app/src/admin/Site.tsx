@@ -1,0 +1,244 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2, Upload } from 'lucide-react';
+import { DEFAULTS } from 'virtual:fx-site-defaults';
+import { supabase, message } from '../lib/supabase';
+import { Badge, Note, Spinner } from '../components/ui';
+import { SECTIONS, SETTINGS, cleanSection, type Field, type Section, type SiteData } from '../site/schema';
+
+/* The main page, section by section, from the hero to the footer. Each section starts from what the page
+   shows today (read from the page's own code at build time), and nothing reaches the public page until the
+   section is switched on. Saving clears the main page's copy in this browser, so the next visit to the main
+   page shows the change. */
+
+type Row = { key: string; live: boolean; data: SiteData; updated_at: string };
+const BUCKET = 'fx-site';
+const SITE_ROOT = new URL('../', location.origin + location.pathname).href;
+const abs = (u: string) => { try { return new URL(u, SITE_ROOT).href; } catch { return u; } };
+const starting = (key: string): SiteData => structuredClone({ ...(SETTINGS[key] ?? {}), ...(DEFAULTS[key] ?? {}) });
+function forgetMainPageCopy() { try { localStorage.removeItem('fx.site.v1'); } catch { /* private window */ } }
+
+export default function SiteEditor() {
+  const [rows, setRows] = useState<Record<string, Row> | null>(null);
+  const [err, setErr] = useState('');
+  const [key, setKey] = useState(SECTIONS[0].key);
+  useEffect(() => {
+    supabase.from('fx_site').select('key,live,data,updated_at').then(({ data, error }) => {
+      if (error) { setErr(message(error)); return; }
+      setRows(Object.fromEntries((data as Row[]).map(r => [r.key, r])));
+    });
+  }, []);
+  if (err) return <Note tone="error">{err}</Note>;
+  if (!rows) return <Spinner label="Loading the main page" />;
+  const sec = SECTIONS.find(s => s.key === key)!;
+  return (
+    <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] [&>*]:min-w-0">
+      <nav aria-label="Sections of the main page" className="card h-fit p-2">
+        <p className="px-2 pb-2 pt-1 text-xs font-bold uppercase tracking-wide text-ink-mute">From the top of the page</p>
+        <ul className="grid gap-1" data-testid="site-sections">
+          {SECTIONS.map(s => {
+            const r = rows[s.key];
+            return (
+              <li key={s.key}>
+                <button type="button" onClick={() => setKey(s.key)} aria-current={s.key === key ? 'true' : undefined} data-key={s.key}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${s.key === key ? 'bg-brand-soft text-brand-deep' : 'hover:bg-page'}`}>
+                  <span>{s.label}</span>
+                  {r ? (r.live ? <Badge tone="green">Live</Badge> : <Badge tone="amber">Draft</Badge>) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <SectionEditor key={sec.key} sec={sec} row={rows[sec.key]} onSaved={r => setRows(v => {
+        const next = { ...v }; if (r) next[sec.key] = r; else delete next[sec.key]; return next;
+      })} />
+    </div>
+  );
+}
+
+function SectionEditor({ sec, row, onSaved }: { sec: Section; row?: Row; onSaved: (r: Row | null) => void }) {
+  const [data, setData] = useState<SiteData>(() => row ? { ...starting(sec.key), ...row.data } : starting(sec.key));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const dirty = useRef(false);
+  const set = (k: string, v: unknown) => { dirty.current = true; setData(d => ({ ...d, [k]: v })); };
+
+  async function save(live: boolean) {
+    setBusy(true); setMsg(null);
+    const clean = cleanSection(sec.key, data);
+    const { data: saved, error } = await supabase.from('fx_site').upsert({ key: sec.key, live, data: clean }).select('key,live,data,updated_at').single();
+    setBusy(false);
+    if (error) { setMsg({ ok: false, text: message(error) }); return; }
+    dirty.current = false; forgetMainPageCopy(); onSaved(saved as Row);
+    setMsg({ ok: true, text: live ? 'Saved. It is on the main page now.' : 'Saved as a draft. The main page still shows what it showed before.' });
+  }
+  async function reset() {
+    if (!confirm(`Put "${sec.label}" back to what the page's own code shows? What was saved here is removed.`)) return;
+    setBusy(true); setMsg(null);
+    const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
+    setBusy(false);
+    if (error) { setMsg({ ok: false, text: message(error) }); return; }
+    forgetMainPageCopy(); onSaved(null); setData(starting(sec.key)); dirty.current = false;
+    setMsg({ ok: true, text: 'Back to the page\'s own.' });
+  }
+  function preview() {
+    try { localStorage.setItem('fx.site.preview', JSON.stringify({ [sec.key]: cleanSection(sec.key, data) })); } catch { /* ignore */ }
+    window.open(SITE_ROOT + '?site-preview#' + (sec.anchor || ''), '_blank', 'noopener');
+  }
+
+  return (
+    <section className="grid gap-4" aria-labelledby="site-sec-title" data-testid="site-editor" data-section={sec.key}>
+      <div className="card grid gap-3 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id="site-sec-title" className="text-lg font-semibold">{sec.label}</h2>
+            <p className="text-sm text-ink-soft">{sec.about}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            {row ? (row.live ? <Badge tone="green">On the main page</Badge> : <Badge tone="amber">Draft, not shown</Badge>) : <Badge>The page's own</Badge>}
+          </div>
+        </div>
+        {sec.hideable && (
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" checked={data.hidden === true} onChange={e => set('hidden', e.target.checked)} data-testid="site-hidden" />
+            Take this section off the main page
+          </label>
+        )}
+      </div>
+
+      <div className="card grid gap-4 p-4">
+        {sec.fields.map(f => <FieldEdit key={f.k} f={f} value={data[f.k]} onChange={v => set(f.k, v)} sec={sec.key} />)}
+      </div>
+
+      {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/90 p-3 shadow-card backdrop-blur">
+        <button type="button" className="btn" disabled={busy} onClick={() => save(true)} data-testid="site-live">
+          {row?.live ? 'Save, on the main page' : 'Save and show on the main page'}
+        </button>
+        <button type="button" className="btn-ghost" disabled={busy} onClick={() => save(false)} data-testid="site-draft">
+          {row?.live ? 'Save and take off the main page' : 'Save as a draft'}
+        </button>
+        <button type="button" className="btn-ghost" onClick={preview} data-testid="site-preview"><ExternalLink size={16} aria-hidden /> Preview</button>
+        {row && <button type="button" className="btn-ghost ml-auto text-rose-700" disabled={busy} onClick={reset} data-testid="site-reset">Back to the page's own</button>}
+      </div>
+    </section>
+  );
+}
+
+/* ── fields ──────────────────────────────────────────────────────────────────────────────────────── */
+
+let uid = 0;
+const useId = (p: string) => useMemo(() => `${p}-${++uid}`, [p]);
+
+function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onChange: (v: unknown) => void; sec: string }) {
+  const id = useId('sf-' + f.k);
+  const label = <label className="label" htmlFor={id}>{f.label}</label>;
+  const hint = f.hint ? <p className="mt-1 text-xs text-ink-mute">{f.hint}</p> : null;
+  const str = typeof value === 'string' ? value : value == null ? '' : String(value);
+  switch (f.type) {
+    case 'text':
+      return <div>{label}<input id={id} className="field" maxLength={f.max} value={str} onChange={e => onChange(e.target.value)} data-field={f.k} />{hint}</div>;
+    case 'textarea':
+      return <div>{label}<textarea id={id} className="field" rows={Math.min(8, Math.max(2, Math.ceil(str.length / 90)))} maxLength={f.max} value={str} onChange={e => onChange(e.target.value)} data-field={f.k} />{hint}</div>;
+    case 'url':
+      return <div>{label}<input id={id} className="field font-mono !text-sm" maxLength={600} value={str} onChange={e => onChange(e.target.value)} placeholder="https://… or #contact" data-field={f.k} />{hint}</div>;
+    case 'number':
+      return <div className="max-w-[12rem]">{label}<input id={id} type="number" className="field" min={f.min} max={f.max} value={str} onChange={e => onChange(e.target.value === '' ? undefined : Number(e.target.value))} data-field={f.k} /></div>;
+    case 'bool':
+      return <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={value === true} onChange={e => onChange(e.target.checked)} data-field={f.k} />{f.label}</label>;
+    case 'select':
+      return <div>{label}<select id={id} className="field" value={str || f.options[0][0]} onChange={e => onChange(e.target.value)} data-field={f.k}>{f.options.map(o => <option key={o[0]} value={o[0]}>{o[1]}</option>)}</select></div>;
+    case 'color':
+      return (
+        <div>{label}
+          <div className="flex items-center gap-2">
+            <input type="color" aria-label={f.label} className="h-10 w-12 cursor-pointer rounded-lg border border-line bg-white" value={/^#[0-9a-f]{6}$/i.test(str) ? str : '#4898d8'} onChange={e => onChange(e.target.value)} />
+            <input id={id} className="field max-w-[8rem] font-mono !text-sm" maxLength={9} value={str} onChange={e => onChange(e.target.value)} data-field={f.k} />
+          </div>
+        </div>
+      );
+    case 'tags': {
+      const list = Array.isArray(value) ? (value as string[]) : [];
+      return (
+        <div>{label}
+          <textarea id={id} className="field" rows={Math.max(2, list.length + 1)} value={list.join('\n')} onChange={e => onChange(e.target.value.split('\n').slice(0, f.max ?? 12))} data-field={f.k} />
+          <p className="mt-1 text-xs text-ink-mute">One per line{f.max ? `, up to ${f.max}` : ''}.</p>
+        </div>
+      );
+    }
+    case 'image': case 'file':
+      return <Upload_ id={id} f={f} value={str} onChange={onChange} sec={sec} label={label} />;
+    case 'list':
+      return <ListEdit f={f} value={Array.isArray(value) ? (value as SiteData[]) : []} onChange={onChange} sec={sec} />;
+  }
+}
+
+function Upload_({ id, f, value, onChange, sec, label }: { id: string; f: Field; value: string; onChange: (v: unknown) => void; sec: string; label: ReactNode }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const pic = f.type === 'image';
+  async function upload(file: File) {
+    setErr('');
+    const okType = pic ? /^image\/(jpeg|png|webp)$/.test(file.type) : file.type === 'application/pdf';
+    if (!okType) { setErr(pic ? 'A JPEG, PNG or WebP picture, please.' : 'A PDF, please.'); return; }
+    if (file.size > (pic ? 5 : 15) * 1024 * 1024) { setErr(pic ? 'Pictures up to 5 MB.' : 'PDFs up to 15 MB.'); return; }
+    setBusy(true);
+    const name = file.name.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '').slice(-60) || 'file';
+    const path = `${sec}/${Date.now().toString(36)}-${name}`;
+    const { error } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+    setBusy(false);
+    if (error) { setErr(message(error)); return; }
+    onChange(supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
+  }
+  return (
+    <div>{label}
+      <div className="flex flex-wrap items-center gap-3">
+        {pic && value && <img src={abs(value)} alt="" className="h-16 w-16 shrink-0 rounded-lg border border-line bg-page object-contain" />}
+        <input id={id} className="field min-w-0 flex-1 font-mono !text-sm" maxLength={600} value={value} onChange={e => onChange(e.target.value)} placeholder={pic ? 'products/name.webp or https://…' : 'document.pdf or https://…'} data-field={f.k} />
+        <label className={`btn-ghost cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          <Upload size={16} aria-hidden /> {busy ? 'Uploading…' : pic ? 'Upload a picture' : 'Upload a PDF'}
+          <input type="file" className="sr-only" accept={pic ? 'image/jpeg,image/png,image/webp' : 'application/pdf'} onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x) void upload(x); }} />
+        </label>
+      </div>
+      {pic && <p className="mt-1 text-xs text-ink-mute">Everything uploaded here is public: never a patient's photograph.</p>}
+      {err && <p className="mt-1 text-sm text-rose-700" role="alert">{err}</p>}
+    </div>
+  );
+}
+
+function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list' }>; value: SiteData[]; onChange: (v: unknown) => void; sec: string }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= value.length) return; const n = value.slice(); [n[i], n[j]] = [n[j], n[i]]; onChange(n); setOpen(o => (o === i ? j : o === j ? i : o)); };
+  const remove = (i: number) => { const row = value[i]; const name = String(row?.[f.title] || 'this one'); if (!confirm(`Remove "${name}"?`)) return; onChange(value.filter((_, k) => k !== i)); setOpen(null); };
+  const add = () => {
+    const blank: SiteData = {};
+    for (const g of f.item) blank[g.k] = g.type === 'tags' ? [] : g.type === 'bool' ? false : g.type === 'select' ? g.options[0][0] : '';
+    onChange([...value, blank]); setOpen(value.length);
+  };
+  const full = f.max != null && value.length >= f.max;
+  return (
+    <fieldset className="grid gap-2" data-list={f.k}>
+      <legend className="label">{f.label} <span className="font-normal text-ink-mute">({value.length})</span></legend>
+      {value.length === 0 && <p className="text-sm text-ink-mute">None yet.</p>}
+      <ol className="grid gap-2">
+        {value.map((row, i) => (
+          <li key={i} className="rounded-xl border border-line" data-row={i}>
+            <div className="flex items-center gap-2 p-2">
+              <button type="button" className="min-w-0 flex-1 truncate rounded-lg px-2 py-1 text-left text-sm font-semibold hover:bg-page" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>
+                <span className="mr-2 text-ink-mute">{i + 1}.</span>{String(row[f.title] || '(untitled)')}
+              </button>
+              <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
+              <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
+              <button type="button" className="rounded-lg p-1.5 text-rose-700 hover:bg-rose-50" aria-label={`Remove ${String(row[f.title] || 'this one')}`} onClick={() => remove(i)}><Trash2 size={16} /></button>
+            </div>
+            {open === i && (
+              <div className="grid gap-3 border-t border-line p-3">
+                {f.item.map(g => <FieldEdit key={g.k} f={g} value={row[g.k]} sec={sec} onChange={v => onChange(value.map((r, k) => (k === i ? { ...r, [g.k]: v } : r)))} />)}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div><button type="button" className="btn-ghost" disabled={full} onClick={add} data-testid={`add-${f.k}`}><Plus size={16} aria-hidden /> Add {full ? `(up to ${f.max})` : ''}</button></div>
+    </fieldset>
+  );
+}

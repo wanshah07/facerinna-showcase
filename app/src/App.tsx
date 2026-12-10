@@ -18,6 +18,7 @@ import Content from './admin/Content';
 import Overview from './admin/Overview';
 import Activity from './admin/Activity';
 import Booth from './admin/Booth';
+import SiteEditor from './admin/Site';
 import Work from './work/Work';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
@@ -82,6 +83,7 @@ function Routed() {
           <Route path="case-studies" element={<Gate area="case_studies"><Studies /></Gate>} />
           <Route path="members" element={<Gate adminOnly><Members /></Gate>} />
           <Route path="content" element={<Gate area="content"><Content /></Gate>} />
+          <Route path="site" element={<Gate area="content"><SiteEditor /></Gate>} />
         </Route>
       </Route>
       <Route path="*" element={<NotFound />} />

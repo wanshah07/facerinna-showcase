@@ -14,6 +14,14 @@ type Props = {
   /** How the picture fills the frame: "cover" crops to fill, "contain" shows it whole (finished banners). */
   fit?: "cover" | "contain";
   ariaLabel?: string;
+  /** Fill the parent instead of the whole screen. */
+  fill?: boolean;
+  /** Colour behind pictures shown whole. */
+  background?: string;
+  /** Show the "01 / 07" count. Off for finished banners, where it would sit on their artwork. */
+  showCount?: boolean;
+  /** Room kept clear on the right of the controls (for buttons the page floats there). */
+  controlsInset?: string;
 };
 
 const EASE = "cubic-bezier(0.76, 0, 0.24, 1)";
@@ -29,7 +37,7 @@ const labelR = (g: { r: number; w: number }) => (g.w < 640 ? g.r - 14 : g.r + 18
  * follow them in. The ring fills as the slide's time runs down. Arrows, swipes, the keyboard and the little
  * stack of next slides all move it.
  */
-export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = "", fit = "cover", ariaLabel = "Featured" }: Props) {
+export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = "", fit = "cover", ariaLabel = "Featured", fill = false, background = "#061428", showCount = true, controlsInset }: Props) {
   const host = useRef<HTMLElement>(null);
   const layers = useRef<(HTMLImageElement | null)[]>([null, null]);
   const ring = useRef<SVGCircleElement>(null);
@@ -230,7 +238,7 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
   const sets = prev && prev.index !== index ? [prev.index, index] : [index];
   const imgFit = fit === "contain" ? "object-contain" : "object-cover";
   return (
-    <section ref={host} tabIndex={-1} aria-roledescription="carousel" aria-label={ariaLabel} className={`relative h-svh min-h-[34rem] touch-pan-y overflow-hidden bg-black text-white select-none outline-none ${className}`}>
+    <section ref={host} tabIndex={-1} aria-roledescription="carousel" aria-label={ariaLabel} style={{ background }} className={`relative ${fill ? "h-full" : "h-svh min-h-[34rem]"} touch-pan-y overflow-hidden text-white select-none outline-none ${className}`}>
       {[0, 1].map((k) => (
         <img
           key={k}
@@ -290,15 +298,15 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
       )}
 
       {/* The title, the count and the way round. */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] flex flex-wrap items-end justify-between gap-6 p-[5vw] pb-[6vh]">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] flex flex-wrap items-end justify-between gap-6 p-[5vw] pb-[6vh]" style={controlsInset ? { paddingRight: controlsInset } : undefined}>
         <div className="max-w-[40rem]">
-          <Swap index={index} prev={prev} className="mb-4 text-[14px] font-medium tabular-nums">
+          {showCount && <Swap index={index} prev={prev} className="mb-4 text-[14px] font-medium tabular-nums">
             {(i) => (
               <span className="opacity-80">
                 {String(i + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}
               </span>
             )}
-          </Swap>
+          </Swap>}
           <Swap index={index} prev={prev} words className="text-[clamp(2.4rem,6vw,6rem)] leading-[0.95] font-semibold tracking-[-0.045em]">
             {(i) => slides[i].title}
           </Swap>

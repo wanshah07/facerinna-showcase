@@ -46,12 +46,18 @@ function writePage(): Plugin {
 export default defineConfig({
   plugins: [writePage()],
   publicDir: false,
+  resolve: { alias: { '@': here('./src') } },
+  /* React (the orbit hero and the series runway, src/home/islands.tsx) asks process.env.NODE_ENV, which a
+     library build does not fill in. */
+  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   build: {
     outDir: here('./.home-build'),
     emptyOutDir: true,
     /* The stylesheet is kept as written (no minifier's rewriting), so the page looks exactly as it did. */
     cssMinify: false,
     lib: { entry: here('./src/home/index.ts'), formats: ['iife'], name: 'FxHome', fileName: () => 'home.js' },
-    rollupOptions: { output: { assetFileNames: 'home[extname]' } },
+    /* index.ts imports the modules one after another once the editable sections are read; they stay in the
+       one script (no separate files to fetch at a booth). */
+    rollupOptions: { output: { assetFileNames: 'home[extname]', inlineDynamicImports: true } },
   },
 });
