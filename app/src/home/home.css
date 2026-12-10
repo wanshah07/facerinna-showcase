@@ -1,0 +1,9 @@
+/* The main page's stylesheet, in the order the four inline <style> blocks had it. */
+@import './css/1-first.css';
+@import './css/2-page.css';
+@import './css/3-audit.css';
+@import './css/4-device.css';
+
+/* Tailwind for new work on this page. Utilities carry the prefix "tw-" (tailwind.home.config.js) so that
+   none of them can land on a class name the page already uses for something else. No reset is loaded. */
+@tailwind utilities;

@@ -21,20 +21,23 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
-      # The portal (sign-in, case studies, admin) is the one part of the site with a build step:
-      # app/ is built into portal/ and served at /portal/. Everything else ships as the files it is.
+      # Two parts of the site have a build step, both in app/: the portal (built into portal/, served at
+      # /portal/) and the main page (its styles and scripts built and written into the page itself, as
+      # next.html while it is a preview). Everything else ships as the files it is.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Build the portal
+      - name: Build the portal and the main page
         run: |
           cd app
           npm ci --no-audit --no-fund
           npm run build
           rm -rf node_modules
           test -s ../portal/index.html
+          rm -rf .home-build
+          test -s ../next.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

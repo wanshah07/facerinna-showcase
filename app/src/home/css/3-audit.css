@@ -1,0 +1,80 @@
+/* Booth admin: what the sheet decides. The classes are put on <html> from
+   the cached config before the body is parsed, so a locked or hidden page
+   is never painted for a beat before its veil is; the loader at the end
+   fetches the current config and draws the veil, the extra segments and
+   the welcome strip from it. */
+html.booth-veiled body > :not(#boothVeil){visibility:hidden}
+html.booth-no-welcome .hero-marquee{display:none!important}
+/* Until the booth settings are known, everything an admin can hide waits (the head script sets
+   html.booth-wait, apply() lets go): the hero is there at once, the rest follows in a moment. */
+html.booth-wait :is(#eventsNow,#range,#heroes,#evidence,#gallery,#clinic,#qrcore,#talk,#game),
+html.booth-wait [data-media^="builtin-"],
+html.booth-wait :is(header,footer) a:is([href="#eventsNow"],[href="#range"],[href="#heroes"],[href="#evidence"],[href="#gallery"],[href="#clinic"],[href="#qrcore"],[href="#talk"],[href="#game"]){display:none!important}
+html.booth-wait :is(#eventsNow,#range,#heroes,#evidence,#gallery,#clinic,#qrcore,#talk,#game) + div:has(>.divider-line){display:none!important}
+#boothVeil{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:24px;
+  background:radial-gradient(120% 80% at 50% 0%,#1f4c7a,#0b1620 70%);color:#EAF4FF;font-family:'Inter',system-ui,sans-serif;visibility:visible}
+#boothVeil .bv{max-width:420px;width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:22px;
+  padding:28px 26px;text-align:center;backdrop-filter:blur(6px)}
+#boothVeil .bv-mark{font-weight:900;letter-spacing:.32em;text-transform:uppercase;font-size:12px;color:#BFD8F5;margin-bottom:14px}
+#boothVeil h1{font-size:20px;margin:0 0 8px;color:#fff}
+#boothVeil p{margin:0 0 16px;font-size:14.5px;line-height:1.55;color:#CFE3FF}
+#boothVeil input{width:100%;font:inherit;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid rgba(255,255,255,.25);
+  background:rgba(255,255,255,.9);color:#0b1620;text-align:center;letter-spacing:.08em}
+#boothVeil button{margin-top:12px;width:100%;font:inherit;font-weight:800;font-size:15px;padding:13px;border:0;border-radius:999px;
+  background:linear-gradient(135deg,#6FDCC6,#3FA6EE);color:#0b1620;cursor:pointer}
+#boothVeil .bv-err{min-height:20px;color:#FFB4B4;font-size:13.5px;margin-top:8px}
+#boothVeil .bv-admin{margin-top:14px;font-size:12.5px;color:#9FB8D6}
+#boothVeil .bv-admin a{color:#BFD8F5}
+/* The ribbon is fixed to the top of the screen -- and so is the header right
+   under it, which is why it needs to reserve its own room rather than just
+   outrank the header on z-index. It used to do exactly that: at z-index 99999
+   over the header's 60 it PAINTED OVER the top 30px of a 65px header, and on a
+   phone, where its text wraps to two lines, over 48px of it -- burying the
+   logo and the burger. Only an admin ever sees it, which is why it lasted.
+
+   --rb is the ribbon's height, measured rather than assumed because the
+   wrapping decides it. It is 0px whenever there is no ribbon, so every rule
+   that reads it is unchanged for visitors. */
+:root{--rb:0px}
+.booth-ribbon{position:fixed;left:0;right:0;top:0;z-index:99999;background:#F2FF9A;color:#0b1620;font:700 13px/1.4 'Inter',system-ui,sans-serif;
+  text-align:center;padding:6px 12px}
+/* the deck sizes its slides off the screen, so pushing the body down would
+   push its last slide off the bottom; there --rb goes into --slide-top above */
+body:not(.slides){padding-top:var(--rb,0px)}
+body:not(.slides) .booth-seg .flyer-frame{max-width:min(100%,620px)}   /* outranks the brochure's full-width rule */
+.booth-seg .seg-desc{margin:0 0 12px;color:var(--ink-2,#5b6b7f)}
+#segModal{position:fixed;inset:0;z-index:100001;background:rgba(6,16,28,.86);display:grid;grid-template-rows:auto 1fr;padding:12px}
+#segModal .sm-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#fff;padding:4px 6px 10px}
+#segModal .sm-bar b{font-size:15px}
+#segModal .sm-x{appearance:none;border:0;background:rgba(255,255,255,.14);color:#fff;width:38px;height:38px;border-radius:50%;font-size:20px;cursor:pointer}
+#segModal iframe{width:100%;height:100%;border:0;border-radius:12px;background:#fff}
+/* A hidden section, its divider and its links in the nav and the footer. */
+.booth-sec-hidden,.booth-link-hidden{display:none!important}
+.booth-ribbon-btn{margin-left:8px;font:inherit;font-weight:700;border:1px solid currentColor;border-radius:999px;
+  padding:4px 12px;min-height:30px;background:transparent;color:inherit;cursor:pointer;pointer-events:auto}
+/* a game the admin switched off: off the wheel, and the quiz with it */
+.cg-item.cg-off,.games-off-skin-iq #skinIQ{display:none!important}
+/* An admin still sees an off game, so they can check it, but greyed and
+   labelled: without this a switched-off game looked exactly like one that
+   was on, and the switch looked broken. */
+.cg-item.cg-adminoff .cg-card{filter:grayscale(1) brightness(.62)}
+.cg-item.cg-adminoff::after{content:'OFF \00B7  hidden from visitors';position:absolute;left:50%;top:14px;
+  transform:translateX(-50%);z-index:5;white-space:nowrap;pointer-events:none;
+  background:#C0392B;color:#fff;font:800 11px/1 Inter,system-ui,sans-serif;letter-spacing:.08em;
+  padding:7px 11px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+.games-rest{text-align:center;color:var(--muted);font-weight:600;margin:8px auto 0;max-width:520px}
+/* A locked one keeps its place on the page and shows a card instead of its
+   contents. The contents are still in the published file -- this is a closed
+   door, not a safe. */
+.booth-sec-locked > *:not(.booth-lock){display:none!important}
+.booth-lock .bl{max-width:440px;margin:0 auto;text-align:center;background:var(--surface,#fff);
+  border:1px solid var(--line,#e3e8ef);border-radius:22px;padding:28px 24px;box-shadow:var(--shadow-md,0 8px 30px rgba(20,40,80,.08))}
+.booth-lock .bl-i{font-size:26px;line-height:1}
+.booth-lock h3{margin:10px 0 6px;font-size:1.15rem}
+.booth-lock p{margin:0 0 16px;font-size:.92rem;color:var(--ink-2,#5b6b7f)}
+.booth-lock form{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.booth-lock input{font:inherit;font-size:16px;padding:11px 14px;border-radius:12px;border:1px solid var(--line,#e3e8ef);
+  text-align:center;letter-spacing:.06em;min-width:0;flex:1 1 160px;max-width:220px}
+.booth-lock button{font:inherit;font-weight:800;font-size:14px;padding:11px 20px;border:0;border-radius:999px;
+  background:var(--brand,#0A5480);color:#fff;cursor:pointer}
+.booth-lock .bl-err{min-height:18px;margin-top:8px;font-size:.85rem;color:#c0392b}
