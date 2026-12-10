@@ -53,7 +53,18 @@ begin
   begin update public.fx_studies set status='open' where id=st; r := r || E'\n' || 'FAIL opened with nobody named as responsible'; exception when others then r := r || E'\n' || ('ok cannot open yet: '||sqlerrm); end;
   update public.fx_content set value = '{"name":"Test Sdn Bhd","address":"KL","contact":"x@test.invalid"}' where key='pdpa.controller';
   update public.fx_studies set status='open' where id=st; r := r || E'\n' || 'ok admin opened the study';
+  begin update public.fx_content set value = '"https://example.com/collect"' where key='uploads.drive_url'; r := r || E'\n' || 'FAIL photographs pointed at an arbitrary address'; exception when others then r := r || E'\n' || ('ok photograph address must be an Apps Script: '||sqlerrm); end;
+  update public.fx_content set value = '"https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec"' where key='uploads.drive_url'; r := r || E'\n' || 'ok admin set the photograph script address';
+  update public.fx_profiles set role='staff', areas='{content}' where id = p;
   begin update public.fx_profiles set role='staff' where id=a; r := r || E'\n' || 'FAIL last admin demoted'; exception when others then r := r || E'\n' || ('ok last admin kept: '||sqlerrm); end;
+  execute 'reset role';
+
+  -- staff with the Content area may edit wording, but not where photographs (and sign-in tokens) are sent
+  perform set_config('request.jwt.claims', json_build_object('sub',p,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin update public.fx_content set value = '"https://script.google.com/macros/s/AKfycbOTHEROTHEROTHEROTHEROTHER/exec"' where key='uploads.drive_url'; r := r || E'\n' || 'FAIL content staff moved the photographs'; exception when others then r := r || E'\n' || ('ok content staff cannot: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
+  update public.fx_profiles set role='public' where id = p;
   execute 'reset role';
 
   -- a patient joins the study
