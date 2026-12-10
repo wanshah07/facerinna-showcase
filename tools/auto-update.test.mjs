@@ -10,7 +10,7 @@ import pkg from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, PAGE } from './paths.mjs';
+import { ROOT, PAGE, pageSource } from './paths.mjs';
 const {chromium}=pkg;
 const PORT=8131, BASE='http://127.0.0.1:'+PORT;
 let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++;
@@ -69,9 +69,9 @@ chk('the page asks the worker to look again on a timer, so a screen that never n
    exercise the same code without waiting one out, so the default is worth
    pinning here where a shortened copy could not hide it */
 chk('the shipped idle rule is a full minute, not something a test left behind',
-    /var IDLE_MS = 60000;/.test(fs.readFileSync(path.join(ROOT,'index.html'),'utf8')));
+    /var IDLE_MS = 60000;/.test(pageSource()));
 chk('...and so is the gap between checks',
-    /CHECK_MS = 60000;/.test(fs.readFileSync(path.join(ROOT,'index.html'),'utf8')));
+    /CHECK_MS = 60000;/.test(pageSource()));
 /* The browser keeps its own copy of sw.js and will answer a check from it.
    Registered with updateViaCache 'none' the check goes to the server, which
    is the difference between finding a new edition and being told there is
