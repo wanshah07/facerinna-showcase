@@ -12,7 +12,17 @@ The one exception is the **portal** (`/portal/`: sign-in, case studies, the memb
 is `app/` (Vite + React + TypeScript + Tailwind, Supabase for accounts and data); the Pages workflow
 builds it into `portal/`, which is not committed. Its database rules live in
 `app/supabase/migrations/` and every table, function and policy there is prefixed `fx_`. Patient data
-is only ever in that database: never in this repository, a test, a screenshot or a commit message. Every page is self-contained: CSS and JS inline in
+is only ever in that database: never in this repository, a test, a screenshot or a commit message.
+
+The **main page** is moving onto the same build. Its markup is `app/home/page.html`, its styles are
+`app/src/home/home.css` (the four old inline blocks, in order, plus Tailwind utilities under the prefix
+`tw-`), and its scripts are `app/src/home/*.ts`, one file per old inline script, bundled into a single
+classic script so nothing runs earlier or later than it did. `npm run build` in `app/` writes
+the page as one file with its built stylesheet and script inside it, the way it has always shipped.
+Until the owner approves it the page is written as `next.html` and `index.html` stays the live page: **while both exist, a change to the main
+page goes into `app/home` and `app/src/home`, and `index.html` is left alone.** The move changed no
+behaviour; `app/src/home/css/2-page.css` records the one place (MOVE NOTE) where the old stylesheet
+had a stray brace that was silently cancelling a rule. Every page is self-contained: CSS and JS inline in
 the `.html`, shared behaviour in small `fx-*.js` files that the pages include.
 
 - `index.html` — the booth page: games wheel (`#gameRing`), publications, talks

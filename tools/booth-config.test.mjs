@@ -6,7 +6,7 @@ import pkg from 'playwright';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROOT, PAGE } from './paths.mjs';
+import { ROOT, PAGE, pageSource } from './paths.mjs';
 const {chromium}=pkg;
 const PORT=8127, BASE='http://127.0.0.1:'+PORT, API=BASE+'/api';
 let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++;
@@ -648,7 +648,7 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   await p.evaluate(()=>{ delete window.__boothAskFloorMs; });
 
   /* the shipped numbers, where a test's shortened copy cannot stand in */
-  const SRC = fs.readFileSync(ROOT+'index.html','utf8');
+  const SRC = pageSource();
   chk('the timer it ships with is three minutes',        /var POLL_MS = 180000;/.test(SRC));
   chk('the floor it ships with is fifteen seconds',       /window\.__boothAskFloorMs \|\| 15000/.test(SRC));
   chk('...and the four moments worth asking at are wired',

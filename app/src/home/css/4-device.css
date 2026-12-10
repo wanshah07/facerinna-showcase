@@ -1,0 +1,129 @@
+/* ---- the phone audit: type, taps, and a phone held on its side ---- */
+/* Nothing is set below 10px: 7 and 8px lettering cannot be read at arm's length. */
+.nav-trust-note,.wa-lbl,.halal-lbl,.cf-card .cf-tag,.thumb .tag-best,.fan-open,.fan-list .fan-cap i{font-size:10px}
+.fan-cap i{font-size:clamp(.625rem,.72vw,.68rem)}
+.nav-trust-note{letter-spacing:.08em}
+.offer-eyebrow,.flyer-below .offer-eyebrow{font-size:clamp(.625rem,1.05vh,.74rem)}
+/* A finger needs about 40px. Where the drawing is smaller, the tap area runs past it unseen. */
+.chat-head .x{width:40px;height:40px}
+.cchip{min-height:36px}
+.chat-input button{flex:0 0 40px}
+.ghelp{position:relative}
+.ghelp::after{content:"";position:absolute;inset:-8px}
+.rf-chip{min-height:36px}
+.flyer-actions .btn{min-height:40px}
+/* Held on its side a phone offers 300-400px of height. The three round buttons on the right (WhatsApp,
+   halal, chat) stack to about 300px and ran up over the header's own buttons, and the chat window
+   was too short to hold its header, its message list and its input, so its close button was cut off. */
+@media(max-height:520px){
+  .wa-lbl,.halal-lbl,.chips-row{display:none}
+  .chat-fab{width:48px;height:48px;right:16px}
+  .chat-fab svg{width:34px;height:34px}
+  .halal-fab{right:16px;width:48px;bottom:calc(var(--fab-bottom,22px) + 58px)}
+  .halal-badge{width:48px;height:48px}
+  .halal-badge img{height:30px}
+  .wa-fab{right:16px;width:48px;bottom:calc(var(--fab-bottom,22px) + 116px)}
+  .wa-badge{width:48px;height:48px}
+  .wa-badge svg{width:28px;height:28px}
+  .chat-panel{top:auto;bottom:12px;right:12px;height:calc(100vh - 24px);height:calc(100dvh - 24px);max-height:none}
+  .chat-head{padding:7px 12px}
+  .chat-head .av{width:32px;height:32px}
+  .chat-head .av svg{width:26px;height:26px}
+  .chat-msgs{min-height:0}
+}
+
+/* QR codes and posters uploaded in the admin for the event now running */
+.qr-card.booth-media .qr-slot{padding:8px}
+/* an uploaded poster is laid out exactly like the session poster above it: the same
+   strip, the same frame (620px on a desk, the full width of a phone), the same two
+   buttons. These are the session poster's own rules, shared rather than copied. */
+.eventposter .sec-head{margin-bottom:20px}
+.eventposter .sec-head h2{font-size:clamp(1.4rem,2.2vw,1.85rem);margin:.35rem 0 .3rem}
+.eventposter .sec-head p{font-size:.94rem}
+.eventposter{--flyer-oh:300px}
+body:not(.slides) .eventposter .flyer-frame{max-width:min(100%, 620px)}
+body.slides .eventposter .flyer-frame{max-width:min(100%, calc((100vh - var(--flyer-oh)) * 0.8))}
+@media(min-width:901px){
+  body.slides .eventposter .flyer-strip{
+    display:grid;align-items:start;
+    grid-template-columns:minmax(0,1fr) minmax(210px,280px);
+    grid-template-rows:auto auto 1fr;
+    grid-template-areas:"frame head" "frame below" "frame note";
+    column-gap:clamp(16px,2vw,28px)}
+  body.slides .eventposter .flyer-head{grid-area:head;margin:0 0 10px;text-align:left}
+  body.slides .eventposter .flyer-frame{grid-area:frame;margin-inline:auto}
+  body.slides .eventposter .flyer-below{grid-area:below;flex-direction:column;align-items:stretch;margin-top:0}
+  body.slides .eventposter .flyer-note{grid-area:note;margin:12px 0 0;max-width:none;text-align:left}
+  body.slides .eventposter{--flyer-oh:200px}
+}
+/* An admin previewing the page sees everything, as with sections and games, so a code or
+   poster that is OFF for visitors says so on its face instead of looking switched on. */
+.booth-preview-off{position:relative;opacity:.55;outline:2px dashed #c0392b;outline-offset:-2px}
+.booth-preview-off::after{content:"Off for visitors";position:absolute;top:10px;right:10px;z-index:3;
+  background:#c0392b;color:#fff;font:700 11px/1 'Inter',system-ui,sans-serif;letter-spacing:.04em;
+  padding:6px 10px;border-radius:999px;pointer-events:none}
+
+/* ---- product visuals, sized for the screen they are on -------------------------------------------
+   Product cards read like a shop shelf: a small card, not a poster. The range carousel's front card, the
+   product tiles and the hero products are sized from the screen (--pv is the scale: 1 is a laptop), so a
+   phone, a tablet, a desktop and a TV each get a card of a comfortable size, and the carousel stage is cut
+   to fit its card instead of staying 900px tall. The slide deck (TV mode) fits its own slides and is left
+   to do that. */
+:root{--pv:1}
+@media(min-width:1800px){:root{--pv:1.1}}
+@media(min-width:2400px){:root{--pv:1.3}}
+@media(min-width:3200px){:root{--pv:1.6}}
+body:not(.slides) .shelf-stage{--cf-size:clamp(150px,min(50vw,34vh),230px);                       /* phone */
+  height:calc(var(--cf-size) * 1.45 + 80px);min-height:0;max-height:none}
+@media(min-width:701px){body:not(.slides) .shelf-stage{--cf-size:clamp(200px,min(30vw,32vh),300px)}}   /* tablet, kiosk */
+@media(min-width:1200px){body:not(.slides) .shelf-stage{--cf-size:clamp(220px,min(19vw,36vh),300px)}}  /* laptop, desktop */
+@media(min-width:1800px){body:not(.slides) .shelf-stage{--cf-size:clamp(260px,min(17vw,36vh),380px)}}  /* full HD screen, TV */
+@media(min-width:2400px){body:not(.slides) .shelf-stage{--cf-size:clamp(320px,min(14vw,36vh),460px)}}  /* QHD, 2.5K */
+@media(min-width:3200px){body:not(.slides) .shelf-stage{--cf-size:clamp(380px,min(12vw,36vh),560px)}}  /* 4K TV */
+body:not(.slides) .shelf-stage:fullscreen{height:100vh}
+body.slides .shelf-stage{--cf-size:clamp(190px,min(26vw,34vh),calc(340px * var(--pv)))}
+.cf-card .cf-tag{font-size:max(10px,calc(var(--cf-card) * .045))}
+/* the product tiles: about 225px wide, the picture about 220px tall */
+body:not(.slides) #range .wrap,body:not(.slides) #heroes .wrap,body:not(.slides) .series-slide .wrap{max-width:calc(var(--maxw) * var(--pv))}
+body:not(.slides) .series-slide{--maxw:calc(1400px * var(--pv))}
+body:not(.slides) .thumb .art{height:calc(230px * var(--pv))}
+body:not(.slides) .thumb .art img{max-height:calc(222px * var(--pv))}
+body:not(.slides) .thumb h3{font-size:calc(1rem * var(--pv))}
+@media(min-width:641px){
+  body:not(.slides) .thumb-grid{grid-template-columns:repeat(auto-fit,minmax(calc(180px * var(--pv)),calc(225px * var(--pv))));gap:calc(24px * var(--pv)) calc(18px * var(--pv))}
+  body:not(.slides) .series-slide .thumb-grid{grid-template-columns:repeat(var(--cols,4),minmax(0,calc(225px * var(--pv))))}
+}
+body:not(.slides) #heroProducts{--card-h:calc(420px * var(--pv))}
+body:not(.slides) .hp-visual img{height:min(calc(220px * var(--pv)), calc(var(--card-h) - var(--peek,106px) - 46px))}
+
+/* ---- the events strip: what is on now or coming up, short, above The Range. Each card opens the Events page. ---- */
+#eventsNow{padding:22px 0 6px}
+#eventsNow .evs-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+#eventsNow .evs-all{font-size:.86rem;font-weight:600;color:var(--brand-deep);text-decoration:none;white-space:nowrap}
+#eventsNow .evs-all:hover{text-decoration:underline}
+.evs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}
+.evs-card{display:flex;align-items:center;gap:13px;padding:11px 14px;border-radius:16px;min-width:0;
+  background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm);text-decoration:none;color:inherit;
+  transition:transform .2s ease,box-shadow .2s ease}
+.evs-card:hover,.evs-card:focus-visible{transform:translateY(-2px);box-shadow:var(--shadow-md,var(--shadow-sm))}
+.evs-date{flex:0 0 auto;width:54px;text-align:center;border-radius:12px;background:var(--brand-soft);color:var(--brand-deep);padding:6px 2px;line-height:1.05}
+.evs-date b{display:block;font-family:'Fraunces',Georgia,serif;font-size:1.3rem}
+.evs-date span{font-size:.64rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.evs-body{min-width:0;flex:1}
+.evs-title{font-weight:700;font-size:.95rem;line-height:1.25;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.evs-where{margin-top:2px;font-size:.8rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evs-chip{display:inline-block;margin-top:5px;font-size:.64rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand-deep)}
+.evs-chip.live{background:#dff5e8;color:#0e6b48}
+.evs-go{flex:0 0 auto;font-size:1.15rem;color:var(--brand)}
+/* Spotlight glow (the "glow card" look): a soft blue light follows the pointer across the cards and lights the
+   border nearest to it. Coordinates are each card's own, so it works inside any scroll; nothing blocks a tap or a
+   scroll (no touch-action); a screen with no pointer or that asks for less motion keeps the plain card. */
+.evs-card{position:relative;isolation:isolate;--mx:-999px;--my:-999px;--hue:212}
+.evs-card::before,.evs-card::after{content:"";position:absolute;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .3s ease}
+.evs-card::before{inset:-1px;padding:2px;
+  background:radial-gradient(150px 150px at var(--mx) var(--my),hsl(var(--hue) 100% 58% / .95),transparent 72%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+.evs-card::after{inset:0;z-index:-1;background:radial-gradient(220px 220px at var(--mx) var(--my),hsl(var(--hue) 100% 70% / .16),transparent 70%)}
+.evs-grid.glow .evs-card::before,.evs-grid.glow .evs-card::after{opacity:1}
+@media (prefers-reduced-motion:reduce){.evs-card::before,.evs-card::after{display:none}}

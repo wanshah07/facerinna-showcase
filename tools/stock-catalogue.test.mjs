@@ -10,7 +10,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, OWNER } from './booth-admin-harness.mjs';
-import { ROOT } from './paths.mjs';
+import { ROOT, pageSource } from './paths.mjs';
 const {chromium}=pkg;
 const PORT=8201, BASE='http://127.0.0.1:'+PORT, API=BASE+'/api';
 let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++;
@@ -21,7 +21,7 @@ const slug = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-
 
 console.log('the catalogue, the script and the pictures agree');
 const gs = fs.readFileSync(ROOT+'tools/booth-admin.gs','utf8');
-const html = fs.readFileSync(ROOT+'index.html','utf8');
+const html = pageSource();
 const gsNames = ((gs.match(/var CATALOGUE = \[([\s\S]*?)\];/)||[])[1]||'').match(/'([^']+)'/g).map(x=>x.slice(1,-1));
 const pageBlock = html.slice(html.indexOf('const PRODUCTS = ['), html.indexOf('];', html.indexOf('const PRODUCTS = [')));
 const pageNames = [...pageBlock.matchAll(/\{name:"([^"]+)"/g)].map(m=>m[1]);
