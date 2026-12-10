@@ -1,24 +1,18 @@
-import { NavLink, Navigate, Outlet } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Note, Page } from '../components/ui';
 
-/** The admin area. Each tab shows only for someone allowed to open it; the database enforces the same rule. */
+const TITLES: Record<string, string> = { overview: 'Overview', 'case-studies': 'Case studies', members: 'Members', content: 'Content', booth: 'Booth controls', activity: 'Activity' };
+
+/** The admin area. The sidebar lists only what this person may open; the database enforces the same rule. */
 export default function Admin() {
-  const { isAdmin, isStaff, can } = useAuth();
+  const { isAdmin, isStaff, can } = useAuth(); const loc = useLocation();
   if (!isStaff) return <Navigate to="/" replace />;
-  const tabs = [
-    { to: 'overview', label: 'Overview' },
-    can('case_studies') && { to: 'case-studies', label: 'Case studies' },
-    isAdmin && { to: 'members', label: 'Members' },
-    can('content') && { to: 'content', label: 'Content' },
-    isAdmin && { to: 'activity', label: 'Activity' },
-  ].filter(Boolean) as { to: string; label: string }[];
+  const page = loc.pathname.split('/')[2] ?? 'overview';
+  const none = !isAdmin && !can('case_studies') && !can('content');
   return (
-    <Page title="Admin" eyebrow="FACERINNA staff">
-      {tabs.length === 1 && <div className="mb-4"><Note>You are signed in as staff, with no area switched on yet. An admin sets that under Members.</Note></div>}
-      <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-line" aria-label="Admin sections">
-            {tabs.map(x => <NavLink key={x.to} to={x.to} className={({ isActive }) => `whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold ${isActive ? 'border-brand-deep text-brand-deep' : 'border-transparent text-ink-soft hover:text-ink'}`}>{x.label}</NavLink>)}
-      </nav>
+    <Page title={TITLES[page] ?? 'Admin'} eyebrow="Admin" wide>
+      {none && <div className="mb-4"><Note>You are signed in as staff, with no area switched on yet. An admin sets that under Members.</Note></div>}
       <Outlet />
     </Page>
   );

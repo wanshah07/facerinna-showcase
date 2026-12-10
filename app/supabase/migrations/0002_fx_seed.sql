@@ -2,7 +2,7 @@
 -- and when a patient signs it. No case study can open while pdpa.controller is empty.
 insert into public.fx_content (key, value) values
   ('portal.welcome', to_jsonb('Sign in to join a FACERINNA case study and follow your ticket.'::text)),
-  ('pdpa.version', to_jsonb('2026-12-10'::text)),
+  ('pdpa.version', to_jsonb('2026-12-10b'::text)),
   ('pdpa.controller', jsonb_build_object('name', '', 'address', '', 'contact', '')),
   ('pdpa.notice_en', to_jsonb($en$Personal Data Protection Notice: FACERINNA case study
 
@@ -18,7 +18,7 @@ Why we collect it
 To decide whether the case study is suitable for you, to contact you about it, to follow how your skin responds during the case study, and to keep a record that you agreed to take part.
 
 Who sees it
-The FACERINNA staff who run the case study. It is kept with the service providers we use to store records (Supabase) and photographs (Google Drive), which may store it outside Malaysia. We do not sell your data. Your photographs or results are shown to anyone else only without your name, and only if you tick the separate box that allows it.
+The FACERINNA staff who run the case study. It is kept with the service provider we use to store records and photographs (Supabase), which may store it outside Malaysia. We do not sell your data. Your photographs or results are shown to anyone else only without your name, and only if you tick the separate box that allows it.
 
 How long we keep it
 For as long as the case study runs, and afterwards for as long as we need the record of it, unless you ask us to delete it sooner.
@@ -41,7 +41,7 @@ Mengapa kami mengumpulnya
 Untuk menentukan sama ada kajian kes ini sesuai untuk anda, untuk menghubungi anda mengenainya, untuk mengikuti tindak balas kulit anda sepanjang kajian kes, dan untuk menyimpan rekod bahawa anda bersetuju menyertainya.
 
 Siapa yang melihatnya
-Kakitangan FACERINNA yang mengendalikan kajian kes ini. Data disimpan dengan penyedia perkhidmatan yang kami gunakan untuk menyimpan rekod (Supabase) dan gambar (Google Drive), yang mungkin menyimpannya di luar Malaysia. Kami tidak menjual data anda. Gambar atau keputusan anda hanya ditunjukkan kepada pihak lain tanpa nama anda, dan hanya jika anda menanda kotak berasingan yang membenarkannya.
+Kakitangan FACERINNA yang mengendalikan kajian kes ini. Data disimpan dengan penyedia perkhidmatan yang kami gunakan untuk menyimpan rekod dan gambar (Supabase), yang mungkin menyimpannya di luar Malaysia. Kami tidak menjual data anda. Gambar atau keputusan anda hanya ditunjukkan kepada pihak lain tanpa nama anda, dan hanya jika anda menanda kotak berasingan yang membenarkannya.
 
 Berapa lama kami menyimpannya
 Selama kajian kes berjalan, dan selepas itu selama kami memerlukan rekodnya, melainkan anda meminta kami memadamkannya lebih awal.
