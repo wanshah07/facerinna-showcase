@@ -20,8 +20,8 @@ export function useTurnstileKey(): string | null {
   const [key, setKey] = useState<string | null>(null);
   useEffect(() => {
     keyPromise ??= Promise.resolve(supabase.from('fx_content').select('value').eq('key', 'auth.turnstile_site_key').maybeSingle())
-      .then(({ data }) => { const v = (data?.value as unknown) ?? ''; return typeof v === 'string' ? v.trim() : ''; })
-      .catch(() => '');
+      .then(({ data, error }) => { if (error) throw error; const v = (data?.value as unknown) ?? ''; return typeof v === 'string' ? v.trim() : ''; })
+      .catch(() => { keyPromise = null; return ''; });   // not remembered: the next form asks again
     let live = true; keyPromise.then(k => { if (live) setKey(k); });
     return () => { live = false; };
   }, []);

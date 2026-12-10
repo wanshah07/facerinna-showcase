@@ -40,6 +40,9 @@ const JWT = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, role: 'aut
 const SESSION = { access_token: JWT, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: USER };
 const site = new Map();   // key -> row
 const writes = [];
+const ITEMS = [1, 2, 3].map(i => ({ id: '00000000-0000-4000-8000-00000000000' + i, kind: 'project', title: `Shelf talker for the clinic counters, round ${i} with a long title to wrap`, status: ['Idea', 'In progress', 'Done'][i - 1],
+  category: 'Marketing', place: '', owner_name: '', summary: 'Print run and placement at the partner clinics.', starts_on: null, ends_on: '2026-12-0' + i, when_note: '',
+  links: [], assignees: [UID], assigned_by: UID, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }));
 let turnstileKey = '';
 async function db(route) {
   const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
@@ -50,6 +53,8 @@ async function db(route) {
   if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
+  if (p === '/rest/v1/fx_items') return send(ITEMS);
+  if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin' }]);
   if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z' }; return send(one ? me : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
   if (p === '/rest/v1/fx_site') {
@@ -246,6 +251,45 @@ console.log('\nthe log in page, on a desk (its sliding frame once collapsed to n
   chk('with a site key, the person check is on the sign up form', await l.p.locator('[data-testid="turnstile"]').count() === 1);
   await l.c.close();
   turnstileKey = '';
+}
+
+console.log('\nreview fixes on the main page');
+{
+  const PREV = JSON.stringify({
+    hero: { style: 'classic', fit: 'cover', slides: [{ img: 'hero-banner.webp', alt: 'one' }, { img: 'https://a.test/onmouseover=window.pwned=1//', alt: 'two' }, { img: 'docs/slide-3.webp', alt: 'three' }] },
+    range: { hidden: true },
+  });
+  const m = await open('/?site-preview', { init: v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} } });
+  await m.p.addInitScript(() => {});
+  await m.c.addInitScript(v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} }, PREV);
+  await m.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await sleep(1500);
+  const r = await m.p.evaluate(() => ({
+    attrs: [...document.querySelectorAll('#heroShow *')].some(e => [...e.attributes].some(a => /^on/i.test(a.name))),
+    pwned: !!window.pwned,
+    fills: [...document.querySelectorAll('#heroShow .slide-fill')].map(f => f.style.backgroundImage),
+    seriesShown: [...document.querySelectorAll('.series-slide')].filter(x => !x.hidden).length,
+    run: !!document.getElementById('seriesRun'),
+    rangeLink: [...document.querySelectorAll('a[href="#range"]')].some(a => getComputedStyle(a).display !== 'none'),
+  }));
+  chk('a picture address never becomes an attribute (no injected handler)', !r.attrs && !r.pwned, r);
+  chk('a cover slide shows its picture', r.fills.some(f => f.includes('docs/slide-3.webp')), r.fills);
+  chk('the range taken off the page takes its series grids and runway with it', r.seriesShown === 0 && !r.run, r);
+  chk('...and the links to it', !r.rangeLink, r);
+  await m.c.close();
+}
+
+console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');
+for (const [tag, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 1440, 900], ['tv', 1920, 1080]]) {
+  for (const [page, signedIn] of [['/portal/#/login', false], ['/portal/#/signup', false], ['/portal/#/admin/site', true], ['/portal/#/work/projects', true], ['/portal/#/account', true], ['/portal/#/admin/content', true]]) {
+    const v = await open(page, { signedIn });
+    await v.p.setViewportSize({ width: w, height: h });
+    await sleep(1300);
+    const o = await v.p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    chk(`${tag} ${page.split('#')[1]}: no sideways scroll`, o <= 1, o);
+    if (page.includes('work/projects')) chk(`${tag}: projects show as ${w <= 640 ? 'cards on a phone' : 'a table on a bigger screen'}`, await v.p.locator(w <= 640 ? '[data-testid="work-cards"]' : 'table').count() === 1);
+    if (v.errs.length) chk(`${tag} ${page}: no errors`, false, v.errs[0]);
+    await v.c.close();
+  }
 }
 
 await b.close(); srv.close();
