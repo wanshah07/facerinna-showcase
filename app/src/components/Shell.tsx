@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, ArrowLeft, ClipboardList, FileText, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, type Key } from '../lib/i18n';
 
@@ -24,7 +24,7 @@ export function Wordmark() {
   );
 }
 
-interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'admin' | 'account'; show: boolean }
+interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'work' | 'admin' | 'account'; show: boolean }
 
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
@@ -34,6 +34,11 @@ function useItems(): Item[] {
     { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
     { to: '/case-studies', label: t('caseStudies'), icon: FlaskConical, group: 'study', show: true },
     { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: true },
+    { to: '/work/projects', label: 'Projects', icon: FolderKanban, group: 'work', show: isStaff },
+    { to: '/work/events', label: 'Events', icon: CalendarDays, group: 'work', show: isStaff },
+    { to: '/work/training', label: 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff },
+    { to: '/work/activation', label: 'Brand activation', icon: Megaphone, group: 'work', show: isStaff },
+    { to: '/work/products', label: 'Products', icon: Package, group: 'work', show: isStaff },
     { to: '/admin/overview', label: 'Overview', icon: LayoutDashboard, group: 'admin', show: isStaff },
     { to: '/admin/case-studies', label: 'Case studies', icon: ClipboardList, group: 'admin', show: can('case_studies') },
     { to: '/admin/members', label: 'Members', icon: Users, group: 'admin', show: isAdmin },
@@ -46,7 +51,7 @@ function useItems(): Item[] {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const items = useItems(); const { t } = useLang();
-  const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
+  const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['work', 'grpWork'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
   return (
     <div className="flex h-full flex-col">
       <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label="FACERINNA Portal home"><Wordmark /></NavLink></div>
