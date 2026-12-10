@@ -10,15 +10,93 @@
 @font-face { font-family: 'Fraunces'; font-weight: 300 900; font-display: swap; src: url('/fonts/fraunces-variable.woff2') format('woff2'); }
 
 @layer base {
+  /* The FACERINNA look is the default theme. The others, and dark mode, only change these variables. */
+  :root {
+    --ink: 29 52 78; --ink-soft: 82 105 127; --ink-mute: 123 141 161;
+    --surface: 255 255 255; --line: 217 229 241; --page: 239 245 250;
+    --brand: 72 152 216; --brand-deep: 39 106 165; --brand-soft: 217 234 248;
+    --g1: 190 219 243; --g2: 226 236 250; --g3: 204 228 240; --g4: 232 240 250;
+    --base-a: #e6f0f8; --base-b: #eff5fa; --base-c: #f3f6fb;
+    --glass-alpha: 1; --glass-blur: 0px; --bg-photo: none; --bg-photo-blur: 0px;
+    --font: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  }
+  .dark {
+    --ink: 232 240 248; --ink-soft: 190 204 219; --ink-mute: 140 156 173;
+    --surface: 20 28 38; --line: 48 60 76; --page: 14 20 28;
+    --brand: 96 170 228; --brand-deep: 178 216 246; --brand-soft: 28 48 70;
+    --g1: 16 44 72; --g2: 26 34 56; --g3: 14 48 58; --g4: 30 36 52;
+    --base-a: #0a1118; --base-b: #0d151d; --base-c: #10161f;
+    color-scheme: dark;
+  }
   html, body, #root { min-height: 100%; }
-  body { @apply bg-page text-ink antialiased; background-image: radial-gradient(60% 45% at 100% 0%, #D9EAF8 0%, transparent 60%); background-attachment: fixed; }
-  :focus-visible { outline: 2px solid #4898D8; outline-offset: 2px; }
+  body { @apply text-ink antialiased; background: var(--base-b); }
+  body, button, input, select, textarea { font-family: var(--font); }
+  :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+  ::selection { background: rgb(var(--brand) / 0.25); }
 }
+
+/* Colour themes. Outside @layer so the build keeps them: the class is set from script. */
+:root:not(.dark).theme-hutan { --ink: 15 26 20; --ink-soft: 61 74 67; --ink-mute: 107 119 112; --line: 214 228 219; --page: 238 243 236; --brand: 31 122 85; --brand-deep: 20 84 58; --brand-soft: 227 241 234; --g1: 178 216 192; --g2: 247 236 205; --g3: 198 228 204; --g4: 244 232 200; --base-a: #e3efe5; --base-b: #eef3e6; --base-c: #f4efe0; }
+:root:not(.dark).theme-lautan { --line: 207 228 234; --page: 233 243 246; --brand: 14 116 144; --brand-deep: 21 94 117; --brand-soft: 224 242 247; --g1: 165 216 228; --g2: 219 234 254; --g3: 186 230 225; --g4: 224 242 254; --base-a: #e2f0f4; --base-b: #e9f3f6; --base-c: #eef2f8; }
+:root:not(.dark).theme-senja { --ink: 67 30 12; --ink-soft: 120 78 56; --ink-mute: 160 124 104; --line: 243 222 204; --page: 253 243 231; --brand: 194 65 12; --brand-deep: 154 52 18; --brand-soft: 255 237 213; --g1: 254 215 170; --g2: 254 226 226; --g3: 253 230 138; --g4: 255 228 230; --base-a: #fbeee2; --base-b: #fdf3e7; --base-c: #fbeaea; }
+:root:not(.dark).theme-lavender { --ink: 40 28 78; --ink-soft: 88 76 128; --ink-mute: 134 124 166; --line: 224 218 244; --page: 241 238 250; --brand: 109 40 217; --brand-deep: 91 33 182; --brand-soft: 237 233 254; --g1: 216 204 250; --g2: 224 231 255; --g3: 233 213 255; --g4: 219 234 254; --base-a: #ece8f8; --base-b: #f1eefa; --base-c: #eaf0fb; }
+:root:not(.dark).theme-mawar { --ink: 74 20 46; --ink-soft: 124 70 96; --ink-mute: 164 120 140; --line: 244 216 229; --page: 251 238 243; --brand: 190 24 93; --brand-deep: 157 23 77; --brand-soft: 252 231 243; --g1: 251 207 232; --g2: 254 226 226; --g3: 245 208 254; --g4: 255 237 213; --base-a: #f9e8f0; --base-b: #fbeef3; --base-c: #fbf0ea; }
+:root:not(.dark).theme-grafit { --ink: 15 23 42; --ink-soft: 71 85 105; --ink-mute: 113 126 144; --line: 215 221 230; --page: 236 239 243; --brand: 51 65 85; --brand-deep: 30 41 59; --brand-soft: 226 232 240; --g1: 203 213 225; --g2: 226 232 240; --g3: 209 213 219; --g4: 229 231 235; --base-a: #e5e9ee; --base-b: #eceff3; --base-c: #eef0f2; }
+.dark.theme-hutan { --surface: 22 30 27; --line: 44 58 52; --page: 12 21 18; --brand: 52 168 122; --brand-deep: 167 226 198; --brand-soft: 34 52 44; --g1: 18 60 44; --g2: 40 44 24; --g3: 16 52 46; --g4: 44 36 20; --base-a: #0c1512; --base-b: #0f1a16; --base-c: #131a14; }
+.dark.theme-lautan { --brand: 34 170 200; --brand-deep: 165 228 244; --brand-soft: 22 50 60; --g1: 12 52 66; --g3: 14 48 58; --base-a: #0a1418; --base-b: #0d181d; --base-c: #10161c; }
+.dark.theme-senja { --surface: 34 24 18; --line: 66 48 38; --page: 23 16 11; --brand: 234 110 50; --brand-deep: 253 200 160; --brand-soft: 62 36 22; --g1: 66 34 14; --g3: 60 44 14; --base-a: #17100b; --base-b: #1a130e; --base-c: #191111; }
+.dark.theme-lavender { --surface: 28 24 42; --line: 56 48 84; --page: 17 14 26; --brand: 150 110 245; --brand-deep: 216 200 255; --brand-soft: 46 36 74; --g1: 44 30 84; --g3: 50 30 78; --base-a: #110e1a; --base-b: #14111e; --base-c: #10131d; }
+.dark.theme-mawar { --surface: 36 22 30; --line: 72 44 58; --page: 24 13 19; --brand: 232 80 150; --brand-deep: 252 196 224; --brand-soft: 66 26 46; --g1: 70 22 48; --g3: 60 26 70; --base-a: #180d13; --base-b: #1b1016; --base-c: #1a1210; }
+.dark.theme-grafit { --surface: 24 28 34; --line: 52 60 72; --page: 14 17 22; --brand: 148 163 184; --brand-deep: 226 232 240; --brand-soft: 40 48 60; --g1: 36 44 56; --g3: 34 38 46; --base-a: #0e1116; --base-b: #11151a; --base-c: #121416; }
+.font-aptos { --font: 'Aptos', 'Aptos Display', 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, sans-serif; }
+.font-calibri { --font: 'Calibri', 'Carlito', 'Segoe UI', 'Inter', system-ui, sans-serif; }
+
 @layer components {
+  /* The backdrop behind every page: soft colour washes of the theme, and the person's picture if they chose one. */
+  .app-bg {
+    position: fixed; inset: 0; z-index: -1; overflow: hidden;
+    background:
+      radial-gradient(60% 50% at 12% 18%, rgb(var(--g1) / 0.85) 0%, transparent 60%),
+      radial-gradient(45% 40% at 85% 8%, rgb(var(--g2) / 0.9) 0%, transparent 60%),
+      radial-gradient(55% 45% at 72% 78%, rgb(var(--g3) / 0.8) 0%, transparent 60%),
+      radial-gradient(40% 35% at 25% 92%, rgb(var(--g4) / 0.85) 0%, transparent 60%),
+      linear-gradient(135deg, var(--base-a) 0%, var(--base-b) 50%, var(--base-c) 100%);
+  }
+  .app-bg::before { content: ''; position: absolute; inset: -40px; background-image: var(--bg-photo); background-size: cover; background-position: center; filter: blur(var(--bg-photo-blur)); }
+  .dark.has-photo .app-bg::after { content: ''; position: absolute; inset: 0; background: rgb(0 0 0 / 0.45); }
+  /* Glass: cards and the frame let the backdrop through by the amount the person set. Solid by default. */
+  .card, .glass {
+    background-color: rgb(var(--surface) / var(--glass-alpha));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.2); backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
+  }
   .field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[15px] text-ink placeholder:text-ink-mute focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-deep px-4 py-2.5 text-[15px] font-semibold text-white transition hover:bg-ink disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-deep px-4 py-2.5 text-[15px] font-semibold text-white transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-[15px] font-semibold text-ink transition hover:border-brand hover:text-brand-deep disabled:opacity-50; }
-  .card { @apply rounded-2xl border border-line bg-white shadow-card; }
+  .card { @apply rounded-2xl border border-line shadow-card; }
   .label { @apply mb-1 block text-sm font-semibold text-ink; }
   .eyebrow { @apply text-xs font-bold uppercase tracking-[.14em] text-brand-deep; }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--brand) / 0.35) transparent; }
 }
+
+/* ---------- Dark mode: the light utility colours used across the pages, remapped ---------- */
+.dark .bg-white, .dark .field, .dark .btn-ghost { background-color: rgb(var(--surface)); }
+.dark [class*="bg-white/"] { background-color: rgb(var(--surface) / 0.82); }
+.dark .card, .dark .glass { box-shadow: 0 8px 32px rgb(0 0 0 / 0.35); }
+/* in the dark the deep brand colour is a light tint (it is used for text), so what sits on it must be dark */
+.dark .btn, .dark .bg-brand-deep.text-white { background-color: rgb(var(--brand)); color: rgb(8 14 22); }
+.dark .btn:hover { background-color: rgb(var(--brand-deep)); }
+.dark .bg-slate-100 { background-color: rgb(255 255 255 / 0.1); }
+.dark .text-slate-700 { color: rgb(203 213 225); }
+.dark [class*="bg-rose-50"], .dark .bg-rose-100 { background-color: rgb(244 63 94 / 0.16); }
+.dark [class*="bg-amber-50"], .dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.16); }
+.dark [class*="bg-emerald-50"], .dark .bg-emerald-100 { background-color: rgb(16 185 129 / 0.16); }
+.dark .bg-violet-100 { background-color: rgb(139 92 246 / 0.2); }
+.dark [class*="border-rose-2"] { border-color: rgb(244 63 94 / 0.35); }
+.dark [class*="border-amber-2"] { border-color: rgb(245 158 11 / 0.35); }
+.dark [class*="border-emerald-2"] { border-color: rgb(16 185 129 / 0.35); }
+.dark [class*="text-rose-"] { color: rgb(253 164 175); }
+.dark [class*="text-amber-"] { color: rgb(252 211 77); }
+.dark [class*="text-emerald-"] { color: rgb(110 231 183); }
+.dark [class*="text-violet-"] { color: rgb(196 181 253); }
+.dark select.field option { background: rgb(var(--surface)); color: rgb(var(--ink)); }
+.dark [class*="hover:bg-slate-900"]:hover { background-color: rgb(255 255 255 / 0.07); }

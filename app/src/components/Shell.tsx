@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, type Key } from '../lib/i18n';
+import { AppearancePanel, ModeSwitch } from './Appearance';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -87,7 +88,7 @@ function Workspace() {
   const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : 'Public user';
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line bg-white/85 backdrop-blur lg:block"><Sidebar /></aside>
+      <aside className="glass sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line lg:block"><Sidebar /></aside>
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
@@ -98,11 +99,11 @@ function Workspace() {
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-white/85 px-3 backdrop-blur sm:px-5">
+        <header className="glass sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line px-3 sm:px-5">
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark /></span>
           <div className="ml-auto flex min-w-0 items-center gap-2">
-            <LangToggle />
+            <LangToggle /><ModeSwitch /><AppearancePanel />
             <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep" aria-hidden>{(who[0] || '?').toUpperCase()}</span>
               <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[10.5px] text-ink-mute">{role}</span></span>
@@ -126,7 +127,7 @@ function Front({ children }: { children: ReactNode }) {
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
           <NavLink to="/" aria-label="FACERINNA Portal home"><Wordmark /></NavLink>
           <nav className="flex flex-1 gap-1" aria-label="Portal"><NavLink to="/" end className={link}>{t('home')}</NavLink><NavLink to="/case-studies" className={link}>{t('caseStudies')}</NavLink></nav>
-          <div className="ml-auto flex items-center gap-2"><LangToggle /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
+          <div className="ml-auto flex items-center gap-2"><LangToggle /><ModeSwitch /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
         </div>
       </header>
       <main className="flex-1">{children}</main>
