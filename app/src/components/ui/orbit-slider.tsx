@@ -39,7 +39,7 @@ const labelR = (g: { r: number; w: number }) => (g.w < 640 ? g.r - 14 : g.r + 18
  */
 export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = "", fit = "cover", ariaLabel = "Featured", fill = false, background = "#061428", showCount = true, controlsInset }: Props) {
   const host = useRef<HTMLElement>(null);
-  const layers = useRef<(HTMLImageElement | null)[]>([null, null]);
+  const layers = useRef<(HTMLDivElement | null)[]>([null, null]);
   const ring = useRef<SVGCircleElement>(null);
   const pulse = useRef<SVGCircleElement>(null);
   const labels = useRef<HTMLDivElement>(null);
@@ -114,7 +114,7 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
   );
 
   // The reveal itself: the new slide opens out of the dot while the old one sinks back beneath it.
-  const reveal = (next: number, forward: boolean, front: HTMLImageElement, back: HTMLImageElement) => {
+  const reveal = (next: number, forward: boolean, front: HTMLElement, back: HTMLElement) => {
     const s = state.current;
     const { x, y } = dotAt();
     // Far enough to cover the furthest corner.
@@ -152,10 +152,13 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
       s.busy = true;
       const back = layers.current[s.front]!;
       const front = layers.current[1 - s.front]!;
-      front.src = slides[next].src;
-      front.alt = slides[next].alt;
+      // A layer is the picture plus, when it is shown whole, a soft blurred copy filling the space around it.
+      const pics = [...front.querySelectorAll("img")];
+      pics.forEach((im) => { im.src = slides[next].src; });
+      const main = pics[pics.length - 1];
+      main.alt = slides[next].alt;
       // Only once the picture is ready, so the reveal never opens on an empty frame.
-      front
+      main
         .decode()
         .catch(() => {})
         .then(() => reveal(next, forward, front, back));
@@ -240,17 +243,32 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
   return (
     <section ref={host} tabIndex={-1} aria-roledescription="carousel" aria-label={ariaLabel} style={{ background }} className={`relative ${fill ? "h-full" : "h-svh min-h-[34rem]"} touch-pan-y overflow-hidden text-white select-none outline-none ${className}`}>
       {[0, 1].map((k) => (
-        <img
+        <div
           key={k}
           ref={(el) => {
             layers.current[k] = el;
           }}
-          src={k === 0 ? slides[0].src : slides[1 % n].src}
-          alt={k === 0 ? slides[0].alt : ""}
-          draggable={false}
-          className={`absolute inset-0 size-full ${imgFit} will-change-transform`}
-          style={{ zIndex: k === 0 ? 2 : 1 }}
-        />
+          className="absolute inset-0 overflow-hidden will-change-transform"
+          style={{ zIndex: k === 0 ? 2 : 1, background }}
+        >
+          {/* Shown whole, a picture of another shape leaves room around it: a blurred copy of itself fills that
+              room, so the frame is always full and the slide beneath never shows through. */}
+          {fit === "contain" && (
+            <img
+              src={k === 0 ? slides[0].src : slides[1 % n].src}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="absolute inset-0 size-full scale-110 object-cover opacity-80 blur-2xl"
+            />
+          )}
+          <img
+            src={k === 0 ? slides[0].src : slides[1 % n].src}
+            alt={k === 0 ? slides[0].alt : ""}
+            draggable={false}
+            className={`absolute inset-0 size-full ${imgFit}`}
+          />
+        </div>
       ))}
       {/* Shade under the words at the bottom left. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[3] bg-[radial-gradient(90%_70%_at_0%_100%,rgba(0,0,0,0.55),transparent_60%)]" />

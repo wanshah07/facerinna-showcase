@@ -50,7 +50,10 @@ const CSS = `
 .asw-box.asw-mode-up .asw-left { pointer-events: none; }
 .asw-box.asw-mode-up .asw-right { pointer-events: all; }
 .asw-banner { display: none; }
-@media (prefers-reduced-motion: reduce) { .asw-box::before, .asw-pair, .asw-form, .asw-content { transition: none !important; } }
+@keyframes asw-from-left { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
+@keyframes asw-from-right { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
+@keyframes asw-roll { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .asw-box::before, .asw-pair, .asw-form, .asw-content, .asw-banner { transition: none !important; } .asw-form, .asw-banner > * { animation: none !important; } }
 @media (max-width: 870px) {
   .asw-box { min-height: 0; }
   .asw-box::before, .asw-panels { display: none; }
@@ -59,6 +62,13 @@ const CSS = `
   .asw-form { padding: 1.5rem 1.25rem 1.75rem; transition: none; }
   .asw-form.asw-up, .asw-box.asw-mode-up .asw-form.asw-in { display: none; }
   .asw-box.asw-mode-up .asw-form.asw-up { display: flex; }
+  /* on a phone the disc does not fit, so the forms themselves move: the one coming in slides across from the
+     side the banner's button points to, and the banner's line rolls over */
+  .asw-form.asw-in { animation: asw-from-left .55s cubic-bezier(.22,1,.36,1) both; }
+  .asw-box.asw-mode-up .asw-form.asw-up { animation: asw-from-right .55s cubic-bezier(.22,1,.36,1) both; }
+  .asw-banner { background-size: 220% 100%; background-position: 0% 0; transition: background-position .8s ease-in-out; }
+  .asw-box.asw-mode-up .asw-banner { background-position: 100% 0; }
+  .asw-banner > * { animation: asw-roll .5s cubic-bezier(.22,1,.36,1) both; }
   .asw-banner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 1.25rem; color: #fff;
     background: linear-gradient(120deg, #0B2A55, #276AA5 70%, #4898D8); }
   .asw-banner p { margin: 0; font-size: .9rem; font-weight: 600; }
@@ -75,8 +85,8 @@ export default function AuthSwitch({ mode, onModeChange, signIn, signUp, copy }:
       <style>{CSS}</style>
       <div className={up ? "asw-box asw-mode-up" : "asw-box"}>
         <div className="asw-banner">
-          <p>{up ? copy.oneOfUs : copy.newHere}</p>
-          <button type="button" className="asw-ghost" onClick={() => onModeChange(up ? "in" : "up")}>{up ? copy.signIn : copy.signUp}</button>
+          <p key={mode + "-p"}>{up ? copy.oneOfUs : copy.newHere}</p>
+          <button key={mode + "-b"} type="button" className="asw-ghost" onClick={() => onModeChange(up ? "in" : "up")}>{up ? copy.signIn : copy.signUp}</button>
         </div>
         <div className="asw-forms">
           <div className="asw-pair">

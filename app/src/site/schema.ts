@@ -66,9 +66,9 @@ export const SECTIONS: Section[] = [
     about: 'The shelf of every product, the series they belong to, and the series-by-series runway.',
     fields: [
       T('eyebrow', 'Small heading', 120), T('title', 'Heading', 120), P('intro', 'Line under the heading', 300),
-      { k: 'lookbook', label: 'Show the series runway (one series at a time as the page scrolls)', type: 'bool' },
+      { k: 'lookbook', label: 'Show the product runway (one product at a time, series by series, as the page scrolls)', type: 'bool' },
       { k: 'lookTitle', label: 'Runway: the word before the number at the bottom', type: 'text', max: 20 },
-      { k: 'lookBlurb', label: 'Runway: line after each series\' description', type: 'textarea', max: 300 },
+      { k: 'lookBlurb', label: 'Runway: line after each product\'s details', type: 'textarea', max: 300 },
       { k: 'series', label: 'Series', type: 'list', title: 'key', max: 16, item: [
         { k: 'key', label: 'Series name (products name it exactly)', type: 'text', max: 40 },
         { k: 'desc', label: 'What it is for', type: 'text', max: 120 },
@@ -163,7 +163,7 @@ export const SECTIONS: Section[] = [
 /** Settings that are not on the page as text: their defaults, as the page behaves today. */
 export const SETTINGS: Record<string, SiteData> = {
   hero: { style: 'orbit', fit: 'contain', interval: 7 },
-  range: { lookbook: true, lookTitle: 'Series', lookBlurb: 'Tap a product for its clinical data' },
+  range: { lookbook: true, lookTitle: 'No.', lookBlurb: 'Tap the product for its clinical data' },
   extra: { blocks: [] },
 };
 
