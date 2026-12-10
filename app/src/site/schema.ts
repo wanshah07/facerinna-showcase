@@ -178,7 +178,7 @@ export function safeUrl(v: unknown): string {
   const s = str(v, 600).trim();
   if (!s) return '';
   if (/^#[\w-]*$/.test(s)) return s;
-  if (/^https:\/\/[^\s"'<>]+$/i.test(s)) return s;
+  if (/^https:\/\/[^\s"'<>()\\;`]+$/i.test(s)) return s;
   if (/^(?![a-z][a-z0-9+.-]*:)(?!\/\/)[\w./%?=&#~-]+$/i.test(s)) return s;
   return '';
 }

@@ -126,6 +126,9 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
       s.front = 1 - s.front;
       s.busy = false;
       back.getAnimations().forEach((a) => a.cancel());
+      // The reveal's circle is in pixels: kept, it would cut the slide short once the screen is resized or
+      // turned. Its end state is the whole frame anyway.
+      front.getAnimations().forEach((a) => a.cancel());
     };
     if (reduced.current) {
       front.animate({ opacity: [0, 1] }, { duration: 400, fill: "forwards" }).onfinish = done;

@@ -132,7 +132,7 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
   /* The orbit hero (src/home/islands.tsx) shows the same slides; this slideshow then only keeps slide 01
      on screen until the orbit is up. */
   window.__FX_HERO_SLIDES=[
-    {src:kv?kv.currentSrc||kv.getAttribute('src'):'', alt:kv?kv.alt:'', title:saved[0]&&saved[0].title||'', caption:saved[0]&&saved[0].caption||'', tags:saved[0]&&saved[0].tags||[]},
+    {src:saved.length?saved[0].img:(kv?kv.currentSrc||kv.getAttribute('src'):''), alt:saved.length?(saved[0].alt||''):(kv?kv.alt:''), title:saved[0]&&saved[0].title||'', caption:saved[0]&&saved[0].caption||'', tags:saved[0]&&saved[0].tags||[]},
     ...SLIDE_OVERRIDES.map((o,i)=>{ const h=HEROES[i]||{}; const sv=saved[i+1]||{};
       return {src:docAsset(o.img||h.img||''), alt:o.alt||h.name||'', title:sv.title||'', caption:sv.caption||'', tags:sv.tags||[]}; }),
   ];
@@ -174,7 +174,7 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
        laid over the top of it. */
     const bare = o.bare===true;
     el.innerHTML=(cover
-        ? '<div class="slide-fill" style="background-image:url('+JSON.stringify(img)+')"></div>'+
+        ? '<div class="slide-fill"></div>'+
           '<span class="slide-scrim"></span>'
         : bare
           ? '<div class="hero-frame"><img class="hero-kv-img" src="'+esc(img)+'" alt="'+esc(o.alt||h.name)+'" loading="lazy"></div>'
@@ -182,6 +182,8 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
       (bare ? '' :
       '<div class="slide-text"><span>'+esc(l1)+'</span><span>'+esc(l2)+'</span>'+
       '<span class="slide-sub">'+esc(sub)+'</span></div>');
+    /* set as a style property, never written into the markup: a picture address cannot become an attribute */
+    if(cover){ const fillEl=el.querySelector('.slide-fill'); if(fillEl) fillEl.style.backgroundImage='url("'+String(img).replace(/["\\\n\r]/g,c=>encodeURIComponent(c))+'")'; }
     show.insertBefore(el, document.getElementById('heroPrev'));
   });
 
@@ -290,6 +292,8 @@ function thumbHTML(p, accent){
     const items = PRODUCTS.filter(p=>p.cat===s.key);
     const sec = document.createElement('section');
     sec.className = 'series-slide';
+    /* the range taken off the page in the portal takes its series with it */
+    if(site('range').hidden===true) sec.hidden=true;
     sec.dataset.series = s.key;
     sec.innerHTML = `<div class="wrap">
       <div class="series-group" data-series="${s.key}" style="--accent:${s.accent}">
