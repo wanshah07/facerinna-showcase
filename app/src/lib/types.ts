@@ -9,7 +9,7 @@ export const AREAS: { key: Area; label: string; note: string }[] = [
 export interface Profile {
   id: string; email: string | null; full_name: string | null; phone: string | null;
   role: Role; status: 'active' | 'disabled'; wants_staff: boolean; staff_note: string | null;
-  areas: Area[]; created_at: string;
+  areas: Area[]; created_at: string; prefs?: Record<string, unknown>;
 }
 export interface Study {
   id: string; code: string; title: string; summary: string; details: string;
