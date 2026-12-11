@@ -118,7 +118,7 @@ console.log('\n── desktop 1440×900');
   await p.fill('#ctEmail','aina@example.com'); await p.fill('#ctOrg','Klinik Sihat');
   await p.click('#ctForm button[type=submit]'); await sleep(300);
   const m=await p.evaluate(()=>window.__ctLast||'');
-  chk('composes a mailto to info@facerinnamalaysia.com', m.startsWith('mailto:info@facerinnamalaysia.com?subject='), m);
+  chk('composes a mailto to infofacerinna@gmail.com', m.startsWith('mailto:infofacerinna@gmail.com?subject='), m);
   const q=new URLSearchParams(m.split('?')[1]);
   chk('subject names the sender and clinic', q.get('subject')==='Website enquiry from Dr Aina (Klinik Sihat)', q.get('subject'));
   chk('body carries message, name, clinic, email, with & intact', q.get('body')==='Hello & salam\n\nDr Aina\nKlinik Sihat\naina@example.com', q.get('body'));
