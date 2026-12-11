@@ -153,6 +153,7 @@ export function applyText() {
 
   if (site('hero').hideSlides === true) document.querySelectorAll('#top .hero-stage').forEach(el => { el.hidden = true; el.style.display = 'none'; });
   if (site('range').hideShelf === true) document.querySelectorAll('#range .shelf-wrap, #range .shelf-tools').forEach(el => { el.hidden = true; el.style.display = 'none'; });
+  if (site('range').hideGrid === true) document.querySelectorAll('#rangeFilters').forEach(el => { (el as HTMLElement).hidden = true; (el as HTMLElement).style.display = 'none'; });
 
   const blocks = site('extra').blocks;
   if (Array.isArray(blocks)) blocks.forEach((b, i) => {

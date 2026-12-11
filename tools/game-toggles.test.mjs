@@ -101,7 +101,7 @@ async function open(url, {admin=null, w=1280, h=900, mob=false, cache=null}={}){
   const c=await b.newContext({viewport:{width:w,height:h},isMobile:mob,hasTouch:mob});
   await c.addInitScript(([a,t,cfg])=>{ window.__BOOTH_API=a;
     try{ localStorage.setItem('fx.player','Aina');
-         if(t) sessionStorage.setItem('fx.admin.token',t);
+         if(t) { sessionStorage.setItem('fx.admin.token',t); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"owner@facerinna.test"}}'); }
          if(cfg) localStorage.setItem('fx.booth.config', JSON.stringify(cfg)); }catch(e){} }, [API, admin, cache]);
   const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   p.on('dialog', d=>d.accept());
@@ -330,6 +330,17 @@ console.log('\na game page opened directly');
   chk('a stale copy is checked, and the card lifts when the script says the game is on',
       await p.evaluate(()=>!document.getElementById('fxRest')));
   chk('no page errors', errs.length===0, errs);
+  await c.close();
+}
+
+console.log('\na booth session left in the tab after logging out of the portal');
+{
+  const {c,p}=await open('/index.html', {admin:own.token});
+  await until(()=>p.evaluate(()=>(document.getElementById('boothRibbon')||{}).textContent||'').then(t=>/off/.test(t)));
+  await c.addInitScript(()=>{ try{ localStorage.removeItem('fx.portal.auth'); }catch(e){} });   /* logged out of the portal, in this or another tab */
+  await p.reload({waitUntil:'load'}); await sleep(2500);
+  const r=await p.evaluate(()=>({ ribbon:(document.getElementById('boothRibbon')||{}).textContent||'', kept:!!sessionStorage.getItem('fx.admin.token') }));
+  chk('no admin strip once nobody is logged in to the portal, and the leftover session is thrown away', r.ribbon==='' && r.kept===false, r);
   await c.close();
 }
 

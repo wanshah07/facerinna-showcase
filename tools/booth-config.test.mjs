@@ -174,7 +174,7 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   chk('hidden: a notice covers the page, with no passcode box', v && v.covers && !v.input && /Back on Monday/.test(v.text), v);
 
   /* an admin sees through it */
-  await p.evaluate(()=>sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'));
+  await p.evaluate(()=>{ sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"wan@facerinna.test"}}'); });
   await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(1500);
   chk('hidden: a signed-in admin sees the page with a ribbon instead', (await veil(p))===null && await p.evaluate(()=>/Admin preview/.test((document.getElementById('boothRibbon')||{}).textContent||'')));
   S.settings.page_mode='open'; S.settings.welcome='show';
@@ -311,7 +311,7 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   chk('section: the other lock is its own affair', (await look(p,'game')).lock===true);
 
   /* an admin sees the page whole */
-  await p.evaluate(()=>sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'));
+  await p.evaluate(()=>{ sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"wan@facerinna.test"}}'); });
   await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(1600);
   chk('section: a signed-in admin sees what a visitor sees; the ribbon counts it and names it in its tooltip',
       (await look(p,'game')).lock && !(await look(p,'game')).contents && (await look(p,'qrcore')).shown
@@ -329,7 +329,7 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
 /* ------------------------------------------- the admin's sections tab */
 {
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
-  await c.addInitScript(()=>{ sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'); });
+  await c.addInitScript(()=>{ sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"wan@facerinna.test"}}'); });
   /* the page has two faces; the main page one (the page lock and Sections) is admin.html?part=page */
   const tabs = () => p.evaluate(()=>[...document.querySelectorAll('.tab')].filter(t=>!t.hidden).map(t=>t.dataset.view).join());
   const gone = sel => p.evaluate(x=>{ const e=document.querySelector(x); return !e || !!e.closest('[hidden]'); }, sel);
