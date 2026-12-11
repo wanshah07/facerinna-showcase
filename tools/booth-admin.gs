@@ -94,7 +94,9 @@ var FROM_NAME    = 'FACERINNA Booth';
    itself carries; it grants nothing by itself. */
 var PORTAL_DB      = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var PORTAL_KEY     = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';
-var PORTAL_HOURS   = 12;  /* a booth session opened from the portal lasts this long, then the portal renews it */
+var PORTAL_HOURS   = 4;   /* a booth session opened from the portal lasts this long; the pages then open a fresh one
+                              by themselves. Short, because a session carries the access its owner had when it was
+                              opened: a tick removed under Members reaches an open session within this time. */
 /* Who may use the booth is decided in the portal, under Members. A portal admin holds everything. Anyone else
    holds only what the areas ticked for them there open here: */
 var PORTAL_AREAS = {

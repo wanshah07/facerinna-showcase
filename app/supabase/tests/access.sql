@@ -49,7 +49,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
   select count(*) - base into n from public.fx_profiles; r := r || E'\n' || ('admin sees the three new profiles (want 3): '||n);
   update public.fx_profiles set role='staff', areas='{case_studies}' where id = s;
-  insert into public.fx_studies (code,title,summary) values ('FCS','Barrier repair case study','x') returning id into st;
+  insert into public.fx_studies (code,title,summary) values ('ZQXT','Barrier repair case study','x') returning id into st;
   begin update public.fx_studies set status='open' where id=st; r := r || E'\n' || 'FAIL opened with nobody named as responsible'; exception when others then r := r || E'\n' || ('ok cannot open yet: '||sqlerrm); end;
   update public.fx_content set value = '{"name":"Test Sdn Bhd","address":"KL","contact":"x@test.invalid"}' where key='pdpa.controller';
   update public.fx_studies set status='open' where id=st; r := r || E'\n' || 'ok admin opened the study';
@@ -90,7 +90,7 @@ begin
   begin perform public.fx_enrol(st, det, 'Wrong Name', 'en', 'ua'); r := r || E'\n' || 'FAIL bad signature'; exception when others then r := r || E'\n' || ('ok signature: '||sqlerrm); end;
   begin perform public.fx_enrol(st, det || '{"birth_year":2015}', 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL minor'; exception when others then r := r || E'\n' || ('ok minor: '||sqlerrm); end;
   begin perform public.fx_enrol(st, det || '{"consent_sensitive":false}', 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL consent'; exception when others then r := r || E'\n' || ('ok consent: '||sqlerrm); end;
-  select f.ticket, f.id into t, e from public.fx_enrol(st, det, 'test  patient', 'ms', 'ua') f; r := r || E'\n' || ('patient ticket (want FCS-YY-0001): '||t);
+  select f.ticket, f.id into t, e from public.fx_enrol(st, det, 'test  patient', 'ms', 'ua') f; r := r || E'\n' || ('patient ticket (want ZQXT-YY-0001): '||t);
   begin perform public.fx_enrol(st, det, 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL joined twice'; exception when others then r := r || E'\n' || ('ok twice: '||sqlerrm); end;
   select count(*) into n from public.fx_enrolments; r := r || E'\n' || ('patient reading the enrolments table directly (want 0): '||n);
   select count(*) into n from public.fx_my_enrolments(); r := r || E'\n' || ('patient my tickets (want 1): '||n);
@@ -105,7 +105,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',q,'role','authenticated')::text, true); execute 'set local role authenticated';
   begin perform public.fx_enrol(st, det, 'Test Patient', 'en', 'ua'); r := r || E'\n' || 'FAIL enrolled without an account profile'; exception when others then r := r || E'\n' || ('ok not a member: '||sqlerrm); end;
   perform public.fx_join('Second Patient','0111111111',false,null);
-  select f.ticket into t from public.fx_enrol(st, det || '{"full_name":"Second Patient"}', 'Second Patient', 'en', 'ua') f; r := r || E'\n' || ('second ticket (want FCS-YY-0002): '||t);
+  select f.ticket into t from public.fx_enrol(st, det || '{"full_name":"Second Patient"}', 'Second Patient', 'en', 'ua') f; r := r || E'\n' || ('second ticket (want ZQXT-YY-0002): '||t);
   select count(*) into n from public.fx_my_enrolments(); r := r || E'\n' || ('second patient my tickets (want 1): '||n);
   begin perform public.fx_withdraw(e, 'x'); r := r || E'\n' || 'FAIL withdrew another patient'; exception when others then r := r || E'\n' || ('ok cannot withdraw another patient: '||sqlerrm); end;
   select count(*) into n from public.fx_uploads; r := r || E'\n' || ('second patient sees the first patient''s uploads (want 0): '||n);
@@ -141,7 +141,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
   begin update public.fx_enrolments set status='active' where id=e; r := r || E'\n' || 'FAIL un-withdrew'; exception when others then r := r || E'\n' || ('ok withdrawn stays: '||sqlerrm); end;
   -- staff records a withdrawal for the second patient: the date is the database's, and publishing consent ends
-  select x.id into e from public.fx_enrolments x where x.ticket like 'FCS-%-0002';
+  select x.id into e from public.fx_enrolments x where x.ticket like 'ZQXT-%-0002';
   update public.fx_enrolments set status='withdrawn', withdrawn_at='2000-01-01', withdrawn_reason='asked by phone' where id=e;
   select (x.withdrawn_at > now() - interval '1 minute')::text||'/'||x.consent_publish::text||'/'||x.withdrawn_reason into t from public.fx_enrolments x where x.id=e;
   r := r || E'\n' || ('staff-recorded withdrawal (want true/false/asked by phone): '||t);

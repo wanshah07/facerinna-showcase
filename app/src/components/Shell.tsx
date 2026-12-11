@@ -84,7 +84,7 @@ function HoverNav() {
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const items = useItems(); const { t } = useLang();
+  const items = useItems(); const { t, lang } = useLang();
   const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['work', 'grpWork'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
   return (
     <div className="flex h-full flex-col">
@@ -106,7 +106,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
         <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToSite')}</a>
-        <p className="mt-1.5 flex gap-3"><a href="/privacy.html" className="hover:text-brand-deep">Privacy</a><a href="/terms.html" className="hover:text-brand-deep">Terms</a></p>
+        <p className="mt-1.5 flex gap-3"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : 'Privacy'}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : 'Terms'}</a></p>
       </div>
     </div>
   );
@@ -118,7 +118,8 @@ function Workspace() {
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   const who = profile?.full_name || profile?.email || '';
-  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : 'Public user';
+  const { lang } = useLang();
+  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew' : lang === 'ms' ? 'Tetamu' : 'Guest';
   return (
     <div className="flex min-h-screen">
       <aside className="glass sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line lg:block"><Sidebar /></aside>
@@ -163,7 +164,7 @@ function OnlineNow() {
 
 /** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */
 function Front({ children }: { children: ReactNode }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const link = ({ isActive }: { isActive: boolean }) => `whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-semibold ${isActive ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-brand-soft hover:text-ink'}`;
   return (
     <div className="flex min-h-screen flex-col">
@@ -178,7 +179,7 @@ function Front({ children }: { children: ReactNode }) {
       <footer className="border-t border-line bg-white/70">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-ink-soft">
           <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-4 w-4" aria-hidden />{t('backToSite')}</a>
-          <span className="flex gap-4"><a href="/privacy.html" className="hover:text-brand-deep">Privacy</a><a href="/terms.html" className="hover:text-brand-deep">Terms</a></span>
+          <span className="flex gap-4"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : 'Privacy'}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : 'Terms'}</a></span>
         </div>
       </footer>
     </div>

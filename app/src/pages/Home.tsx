@@ -34,7 +34,7 @@ export default function Home() {
         {hasBooth && !isStaff && <Tile to="/booth" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title="Booth" note="The counter, the games and what an admin has ticked for you" />}
         {can('case_studies') && <Tile to="/admin/case-studies" icon={<ClipboardList className="h-5 w-5" aria-hidden />} title="Manage case studies" note="Studies, patients who joined, ticket status" />}
         {isAdmin && <Tile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title="Members and access" note="Who is staff, who is admin, what each can open" />}
-        {isStaff && !isAdmin && !can('case_studies') && <div className="sm:col-span-2"><Note>You are signed in as staff, with no area switched on yet. An admin sets that under Members.</Note></div>}
+        {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="sm:col-span-2"><Note>You are signed in as staff, with no area switched on yet. An admin sets that under Members.</Note></div>}
       </div>
     </div>
   );

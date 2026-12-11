@@ -232,14 +232,14 @@ console.log('\n── the real thing: the script, the page, a visitor and an adm
     const wa=document.querySelector('[data-media="builtin-qr-whatsapp"]'), talk=document.getElementById('talk');
     return { waShown:vis(wa), talkShown:vis(talk), regShown:vis(document.querySelector('[data-media="builtin-qr-registration"]')),
       waMarked:!!wa && wa.classList.contains('booth-preview-off'), talkMarked:talk.classList.contains('booth-preview-off'),
-      badge:getComputedStyle(wa,'::after').content, ribbon:(document.getElementById('boothRibbon')||{}).textContent||'' }; });
+      badge:getComputedStyle(wa,'::after').content, ribbon:(document.getElementById('boothRibbon')||{}).textContent||'', ribbonTip:(document.getElementById('boothRibbon')||{}).title||'' }; });
   const v=await open(false); let r=await seen(v.p);
   chk('a visitor does not see the WhatsApp code or the session poster that are off', !r.waShown && !r.talkShown && r.regShown, r);
   chk('...and no ribbon, no marker: they see a page that simply does not have them', !r.waMarked && !r.talkMarked && !r.ribbon, r);
   chk('no page errors', v.errs.length===0, v.errs[0]); await v.c.close();
   const a=await open(true); r=await seen(a.p);
   chk('an admin signed in on the same browser sees what a visitor sees: they are gone', !r.waShown && !r.talkShown && r.regShown, r);
-  chk('...and the ribbon names them, with a button to show them', /WhatsApp/.test(r.ribbon) && /session poster/.test(r.ribbon) && /Show the hidden parts/.test(r.ribbon), r.ribbon);
+  chk('...and the ribbon counts them, names them in its tooltip, and has a button to show them', /2 QR codes or posters off/.test(r.ribbon) && /WhatsApp/.test(r.ribbonTip) && /session poster/.test(r.ribbonTip) && /Show the hidden parts/.test(r.ribbon), [r.ribbon, r.ribbonTip]);
   await a.p.click('#boothPreviewBtn'); await sleep(400); r=await seen(a.p);
   chk('"Show the hidden parts": they come back, marked', r.waShown && r.talkShown && r.waMarked && r.talkMarked, r);
   chk('...each says "Off for visitors" on its face', /Off for visitors/.test(r.badge), r.badge);

@@ -33,7 +33,7 @@ const KINDS: [string, string, string, string[], string[]][] = [  // kind, label,
 const ACT: Record<string, string> = { 'member.access': 'A member\'s access changed', 'member.invited_join': 'An invited person joined', 'content.save': 'Content saved',
   'study.status': 'A case study changed status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'A ticket changed status' };
 
-interface Counts { work?: WorkRow[]; acts?: Act[]; members?: Record<string, number>; asking?: number; invites?: number; studies?: Record<string, number>; tickets?: Record<string, number>; controllerReady: boolean }
+interface Counts { work?: WorkRow[]; acts?: Act[]; stopping?: number; members?: Record<string, number>; asking?: number; invites?: number; studies?: Record<string, number>; tickets?: Record<string, number>; controllerReady: boolean }
 const tally = (rows: { k: string }[] | null) => (rows ?? []).reduce<Record<string, number>>((a, r) => { a[r.k] = (a[r.k] ?? 0) + 1; return a; }, {});
 
 function Stat({ value, label, to }: { value: number | string; label: string; to?: string }) {
@@ -58,7 +58,7 @@ export default function Overview() {
         isAdmin ? supabase.from('fx_profiles').select('k:role,wants_staff') : none,
         isAdmin ? supabase.from('fx_invites').select('email', { count: 'exact', head: true }) : none,
         can('case_studies') ? supabase.from('fx_studies').select('k:status') : none,
-        can('case_studies') ? supabase.from('fx_enrolments').select('k:status') : none,
+        can('case_studies') ? supabase.from('fx_enrolments').select('k:status,stop_intent_at') : none,
         supabase.from('fx_items').select('id,kind,title,status,ends_on,assignees'),
         isAdmin ? supabase.from('fx_audit').select('id,at,actor,action').order('id', { ascending: false }).limit(6) : none,
         supabase.from('fx_content').select('value').eq('key', 'dashboard.widgets').maybeSingle(),
@@ -72,7 +72,8 @@ export default function Overview() {
         out.members = tally(m.data as { k: string }[] | null); out.asking = ((m.data ?? []) as unknown as { wants_staff: boolean }[]).filter(r => r.wants_staff).length;
         out.invites = i.count ?? 0;
       }
-      if (can('case_studies')) { out.studies = tally(s.data as { k: string }[] | null); out.tickets = tally(t.data as { k: string }[] | null); }
+      if (can('case_studies')) { out.studies = tally(s.data as { k: string }[] | null); out.tickets = tally(t.data as { k: string }[] | null);
+        out.stopping = ((t.data ?? []) as unknown as { stop_intent_at: string | null }[]).filter(r => r.stop_intent_at).length; }
       if (alive) setC(out);
     })();
     return () => { alive = false; };
@@ -112,6 +113,7 @@ export default function Overview() {
       {!c.controllerReady && can('content') && <Note tone="warn">Before a case study can open to patients, Content still needs the contact for data requests (an e-mail or phone number patients can write to). <Link to="/admin/content" className="font-semibold underline">Open Content</Link></Note>}
       {isAdmin && (c.asking ?? 0) > 0 && <Note>{c.asking} {c.asking === 1 ? 'person is' : 'people are'} asking for staff access. <Link to="/admin/members" className="font-semibold underline">Open Members</Link></Note>}
       {c.tickets && (c.tickets.submitted ?? 0) > 0 && <Note>{c.tickets.submitted} new {c.tickets.submitted === 1 ? 'ticket is' : 'tickets are'} waiting to be looked at. <Link to="/admin/case-studies" className="font-semibold underline">Open Case studies</Link></Note>}
+      {(c.stopping ?? 0) > 0 && <Note tone="warn"><span data-testid="stop-alert">{c.stopping} {c.stopping === 1 ? 'patient says they are' : 'patients say they are'} thinking of stopping a case study. Get in touch before they drop out.</span> <Link to="/admin/case-studies" className="font-semibold underline">Open Case studies</Link></Note>}
       </>}
 
       {on('work') && <section data-widget="work"><h2 className="mb-2 font-semibold">Work</h2>

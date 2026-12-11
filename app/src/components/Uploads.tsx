@@ -45,12 +45,13 @@ function toBase64(b: Blob): Promise<string> {
 }
 
 /** The photographs and results on one ticket. The subject adds their own, and may remove them at any time (also after withdrawing); staff only look. */
-export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd }: { enrolmentId: string; canAdd: boolean; canRemove?: boolean }) {
-  const { t } = useLang();
+export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits }: { enrolmentId: string; canAdd: boolean; canRemove?: boolean; visits?: number[] }) {
+  const { t, lang } = useLang();
   const [rows, setRows] = useState<Upload[] | null>(null); const [urls, setUrls] = useState<Record<string, string>>({});
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Upload['kind']>('progress'); const [file, setFile] = useState<File | null>(null);
-  const [caption, setCaption] = useState(''); const [note, setNote] = useState(''); const [formKey, setFormKey] = useState(0);
+  const days = visits && visits.length > 1 ? [...visits].sort((a, b) => a - b) : null; const [day, setDay] = useState('');
+  const [capText, setCaption] = useState(''); const [note, setNote] = useState(''); const [formKey, setFormKey] = useState(0);
   const made = useRef<Record<string, string>>({}); const [pdfs, setPdfs] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
@@ -82,6 +83,8 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd }: { e
   async function add(e: FormEvent) {
     e.preventDefault(); setErr('');
     if (!file && !note.trim()) { setErr(t('uNeed')); return; }
+    /* the visit goes in front of the caption, so it is kept wherever the photograph is stored */
+    const caption = (day !== '' ? `${lang === 'ms' ? 'Hari' : 'Day'} ${day}${capText.trim() ? ': ' : ''}` : '') + capText.trim();
     setBusy(true);
     let path: string | null = null;
     if (file) {
@@ -99,7 +102,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd }: { e
       const up = await supabase.storage.from('fx-case').upload(path, body, { contentType: body.type || 'image/jpeg', upsert: false });
       if (up.error) { setBusy(false); setErr(message(up.error)); return; }
     }
-    const { error } = await supabase.from('fx_uploads').insert({ enrolment_id: enrolmentId, kind, path, caption: caption.trim(), note: note.trim() });
+    const { error } = await supabase.from('fx_uploads').insert({ enrolment_id: enrolmentId, kind, path, caption: caption.trim(), note: note.trim(), ...(day !== '' ? { visit: Number(day) } : {}) });
     if (error) { if (path) await supabase.storage.from('fx-case').remove([path]); setBusy(false); setErr(message(error)); return; }
     setBusy(false); setFile(null); setCaption(''); setNote(''); setFormKey(k => k + 1); load();
   }
@@ -126,7 +129,9 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd }: { e
             <select id={`uk-${enrolmentId}`} className="field !py-2" value={kind} onChange={e => setKind(e.target.value as Upload['kind'])}>{KINDS.map(k => <option key={k} value={k}>{t(`k_${k}` as Key)}</option>)}</select></div>
           <div><label className="label" htmlFor={`uf-${enrolmentId}`}>{t('uFile')}</label>
             <input id={`uf-${enrolmentId}`} className="field !py-1.5 text-sm" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
-          <div className="sm:col-span-2"><label className="label" htmlFor={`uc-${enrolmentId}`}>{t('uCaption')}</label><input id={`uc-${enrolmentId}`} className="field !py-2" maxLength={300} value={caption} onChange={e => setCaption(e.target.value)} /></div>
+          {days && <div><label className="label" htmlFor={`uv-${enrolmentId}`}>{lang === 'ms' ? 'Lawatan yang mana?' : 'Which visit?'}</label>
+            <select id={`uv-${enrolmentId}`} className="field !py-2" value={day} onChange={e => setDay(e.target.value)} data-testid="upload-visit"><option value="">{lang === 'ms' ? 'Pilih' : 'Choose'}</option>{days.map(d => <option key={d} value={d}>{lang === 'ms' ? 'Hari' : 'Day'} {d}</option>)}</select></div>}
+          <div className="sm:col-span-2"><label className="label" htmlFor={`uc-${enrolmentId}`}>{t('uCaption')}</label><input id={`uc-${enrolmentId}`} className="field !py-2" maxLength={300} value={capText} onChange={e => setCaption(e.target.value)} /></div>
           <div className="sm:col-span-2"><label className="label" htmlFor={`un-${enrolmentId}`}>{t('uNote')}</label><textarea id={`un-${enrolmentId}`} className="field" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} /></div>
           <div className="sm:col-span-2"><button className="btn !py-2" disabled={busy}>{busy ? t('uAdding') : t('uAdd')}</button></div>
         </form>
