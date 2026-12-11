@@ -2237,6 +2237,7 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
 /* the burger's list: every link flat, no menus */
 @media(max-width:1459px){
   .nav-grp,.nav-drop{display:contents}
+  .nav-drop{visibility:visible}   /* a box that is not drawn still hands its hidden state to the links inside it */
   .nav-grp-btn,.nav-drop::before,.nav-links .nav-drop a small{display:none}
   .nav-links .nav-drop a{padding:12px 14px;font-size:.9rem;font-weight:500;color:var(--ink-2);border-radius:999px}
 }

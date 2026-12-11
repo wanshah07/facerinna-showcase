@@ -47,6 +47,7 @@ let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
+let notJoined = false;
 let notes = [];
 let askedFor = false;
 let marks = [], stopAt = null;
@@ -106,7 +107,7 @@ async function db(route) {
     if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); notes = notes.filter(x => x.id !== id); writes.push(['fb-remove', id]); return send([]); }
     return send(notes);
   }
-  if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send([{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1',
+  if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send(notJoined ? [] : [{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1',
     visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt }]);
   if (p === '/rest/v1/rpc/fx_stop_intent') { const b = JSON.parse(req.postData() || '{}'); stopAt = b.p_on ? '2026-12-11T00:00:00Z' : null; writes.push(['stop', b]); return send(true); }
   if (p === '/rest/v1/fx_assessments') {
@@ -684,12 +685,13 @@ console.log('\na patient\'s own feedback under their ticket; hint words in the b
 
 console.log('\ncase study cards for everyone, details only with access; inviting and giving access');
 {
-  joinOn = true; askedFor = false;
+  joinOn = true; askedFor = false; notJoined = true;
   const c = await open('/portal/#/case-studies', { signedIn: true });
   await until(() => c.p.locator('[data-testid="study-cards"] button').count().then(n => n === 2));
   chk('a member sees the card of every open study', (await c.p.$$eval('[data-testid="study-cards"] button', b => b.map(x => x.dataset.study))).join() === 'FXA,FXB');
   await c.p.click('[data-study="FXA"]'); await until(() => c.p.locator('[data-testid="study-open"]').count().then(n => n > 0));
   chk('with access, opening it shows what taking part involves and the way to join', /Use it twice a day/.test(await c.p.textContent('[data-testid="study-open"]')) && await c.p.locator('[data-testid="study-open"] a.btn').count() === 1);
+  notJoined = false;
   await c.p.keyboard.press('Escape'); await sleep(300);
   await c.p.click('[data-study="FXB"]'); await until(() => c.p.locator('[data-testid="study-locked"]').count().then(n => n > 0));
   chk('without access, it says by invitation and shows no details or way to join', /by invitation/.test(await c.p.textContent('[data-testid="study-locked"]')) && await c.p.locator('[role="dialog"] a.btn').count() === 0);

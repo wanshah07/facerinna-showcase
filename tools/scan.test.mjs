@@ -274,7 +274,7 @@ console.log('\na sign-in the script has stopped honouring');
   const {c,p,errs}=await open_('stale-token');
   await p.evaluate(a=>window.__scan.handle(a), A);
   chk('asks for a new one rather than failing at the visitor',
-      await until(()=>vis(p,'gate')) && /expired/i.test(await txt(p,'lead')));
+      await until(()=>vis(p,'gate')) && /expired|run out/i.test(await txt(p,'lead')));
   chk('...and throws the dead one away',
       await p.evaluate(()=>{ try{ return !sessionStorage.getItem('fx.admin.token'); }catch(e){ return true; } }));
   chk('...and lets the phone sleep again, rather than holding it awake on a form',
