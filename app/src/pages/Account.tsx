@@ -5,12 +5,31 @@ import { useLang } from '../lib/i18n';
 import { AREAS } from '../lib/types';
 import { Badge, Note, Page, STATUS_TONE } from '../components/ui';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
+import { Avatar, AvatarPicker } from '@/components/ui/avatar';
+import { forgetPeople } from '../lib/people';
 
 export default function Account() {
   const { profile, refresh } = useAuth(); const { t } = useLang();
   const [name, setName] = useState(profile?.full_name ?? ''); const [phone, setPhone] = useState(profile?.phone ?? '');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [avBusy, setAvBusy] = useState(false); const [avErr, setAvErr] = useState('');
   if (!profile) return null;
+  async function setAvatar(avatar: string) {
+    setAvErr(''); setAvBusy(true);
+    const { error } = await supabase.from('fx_profiles').update({ avatar }).eq('id', profile!.id);
+    setAvBusy(false);
+    if (error) setAvErr(message(error)); else { forgetPeople(); refresh(); }
+  }
+  async function upload(file: File) {
+    setAvErr('');
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { setAvErr('A JPEG, PNG or WebP picture, please.'); return; }
+    if (file.size > 1024 * 1024) { setAvErr('Pictures up to 1 MB.'); return; }
+    setAvBusy(true);
+    const path = `${profile!.id}/${Date.now().toString(36)}.${file.type.split('/')[1].replace('jpeg', 'jpg')}`;
+    const { error } = await supabase.storage.from('fx-avatars').upload(path, file, { contentType: file.type, upsert: false });
+    if (error) { setAvBusy(false); setAvErr(message(error)); return; }
+    await setAvatar(supabase.storage.from('fx-avatars').getPublicUrl(path).data.publicUrl);
+  }
   async function save(e: FormEvent) {
     e.preventDefault(); setBusy(true); setMsg(null);
     const { error } = await supabase.from('fx_profiles').update({ full_name: name.trim(), phone: phone.trim() }).eq('id', profile!.id);
@@ -30,6 +49,17 @@ export default function Account() {
           {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
+      </div>
+      <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
+        <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />
+          <div><h2 className="font-semibold">Your avatar</h2><p className="text-sm text-ink-soft">Choose one, or upload your own picture. Colleagues see it beside your name.</p></div></div>
+        <AvatarPicker value={profile.avatar ?? null} onChange={setAvatar} />
+        <div className="flex flex-wrap items-center gap-3">
+          <label className={`btn-ghost cursor-pointer ${avBusy ? 'pointer-events-none opacity-50' : ''}`}>{avBusy ? 'Saving…' : 'Upload a picture'}
+            <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x) void upload(x); }} /></label>
+          <span className="text-xs text-ink-mute">JPEG, PNG or WebP, up to 1 MB. Uploaded avatars are public.</span>
+        </div>
+        {avErr && <Note tone="error">{avErr}</Note>}
       </div>
       <ThemeToggle className="mt-5 max-w-3xl" />
     </Page>
