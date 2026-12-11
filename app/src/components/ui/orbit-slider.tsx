@@ -193,8 +193,11 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
     });
   }, [index, prev, duration, geo]);
 
-  // Start the clock, and keep it paused while the slider is off screen.
+  // Start the clock, and keep it paused while the slider is off screen. The ring is only drawn once the slider
+  // has a size, so the clock waits for it: started before, it found no ring and never ran.
+  const sized = geo.r > 0;
   useEffect(() => {
+    if (!sized) return;
     countdown();
     const el = host.current!;
     const s = state.current;
@@ -208,7 +211,7 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
       io.disconnect();
       s.timer?.cancel();
     };
-  }, [countdown]);
+  }, [countdown, sized]);
 
   // Keys and swipes. The keys only while focus is inside the slider, so the page's own arrow keys keep working.
   useEffect(() => {

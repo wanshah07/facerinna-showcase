@@ -67,7 +67,8 @@ export const SECTIONS: Section[] = [
     about: 'The shelf of every product, the series they belong to, and the series-by-series runway.',
     fields: [
       T('eyebrow', 'Small heading', 120), T('title', 'Heading', 120), P('intro', 'Line under the heading', 300),
-      { k: 'hideShelf', label: 'Hide the product rack (the row of packs to flick through)', type: 'bool' },
+      { k: 'hideShelf', label: 'Hide the product carousel (the row of packs to flick through)', type: 'bool' },
+      { k: 'hideGrid', label: 'Hide the product rack (every product in rows, series by series)', type: 'bool' },
       { k: 'lookbook', label: 'Show the product runway (one product at a time, series by series, as the page scrolls)', type: 'bool' },
       { k: 'lookTitle', label: 'Runway: the word before the number at the bottom', type: 'text', max: 20 },
       { k: 'lookBlurb', label: 'Runway: line after each product\'s details', type: 'textarea', max: 300 },
