@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { ExternalLink, LayoutGrid, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { AvatarGroup } from '@/components/ui/avatar';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Tracker } from '@/components/ui/tracker';
+import { ProjectTimeline, type TimelineAccent } from '@/components/ui/project-timeline';
+import Flowchart, { type FlowEdge, type FlowStep } from '@/components/ui/flowchart';
 import { usePeople, useOnline } from '../lib/people';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
@@ -13,6 +17,13 @@ interface Item { id: string; kind: Kind; title: string; category: string; status
 interface Post { id: string; item_id: string; user_id: string | null; author: string; body: string; file_path: string | null; file_name: string; created_at: string }
 type Tone = 'slate' | 'blue' | 'green' | 'amber' | 'red' | 'purple';
 type Dir = Record<string, string>;
+type View = 'cards' | 'table' | 'timeline' | 'flow';
+const ACCENT: Record<Tone, TimelineAccent> = { slate: 'slate', blue: 'sky', green: 'emerald', amber: 'amber', red: 'rose', purple: 'violet' };
+/** How far along a record is, from where its status sits in the segment's own steps. */
+function progressOf(r: { status: string }, cfg: { statuses: string[]; stopped: string[] }) {
+  const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const i = main.indexOf(r.status);
+  return i < 0 || main.length < 2 ? 0 : Math.round((i / (main.length - 1)) * 100);
+}
 /** Who can be given work: active staff and admins, by name. Asked once per visit. */
 let dirCache: Promise<Dir> | null = null;
 function useDirectory(): Dir {
@@ -62,11 +73,11 @@ export default function Work({ kind }: { kind: Kind }) {
 
   /* cards or a table, remembered per segment; a phone starts on cards */
   const viewKey = `fx.work.view.${kind}`;
-  const [view, setViewState] = useState<'cards' | 'table'>(() => {
-    try { const v = localStorage.getItem(viewKey); if (v === 'cards' || v === 'table') return v; } catch { /* private window */ }
+  const [view, setViewState] = useState<View>(() => {
+    try { const v = localStorage.getItem(viewKey); if (v === 'cards' || v === 'table' || (v === 'timeline' && cfg.dates !== 'none') || (v === 'flow' && cfg.flow)) return v; } catch { /* private window */ }
     return matchMedia('(max-width: 640px)').matches ? 'cards' : 'table';
   });
-  const setView = (v: 'cards' | 'table') => { setViewState(v); try { localStorage.setItem(viewKey, v); } catch { /* ignore */ } };
+  const setView = (v: View) => { setViewState(v); try { localStorage.setItem(viewKey, v); } catch { /* ignore */ } };
   const cats = useMemo(() => [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
     && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
@@ -91,7 +102,7 @@ export default function Work({ kind }: { kind: Kind }) {
         {tiles && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {tiles.map(([label, n, note]) => <div key={label} className="card p-4" data-tile={label}><div className={`text-2xl font-bold ${label === 'Overdue' && n ? 'text-rose-600' : ''}`}>{n}</div><div className="text-sm font-semibold">{label}</div><div className="text-xs text-ink-mute">{note}</div></div>)}
         </div>}
-        {cfg.flow && <div className="card overflow-x-auto p-4" data-testid="flow">
+        {cfg.flow && view !== 'flow' && <div className="card overflow-x-auto p-4" data-testid="flow">
           <h2 className="mb-3 text-sm font-semibold">The flow: where each project stands. Click a step to list its projects.</h2>
           <ol className="flex min-w-max items-stretch gap-2">
             {cfg.statuses.filter(s => !cfg.stopped.includes(s)).map((s, i, a) => { const n = all.filter(r => r.status === s).length; return (
@@ -112,7 +123,7 @@ export default function Work({ kind }: { kind: Kind }) {
           {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">Every {cfg.categoryLabel.toLowerCase()}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} of {all.length}</span>
           <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label="Show as" data-testid="view-toggle">
-            {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table']] as const).map(([v, Icon, label]) => (
+            {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table'], ...(cfg.dates !== 'none' ? [['timeline', GanttChart, 'Timeline'] as const] : []), ...(cfg.flow ? [['flow', Workflow, 'Flow'] as const] : [])] as const).map(([v, Icon, label]) => (
               <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view={v}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}>
                 <Icon className="h-4 w-4" aria-hidden />{label}
@@ -120,7 +131,21 @@ export default function Work({ kind }: { kind: Kind }) {
             ))}
           </div>
         </div>
-        {shown.length === 0 ? <Empty>{all.length ? 'Nothing matches.' : `Nothing here yet. Use "Add ${cfg.one}".`}</Empty> : view === 'cards' ? (
+        {view === 'flow' && cfg.flow && (() => {
+          const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const tones = ['violet', 'sky', 'amber', 'violet', 'emerald'] as const;
+          const count = (x: string) => all.filter(r => r.status === x).length;
+          const steps: FlowStep[] = [
+            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: 260, kind: `Step ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: x, caption: `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
+            ...cfg.stopped.map((x, i) => ({ id: x, row: Math.min(main.length - 1, 2 + i), x: 0.8, w: 200, kind: 'Stopped', tone: 'rose' as const, icon: count(x), title: x, caption: `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
+          ];
+          const edges: FlowEdge[] = [...main.slice(1).map((x, i) => ({ from: main[i], to: x })), ...cfg.stopped.map((x, i) => ({ from: main[Math.min(main.length - 2, 1 + i)], to: x, label: x.toLowerCase() }))];
+          return <div><p className="mb-2 text-sm text-ink-soft">The flow of a {cfg.one}. Press a step to list what stands there.</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
+        })()}
+        {shown.length === 0 ? <Empty>{all.length ? 'Nothing matches.' : `Nothing here yet. Use "Add ${cfg.one}".`}</Empty> : view === 'timeline' ? (
+          <ProjectTimeline today={today()} title={`${cfg.title} timeline`} description="From start to due date. A dashed bar has no due date yet. Press a bar to open it." onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
+            items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
+              return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, cfg), status: r.status, accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
+        ) : view === 'cards' || view === 'flow' ? (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2000px]:grid-cols-5" data-testid="work-cards">
             {shown.map(r => {
               const date = cfg.dates === 'none' ? '' : (cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r));
@@ -175,11 +200,13 @@ export default function Work({ kind }: { kind: Kind }) {
 }
 
 function Shellbox({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={label} onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={e => e.stopPropagation()}>{children}</div>
-    </div>
+    <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
+      <DialogContent aria-describedby={undefined} className="[&>button:last-child]:hidden">
+        <DialogTitle className="sr-only">{label}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -278,6 +305,9 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
           <h2 className="break-words text-lg font-semibold">{item.title}</h2></div>
         <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
       </div>
+      {(() => { const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const at = main.indexOf(item.status); const halted = cfg.stopped.includes(item.status);
+        return <Tracker className="mt-3" current={halted ? 0 : Math.max(0, at)} stopped={halted ? item.status : undefined}
+          steps={main.map((x, i) => ({ label: x, note: i === 0 ? 'Added' : i === at ? 'Where it stands now' : undefined, when: i === 0 ? day(item.created_at.slice(0, 10)) : i === at ? `since ${day(item.updated_at.slice(0, 10))}` : i === main.length - 1 && item.ends_on ? `due ${day(item.ends_on)}` : undefined }))} />; })()}
       <dl className="mt-3">{fact(cfg.dates === 'due' ? 'Due' : 'Date', cfg.dates === 'due' ? [day(item.ends_on), item.when_note].filter(Boolean).join(' · ') : when(item))}{fact('Place', item.place)}{item.kind === 'project' ? <>{fact('Assigned to', names(item.assignees, dir))}{fact('Assigned by', item.assigned_by ? names([item.assigned_by], dir) : '')}</> : fact(cfg.ownerLabel, item.owner_name)}{fact('Details', item.summary)}{fact('Last changed', fmtDate(item.updated_at))}</dl>
       {item.links.length > 0 && <ul className="mt-3 grid gap-1.5" data-testid="links">{item.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer noopener" className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-brand-deep hover:underline"><ExternalLink className="h-4 w-4 shrink-0" aria-hidden /><span className="truncate">{l.label || l.url}</span></a></li>)}</ul>}
       <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn-ghost !py-2" onClick={onEdit}>Edit</button>{canRemove && <button type="button" className="btn-ghost !py-2 !text-rose-700" onClick={removeItem}>Remove</button>}</div>

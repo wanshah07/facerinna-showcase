@@ -1,0 +1,44 @@
+import { Check } from 'lucide-react';
+import { motion } from 'motion/react';
+import { cn } from '@/lib/utils';
+
+/* Where a piece of work stands, step by step. Adapted from the pasted order-tracking card: the rail that
+   fills to the current step, ticks on the steps behind it and a pulse on the current one. Only what is
+   known is shown: the steps are the segment's own statuses and the dates are the record's own. */
+export type TrackStep = { label: string; note?: string; when?: string };
+
+const ROW = 44;
+export function Tracker({ steps, current, stopped, className }: { steps: TrackStep[]; current: number; stopped?: string; className?: string }) {
+  const last = steps.length - 1; const done = current >= last;
+  return (
+    <div className={cn('rounded-2xl border border-line bg-page/40 p-4', className)} data-testid="tracker">
+      <div className="mb-1 flex items-center justify-between">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">Tracking</p>
+        {stopped && <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-rose-800">{stopped}</span>}
+      </div>
+      <ol className="relative" aria-label="Progress">
+        <span aria-hidden className="absolute left-[9px] w-0.5 rounded-full bg-line" style={{ top: ROW / 2, height: last * ROW }} />
+        <motion.span aria-hidden className="absolute left-[9px] w-0.5 origin-top rounded-full bg-emerald-500" style={{ top: ROW / 2 }} initial={{ height: 0 }} animate={{ height: Math.max(0, Math.min(current, last)) * ROW }} transition={{ type: 'spring', stiffness: 90, damping: 18 }} />
+        {steps.map((s, i) => {
+          const past = i < current || done; const now = i === current && !done;
+          return (
+            <li key={s.label} style={{ height: ROW }} aria-current={now ? 'step' : undefined} className="relative flex items-center gap-3">
+              <span className="relative grid h-5 w-5 shrink-0 place-items-center">
+                {now && !stopped && <motion.span className="absolute inset-0 rounded-full bg-brand/40" animate={{ scale: [1, 1.9], opacity: [0.7, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }} />}
+                <span className={cn('relative grid h-5 w-5 place-items-center rounded-full border-2 transition-colors', past ? 'border-emerald-500 bg-emerald-500' : now ? 'border-brand bg-white' : 'border-line bg-white')}>
+                  {past && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.5} />}
+                  {now && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}
+                </span>
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className={cn('truncate text-[13px] font-semibold leading-tight', past || now ? 'text-ink' : 'text-ink-mute')}>{s.label}</p>
+                {s.note && (past || now) && <p className="truncate text-[11px] leading-tight text-ink-mute">{s.note}</p>}
+              </div>
+              {s.when && <span className="shrink-0 text-right text-[11px] tabular-nums text-ink-soft">{s.when}</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}

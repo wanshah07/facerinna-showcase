@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
 import { ZoomThumb } from '../components/ui/zoom';
+import { ToastSave } from '../components/ui/toast-save';
+import { AnimatePresence } from 'motion/react';
 import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Spinner } from '../components/ui';
@@ -71,15 +73,17 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
   const [data, setData] = useState<SiteData>(() => row ? { ...starting(sec.key), ...row.data } : starting(sec.key));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const set = (k: string, v: unknown) => { onDirty(true); setData(d => ({ ...d, [k]: v })); };
+  const [toast, setToast] = useState<'hidden' | 'initial' | 'loading' | 'success'>('hidden');
+  const set = (k: string, v: unknown) => { onDirty(true); setToast('initial'); setData(d => ({ ...d, [k]: v })); };
 
   async function save(live: boolean) {
-    setBusy(true); setMsg(null);
+    setBusy(true); setMsg(null); setToast(t => (t === 'hidden' ? t : 'loading'));
     const clean = cleanSection(sec.key, data);
     const { data: saved, error } = await supabase.from('fx_site').upsert({ key: sec.key, live, data: clean }).select('key,live,data,updated_at').single();
     setBusy(false);
-    if (error) { setMsg({ ok: false, text: message(error) }); return; }
+    if (error) { setMsg({ ok: false, text: message(error) }); setToast(t => (t === 'hidden' ? t : 'initial')); return; }
     onDirty(false); forgetMainPageCopy(); onSaved(saved as Row);
+    setToast(t => (t === 'hidden' ? t : 'success')); setTimeout(() => setToast(t => (t === 'success' ? 'hidden' : t)), 2000);
     setMsg({ ok: true, text: live ? 'Saved. It is on the main page now.' : 'Saved as a draft. The main page still shows what it showed before.' });
   }
   async function reset() {
@@ -88,7 +92,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
     const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); return; }
-    forgetMainPageCopy(); onSaved(null); setData(starting(sec.key)); onDirty(false);
+    forgetMainPageCopy(); onSaved(null); setData(starting(sec.key)); onDirty(false); setToast('hidden');
     setMsg({ ok: true, text: 'Back to the page\'s own.' });
   }
   function preview() {
@@ -120,6 +124,11 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
         {sec.fields.map(f => <FieldEdit key={f.k} f={f} value={data[f.k]} onChange={v => set(f.k, v)} sec={sec.key} />)}
       </div>
 
+      {/* the floating reminder: Save keeps the section as it is (live stays live, a draft stays a draft) */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
+        <AnimatePresence>{toast !== 'hidden' && <ToastSave className="pointer-events-auto" state={toast} onSave={() => save(row?.live === true)}
+          onReset={() => { setData(row ? { ...starting(sec.key), ...row.data } : starting(sec.key)); onDirty(false); setToast('hidden'); }} />}</AnimatePresence>
+      </div>
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/90 p-3 shadow-card backdrop-blur">
         <button type="button" className="btn" disabled={busy} onClick={() => save(true)} data-testid="site-live">
