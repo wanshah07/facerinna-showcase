@@ -44,6 +44,26 @@ const ITEMS = [1, 2, 3].map(i => ({ id: '00000000-0000-4000-8000-00000000000' + 
   category: 'Marketing', place: '', owner_name: '', summary: 'Print run and placement at the partner clinics.', starts_on: null, ends_on: '2026-12-0' + i, when_note: '',
   links: [], assignees: [UID], assigned_by: UID, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }));
 let turnstileKey = '';
+let sheetUrl = '';
+/* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
+const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
+const sheetCalls = [];
+const GRID = { ok: true, tab: 'Clinic Activation', rows: 4, cols: 4, frozenRows: 2, frozenCols: 1, cut: false,
+  values: [['', 'POSTING', '', ''], ['NO.', 'CLINIC', 'STATUS', 'PITCHED'], ['1', 'Test Clinic A', 'Yes', 'TRUE'], ['2', 'Test Clinic B', 'TBC', 'FALSE']],
+  kinds: [['', '', '', ''], ['', '', '', ''], ['', '', 0, 'c'], ['', '', 0, 'c']], lists: [['Yes', 'No', 'TBC']],
+  bg: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? '#4285f4' : '#ffffff')), fg: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? '#ffffff' : '#000000')),
+  bold: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? 1 : 0)), align: Array.from({ length: 4 }, () => Array(4).fill('general-left')),
+  merges: [[0, 1, 1, 3]], widths: [60, 220, 120, 100] };
+async function sheet(route) {
+  const b = JSON.parse(route.request().postData() || '{}'); sheetCalls.push(b);
+  const send = o => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) });
+  if (b.token !== JWT) return send({ ok: false, error: 'signed out' });
+  if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }] });
+  if (b.action === 'read') return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID);
+  if (b.action === 'write') { GRID.values[b.row - 1][b.col - 1] = b.value === true ? 'TRUE' : b.value === false ? 'FALSE' : String(b.value); return send({ ok: true, now: GRID.values[b.row - 1][b.col - 1] }); }
+  if (b.action === 'append') return send({ ok: true, row: 5 });
+  return send({ ok: false, error: 'unknown action' });
+}
 async function db(route) {
   const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
@@ -51,6 +71,7 @@ async function db(route) {
   if (m === 'OPTIONS') return send({});
   if (p === '/auth/v1/user') return send(USER);
   if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
+  if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items') return send(ITEMS);
@@ -84,6 +105,7 @@ async function open(url, { signedIn = false, init } = {}) {
   // (the route added last is asked first)
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+  await c.route(SHEET, sheet);
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
   return { c, p, errs };
@@ -278,6 +300,66 @@ console.log('\nreview fixes on the main page');
   await m.c.close();
 }
 
+console.log('\nbrand activation: the workbook, every tab, both ways');
+{
+  sheetUrl = SHEET;
+  const a = await open('/portal/#/work/activation', { signedIn: true });
+  await until(() => a.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
+  chk('every tab of the workbook is listed', (await a.p.$$eval('[data-testid="sheet-tabs"] button', bs => bs.map(x => x.textContent))).join() === 'Clinic Activation,Note');
+  const g = await a.p.evaluate(() => { const q = s => document.querySelector(s); return {
+    merged: q('[data-cell="1:2"]').colSpan, headBg: getComputedStyle(q('[data-cell="2:2"]')).backgroundColor, headTag: q('[data-cell="2:2"]').tagName,
+    select: !!q('[data-cell="3:3"] select'), tick: q('[data-cell="3:4"] input')?.checked, headEditable: !!q('[data-cell="2:2"] select') }; });
+  chk('the tab keeps its format: merged heading, heading colour, dropdown, tick box', g.merged === 3 && g.headBg === 'rgb(66, 133, 244)' && g.headTag === 'TH' && g.select && g.tick === true, g);
+  await a.p.selectOption('[data-cell="4:3"] select', 'Yes');
+  await until(() => sheetCalls.some(x => x.action === 'write'));
+  const w = sheetCalls.find(x => x.action === 'write');
+  chk('choosing from a dropdown writes that cell to the sheet, with what it held before', w && w.tab === 'Clinic Activation' && w.row === 4 && w.col === 3 && w.value === 'Yes' && w.was === 'TBC', w);
+  await a.p.click('[data-cell="3:2"]'); await a.p.fill('[data-cell="3:2"] textarea', 'Test Clinic A (moved)'); await a.p.keyboard.press('Enter');
+  await until(() => sheetCalls.filter(x => x.action === 'write').length === 2);
+  chk('typing in a cell writes it too', sheetCalls.filter(x => x.action === 'write')[1]?.value === 'Test Clinic A (moved)');
+  await a.p.click('[data-cell="2:2"]');
+  chk('heading rows are not editable here', await a.p.locator('[data-cell="2:2"] textarea').count() === 0);
+  await a.p.click('text=Add a row'); await a.p.fill('#ar-1', 'New Clinic'); await a.p.click('text=Add to the sheet');
+  await until(() => sheetCalls.some(x => x.action === 'append'));
+  chk('a new row goes to the sheet', sheetCalls.find(x => x.action === 'append')?.values?.[1] === 'New Clinic');
+  await a.p.click('[data-testid="sheet-tabs"] button:has-text("Note")'); await sleep(600);
+  chk('an empty tab says so', (await a.p.textContent('main')).includes('This tab is empty'));
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close(); sheetUrl = '';
+}
+
+console.log('\nhide and unhide; series buttons on the runway');
+{
+  const PREV = JSON.stringify({ hero: { hideSlides: true }, range: { hideShelf: true, products: [
+    { name: '2% Niacinamide Power Bright Cleanser', cat: 'Niacinamide', active: 'x', img: 'products/2-niacinamide-power-bright-cleanser.webp' },
+    { name: 'Salicylic Acid Acne Toner', cat: 'Salicylic Acid', active: 'x', img: 'products/salicylic-acid-acne-toner.webp', off: true },
+    { name: 'Low pH B5 Gel Cleanser', cat: 'Ceramide', active: 'x', img: 'products/low-ph-b5-gel-cleanser.webp' }] } });
+  const m = await open('/', {});
+  await m.c.addInitScript(v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} }, PREV);
+  await m.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await sleep(1800);
+  const r = await m.p.evaluate(() => ({ stage: getComputedStyle(document.querySelector('#top .hero-stage')).display, shelf: getComputedStyle(document.getElementById('shelfWrap')).display,
+    strip: getComputedStyle(document.getElementById('brandStrip')).display, names: PRODUCTS.map(p => p.name),
+    chips: [...document.getElementById('seriesRun').shadowRoot.querySelectorAll('.rw-series button')].map(b => b.textContent) }));
+  chk('the slides can be hidden, the rest of the hero stays', r.stage === 'none' && r.strip !== 'none', r);
+  chk('the product rack can be hidden', r.shelf === 'none', r);
+  chk('a product switched to hidden is left off the page, the others stay', r.names.length === 2 && !r.names.includes('Salicylic Acid Acne Toner'), r.names);
+  chk('the runway has a button per series that has products', r.chips.join() === 'Niacinamide,Ceramide', r.chips);
+  const y0 = await m.p.evaluate(() => scrollY);
+  await m.p.evaluate(() => document.getElementById('seriesRun').scrollIntoView()); await sleep(600);
+  await m.p.evaluate(() => document.getElementById('seriesRun').shadowRoot.querySelectorAll('.rw-series button')[1].click()); await sleep(1800);
+  const pressed = await m.p.evaluate(() => [...document.getElementById('seriesRun').shadowRoot.querySelectorAll('.rw-series button')].map(b => b.getAttribute('aria-pressed')));
+  chk('pressing a series button brings that series to the front', pressed.join() === 'false,true', { pressed, y0 });
+  await m.c.close();
+  const ed = await open('/portal/#/admin/site', { signedIn: true });
+  await until(() => ed.p.locator('[data-key="range"]').count().then(n => n > 0));
+  await ed.p.click('[data-key="range"]');
+  await ed.p.click('[data-list="products"] li[data-row="0"] [data-hide]');
+  chk('the editor: the eye hides a row without removing it', await ed.p.locator('[data-list="products"] li[data-row="0"][data-off]').count() === 1 && (await ed.p.textContent('[data-list="products"] legend')).includes('1 hidden'));
+  await ed.p.click('[data-list="products"] li[data-row="0"] [data-hide]');
+  chk('...and shows it again', await ed.p.locator('[data-list="products"] li[data-off]').count() === 0);
+  await ed.c.close();
+}
+
 console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');
 for (const [tag, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 1440, 900], ['tv', 1920, 1080]]) {
   for (const [page, signedIn] of [['/portal/#/login', false], ['/portal/#/signup', false], ['/portal/#/admin/site', true], ['/portal/#/work/projects', true], ['/portal/#/account', true], ['/portal/#/admin/content', true]]) {
@@ -286,6 +368,7 @@ for (const [tag, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 
     await sleep(1300);
     const o = await v.p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     chk(`${tag} ${page.split('#')[1]}: no sideways scroll`, o <= 1, o);
+    if (page.includes('work/projects') && w >= 1440) { const used = await v.p.evaluate(() => { const m = document.querySelector('main'), t = document.querySelector('table'); return t && m ? t.getBoundingClientRect().width / m.getBoundingClientRect().width : 0; }); chk(`${tag}: the list uses the width of the screen`, used > 0.9, used); }
     if (page.includes('work/projects')) chk(`${tag}: projects show as ${w <= 640 ? 'cards on a phone' : 'a table on a bigger screen'}`, await v.p.locator(w <= 640 ? '[data-testid="work-cards"]' : 'table').count() === 1);
     if (v.errs.length) chk(`${tag} ${page}: no errors`, false, v.errs[0]);
     await v.c.close();

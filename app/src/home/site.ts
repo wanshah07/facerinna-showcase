@@ -68,7 +68,8 @@ const tameRow = o => { const r = {}; for (const [k, v] of Object.entries(o)) r[k
 export function siteList(arr, key, field, merge) {
   const rows = site(key)[field];
   if (!Array.isArray(rows) || !rows.length) return arr;
-  const next = rows.map(r => { const row = tameRow(r); return merge ? merge(row) : row; }).filter(Boolean);
+  // a row switched to hidden in the portal stays saved but is left off the page
+  const next = rows.filter(r => r && r.off !== true).map(r => { const row = tameRow(r); return merge ? merge(row) : row; }).filter(Boolean);
   arr.splice(0, arr.length, ...next);
   return arr;
 }
@@ -104,7 +105,7 @@ export function applyText() {
   const metrics = site('evidence').metrics, row = document.querySelector('[data-site-list="evidence.metrics"]');
   if (row && Array.isArray(metrics) && metrics.length) {
     row.textContent = '';
-    metrics.forEach(m => {
+    metrics.filter(m => m.off !== true).forEach(m => {
       const d = document.createElement('div'); d.className = 'metric';
       for (const [cls, k] of [['big', 'big'], ['lbl', 'lbl'], ['sub', 'sub']]) { const x = document.createElement('div'); x.className = cls; x.textContent = m[k] || ''; d.appendChild(x); }
       row.appendChild(d);
@@ -121,9 +122,12 @@ export function applyText() {
     }
   }
 
+  if (site('hero').hideSlides === true) document.querySelectorAll('#top .hero-stage').forEach(el => { el.hidden = true; el.style.display = 'none'; });
+  if (site('range').hideShelf === true) document.querySelectorAll('#range .shelf-wrap, #range .shelf-tools').forEach(el => { el.hidden = true; el.style.display = 'none'; });
+
   const blocks = site('extra').blocks;
   if (Array.isArray(blocks)) blocks.forEach((b, i) => {
-    if (!b.title && !b.text && !b.img) return;
+    if (b.off === true || (!b.title && !b.text && !b.img)) return;
     const anchor = AFTER.some(o => o[0] === b.after) ? document.getElementById(b.after) : null;
     const sec = document.createElement('section');
     sec.className = 'sec-tight site-extra'; sec.id = 'extra-' + (i + 1);

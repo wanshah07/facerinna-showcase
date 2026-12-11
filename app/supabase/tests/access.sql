@@ -253,6 +253,18 @@ begin
   begin select count(updated_by) into n from public.fx_site; r := r || E'\n' || 'FAIL a visitor read who saved the main page'; exception when insufficient_privilege then r := r || E'\n' || 'ok a visitor cannot see who saved the main page'; end;
   select count(*) into n from public.fx_site where live and key like 'zz_%'; r := r || E'\n' || ('a visitor still reads live sections (want 1): '||n);
   execute 'reset role';
+  -- the brand activation script address: staff read it, only an admin sets it, visitors never see it
+  update public.fx_profiles set status = 'active' where id = s;
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin update public.fx_content set value = '"https://script.google.com/macros/s/AKfycbSTAFFSTAFFSTAFFSTAFFSTAFF/exec"' where key = 'activation.sheet_url'; r := r || E'\n' || 'FAIL staff set the brand activation address'; exception when others then r := r || E'\n' || ('ok only an admin sets the brand activation address: '||sqlerrm); end;
+  select count(*) into n from public.fx_content where key = 'activation.sheet_url'; r := r || E'\n' || ('staff can read the brand activation address (want 1): '||n);
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin update public.fx_content set value = '"https://evil.example/exec"' where key = 'activation.sheet_url'; r := r || E'\n' || 'FAIL the brand activation address took a non-Google address'; exception when others then r := r || E'\n' || ('ok it must be an Apps Script address: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  select count(*) into n from public.fx_content where key = 'activation.sheet_url'; r := r || E'\n' || ('a visitor sees the brand activation address (want 0): '||n);
+  execute 'reset role';
   select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('audit rows written: '||n);
   raise exception E'RESULTS (rolled back):%', r;
