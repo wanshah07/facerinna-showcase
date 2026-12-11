@@ -45,6 +45,8 @@
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .btn{appearance:none;border:0;border-radius:9px;padding:10px 16px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;
     background:var(--brand2);color:#fff}
+  /* inside the portal there is only the portal sign-in: no e-mail code, no way out to the booth page */
+  .in-portal #loginForm,.in-portal #loginLead,.in-portal #portalIn,.in-portal .login-back{display:none!important}
   .btn.ghost{background:transparent;color:var(--brand);box-shadow:inset 0 0 0 1px var(--line)}
   .btn.danger{background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1px #f2c7c7}
   .btn:disabled{opacity:.5;cursor:default}
@@ -239,10 +241,11 @@ table.vt .bar{display:block;height:4px;border-radius:2px;background:var(--brand2
   <!-- sign in -->
   <section class="login" id="viewLogin" hidden>
     <div class="card">
-      <h1>Sign in</h1>
+      <h1 id="loginTitle">Sign in</h1>
       <!-- the way in for admins and staff: their FACERINNA portal account, no second sign-in -->
       <p style="margin:0 0 14px"><a class="btn" id="portalIn" href="portal/#/admin/booth">Log in with your FACERINNA account</a></p>
       <p class="note" id="portalSay" hidden></p>
+      <p id="portalRetryRow" hidden><button class="btn" id="portalRetry" type="button">Try again</button></p>
       <p class="note" id="loginLead">Counter staff without a portal account: Only people an admin has added can sign in. Enter your address and a six-digit code will be mailed to you. No password.</p>
       <form id="loginForm">
         <label for="loginEmail">Your e-mail</label>
@@ -256,7 +259,7 @@ table.vt .bar{display:block;height:4px;border-radius:2px;background:var(--brand2
         <p class="note" id="loginSay" hidden></p>
         <p class="note" id="loginErr" style="color:var(--bad)" hidden></p>
       </form>
-      <p class="note" style="margin-top:18px"><a href="index.html">&larr; Back to the booth page</a></p>
+      <p class="note login-back" style="margin-top:18px"><a href="index.html">&larr; Back to the booth page</a></p>
     </div>
   </section>
 
@@ -1730,20 +1733,25 @@ $('adminList').addEventListener('change', function(e){
    the script for a booth session: no second sign-in. The portal is the same site, and nothing from any other
    origin is listened to. */
 var inPortal = window.parent !== window;
+if(inPortal){ document.documentElement.classList.add('in-portal'); $('loginTitle').textContent = 'Booth controls'; }
 function portalSay(t){ $('portalSay').textContent = t || ''; show('portalSay', !!t); }
+function portalWhy(m){
+  if(/failed to fetch|networkerror|load failed/i.test(m||'')) return 'The booth script did not answer. It may be missing a setting (for example ADMIN_WORKBOOK_ID in its Script properties) or not be deployed for everyone. Fix that, then try again.';
+  if(m === 'unknown action') return 'The booth script has not been updated for portal sign-in yet. Deploy the latest booth-admin.gs, then try again.';
+  return m || 'The booth controls could not be opened.';
+}
 if(inPortal){
   addEventListener('message', function(e){
     if(e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'fx-portal-signin') return;
     var sb = String(e.data.token || '');
     if(!sb || state.token) return;
-    show('viewLogin', true); portalSay('Opening the booth controls with your portal account…');
+    show('viewLogin', true); show('portalRetryRow', false); portalSay('Opening the booth controls with your portal account…');
     api('portal', { sb:sb }).then(function(r){ portalSay(''); return enter(r.token, r.email); })
-      .catch(function(err){ toLogin(); show('portalIn', false); portalSay(err.message === 'unknown action'
-        ? 'The booth script has not been updated for portal sign-in yet. Until it is, use the code below.'
-        : err.message); });
+      .catch(function(err){ toLogin(); portalSay(portalWhy(err && err.message)); show('portalRetryRow', true); });
   });
+  $('portalRetry').addEventListener('click', function(){ show('portalRetryRow', false); portalSay('Opening the booth controls with your portal account…'); askPortal(); });
 }
-function askPortal(){ if(inPortal) window.parent.postMessage({ type:'fx-booth-ready' }, location.origin); }
+function askPortal(){ if(inPortal){ portalSay('Opening the booth controls with your portal account…'); window.parent.postMessage({ type:'fx-booth-ready' }, location.origin); } }
 
 /* ---- start ------------------------------------------------------------ */
 function start(){

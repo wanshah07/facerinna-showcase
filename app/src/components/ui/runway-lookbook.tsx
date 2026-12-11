@@ -89,6 +89,8 @@ export type RunwayLookbookProps = {
   chrome?: boolean
   /** Called when a card on the rail is pressed: the look, and the piece within it. */
   onPickProduct?: (look: number, piece: number) => void
+  /** Called when the look at the front is pressed (the others step forward when pressed). */
+  onPickLook?: (index: number) => void
   /** The word before the number, bottom left ("Look"). */
   numberLabel?: string
   onIndexChange?: (index: number) => void
@@ -340,6 +342,7 @@ export default function RunwayLookbook({
   chrome = true,
   onPickProduct,
   numberLabel = "Look",
+  onPickLook,
   onIndexChange,
   ariaLabel = "Runway lookbook",
   className = "",
@@ -585,9 +588,9 @@ export default function RunwayLookbook({
                 <button
                   type="button"
                   className="rwl-hit"
-                  tabIndex={i === index ? -1 : 0}
-                  aria-label={numberLabel + " " + (firstNumber + i) + (lk.alt ? ": " + lk.alt : "")}
-                  onClick={() => bringForward(i)}
+                  tabIndex={i === index ? (onPickLook ? 0 : -1) : 0}
+                  aria-label={(i === index && onPickLook ? ctaLabel + ": " : numberLabel + " " + (firstNumber + i) + ": ") + (lk.alt ?? "")}
+                  onClick={() => (i === index && onPickLook ? onPickLook(i) : bringForward(i))}
                 />
               </div>
             ))}

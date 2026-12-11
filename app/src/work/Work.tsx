@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { ExternalLink, Paperclip, Plus, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, LayoutGrid, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
@@ -52,6 +52,13 @@ export default function Work({ kind }: { kind: Kind }) {
   }, [kind]);
   useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); load(); }, [load]);
 
+  /* cards or a table, remembered per segment; a phone starts on cards */
+  const viewKey = `fx.work.view.${kind}`;
+  const [view, setViewState] = useState<'cards' | 'table'>(() => {
+    try { const v = localStorage.getItem(viewKey); if (v === 'cards' || v === 'table') return v; } catch { /* private window */ }
+    return matchMedia('(max-width: 640px)').matches ? 'cards' : 'table';
+  });
+  const setView = (v: 'cards' | 'table') => { setViewState(v); try { localStorage.setItem(viewKey, v); } catch { /* ignore */ } };
   const cats = useMemo(() => [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
     && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
@@ -96,8 +103,42 @@ export default function Work({ kind }: { kind: Kind }) {
           {kind === 'project' && <select className="field !w-auto !py-2" aria-label="Whose work" value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">Everyone's</option><option value="to">Assigned to me</option><option value="by">Assigned by me</option></select>}
           {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">Every {cfg.categoryLabel.toLowerCase()}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} of {all.length}</span>
+          <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label="Show as" data-testid="view-toggle">
+            {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table']] as const).map(([v, Icon, label]) => (
+              <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view={v}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}>
+                <Icon className="h-4 w-4" aria-hidden />{label}
+              </button>
+            ))}
+          </div>
         </div>
-        {shown.length === 0 ? <Empty>{all.length ? 'Nothing matches.' : `Nothing here yet. Use "Add ${cfg.one}".`}</Empty> : (
+        {shown.length === 0 ? <Empty>{all.length ? 'Nothing matches.' : `Nothing here yet. Use "Add ${cfg.one}".`}</Empty> : view === 'cards' ? (
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="work-cards">
+            {shown.map(r => {
+              const date = cfg.dates === 'none' ? '' : (cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r));
+              const who = kind === 'project' ? (r.assignees.length ? names(r.assignees, dir) : '') : r.owner_name;
+              return (
+                <li key={r.id} className="min-w-0">
+                  <button type="button" onClick={() => setOpen(r)} data-item={r.title}
+                    className="card flex h-full w-full flex-col gap-2 p-4 text-left transition hover:border-brand focus:border-brand focus:outline-none">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
+                      {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{r.status}</Badge>}
+                    </div>
+                    {r.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{r.category}</span>}
+                    {r.summary && <p className="line-clamp-3 text-sm text-ink-soft">{r.summary}</p>}
+                    <dl className="mt-auto grid gap-1 text-sm">
+                      {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? 'Due' : 'Date'}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && ' (overdue)'}</dd></div>}
+                      {cfg.place && r.place && <div className="flex gap-2"><dt className="text-ink-mute">Place</dt><dd className="min-w-0 truncate text-ink-soft">{r.place}</dd></div>}
+                      {who && <div className="flex gap-2"><dt className="text-ink-mute">{kind === 'project' ? 'Assigned to' : cfg.ownerLabel}</dt><dd className="min-w-0 truncate text-ink-soft">{who}</dd></div>}
+                      {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} link{r.links.length > 1 ? 's' : ''}</div>}
+                    </dl>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
           <div className="card overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>

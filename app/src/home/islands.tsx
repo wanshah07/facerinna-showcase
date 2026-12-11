@@ -69,45 +69,50 @@ function seriesRunway() {
   const range = site('range') as { hidden?: boolean; lookbook?: boolean; lookTitle?: string; lookBlurb?: string };
   if (range.hidden || range.lookbook === false) return;
   const products = w.PRODUCTS ?? [], series = w.SERIES ?? [];
-  const groups = series.map(s => ({ s, items: products.filter(p => p.cat === s.key && p.img) })).filter(g => g.items.length);
-  if (groups.length < 2) return;
-  const looks: RunwayLook[] = groups.map(({ s, items }) => {
-    const lead = items.find(p => p.best) ?? items[0];
-    return { src: asset(lead.img), alt: s.key, products: items.map(p => ({ name: p.name, price: p.active, src: asset(p.img) })) };
-  });
+  /* one product at a time, series by series: the big one at the front carries its details, and pressing it
+     opens its clinical data sheet */
+  const items = series.flatMap(s => products.filter(p => p.cat === s.key && p.img).map(p => ({ p, s })));
+  if (items.length < 2) return;
+  const looks: RunwayLook[] = items.map(({ p }) => ({ src: asset(p.img), alt: p.name }));
   const after = [...document.querySelectorAll('.series-slide')].pop() ?? document.getElementById('range');
   if (!after) return;
   const sec = document.createElement('section');
   sec.id = 'seriesRun';
   sec.className = 'series-run no-deck';
-  sec.setAttribute('aria-label', 'The range, series by series');
+  sec.setAttribute('aria-label', 'The range, product by product');
   after.after(sec);
   const top = document.getElementById('nav')?.offsetHeight ?? 64;
   const open = (name: string) => w.openClin?.(name);
   const vars = ':host{--color-background:#F4F8FC;--color-foreground:#0B2A55;--color-muted-foreground:#5A7391;--color-border:#D6E2EE;--color-primary:#276AA5}' +
-    `.rwl-pin{top:${top}px !important}`;
+    `.rwl-pin{top:${top}px !important}` +
+    /* the details of the product at the front, a little larger than the stock lookbook's */
+    '.rwl-copy{max-width:min(460px,58%)}.rwl-title{font-size:clamp(17px,1.9vw,28px);letter-spacing:.04em}' +
+    '.rwl-blurb{font-size:clamp(12px,1vw,15px);max-width:380px}' +
+    '.rwl-shop{font-size:11px}';
   mount(sec, <Runway />, vars);
   function Runway() {
     const [at, setAt] = useState(0);
-    const g = groups[at] ?? groups[0];
+    const { p, s } = items[at] ?? items[0];
+    const more = range.lookBlurb ?? String(SETTINGS.range.lookBlurb);
     return (
-    <RunwayLookbook
-      looks={looks}
-      chrome={false}
-      height={`calc(100svh - ${top}px)`}
-      title={g.s.key}
-      blurb={[unentity(g.s.desc ?? ''), range.lookBlurb ?? String(SETTINGS.range.lookBlurb)].filter(Boolean).join('. ')}
-      numberLabel={range.lookTitle || 'Series'}
-      onIndexChange={setAt}
-      ctaLabel="Clinical data"
-      loop={false}
-      onShopLook={i => open(groups[i].items[0].name)}
-      onPickProduct={(i, j) => open(groups[i].items[j].name)}
-      ariaLabel="FACERINNA series"
-    />
+      <RunwayLookbook
+        looks={looks}
+        chrome={false}
+        rail={false}
+        height={`calc(100svh - ${top}px)`}
+        title={p.name}
+        blurb={[`${s.key}: ${unentity(s.desc ?? '')}`, p.active, more].filter(Boolean).join(' \u00b7 ')}
+        numberLabel={range.lookTitle || 'No.'}
+        ctaLabel="Clinical data"
+        scrollPerLook={0.28}
+        loop={false}
+        onIndexChange={setAt}
+        onShopLook={i => open(items[i].p.name)}
+        onPickLook={i => open(items[i].p.name)}
+        ariaLabel="FACERINNA products"
+      />
     );
   }
-  // The page above keeps settling (pictures, the fan, the shelf): measure the pinned stretch again when it has.
   const again = () => ScrollTrigger.refresh();
   if (document.readyState === 'complete') setTimeout(again, 300); else addEventListener('load', () => setTimeout(again, 300), { once: true });
   setTimeout(again, 2500);

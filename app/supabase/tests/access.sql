@@ -3,7 +3,7 @@
 -- value; a line starting with FAIL is a hole.
 do $t$
 declare
-  a uuid := gen_random_uuid(); s uuid := gen_random_uuid(); p uuid := gen_random_uuid(); q uuid := gen_random_uuid();
+  a uuid := gen_random_uuid(); s uuid := gen_random_uuid(); p uuid := gen_random_uuid(); q uuid := gen_random_uuid(); g uuid := gen_random_uuid();
   r text := ''; n int; t text; st uuid; e uuid; base int; u uuid;
   det jsonb := '{"full_name":"Test Patient","phone":"0123456789","birth_year":1990,"gender":"female","state":"Selangor","skin_type":"dry","concerns":["dryness"],"pregnant_or_nursing":"no","consent_pdpa":true,"consent_sensitive":true,"consent_photos":true,"consent_publish":true}';
 begin
@@ -212,6 +212,47 @@ begin
   execute 'reset role';
   select count(*) into n from public.fx_audit where action = 'site.save' and target in ('zz_draft','zz_live'); r := r || E'\n' || ('saving a section is audited (want 2): '||n);
   select (public and 'application/pdf' = any(allowed_mime_types) and not ('text/html' = any(allowed_mime_types)))::text into t from storage.buckets where id = 'fx-site'; r := r || E'\n' || ('page pictures bucket is public, pictures and PDFs only (want true): '||t);
+  -- sign-up guards: a guest's agreement is copied into the profile and cannot be changed; only an admin sets the Turnstile key
+  insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_user_meta_data) values
+    (g,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','g@test.invalid',now(),
+     '{"agreed":{"privacy":"2026-12-10T10:00:00Z","cookies":"2026-12-10T10:00:00Z","terms":"2026-12-10T10:00:00Z","lang":"en"}}');
+  perform set_config('request.jwt.claims', json_build_object('sub',g,'role','authenticated')::text, true); execute 'set local role authenticated';
+  perform public.fx_join('Guest G','0111111111',false,null);
+  select (x.agreed ->> 'terms') into t from public.fx_profiles x where x.id = g; r := r || E'\n' || ('a guest''s agreement is in their profile (want 2026-12-10T10:00:00Z): '||coalesce(t,'none'));
+  update public.fx_profiles set agreed = '{"privacy":"x"}', full_name = 'Guest G2' where id = g;
+  select (x.agreed ->> 'terms')||'/'||x.full_name into t from public.fx_profiles x where x.id = g; r := r || E'\n' || ('...and stays when they edit their profile (want 2026-12-10T10:00:00Z/Guest G2): '||coalesce(t,'none'));
+  begin update public.fx_content set value = '"0x4AAAAAAAhacked"' where key = 'auth.turnstile_site_key'; get diagnostics n = row_count;
+    r := r || E'\n' || ('a guest changed the Turnstile key (want 0): '||n); exception when others then r := r || E'\n' || ('ok a guest cannot change the Turnstile key: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin update public.fx_content set value = '"0x4AAAAAAAstaffkey"' where key = 'auth.turnstile_site_key'; r := r || E'\n' || 'FAIL Content staff changed the Turnstile key'; exception when others then r := r || E'\n' || ('ok only an admin sets the Turnstile key: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin update public.fx_content set value = '"<script>"' where key = 'auth.turnstile_site_key'; r := r || E'\n' || 'FAIL a malformed Turnstile key was accepted'; exception when others then r := r || E'\n' || ('ok a malformed key is refused: '||sqlerrm); end;
+  update public.fx_content set value = '"0x4AAAAAAATestSiteKey"' where key = 'auth.turnstile_site_key'; r := r || E'\n' || 'ok an admin sets the Turnstile key';
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  select value #>> '{}' into t from public.fx_content where key = 'auth.turnstile_site_key'; r := r || E'\n' || ('the log in page can read the site key (want 0x4AAAAAAATestSiteKey): '||coalesce(t,'none'));
+  execute 'reset role';
+  -- review fixes: protected settings cannot be renamed onto, removed or hidden; deactivated assignees do not block edits
+  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
+  insert into public.fx_content (key, value, is_public) values ('zz.bad', '"https://evil.example/exec"', true);
+  begin update public.fx_content set key = 'uploads.drive_url' where key = 'zz.bad'; r := r || E'\n' || 'FAIL a row was renamed onto a protected setting'; exception when others then r := r || E'\n' || ('ok no renaming onto a protected setting: '||sqlerrm); end;
+  begin delete from public.fx_content where key = 'auth.turnstile_site_key'; get diagnostics n = row_count; r := r || E'\n' || ('Content staff removed the Turnstile key (want 0): '||n); exception when others then r := r || E'\n' || ('ok the Turnstile key cannot be removed: '||sqlerrm); end;
+  begin update public.fx_content set is_public = false where key = 'auth.turnstile_site_key'; r := r || E'\n' || 'FAIL the Turnstile key was hidden'; exception when others then r := r || E'\n' || ('ok the Turnstile key stays readable: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
+  begin delete from public.fx_content where key = 'uploads.drive_url'; r := r || E'\n' || 'FAIL an admin removed the photograph setting'; exception when others then r := r || E'\n' || ('ok even an admin empties it rather than removing it: '||sqlerrm); end;
+  insert into public.fx_items (kind, title, assignees) values ('project', 'Assigned then deactivated', array[s]) returning id into u;
+  update public.fx_profiles set status = 'disabled' where id = s;
+  update public.fx_items set title = 'Edited after the assignee left' where id = u; get diagnostics n = row_count;
+  r := r || E'\n' || ('a project assigned to someone deactivated can still be edited (want 1): '||n);
+  begin update public.fx_items set assignees = array[a, p] where id = u; r := r || E'\n' || 'FAIL a public user newly assigned'; exception when others then r := r || E'\n' || ('ok a newly added assignee must be staff: '||sqlerrm); end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
+  begin select count(updated_by) into n from public.fx_site; r := r || E'\n' || 'FAIL a visitor read who saved the main page'; exception when insufficient_privilege then r := r || E'\n' || 'ok a visitor cannot see who saved the main page'; end;
+  select count(*) into n from public.fx_site where live and key like 'zz_%'; r := r || E'\n' || ('a visitor still reads live sections (want 1): '||n);
+  execute 'reset role';
   select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('audit rows written: '||n);
   raise exception E'RESULTS (rolled back):%', r;

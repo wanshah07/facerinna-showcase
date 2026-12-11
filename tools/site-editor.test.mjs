@@ -40,13 +40,21 @@ const JWT = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, role: 'aut
 const SESSION = { access_token: JWT, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: USER };
 const site = new Map();   // key -> row
 const writes = [];
+const ITEMS = [1, 2, 3].map(i => ({ id: '00000000-0000-4000-8000-00000000000' + i, kind: 'project', title: `Shelf talker for the clinic counters, round ${i} with a long title to wrap`, status: ['Idea', 'In progress', 'Done'][i - 1],
+  category: 'Marketing', place: '', owner_name: '', summary: 'Print run and placement at the partner clinics.', starts_on: null, ends_on: '2026-12-0' + i, when_note: '',
+  links: [], assignees: [UID], assigned_by: UID, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }));
+let turnstileKey = '';
 async function db(route) {
   const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(body) });
   if (m === 'OPTIONS') return send({});
   if (p === '/auth/v1/user') return send(USER);
+  if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
+  if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
+  if (p === '/rest/v1/fx_items') return send(ITEMS);
+  if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin' }]);
   if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z' }; return send(one ? me : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
   if (p === '/rest/v1/fx_site') {
@@ -98,14 +106,24 @@ chk('range: nineteen products', (await p.textContent('[data-list="products"] leg
 chk('range: seven series', (await p.textContent('[data-list="series"] legend')).includes('(7)'));
 chk('range: the heading as the page has it', await p.inputValue('[data-field="title"]') === 'A complete, layer-able routine');
 await p.click('[data-testid="add-products"]');
-chk('add: a twentieth product, opened for editing', (await p.textContent('[data-list="products"] legend')).includes('(20)') && await p.locator('[data-list="products"] li[data-row="19"] [data-field="name"]').count() === 1);
+chk('add: a twentieth product, opened for editing', (await p.textContent('[data-list="products"] legend')).includes('(20)') && await p.locator('[data-list="products"] [data-editing="19"] [data-field="name"]').count() === 1);
 await p.click('[data-list="products"] li[data-row="19"] button[aria-label^="Remove"]');
 chk('remove: back to nineteen', (await p.textContent('[data-list="products"] legend')).includes('(19)'));
-const firstTwo = () => p.$$eval('[data-list="products"] li > div > button:first-child', bs => bs.slice(0, 2).map(x => x.textContent.replace(/^\d+\./, '').trim()));
+const firstTwo = () => p.$$eval('[data-list="products"] [data-row] [data-name]', bs => bs.slice(0, 2).map(x => x.textContent.trim()));
 const before = await firstTwo();
 await p.click('[data-list="products"] li[data-row="1"] button[aria-label="Move up"]');
 const after = await firstTwo();
 chk('reorder: the second product moves to the top', after[0] === before[1] && after[1] === before[0], { before, after });
+chk('cards: every product shows its picture, which zooms', await p.locator('[data-list="products"] li[data-row] [data-zoom]').count() === 19);
+await p.click('[data-list="products"] li[data-row="2"] [data-zoom]');
+chk('...pressing a picture opens it full screen', await p.locator('[data-testid="zoom"]').isVisible());
+await p.click('[data-testid="zoom"] [aria-label="Zoom in"]');
+chk('...and it zooms in', (await p.textContent('[data-testid="zoom"] [aria-live]')).trim() === '150%');
+await p.keyboard.press('Escape');
+chk('...Escape closes it', await p.locator('[data-testid="zoom"]').count() === 0);
+await p.click('[data-list="products"] [data-view-btn="table"]');
+chk('table: one row per product, with picture, name and series', await p.locator('[data-list="products"] tbody tr').count() === 19 && (await p.textContent('[data-list="products"] thead')).includes('Series'));
+await p.click('[data-list="products"] [data-view-btn="cards"]');
 const asked = dialogs.length;
 await p.click('[data-key="heroes"]');
 chk('leaving a section with unsaved changes asks first', dialogs.length === asked + 1 && /without saving/.test(dialogs.at(-1)), dialogs.at(-1));
@@ -135,8 +153,8 @@ console.log('\nlive: the main page uses it');
 await p.click('[data-key="range"]');
 await p.fill('[data-field="title"]', 'The whole routine');
 await p.click('[data-list="products"] li[data-row="1"] button[aria-label="Move up"]');
-await p.click('[data-list="products"] li[data-row="0"] > div > button:first-child');
-await p.fill('[data-list="products"] li[data-row="0"] [data-field="active"]', 'Test actives line');
+await p.click('[data-list="products"] li[data-row="0"] [data-title]');
+await p.fill('[data-list="products"] [data-editing="0"] [data-field="active"]', 'Test actives line');
 await p.click('[data-testid="site-live"]');
 await until(() => site.get('range')?.live === true);
 chk('saved live', site.get('range')?.live === true);
@@ -185,6 +203,21 @@ await m3.c.close();
 chk('the editor: no errors', errs.length === 0, errs[0]);
 await c.close();
 
+console.log('\nbooth controls inside the portal: the portal sign-in only');
+{
+  const bc = await open('/portal/#/admin/booth', { signedIn: true });
+  const fr = await (async () => { for (let i = 0; i < 60; i++) { const f = bc.p.frames().find(x => x.url().includes('/admin.html')); if (f) return f; await sleep(100); } })();
+  await sleep(2500);
+  const st = fr && await fr.evaluate(() => ({
+    form: getComputedStyle(document.getElementById('loginForm')).display, lead: getComputedStyle(document.getElementById('loginLead')).display,
+    title: document.getElementById('loginTitle').textContent, say: document.getElementById('portalSay').textContent,
+    retry: !document.getElementById('portalRetryRow').hidden }));
+  chk('no e-mail code form', st && st.form === 'none' && st.lead === 'none', st);
+  chk('titled Booth controls, not Sign in', st && st.title === 'Booth controls', st);
+  chk('the script not answering is explained, with Try again', st && /did not answer/.test(st.say) && st.retry, st);
+  await bc.c.close();
+}
+
 console.log('\nthe log in page, on a desk (its sliding frame once collapsed to nothing there)');
 {
   const l = await open('/portal/#/login');
@@ -194,7 +227,69 @@ console.log('\nthe log in page, on a desk (its sliding frame once collapsed to n
   chk('...with the e-mail field on screen', await l.p.locator('#li-email').isVisible());
   await l.p.click('.asw-left .asw-ghost'); await sleep(2400);
   chk('sign up slides in, the address follows', await l.p.locator('#su-email').isVisible() && await l.p.evaluate(() => location.hash.startsWith('#/signup')));
+  chk('the first choice reads "Guest"', (await l.p.textContent('label:has(input[value="public"])')).trim() === 'Guest');
+  chk('a guest must tick the privacy notice, cookie notice and terms', await l.p.locator('[data-testid="legal"] input[type="checkbox"]').count() === 3);
+  const btn = l.p.locator('form[aria-labelledby="su-title"] button.btn');
+  chk('...the button waits until they are ticked', await btn.isDisabled());
+  chk('...each one links to its page', (await l.p.$$eval('[data-testid="legal"] a', as => as.map(a => new URL(a.href).pathname))).join() === '/privacy.html,/cookies.html,/terms.html');
+  await l.p.fill('#su-name', 'Test Guest'); await l.p.fill('#su-phone', '0123456789'); await l.p.fill('#su-email', 'guest@test.invalid');
+  for (const x of await l.p.$$('[data-testid="legal"] input')) await x.check();
+  chk('...and is ready once they are', !(await btn.isDisabled()));
+  for (const weak of ['abcdefgh', 'abcd1234', 'abc!@#$%', 'Ab1!']) {
+    await l.p.fill('#su-pass', weak); await btn.click(); await sleep(200);
+    chk(`a weak password is refused before anything is sent: ${weak}`, /letter, a number and a special/.test(await l.p.textContent('form[aria-labelledby="su-title"]')) && !writes.some(w => w[0] === 'signup'));
+  }
+  await l.p.click('input[value="staff"]');
+  chk('staff do not get the guest ticks', await l.p.locator('[data-testid="legal"]').count() === 0);
+  chk('no person check is shown while no site key is set', await l.p.locator('[data-testid="turnstile"]').count() === 0);
   await l.c.close();
+}
+{
+  turnstileKey = '0x4AAAAAAATestKeyForTheTest';
+  const l = await open('/portal/#/signup');
+  await sleep(1500);
+  chk('with a site key, the person check is on the sign up form', await l.p.locator('[data-testid="turnstile"]').count() === 1);
+  await l.c.close();
+  turnstileKey = '';
+}
+
+console.log('\nreview fixes on the main page');
+{
+  const PREV = JSON.stringify({
+    hero: { style: 'classic', fit: 'cover', slides: [{ img: 'hero-banner.webp', alt: 'one' }, { img: 'https://a.test/onmouseover=window.pwned=1//', alt: 'two' }, { img: 'docs/slide-3.webp', alt: 'three' }] },
+    range: { hidden: true },
+  });
+  const m = await open('/?site-preview', { init: v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} } });
+  await m.p.addInitScript(() => {});
+  await m.c.addInitScript(v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} }, PREV);
+  await m.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await sleep(1500);
+  const r = await m.p.evaluate(() => ({
+    attrs: [...document.querySelectorAll('#heroShow *')].some(e => [...e.attributes].some(a => /^on/i.test(a.name))),
+    pwned: !!window.pwned,
+    fills: [...document.querySelectorAll('#heroShow .slide-fill')].map(f => f.style.backgroundImage),
+    seriesShown: [...document.querySelectorAll('.series-slide')].filter(x => !x.hidden).length,
+    run: !!document.getElementById('seriesRun'),
+    rangeLink: [...document.querySelectorAll('a[href="#range"]')].some(a => getComputedStyle(a).display !== 'none'),
+  }));
+  chk('a picture address never becomes an attribute (no injected handler)', !r.attrs && !r.pwned, r);
+  chk('a cover slide shows its picture', r.fills.some(f => f.includes('docs/slide-3.webp')), r.fills);
+  chk('the range taken off the page takes its series grids and runway with it', r.seriesShown === 0 && !r.run, r);
+  chk('...and the links to it', !r.rangeLink, r);
+  await m.c.close();
+}
+
+console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');
+for (const [tag, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 1440, 900], ['tv', 1920, 1080]]) {
+  for (const [page, signedIn] of [['/portal/#/login', false], ['/portal/#/signup', false], ['/portal/#/admin/site', true], ['/portal/#/work/projects', true], ['/portal/#/account', true], ['/portal/#/admin/content', true]]) {
+    const v = await open(page, { signedIn });
+    await v.p.setViewportSize({ width: w, height: h });
+    await sleep(1300);
+    const o = await v.p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    chk(`${tag} ${page.split('#')[1]}: no sideways scroll`, o <= 1, o);
+    if (page.includes('work/projects')) chk(`${tag}: projects show as ${w <= 640 ? 'cards on a phone' : 'a table on a bigger screen'}`, await v.p.locator(w <= 640 ? '[data-testid="work-cards"]' : 'table').count() === 1);
+    if (v.errs.length) chk(`${tag} ${page}: no errors`, false, v.errs[0]);
+    await v.c.close();
+  }
 }
 
 await b.close(); srv.close();
