@@ -4,6 +4,7 @@ import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
+import Feedback from '../components/Feedback';
 
 const blank = { code: '', title: '', summary: '', details: '' };
 
@@ -21,9 +22,9 @@ function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void 
   return (
     <form onSubmit={save} className="card grid gap-3 p-4 sm:grid-cols-[130px_1fr]">
       <div><label className="label" htmlFor="st-code">Ticket code</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">2 to 6 letters. Tickets read {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
-      <div><label className="label" htmlFor="st-title">Title</label><input id="st-title" className="field" required minLength={3} maxLength={160} value={f.title} onChange={set('title')} /></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">One-line summary</label><input id="st-sum" className="field" maxLength={300} value={f.summary} onChange={set('summary')} /></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-det">What taking part involves</label><textarea id="st-det" className="field" rows={4} maxLength={4000} value={f.details} onChange={set('details')} /></div>
+      <div><label className="label" htmlFor="st-title">Title</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder="e.g. Ceramide B5 Moisturiser, four-week use study" value={f.title} onChange={set('title')} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">One-line summary</label><input id="st-sum" className="field" maxLength={300} placeholder="e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels" value={f.summary} onChange={set('summary')} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-det">What taking part involves</label><textarea id="st-det" className="field" rows={4} maxLength={4000} placeholder={"e.g. Who can join (age, skin type).\nWhat to do each day and for how long.\nWhat to send us: a photo before, at week 2 and at week 4, and a short note each week.\nWho to contact with a question."} value={f.details} onChange={set('details')} /></div>
       {err && <div className="sm:col-span-2"><Note tone="error">{err}</Note></div>}
       <div className="flex gap-2 sm:col-span-2"><button className="btn" disabled={busy}>{study ? 'Save changes' : 'Add as a draft'}</button><button type="button" className="btn-ghost" onClick={onDone}>Cancel</button></div>
     </form>
@@ -68,13 +69,14 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
         </dl>
         <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{showNotice ? 'Hide' : 'Show'} the notice this patient signed</button>
         {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}
+        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">Feedback from the patient</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">Photos and results from the patient</h3><Uploads enrolmentId={e.id} canAdd={false} /></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
           <div><label className="label" htmlFor="pt-status">Status</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
               {ENROL_STATUSES.map(s => <option key={s} value={s}>{s === 'withdrawn' && e.status !== 'withdrawn' ? 'withdrawn (the patient asked)' : s}</option>)}
             </select></div>
-          <div><label className="label" htmlFor="pt-note">Staff note (the patient never sees this)</label><textarea id="pt-note" className="field" rows={3} maxLength={2000} value={note} onChange={ev => setNote(ev.target.value)} /></div>
+          <div><label className="label" htmlFor="pt-note">Staff note (the patient never sees this)</label><textarea id="pt-note" className="field" rows={3} maxLength={2000} placeholder="e.g. Called on 3 Dec, starts on Monday. Sample posted." value={note} onChange={ev => setNote(ev.target.value)} /></div>
         </div>
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">This patient withdrew their consent. Their data must not be used for the study any more.</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
@@ -164,6 +166,16 @@ export default function Studies() {
           {!editing && <button type="button" className="btn !py-2" onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden />New study</button>}</div>
         {editing && <div className="mb-3"><StudyForm study={editing === 'new' ? null : editing} onDone={() => { setEditing(null); loadStudies(); }} /></div>}
         {!studies && !err && <Spinner label="Loading studies" />}
+        <details className="mb-3 rounded-xl border border-line bg-white p-3 text-sm" data-testid="study-how">
+          <summary className="cursor-pointer font-semibold text-brand-deep">How to invite patients, and what they can see</summary>
+          <ol className="mt-2 grid list-decimal gap-1 pl-5 text-ink-soft">
+            <li>Add the study with <b>New study</b>. It starts as a draft that nobody outside staff can see.</li>
+            <li>Press <b>Open to invited patients</b> when it is ready.</li>
+            <li>Under the study, open <b>Invited patients</b>, type each patient's e-mail address and press <b>Invite</b>.</li>
+            <li>Tell the patient to sign up in the portal as a Guest with that same e-mail address. After they confirm it and log in, they see this study, fill in the form and get a ticket.</li>
+          </ol>
+          <p className="mt-2 text-ink-soft">A patient sees only the study they were invited to and their own ticket. Under <b>My tickets</b> they can add, change and remove their feedback, and add or remove their photos. They cannot see any other patient, ticket, photo or note, and they see nothing of the workspace or admin. Someone who was not invited sees no case study at all.</p>
+        </details>
         {studies && studies.length === 0 && !editing && <Empty>No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.</Empty>}
         <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
           {studies?.map(s => (

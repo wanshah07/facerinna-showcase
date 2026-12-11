@@ -91,7 +91,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     <form onSubmit={login} className="space-y-3" aria-labelledby="li-title">
       {brand}
       <h2 id="li-title" className="mb-2 text-center font-display text-3xl font-semibold">{t('login')}</h2>
-      <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className={fld} type="email" autoComplete="email" required value={li.email} onChange={e => setLi(v => ({ ...v, email: e.target.value }))} /></div>
+      <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={li.email} onChange={e => setLi(v => ({ ...v, email: e.target.value }))} /></div>
       <div><label className="label" htmlFor="li-pass">{t('password')}</label><input id="li-pass" className={fld} type="password" autoComplete="current-password" required value={li.password} onChange={e => setLi(v => ({ ...v, password: e.target.value }))} /></div>
       {siteKey && mode === 'in' && <Turnstile siteKey={siteKey} onToken={setLiToken} resetKey={liReset} lang={lang} />}
       {liErr && <Note tone="error">{liErr}</Note>}
@@ -110,10 +110,10 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       {brand}
       <h2 id="su-title" className="mb-1 text-center font-display text-3xl font-semibold">{t('signup')}</h2>
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
-        <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
+        <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" placeholder={lang === 'ms' ? 'cth. Nur Aisyah' : 'e.g. Nur Aisyah'} required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
+        <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" placeholder="012-345 6789" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
       </div>
-      <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" required value={f.email} onChange={set('email')} /></div>
+      <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={f.email} onChange={set('email')} /></div>
       <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
       <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : 'Choose your avatar'}</span>
         <AvatarPicker value={f.avatar} onChange={v => { setPhoto(null); setF(x => ({ ...x, avatar: v })); }} size={30} photo={photo}
@@ -142,7 +142,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
           ))}
         </fieldset>
       )}
-      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
+      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : 'e.g. Marketing team, joined in January'} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
       {siteKey && mode === 'up' && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
       {err && <Note tone="error">{err}</Note>}
       <button className="btn mt-1 min-h-[44px] w-full shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>
