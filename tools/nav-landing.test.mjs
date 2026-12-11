@@ -65,6 +65,8 @@ async function screen([name, w, h, mobile, dsf, orders]) {
     await reveal();
     const shown = await p.evaluate(h => { const a = document.querySelector('#navLinks a[href="' + h + '"]'); if (!a) return false; const r = a.getBoundingClientRect(); return getComputedStyle(a).display !== 'none' && r.width > 0; }, href);
     if (!shown) return { href, state: 'not shown' };
+    /* on a wide screen the section links sit in the header's hover menus: open the menu with the pointer first */
+    if (!mobile && await p.locator('.nav-grp:has(a[href="' + href + '"]) .nav-grp-btn').isVisible().catch(() => false)) { await p.hover('.nav-grp:has(a[href="' + href + '"])'); await sleep(350); }
     await (mobile ? p.tap('#navLinks a[href="' + href + '"]') : p.click('#navLinks a[href="' + href + '"]'));
     const read = () => p.evaluate(h => { const el = document.querySelector(h), r = el.getBoundingClientRect();
       const secs = [...document.querySelectorAll('section[id]')].filter(s => s.offsetHeight > 0), prev = secs[secs.indexOf(el) - 1];

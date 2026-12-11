@@ -49,6 +49,7 @@ let welcomeOn = false;
 let joinOn = false;
 let notes = [];
 let askedFor = false;
+let marks = [], stopAt = null;
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
@@ -92,9 +93,10 @@ async function db(route) {
   if (p === '/rest/v1/rpc/fx_ask_access') { askedFor = true; writes.push(['ask', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_study_requests') return send(m === 'GET' ? [{ user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-10T00:00:00Z' }] : []);
   if (p === '/rest/v1/rpc/fx_grant_access') { writes.push(['grant', JSON.parse(req.postData() || '{}')]); return send(true); }
-  if (p === '/rest/v1/fx_studies') return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', details: '', status: 'open', created_at: '2026-01-01T00:00:00Z' }]);
+  if (p === '/rest/v1/fx_studies') { if (m === 'PATCH') { writes.push(['study', JSON.parse(req.postData() || '{}')]); return send([]); } return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', details: '', status: 'open', created_at: '2026-01-01T00:00:00Z',
+    objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]); }
   if (p === '/rest/v1/fx_study_access') { if (m === 'POST') { writes.push(['invite', JSON.parse(req.postData() || '[]')]); return send([], 201); } return send([]); }
-  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z' }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z', objective: 'To see whether dryness falls.', duration: '28 days', methodology: '', ethics: 'Not applicable: in-use test.', sponsors: 'FACERINNA with Clinic A', assessors: '', products: 'Test cream', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]);
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
@@ -104,7 +106,16 @@ async function db(route) {
     if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); notes = notes.filter(x => x.id !== id); writes.push(['fb-remove', id]); return send([]); }
     return send(notes);
   }
-  if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send([{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1' }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send([{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1',
+    visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt }]);
+  if (p === '/rest/v1/rpc/fx_stop_intent') { const b = JSON.parse(req.postData() || '{}'); stopAt = b.p_on ? '2026-12-11T00:00:00Z' : null; writes.push(['stop', b]); return send(true); }
+  if (p === '/rest/v1/fx_assessments') {
+    if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); marks = marks.filter(x => !(x.visit === b.visit && x.instrument === b.instrument && x.rater === b.rater)); marks.push({ id: 'a' + (marks.length + 1), updated_at: '2026-12-11T00:00:00Z', ...b }); writes.push(['assess', b]); return send([], 201); }
+    return send(marks);
+  }
+  if (p === '/rest/v1/fx_enrolments' && m === 'GET') return send([{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', user_id: 'u9', full_name: 'Test Patient', email: 'patient@test.invalid', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
+    skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
+    consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01' }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
@@ -711,6 +722,64 @@ console.log('\naudit fixes: logging out leaves no booth session; the events tab'
   await o.c.close();
   const src = fs.readFileSync(new URL('../events/index.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../app/src/home/events.ts', import.meta.url), 'utf8');
   chk('the events pages ask for the tab that holds the events', (src.match(/321239974/g) || []).length === 2 && !/GID *= *["\']0["\']/.test(src));
+}
+
+console.log('\nthe study as a small clinical study: protocol, visits, graded forms, the notice of stopping');
+{
+  joinOn = true; marks = []; stopAt = null;
+  const t = await open('/portal/#/my', { signedIn: true });
+  await until(() => t.p.locator('[data-testid="visits"] button').count().then(n => n === 3));
+  const vis = await t.p.$$eval('[data-testid="visits"] button', b => b.map(x => x.dataset.visit + ':' + x.dataset.state + ':' + (x.getAttribute('aria-current') || '')));
+  chk('the ticket shows the study\'s visits in order, opened on the one that is due', vis.join() === '0:due:step,14:later:,28:later:' || /^0:due:,/.test(vis.join()) === false && vis.length === 3, vis);
+  const mine = await t.p.$$eval('[data-testid="assessments"] [data-form]', l => l.map(x => x.dataset.form + ':' + x.dataset.rater + ':' + !!x.querySelector('button.btn')));
+  chk('a patient can fill in the patient forms and only read the assessor\'s', mine.join() === 'itch_nrs:patient:true,mmasi:assessor:false,reaction:patient:true', mine);
+  await t.p.click('[data-form="itch_nrs"] button.btn'); await t.p.click('[data-form="itch_nrs"] [role="radio"][data-value="7"]'); await t.p.click('[data-form="itch_nrs"] form button.btn');
+  await until(() => writes.some(w => w[0] === 'assess'));
+  const a1 = (writes.find(w => w[0] === 'assess') || [])[1];
+  chk('an itch of 7 at Day 0 is saved with its score, as the patient\'s', a1 && a1.visit === 0 && a1.instrument === 'itch_nrs' && a1.rater === 'patient' && a1.total === 7 && a1.scores.itch === 7, a1);
+  await until(() => t.p.locator('[data-form="itch_nrs"] [data-result]').count().then(n => n > 0));
+  chk('...and shows with its published band', /7/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')) && /Severe/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')));
+  chk('photographs can be filed under a visit', await t.p.locator('[data-testid="upload-visit"] option').count() === 4);
+  t.p.once('dialog', d => d.accept('Too busy'));
+  await t.p.click('[data-testid="stop-ask"]'); await until(() => writes.some(w => w[0] === 'stop'));
+  const st = (writes.find(w => w[0] === 'stop') || [])[1];
+  chk('"I am thinking of stopping" tells the team, with the reason, without withdrawing', st && st.p_on === true && st.p_note === 'Too busy' && st.p_enrolment === 'en1', st);
+  await until(() => t.p.locator('[data-testid="stop-said"]').count().then(n => n > 0));
+  chk('...and can be taken back', await t.p.locator('[data-testid="stop-said"] button').count() === 1);
+  if (process.env.SHOTS) await t.p.screenshot({ path: process.env.SHOTS + 'visits.png', fullPage: true });
+  chk('no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close();
+
+  const c = await open('/portal/#/case-studies', { signedIn: true });
+  await until(() => c.p.locator('[data-study="FXA"]').count().then(n => n > 0)); await c.p.click('[data-study="FXA"]');
+  await until(() => c.p.locator('[data-testid="study-protocol"]').count().then(n => n > 0));
+  const pr = await c.p.textContent('[data-testid="study-protocol"]');
+  chk('someone with access reads the objective, product, duration, visits, ethics and sponsor', /dryness falls/.test(pr) && /Test cream/.test(pr) && /28 days/.test(pr) && /Day 0, Day 14, Day 28/.test(pr) && /Not applicable/.test(pr) && /Clinic A/.test(pr), pr);
+  await c.c.close(); joinOn = false;
+
+  const a = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  chk('the patient list marks who may stop', /may stop/.test(await a.p.textContent('tbody tr')));
+  await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="patient-visits"] [data-form]').count().then(n => n > 0));
+  chk('the patient\'s record shows the notice of stopping and its reason', /Too busy this month/.test(await a.p.textContent('[data-testid="stop-notice"]')));
+  const forms = await a.p.$$eval('[data-testid="patient-visits"] [data-form]', l => l.map(x => x.dataset.form + ':' + !!x.querySelector('button.btn')));
+  chk('the assessor fills in the assessor forms and only reads the patient\'s', forms.join() === 'itch_nrs:false,mmasi:true,reaction:false', forms);
+  await a.p.click('[data-form="mmasi"] button.btn');
+  for (const [k, v] of [['f_a', '3'], ['f_d', '2'], ['rm_a', '2'], ['rm_d', '2'], ['lm_a', '2'], ['lm_d', '1'], ['c_a', '1'], ['c_d', '1']]) await a.p.selectOption('#as-mmasi-' + k, v);
+  chk('mMASI is worked out as the form is filled in: 0.3x3x2 + 0.3x2x2 + 0.3x2x1 + 0.1x1x1 = 3.7', /3\.7/.test(await a.p.textContent('[data-testid="form-total"]')), await a.p.textContent('[data-testid="form-total"]'));
+  await a.p.click('[data-form="mmasi"] form button.btn'); await until(() => writes.filter(w => w[0] === 'assess').length === 2);
+  const a2 = writes.filter(w => w[0] === 'assess')[1][1];
+  chk('...and saved as the assessor\'s, under that visit', a2.rater === 'assessor' && a2.instrument === 'mmasi' && a2.total === 3.7 && a2.visit === 0, a2);
+  await a.p.keyboard.press('Escape'); await a.p.click('[role="dialog"] button:has-text("Close")').catch(() => {}); await sleep(300);
+  await a.p.click('button:has-text("Edit")'); await until(() => a.p.locator('#st-obj').count().then(n => n > 0));
+  await a.p.fill('#st-obj', 'To measure dryness.'); await a.p.fill('#st-vis', '0, 7, 14'); await a.p.fill('#st-eth', 'Ref 123'); await a.p.fill('#st-spon', 'Clinic A, UKM'); await a.p.fill('#st-ass', 'Dr Test'); await a.p.fill('#st-prod', 'Test cream');
+  await a.p.check('[data-testid="study-forms"] input[data-form="iga"]');
+  chk('a study has boxes for objective, product, duration, visits, methodology, ethics, sponsor, assessors, and attachments', await a.p.locator('#st-meth, #st-dur, [data-testid="study-files"]').count() === 3);
+  await a.p.click('form button.btn:has-text("Save changes")'); await until(() => writes.some(w => w[0] === 'study'));
+  const sv = (writes.find(w => w[0] === 'study') || [])[1];
+  chk('saving keeps them, the visits as days and the ticked forms', sv && sv.objective === 'To measure dryness.' && sv.visits.join() === '0,7,14' && sv.instruments.includes('iga') && sv.ethics === 'Ref 123' && sv.sponsors === 'Clinic A, UKM' && sv.assessors === 'Dr Test', sv);
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
 }
 
 console.log('\nhide and unhide; series buttons on the runway');
