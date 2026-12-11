@@ -91,6 +91,10 @@ export type RunwayLookbookProps = {
   onPickProduct?: (look: number, piece: number) => void
   /** Called when the look at the front is pressed (the others step forward when pressed). */
   onPickLook?: (index: number) => void
+  /** Extra controls drawn over the stage (for example buttons that jump to a group of looks). */
+  overlay?: React.ReactNode
+  /** Filled with a function that brings look `i` to the front. */
+  goRef?: React.MutableRefObject<((i: number) => void) | null>
   /** The word before the number, bottom left ("Look"). */
   numberLabel?: string
   onIndexChange?: (index: number) => void
@@ -343,6 +347,8 @@ export default function RunwayLookbook({
   onPickProduct,
   numberLabel = "Look",
   onPickLook,
+  overlay,
+  goRef,
   onIndexChange,
   ariaLabel = "Runway lookbook",
   className = "",
@@ -505,6 +511,7 @@ export default function RunwayLookbook({
     window.scrollTo({ top, behavior: reduced ? "auto" : "smooth" })
   }
 
+  if (goRef) goRef.current = bringForward
   const number = String(firstNumber + index)
   const look = looks[index]
   return (
@@ -594,6 +601,7 @@ export default function RunwayLookbook({
                 />
               </div>
             ))}
+            {overlay}
             <div className="rwl-foot">
               <p className="rwl-look rwl-cap" aria-hidden="true">
                 <span>{numberLabel}</span>

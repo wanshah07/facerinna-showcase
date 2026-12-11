@@ -113,7 +113,7 @@ export default function Work({ kind }: { kind: Kind }) {
           </div>
         </div>
         {shown.length === 0 ? <Empty>{all.length ? 'Nothing matches.' : `Nothing here yet. Use "Add ${cfg.one}".`}</Empty> : view === 'cards' ? (
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="work-cards">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2000px]:grid-cols-5" data-testid="work-cards">
             {shown.map(r => {
               const date = cfg.dates === 'none' ? '' : (cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r));
               const who = kind === 'project' ? (r.assignees.length ? names(r.assignees, dir) : '') : r.owner_name;

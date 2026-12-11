@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ExternalLink, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
 import { ZoomThumb } from '../components/ui/zoom';
 import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
@@ -235,6 +235,9 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
   const title = (row: SiteData) => String(row[f.title] || '(untitled)');
   const tools = (i: number) => (
     <div className="flex items-center gap-0.5">
+      <button type="button" className={`rounded-lg p-1.5 hover:bg-page ${value[i].off === true ? 'text-amber-700' : ''}`} aria-pressed={value[i].off === true} data-hide
+        aria-label={value[i].off === true ? `Show ${title(value[i])} on the page` : `Hide ${title(value[i])} from the page`} title={value[i].off === true ? 'Hidden from the page: press to show' : 'Hide from the page'}
+        onClick={() => onChange(value.map((r, k) => (k === i ? { ...r, off: r.off !== true } : r)))}>{value[i].off === true ? <EyeOff size={16} /> : <Eye size={16} />}</button>
       <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp size={16} /></button>
       <button type="button" className="rounded-lg p-1.5 hover:bg-page disabled:opacity-30" aria-label="Move down" disabled={i === value.length - 1} onClick={() => move(i, 1)}><ArrowDown size={16} /></button>
       <button type="button" className="rounded-lg p-1.5 text-rose-700 hover:bg-rose-50" aria-label={`Remove ${title(value[i])}`} onClick={() => remove(i)}><Trash2 size={16} /></button>
@@ -246,7 +249,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
   return (
     <fieldset className="grid gap-2" data-list={f.k} data-view={view}>
       <legend className="label flex w-full items-center justify-between gap-2">
-        <span>{f.label} <span className="font-normal text-ink-mute">({value.length})</span></span>
+        <span>{f.label} <span className="font-normal text-ink-mute">({value.length}){value.some(r => r.off === true) ? `, ${value.filter(r => r.off === true).length} hidden` : ''}</span></span>
       </legend>
       <div className="-mt-1 flex justify-end">
         <div className="inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={`Show ${f.label.toLowerCase()} as`}>
@@ -258,9 +261,9 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
       </div>
       {value.length === 0 && <p className="text-sm text-ink-mute">None yet.</p>}
       {value.length > 0 && view === 'cards' && (
-        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {value.map((row, i) => (
-            <li key={i} data-row={i} className={`flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 ${open === i ? 'border-brand bg-brand-soft/30' : 'border-line bg-white'}`}>
+            <li key={i} data-row={i} data-off={row.off === true ? '' : undefined} className={`flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 ${row.off === true ? 'opacity-55' : ''} ${open === i ? 'border-brand bg-brand-soft/30' : 'border-line bg-white'}`}>
               <div className="flex min-w-0 items-start gap-2.5">
                 {pic(row, 'h-16 w-16')}
                 <button type="button" data-title className="min-w-0 flex-1 rounded-lg text-left hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>
@@ -285,7 +288,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
               {glance.map(g => <th key={g.k} className="px-2 py-2">{g.label.split(' (')[0]}</th>)}<th className="px-2 py-2"><span className="sr-only">Actions</span></th>
             </tr></thead>
             <tbody>{value.map((row, i) => (
-              <tr key={i} data-row={i} className={`border-b border-line/70 last:border-0 ${open === i ? 'bg-brand-soft/30' : ''}`}>
+              <tr key={i} data-row={i} data-off={row.off === true ? '' : undefined} className={`border-b border-line/70 last:border-0 ${row.off === true ? 'opacity-55' : ''} ${open === i ? 'bg-brand-soft/30' : ''}`}>
                 <td className="px-2 py-1.5 text-ink-mute">{i + 1}</td>
                 {picKey && <td className="px-2 py-1.5">{pic(row, 'h-11 w-11')}</td>}
                 <td className="max-w-[260px] px-2 py-1.5"><button type="button" data-title className="line-clamp-2 text-left font-semibold hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>{title(row)}</button></td>
