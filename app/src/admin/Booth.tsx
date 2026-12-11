@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { ExternalLink } from 'lucide-react';
+import { Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../auth/AuthProvider';
+import { Note, Page } from '../components/ui';
 
-/** The booth controls (games and gifts, sections of the main page, QR codes and posters, tournament, visitors,
-    documents) inside the admin. The booth page asks for the portal's sign-in when it opens, and is answered
-    here, so there is no second sign-in. Only the same site is ever answered. */
-export default function Booth() {
+/** The booth page inside the portal. It asks for the portal's sign-in when it opens and is answered here, so
+    there is no second sign-in; the booth script then opens only what Members allows this person. Only the
+    same site is ever answered. `part` chooses the face: the booth itself, or the page lock and sections that
+    belong with the main page. */
+export function BoothFrame({ part, title }: { part: 'booth' | 'page'; title: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     const onMsg = async (e: MessageEvent) => {
@@ -17,13 +21,36 @@ export default function Booth() {
     addEventListener('message', onMsg);
     return () => removeEventListener('message', onMsg);
   }, []);
+  return <iframe ref={frame} title={title} src={part === 'page' ? '/admin.html?part=page' : '/admin.html'} data-part={part}
+    className="h-[calc(100vh-190px)] min-h-[560px] w-full rounded-2xl border border-line bg-white shadow-card" />;
+}
+
+/** Booth controls for staff and admins: games and gifts, the counter, QR codes and posters, documents, visitors. */
+export default function Booth() {
+  const { hasBooth } = useAuth();
+  if (!hasBooth) return <Note>No booth area is ticked for you yet. An admin ticks it under Members.</Note>;
   return (
     <div className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
-        <span>Games, gifts, sections, QR codes, posters, tournament and visitors.</span>
+        <span>Games, gifts, the counter, QR codes, posters, documents and visitors. The page lock and the sections are under Main page.</span>
         <a href="/admin.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand-deep hover:underline">Open in its own tab<ExternalLink className="h-4 w-4" aria-hidden /></a>
       </div>
-      <iframe ref={frame} title="Booth controls" src="/admin.html" className="h-[calc(100vh-190px)] min-h-[560px] w-full rounded-2xl border border-line bg-white shadow-card" />
+      <BoothFrame part="booth" title="Booth controls" />
     </div>
+  );
+}
+
+/** The same, for booth crew: people given the counter or the games and nothing else in the portal. */
+export function BoothCrew() {
+  const { hasBooth, isStaff } = useAuth();
+  if (isStaff) return <Navigate to="/admin/booth" replace />;
+  if (!hasBooth) return <Navigate to="/" replace />;
+  return (
+    <Page title="Booth" eyebrow="FACERINNA" wide>
+      <div className="grid grid-cols-1 gap-3">
+        <p className="text-sm text-ink-soft">What an admin has ticked for you. For the gift counter, <a href="/scan.html" className="font-semibold text-brand-deep underline">open the counter screen</a> on the phone that hands out the gifts.</p>
+        <BoothFrame part="booth" title="Booth" />
+      </div>
+    </Page>
   );
 }

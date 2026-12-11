@@ -2,15 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { AREAS, type Area, type Profile, type Role } from '../lib/types';
+import { AREAS, BOOTH_AREAS, type Area, type Profile, type Role } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 
-interface Invite { email: string; role: 'admin' | 'staff'; areas: Area[]; created_at: string }
+interface Invite { email: string; role: 'admin' | 'staff' | 'booth'; areas: Area[]; created_at: string }
 
-function AreaTicks({ value, onChange, disabled }: { value: Area[]; onChange: (v: Area[]) => void; disabled?: boolean }) {
+function AreaTicks({ value, onChange, disabled, boothOnly }: { value: Area[]; onChange: (v: Area[]) => void; disabled?: boolean; boothOnly?: boolean }) {
   return (
     <div className="flex flex-wrap gap-2">
-      {AREAS.map(a => { const on = value.includes(a.key); return (
+      {AREAS.filter(a => !boothOnly || BOOTH_AREAS.includes(a.key)).map(a => { const on = value.includes(a.key); return (
         <label key={a.key} title={a.note} className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-bold ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'} ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
           <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => onChange(on ? value.filter(x => x !== a.key) : [...value, a.key])} />{a.label}
         </label>); })}
@@ -24,7 +24,7 @@ function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }
   const dirty = role !== p.role || status !== p.status || areas.slice().sort().join() !== p.areas.slice().sort().join();
   async function save() {
     setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_profiles').update({ role, status, areas: role === 'staff' ? areas : [] }).eq('id', p.id);
+    const { error } = await supabase.from('fx_profiles').update({ role, status, areas: role === 'staff' ? areas : role === 'booth' ? areas.filter(a => BOOTH_AREAS.includes(a)) : [] }).eq('id', p.id);
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
@@ -40,9 +40,9 @@ function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[190px_minmax(0,1fr)_150px_auto] sm:items-center [&>*]:min-w-0">
         <select className="field !py-2" aria-label={`Category of ${p.email}`} value={role} onChange={e => setRole(e.target.value as Role)}>
-          <option value="public">Public user</option><option value="staff">FACERINNA staff</option><option value="admin">Admin</option>
+          <option value="public">Public user</option><option value="booth">Booth crew</option><option value="staff">FACERINNA staff</option><option value="admin">Admin</option>
         </select>
-        <div>{role === 'staff' ? <AreaTicks value={areas} onChange={setAreas} /> : <span className="text-sm text-ink-mute">{role === 'admin' ? 'Everything, including Members' : 'Own tickets only'}</span>}</div>
+        <div>{role === 'staff' || role === 'booth' ? <><AreaTicks value={areas} onChange={setAreas} boothOnly={role === 'booth'} />{role === 'booth' && <span className="mt-1 block text-xs text-ink-mute">Booth only: no workspace, no admin, no main page editor.</span>}</> : <span className="text-sm text-ink-mute">{role === 'admin' ? 'Everything, including Members and the booth' : 'Own tickets only'}</span>}</div>
         <select className="field !py-2" aria-label={`Status of ${p.email}`} value={status} onChange={e => setStatus(e.target.value as 'active' | 'disabled')}>
           <option value="active">Active</option><option value="disabled">Switched off</option>
         </select>
@@ -57,7 +57,7 @@ export default function Members() {
   const { profile } = useAuth();
   const [rows, setRows] = useState<Profile[] | null>(null); const [invites, setInvites] = useState<Invite[]>([]);
   const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Role | 'asking'>('all');
-  const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff', areas: ['case_studies'] as Area[] }); const [invBusy, setInvBusy] = useState(false);
+  const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: ['case_studies'] as Area[] }); const [invBusy, setInvBusy] = useState(false);
 
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([
@@ -74,7 +74,7 @@ export default function Members() {
     const email = inv.email.trim().toLowerCase();
     if ((rows ?? []).some(p => (p.email ?? '').toLowerCase() === email)) { setErr('That person already has an account. Change their category in the list below.'); setQ(email); return; }
     setInvBusy(true);
-    const { error } = await supabase.from('fx_invites').upsert({ email: inv.email.trim().toLowerCase(), role: inv.role, areas: inv.role === 'staff' ? inv.areas : [], invited_by: profile?.id });
+    const { error } = await supabase.from('fx_invites').upsert({ email: inv.email.trim().toLowerCase(), role: inv.role, areas: inv.role === 'staff' ? inv.areas : inv.role === 'booth' ? inv.areas.filter(a => BOOTH_AREAS.includes(a)) : [], invited_by: profile?.id });
     setInvBusy(false);
     if (error) setErr(message(error)); else { setInv(v => ({ ...v, email: '' })); load(); }
   }
@@ -91,9 +91,9 @@ export default function Members() {
         <p className="mb-3 text-sm text-ink-soft">Name an e-mail address. When that person signs up and confirms the address, they are staff or admin straight away.</p>
         <form onSubmit={invite} className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto] sm:items-center [&>*]:min-w-0">
           <input className="field !py-2" type="email" required placeholder="name@company.com" aria-label="E-mail to invite" value={inv.email} onChange={e => setInv(v => ({ ...v, email: e.target.value }))} />
-          <select className="field !py-2" aria-label="Invite as" value={inv.role} onChange={e => setInv(v => ({ ...v, role: e.target.value as 'admin' | 'staff' }))}><option value="staff">FACERINNA staff</option><option value="admin">Admin</option></select>
+          <select className="field !py-2" aria-label="Invite as" value={inv.role} onChange={e => setInv(v => ({ ...v, role: e.target.value as 'admin' | 'staff' | 'booth' }))}><option value="staff">FACERINNA staff</option><option value="booth">Booth crew</option><option value="admin">Admin</option></select>
           <button className="btn !py-2" disabled={invBusy}>Add</button>
-          {inv.role === 'staff' && <div className="sm:col-span-3"><AreaTicks value={inv.areas} onChange={areas => setInv(v => ({ ...v, areas }))} /></div>}
+          {inv.role !== 'admin' && <div className="sm:col-span-3"><AreaTicks value={inv.areas} onChange={areas => setInv(v => ({ ...v, areas }))} boothOnly={inv.role === 'booth'} /></div>}
         </form>
         {invites.length > 0 && <ul className="mt-3 grid gap-2">
           {invites.map(i => <li key={i.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">

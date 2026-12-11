@@ -46,6 +46,7 @@ const ITEMS = [1, 2, 3].map(i => ({ id: '00000000-0000-4000-8000-00000000000' + 
 let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
+let joinOn = false;
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
@@ -78,6 +79,10 @@ async function db(route) {
     if (m === 'PATCH') { dash = JSON.parse(req.postData() || '{}').value; writes.push(['dash']); return send([]); }
     return send(one ? { value: dash } : [{ value: dash }]);
   }
+  if (joinOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('pdpa.notice')) return send([{ key: 'pdpa.version', value: 'v1' },
+    { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: '', created_at: '2026-01-01T00:00:00Z' }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
@@ -238,7 +243,7 @@ console.log('\nbooth controls inside the portal: the portal sign-in only');
   const fr = await (async () => { for (let i = 0; i < 60; i++) { const f = bc.p.frames().find(x => x.url().includes('/admin.html')); if (f) return f; await sleep(100); } })();
   await sleep(2500);
   const st = fr && await fr.evaluate(() => ({
-    form: getComputedStyle(document.getElementById('loginForm')).display, lead: getComputedStyle(document.getElementById('loginLead')).display,
+    form: document.getElementById('loginForm') ? 'there' : 'none', lead: getComputedStyle(document.getElementById('loginLead')).display,
     title: document.getElementById('loginTitle').textContent, say: document.getElementById('portalSay').textContent,
     retry: !document.getElementById('portalRetryRow').hidden }));
   chk('no e-mail code form', st && st.form === 'none' && st.lead === 'none', st);
@@ -391,6 +396,7 @@ console.log('\nthe dashboard, and sign up that is never cut off');
   if (process.env.SHOTS) await o.p.screenshot({ path: process.env.SHOTS + 'dash.png', fullPage: true });
   await o.p.click('[data-testid="dash-configure"]'); await o.p.uncheck('input[data-widget="chart"]'); await o.p.click('[role="dialog"] button:has-text("Save")');
   await until(() => writes.some(x => x[0] === 'dash'));
+  await until(() => o.p.locator('section[data-widget="chart"]').count().then(n => n === 0));
   chk('an admin can switch a widget off; it is saved for everyone and leaves the page', dash.chart === false && await o.p.locator('section[data-widget="chart"]').count() === 0, dash);
   chk('no errors', o.errs.length === 0, o.errs[0]);
   await o.c.close(); dash.chart = true;
@@ -405,6 +411,64 @@ console.log('\nthe dashboard, and sign up that is never cut off');
     if (process.env.SHOTS && tag === 'laptop') await s.p.screenshot({ path: process.env.SHOTS + `signup-${lang}.png`, fullPage: true });
     await s.c.close();
   }
+}
+
+console.log('\nbooth access from Members, the page lock under Main page, the sign up header and photo');
+{
+  const m = await open('/portal/#/admin/members', { signedIn: true }); await sleep(1500);
+  await until(() => m.p.locator('select[aria-label="Invite as"]').count().then(n => n > 0));
+  const roles = await m.p.$$eval('select[aria-label="Invite as"] option', o => o.map(x => x.value));
+  chk('Members offers the Booth crew category', roles.includes('booth'), roles);
+  await m.p.selectOption('select[aria-label="Invite as"]', 'booth'); await sleep(300);
+  const ticks = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => x.textContent.trim()));
+  chk('booth crew can be given booth areas only', ticks.length === 3 && ticks.every(x => /^Booth/.test(x)), ticks);
+  await m.c.close();
+
+  const s = await open('/portal/#/admin/site', { signedIn: true }); await sleep(1500);
+  await s.p.click('[data-key="lock"]'); await sleep(600);
+  chk('Main page has the page lock and sections, on the booth page\'s page face', (await s.p.getAttribute('[data-testid="site-lock"] iframe', 'src')) === '/admin.html?part=page');
+  await s.c.close();
+  const bo = await open('/portal/#/admin/booth', { signedIn: true }); await sleep(1200);
+  chk('Booth controls shows the booth face', (await bo.p.getAttribute('iframe[title="Booth controls"]', 'src')) === '/admin.html');
+  await bo.c.close();
+
+  const u = await open('/portal/#/signup'); await sleep(1300);
+  chk('sign up carries the FACERINNA Portal name', (await u.p.textContent('form[aria-labelledby="su-title"] [data-testid="auth-brand"]')).includes('FACERINNA Portal'));
+  const fig = await u.p.evaluate(() => { const b = document.querySelector('[data-testid="avatar-picker"] [role="radio"]'); return { svg: !!b.querySelector('svg circle'), up: !!document.querySelector('[data-testid="avatar-upload"] input[type="file"]') }; });
+  chk('the avatars are small figures, with a button to upload a photo', fig.svg && fig.up, fig);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await u.p.setInputFiles('[data-testid="avatar-upload"] input[type="file"]', { name: 'me.png', mimeType: 'image/png', buffer: png });
+  await until(() => u.p.locator('[data-testid="avatar-photo"] img').count().then(n => n > 0));
+  chk('a chosen photo shows as the avatar in use', (await u.p.getAttribute('[data-testid="avatar-photo"] img', 'src') || '').startsWith('data:image/jpeg'));
+  if (process.env.SHOTS) await u.p.screenshot({ path: process.env.SHOTS + 'signup-new.png', fullPage: true });
+  chk('no errors', u.errs.length === 0, u.errs[0]);
+  await u.c.close();
+}
+
+console.log('\njoining a case study, one step at a time, and the ticket');
+{
+  joinOn = true;
+  const j = await open('/portal/#/case-studies/st1/join', { signedIn: true });
+  await until(() => j.p.locator('[data-testid="steps"]').count().then(n => n > 0)); await sleep(300);
+  const vis = () => j.p.evaluate(() => [...document.querySelectorAll('form > section')].map(x => !x.hidden).join());
+  chk('the form opens on the first of three steps', (await j.p.locator('[data-testid="steps"] li').count()) === 3 && (await vis()) === 'true,false,false', await vis());
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  chk('Next does not move on while a field of this step is missing', (await vis()) === 'true,false,false');
+  await j.p.fill('#j-name', 'Test Editor'); await j.p.fill('#j-phone', '0123456789'); await j.p.fill('#j-year', '1990');
+  await j.p.selectOption('#j-gender', { index: 1 }); await j.p.selectOption('#j-state', { index: 1 });
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  chk('with the step complete, Next goes to the second', (await vis()) === 'false,true,false', await vis());
+  await j.p.selectOption('#j-skin', { index: 1 }); await j.p.selectOption('#j-preg', { index: 1 });
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  chk('...and to the consent step, with Back on offer', (await vis()) === 'false,false,true' && await j.p.locator('[data-testid="step-buttons"] button.btn-ghost').count() === 1);
+  for (const x of await j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
+  await j.p.fill('#j-sign', 'Test Editor');
+  await j.p.click('[data-testid="step-buttons"] button.btn');
+  await until(() => j.p.locator('[data-testid="ticket-card"]').count().then(n => n > 0));
+  chk('sending it gives the ticket, drawn as a ticket', (await j.p.textContent('[data-testid="ticket"]')) === 'FX-TEST-0001' && writes.filter(w => w[0] === 'enrol').length === 1);
+  if (process.env.SHOTS) await j.p.screenshot({ path: process.env.SHOTS + 'ticket.png' });
+  chk('no errors', j.errs.length === 0, j.errs[0]);
+  await j.c.close(); joinOn = false;
 }
 
 console.log('\nhide and unhide; series buttons on the runway');

@@ -14,7 +14,10 @@ export const OWNER = 'owner@facerinna.test';
 /* opts.extra: a second script file of the same project (templates.gs), run first;
    opts.catalogue: let the script put the product catalogue on the stock list, as it does live */
 export function load(opts){
-  const src = ((opts && opts.extra) || '') + '\n' + fs.readFileSync(ROOT+'tools/booth-admin.gs','utf8');
+  const src = ((opts && opts.extra) || '') + '\n' + fs.readFileSync(ROOT+'tools/booth-admin.gs','utf8')
+    /* the script's own lists and the mailed code are closed in the deployed script (the portal is the only way in);
+       these tests still drive the script through them, so they are opened here unless a test says otherwise */
+    .replace('var CODE_SIGNIN = false;', 'var CODE_SIGNIN = ' + (opts && opts.portalOnly ? 'false' : 'true') + ';');
   const tabs = {};
   /* Writes not yet flushed. A lock let go with writes still pending is how a
      real sheet hands the next run a stale value; the test can see it here. */

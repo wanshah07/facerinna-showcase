@@ -40,6 +40,7 @@ const CORE = [
   './match-factory-4k.html',
   './tournament.html',
   './fx-tour.js',
+  './fx-portal-signin.js',
   './fx-modes.js',
   './fx-product.js',
   './docs/facerinna-logo-white.webp',

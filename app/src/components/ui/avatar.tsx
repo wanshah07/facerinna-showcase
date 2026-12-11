@@ -1,25 +1,34 @@
 import type { CSSProperties } from 'react';
-import { Cloud, Droplet, Feather, Flower2, Gem, Heart, Leaf, Moon, Smile, Sparkles, Star, Sun, type LucideIcon } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-/* Avatars. Adapted from the pasted avatar component (Avatar, AvatarGroup), with FACERINNA's own built-in set in
-   place of remote pictures: a member has a built-in avatar ("preset:3"), a picture they uploaded, or, with
-   neither, their initial on a colour worked out from their name. A green dot marks someone online now. */
+/* Avatars. A member has a built-in avatar ("preset:3": a small figure on a soft colour), a photo they uploaded,
+   or, with neither, their initial on a colour worked out from their name. A green dot marks someone online now. */
 
-export const PRESETS: { icon: LucideIcon; from: string; to: string; label: string }[] = [
-  { icon: Droplet, from: '#4898D8', to: '#0B2A55', label: 'Droplet' },
-  { icon: Leaf, from: '#34D399', to: '#047857', label: 'Leaf' },
-  { icon: Sun, from: '#FBBF24', to: '#D97706', label: 'Sun' },
-  { icon: Moon, from: '#818CF8', to: '#3730A3', label: 'Moon' },
-  { icon: Sparkles, from: '#F472B6', to: '#9D174D', label: 'Sparkles' },
-  { icon: Flower2, from: '#FB7185', to: '#BE123C', label: 'Flower' },
-  { icon: Heart, from: '#F87171', to: '#991B1B', label: 'Heart' },
-  { icon: Star, from: '#FCD34D', to: '#B45309', label: 'Star' },
-  { icon: Cloud, from: '#7DD3FC', to: '#0369A1', label: 'Cloud' },
-  { icon: Gem, from: '#5EEAD4', to: '#0F766E', label: 'Gem' },
-  { icon: Feather, from: '#C4B5FD', to: '#6D28D9', label: 'Feather' },
-  { icon: Smile, from: '#FDBA74', to: '#C2410C', label: 'Smile' },
+export const PRESETS: { bg: string; fg: string; label: string }[] = [
+  { bg: '#99F6E4', fg: '#0F766E', label: 'Teal' },
+  { bg: '#BFDBFE', fg: '#1D4ED8', label: 'Blue' },
+  { bg: '#FBCFE8', fg: '#BE185D', label: 'Pink' },
+  { bg: '#FDE68A', fg: '#92400E', label: 'Amber' },
+  { bg: '#DDD6FE', fg: '#6D28D9', label: 'Violet' },
+  { bg: '#E2E8F0', fg: '#1E293B', label: 'Slate' },
+  { bg: '#BBF7D0', fg: '#15803D', label: 'Green' },
+  { bg: '#FED7AA', fg: '#C2410C', label: 'Orange' },
+  { bg: '#FECACA', fg: '#B91C1C', label: 'Red' },
+  { bg: '#BAE6FD', fg: '#0369A1', label: 'Sky' },
+  { bg: '#C7D2FE', fg: '#3730A3', label: 'Indigo' },
+  { bg: '#D9F99D', fg: '#4D7C0F', label: 'Lime' },
 ];
+/** The figure: hair, a face, shoulders. One drawing, coloured by the preset. */
+function Figure({ fg }: { fg: string }) {
+  return (
+    <svg viewBox="0 0 40 40" className="h-full w-full" aria-hidden>
+      <path d="M6 40c0-8.3 6.3-13 14-13s14 4.7 14 13z" fill={fg} />
+      <circle cx="20" cy="17" r="7.2" fill="#fff" />
+      <path d="M12.4 16.5c0-5 3.300-8.300 7.600-8.300s7.600 3.300 7.600 8.300c-2.600-.4-5.400-1.900-7.600-4.400-2.200 2.500-5 4-7.600 4.400z" fill={fg} />
+    </svg>
+  );
+}
 const TONES = ['#276AA5', '#0F766E', '#6D28D9', '#B45309', '#BE123C', '#3730A3', '#047857'];
 const toneOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973; return TONES[h % TONES.length]; };
 export const presetIndex = (avatar?: string | null) => { const m = /^preset:(\d{1,2})$/.exec(avatar ?? ''); return m && Number(m[1]) < PRESETS.length ? Number(m[1]) : -1; };
@@ -31,8 +40,8 @@ export function Avatar({ name = '', avatar, size = 32, online, className, title 
   return (
     <span className={cn('relative inline-block shrink-0', className)} style={style} title={title ?? name} data-avatar data-online={online ? '' : undefined}>
       <span className="grid h-full w-full place-items-center overflow-hidden rounded-full border border-black/10 text-white"
-        style={{ background: P ? `linear-gradient(135deg, ${P.from}, ${P.to})` : avatar ? '#fff' : toneOf(name || '?'), fontSize: size * 0.42, fontWeight: 700 }}>
-        {P ? <P.icon style={{ width: size * 0.52, height: size * 0.52 }} aria-hidden />
+        style={{ background: P ? P.bg : avatar ? '#fff' : toneOf(name || '?'), fontSize: size * 0.42, fontWeight: 700 }}>
+        {P ? <Figure fg={P.fg} />
           : avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" />
           : <span aria-hidden>{(name.trim()[0] || '?').toUpperCase()}</span>}
       </span>
@@ -52,15 +61,20 @@ export function AvatarGroup({ members, size = 28, limit = 4, className }: { memb
   );
 }
 
-/** The built-in avatars to choose from. */
-export function AvatarPicker({ value, onChange, size = 40 }: { value: string | null; onChange: (v: string) => void; size?: number }) {
+/** The built-in avatars to choose from and, where onUpload is given, a last round button to use a photo instead.
+    `photo` is the chosen photo (shown first, as the one in use). */
+export function AvatarPicker({ value, onChange, size = 40, onUpload, photo, uploadLabel = 'Upload your photo' }: { value: string | null; onChange: (v: string) => void; size?: number; onUpload?: (f: File) => void; photo?: string | null; uploadLabel?: string }) {
   return (
     <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Choose an avatar" data-testid="avatar-picker">
-      {PRESETS.map((p, i) => { const v = `preset:${i}`; const on = value === v; return (
+      {photo && <span className="rounded-full p-0.5 ring-2 ring-brand ring-offset-2" data-testid="avatar-photo"><Avatar avatar={photo} size={size} title="Your photo" /></span>}
+      {PRESETS.map((p, i) => { const v = `preset:${i}`; const on = !photo && value === v; return (
         <button key={v} type="button" role="radio" aria-checked={on} aria-label={p.label} onClick={() => onChange(v)}
           className={cn('rounded-full p-0.5 transition', on ? 'ring-2 ring-brand ring-offset-2' : 'opacity-80 hover:opacity-100')}>
           <Avatar avatar={v} size={size} title={p.label} />
         </button>); })}
+      {onUpload && <label className="grid cursor-pointer place-items-center rounded-full border border-dashed border-ink-mute/60 text-ink-soft transition hover:border-brand hover:text-brand-deep focus-within:ring-2 focus-within:ring-brand" style={{ width: size + 4, height: size + 4 }} title={uploadLabel} data-testid="avatar-upload">
+        <Upload style={{ width: size * 0.45, height: size * 0.45 }} aria-hidden /><span className="sr-only">{uploadLabel}</span>
+        <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x) onUpload(x); }} /></label>}
     </div>
   );
 }

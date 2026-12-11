@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
@@ -7,6 +7,7 @@ import { useLang, type Key } from '../lib/i18n';
 import { usePdpa } from '../lib/content';
 import { STATES, type Study } from '../lib/types';
 import { Note, Page, Spinner } from '../components/ui';
+import { Steps, TicketCard, stepValid } from '../components/ui/steps';
 
 const CONCERNS = ['dryness', 'acne', 'eczema', 'redness', 'pigmentation', 'sensitivity', 'ageing', 'other'] as const;
 const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -19,6 +20,7 @@ export default function Join() {
     concerns: [] as string[], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: '',
     consent_pdpa: false, consent_sensitive: false, consent_photos: false, consent_publish: false, signature: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ticket, setTicket] = useState('');
+  const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
 
   useEffect(() => {
     let alive = true;
@@ -34,6 +36,9 @@ export default function Join() {
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr('');
+    /* Enter in a field of an earlier step moves on a step; nothing is sent until the last one is complete */
+    if (step < 2) { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) { setStep(step + 1); window.scrollTo({ top: 0 }); } return; }
+    for (let i = 0; i < 3; i++) if (!stepValid(parts.current[i])) { if (i !== step) setStep(i); return; }
     if (age !== null && age < 18) { setErr(t('adult')); return; }
     if (!sigOk) { setErr(t('signMismatch')); return; }
     setBusy(true);
@@ -47,15 +52,16 @@ export default function Join() {
     window.scrollTo({ top: 0 });
   }
 
+  const go = (n: number) => { setStep(n); window.scrollTo({ top: 0 }); };
   if (study === undefined || (!pdpa && !pdpaErr)) return <Spinner label={t('loading')} />;
   if (ticket) return (
     <Page title={t('joined')} eyebrow={study?.title}>
-      <div className="card mx-auto max-w-lg p-6 text-center">
-        <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden />
-        <p className="mt-3 text-ink-soft">{t('ticketIs')}</p>
-        <p className="mt-1 font-display text-4xl font-semibold tracking-wide text-brand-deep" data-testid="ticket">{ticket}</p>
-        <p className="mt-3 text-ink-soft">{t('ticketKeep')}</p>
-        <Link to="/my" className="btn mt-5">{t('myTickets')}</Link>
+      <div className="mx-auto grid max-w-lg justify-items-center gap-3 text-center">
+        <CheckCircle2 className="h-10 w-10 text-emerald-600" aria-hidden />
+        <p className="text-ink-soft">{t('ticketIs')}</p>
+        <TicketCard ticket={ticket} study={study?.title} />
+        <p className="text-ink-soft">{t('ticketKeep')}</p>
+        <Link to="/my" className="btn mt-2">{t('myTickets')}</Link>
       </div>
     </Page>
   );
@@ -70,8 +76,9 @@ export default function Join() {
   );
   return (
     <Page title={study.title} eyebrow={t('join')}>
-      <form onSubmit={submit} className="grid gap-5">
-        <section className="card grid gap-4 p-5 sm:grid-cols-2">
+      <form onSubmit={submit} noValidate className="grid gap-5">
+        <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
+        <section ref={el => { parts.current[0] = el; }} hidden={step !== 0} className="card grid gap-4 p-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
           <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
           <div><label className="label" htmlFor="j-phone">{t('phone')}</label><input id="j-phone" className="field" type="tel" required minLength={7} maxLength={40} autoComplete="tel" value={f.phone} onChange={set('phone')} /></div>
@@ -81,7 +88,7 @@ export default function Join() {
           <div><label className="label" htmlFor="j-state">{t('state')}</label><select id="j-state" className="field" required value={f.state} onChange={set('state')}><option value="">{t('choose')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select></div>
         </section>
 
-        <section className="card grid gap-4 p-5 sm:grid-cols-2">
+        <section ref={el => { parts.current[1] = el; }} hidden={step !== 1} className="card grid gap-4 p-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourSkin')}</h2>
           <div><label className="label" htmlFor="j-skin">{t('skinType')}</label><select id="j-skin" className="field" required value={f.skin_type} onChange={set('skin_type')}><option value="">{t('choose')}</option>{(['normal', 'dry', 'oily', 'combination', 'sensitive', 'unsure'] as const).map(k => <option key={k} value={k}>{t(k)}</option>)}</select></div>
           <div><label className="label" htmlFor="j-preg">{t('pregnant')}</label><select id="j-preg" className="field" required value={f.pregnant_or_nursing} onChange={set('pregnant_or_nursing')}><option value="">{t('choose')}</option><option value="no">{t('no')}</option><option value="yes">{t('yes')}</option><option value="na">{t('na')}</option></select></div>
@@ -99,7 +106,7 @@ export default function Join() {
           <div><label className="label" htmlFor="j-all">{t('allergies')}</label><textarea id="j-all" className="field" rows={3} maxLength={1000} value={f.allergies} onChange={set('allergies')} /></div>
         </section>
 
-        <section className="card grid gap-4 p-5">
+        <section ref={el => { parts.current[2] = el; }} hidden={step !== 2} className="card grid gap-4 p-5">
           <h2 className="font-display text-lg font-semibold">{t('consent')}</h2>
           <p className="text-sm text-ink-soft">{t('readNotice')}</p>
           <div className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label="PDPA notice" data-testid="notice">{pdpa.notice}</div>
@@ -115,8 +122,13 @@ export default function Join() {
             <p className="mt-1 text-sm text-ink-soft">{t('adultConfirm')}</p>
           </div>
           {err && <Note tone="error">{err}</Note>}
-          <div className="flex flex-wrap gap-3"><button className="btn" disabled={busy}>{t('submit')}</button><Link to="/case-studies" className="btn-ghost">{t('cancel')}</Link></div>
         </section>
+        <div className="flex flex-wrap gap-3" data-testid="step-buttons">
+          {step > 0 && <button type="button" className="btn-ghost" onClick={() => go(step - 1)}>{lang === 'ms' ? 'Kembali' : 'Back'}</button>}
+          {step < 2 ? <button type="button" className="btn" onClick={() => { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
+            : <button className="btn" disabled={busy}>{t('submit')}</button>}
+          <Link to="/case-studies" className="btn-ghost">{t('cancel')}</Link>
+        </div>
       </form>
     </Page>
   );

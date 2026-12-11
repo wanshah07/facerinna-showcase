@@ -17,7 +17,7 @@ import Studies from './admin/Studies';
 import Content from './admin/Content';
 import Overview from './admin/Overview';
 import Activity from './admin/Activity';
-import Booth from './admin/Booth';
+import Booth, { BoothCrew } from './admin/Booth';
 import SiteEditor from './admin/Site';
 import Activation from './work/Activation';
 import Welcome from './components/Welcome';
@@ -73,6 +73,7 @@ function Routed() {
         <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
+        <Route path="booth" element={<Private><BoothCrew /></Private>} />
         <Route path="work/projects" element={<Private><Work kind="project" /></Private>} />
         <Route path="work/events" element={<Private><Work kind="event" /></Private>} />
         <Route path="work/training" element={<Private><Work kind="training" /></Private>} />

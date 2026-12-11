@@ -77,13 +77,10 @@
 
 <!-- signing in: once, at the start of the day -->
 <div class="card hidden" id="gate">
-  <h2>Sign in once</h2>
-  <p>This is the counter screen. Sign in now and it stays signed in — you will not be asked again while this screen is open.</p>
-  <form id="gateForm">
-    <input type="email" id="gateMail" placeholder="you@example.com" autocomplete="email" aria-label="Your admin e-mail address" required>
-    <input type="text" id="gateCode" class="code hidden" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="The six-digit code">
-    <button class="btn" type="submit" id="gateGo">Send me a code</button>
-  </form>
+  <h2>Open the counter</h2>
+  <p>This is the counter screen. It opens with your FACERINNA portal account and stays open: you will not be asked again while this screen is open.</p>
+  <p><button class="btn" type="button" id="gateGo">Open the counter</button></p>
+  <p><a id="gatePortal" href="portal/#/login" style="font-weight:700;text-decoration:underline">Log in to the FACERINNA portal</a></p>
   <p class="say" id="gateSay"></p>
 </div>
 
@@ -113,6 +110,7 @@
 <p class="who" id="who"></p>
 
 <script src="jsqr.js"></script>
+<script src="fx-portal-signin.js"></script>
 <script>
 (function(){
 'use strict';
@@ -432,65 +430,25 @@ function gate(why){
   $('head').textContent = 'Booth counter';
   $('lead').textContent = why || '';
   show('gate', true);
-  $('gateMail').focus();
 }
-var stage = 'email';
 function say(t, bad){ var s = $('gateSay'); s.className = 'say' + (bad ? ' bad' : ''); s.textContent = t; }
-$('gateForm').addEventListener('submit', function(e){
-  e.preventDefault();
-  var addr = $('gateMail').value.trim(), go = $('gateGo');
-  if(stage === 'email'){
-    go.disabled = true; go.textContent = 'One moment…';
-    post({ action:'code', email:addr }).then(function(j){
-      go.disabled = false; go.textContent = 'Open the counter';
-      if(!j || j.ok !== true) return say((j && j.error) || 'That did not work. Try again.', true);
-      stage = 'code';
-      $('gateCode').classList.remove('hidden'); $('gateCode').focus();
-      say('If that address is on the admin list, a code is on its way. It lasts ten minutes.');
-    }).catch(function(err){ go.disabled=false; go.textContent='Send me a code';
-      say('Could not reach the booth script: ' + (err && err.message || err), true); });
-    return;
-  }
-  /* Signed in, but Counter was not ticked for this address: ask the script
-     again rather than signing in again, so an admin's tick is enough. */
-  if(stage === 'wait'){
-    go.disabled = true; go.textContent = 'One moment…';
-    post({ action:'whoami', token:token() }).then(function(j){
-      go.disabled = false; go.textContent = 'Open the counter';
-      if(!j || j.ok !== true){ drop(); stage = 'email'; $('gateCode').value=''; $('gateCode').classList.add('hidden');
-        go.textContent = 'Send me a code'; return say('This sign-in has ended. Sign in again.', true); }
-      if(!counterOk(j)) return say(NO_COUNTER, true);
-      show('gate', false); say(''); startCam();
-    }).catch(function(err){ go.disabled=false; go.textContent='Open the counter';
-      say('Could not reach the booth script: ' + (err && err.message || err), true); });
-    return;
-  }
+/* The portal is the only way in. Who may use the counter is ticked in the portal, under Members; the script
+   checks the portal sign-in with the portal itself and opens a counter session for the day. */
+function openCounter(quiet){
+  var go = $('gateGo');
   go.disabled = true; go.textContent = 'One moment…';
-  post({ action:'redeem', email:addr, code:$('gateCode').value }).then(function(j){
-    go.disabled = false; go.textContent = 'Open the counter';
-    if(j && j.ok === true && j.token){
-      keep(j.token);
-      if(!counterOk(j)){
-        stage = 'wait'; $('gateCode').value=''; $('gateCode').classList.add('hidden');
-        return say(NO_COUNTER, true);
-      }
-      show('gate', false);
-      say('');
-      return startCam();
-    }
-    var why = (j && j.reason) || '';
-    say(why === 'badcode'     ? 'That code is not right.' + (j && j.left ? ' ' + j.left + ' more ' + (j.left===1?'try':'tries') + '.' : '')
-      : why === 'codeexpired' ? 'That code has run out. Ask for another.'
-      : why === 'toomany'     ? 'Too many wrong tries. Ask for a new code.'
-      : why === 'revoked'     ? 'That address is no longer on the admin list.'
-      : why === 'nocode'      ? 'No code has been sent to that address yet.'
-      : 'That did not work. Try again.', true);
-    if(why === 'codeexpired' || why === 'toomany' || why === 'nocode'){
-      stage = 'email'; $('gateCode').value=''; $('gateCode').classList.add('hidden'); go.textContent='Send me a code';
-    }
-  }).catch(function(err){ go.disabled=false; go.textContent='Open the counter';
-    say('Could not reach the booth script: ' + (err && err.message || err), true); });
-});
+  var done = function(){ go.disabled = false; go.textContent = 'Open the counter'; };
+  (typeof window.fxPortalSignin === 'function' ? window.fxPortalSignin() : Promise.resolve(null)).then(function(sb){
+    if(!sb){ done(); if(!quiet) say('Nobody is logged in to the FACERINNA portal on this phone. Log in there, then come back and tap Open the counter.', true); return; }
+    return post({ action:'portal', sb:sb }).then(function(j){
+      done();
+      if(!j || j.ok !== true || !j.token) return say((j && j.error) || 'That did not work. Try again.', true);
+      if(!counterOk(j)) return say(NO_COUNTER, true);
+      keep(j.token); show('gate', false); say(''); startCam();
+    });
+  }).catch(function(err){ done(); say('Could not reach the booth script: ' + (err && err.message || err), true); });
+}
+$('gateGo').addEventListener('click', function(){ openCounter(false); });
 
 /* Decoding stops when the screen goes away and starts again when it comes
    back. The stream itself is kept so the next visitor is scanned the instant
@@ -506,9 +464,9 @@ document.addEventListener('visibilitychange', function(){
 /* A script from before roles sends no access list: everyone it signs in may
    use the counter, as they always could. */
 function counterOk(j){ return !j || !Array.isArray(j.access) || j.role === 'admin' || j.access.indexOf('counter') >= 0; }
-var NO_COUNTER = 'You are signed in, but Counter is not ticked for this address. Ask an admin to tick it for you under People in the admin page, then tap Open the counter.';
+var NO_COUNTER = 'You are logged in, but the booth counter is not ticked for your account. Ask an admin to tick it under Members in the FACERINNA portal, then tap Open the counter.';
 
-if(token()) startCam(); else gate('Sign in once and this screen stays signed in.');
+if(token()) startCam(); else { gate('Open the counter once and this screen stays open.'); openCounter(true); }
 
 /* the tests, and nothing else */
 window.__scan = {
