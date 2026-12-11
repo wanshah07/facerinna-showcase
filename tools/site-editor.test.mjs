@@ -278,15 +278,22 @@ console.log('\nthe log in page, on a desk (its sliding frame once collapsed to n
   chk('the first choice reads "Guest"', (await l.p.textContent('label:has(input[value="public"])')).trim() === 'Guest');
   chk('a guest must tick the privacy notice, cookie notice and terms', await l.p.locator('[data-testid="legal"] input[type="checkbox"]').count() === 3);
   const btn = l.p.locator('form[aria-labelledby="su-title"] button.btn');
-  chk('...the button waits until they are ticked', await btn.isDisabled());
   chk('...each one links to its page', (await l.p.$$eval('[data-testid="legal"] a', as => as.map(a => new URL(a.href).pathname))).join() === '/privacy.html,/cookies.html,/terms.html');
+  chk('sign up is three steps, opening on the account', await l.p.locator('form[aria-labelledby="su-title"] [data-testid="steps"] li').count() === 3 && !(await l.p.locator('[data-testid="legal"]').isVisible()));
+  await btn.click(); await sleep(200);
+  chk('Next waits for the account boxes', await l.p.locator('#su-email').isVisible());
   await l.p.fill('#su-name', 'Test Guest'); await l.p.fill('#su-phone', '0123456789'); await l.p.fill('#su-email', 'guest@test.invalid');
-  for (const x of await l.p.$$('[data-testid="legal"] input')) await x.check();
-  chk('...and is ready once they are', !(await btn.isDisabled()));
   for (const weak of ['abcdefgh', 'abcd1234', 'abc!@#$%', 'Ab1!']) {
     await l.p.fill('#su-pass', weak); await btn.click(); await sleep(200);
-    chk(`a weak password is refused before anything is sent: ${weak}`, /letter, a number and a special/.test(await l.p.textContent('form[aria-labelledby="su-title"]')) && !writes.some(w => w[0] === 'signup'));
+    chk(`a weak password is refused before anything is sent: ${weak}`, /letter, a number and a special/.test(await l.p.textContent('form[aria-labelledby="su-title"]')) && await l.p.locator('#su-pass').isVisible() && !writes.some(w => w[0] === 'signup'));
   }
+  await l.p.fill('#su-pass', 'Abcd123!'); await btn.click(); await sleep(250);
+  chk('then the profile: avatar and who is signing up', await l.p.locator('[data-testid="avatar-picker"]').isVisible() && !(await l.p.locator('#su-email').isVisible()));
+  await btn.click(); await sleep(250);
+  chk('then the agreement, where the button waits until all three are ticked', await l.p.locator('[data-testid="legal"]').isVisible() && await btn.isDisabled());
+  for (const x of await l.p.$$('[data-testid="legal"] input')) await x.check();
+  chk('...and is ready once they are', !(await btn.isDisabled()));
+  await l.p.click('[data-testid="signup-buttons"] button.btn-ghost'); await sleep(250);
   await l.p.click('input[value="staff"]');
   chk('staff do not get the guest ticks', await l.p.locator('[data-testid="legal"]').count() === 0);
   chk('no person check is shown while no site key is set', await l.p.locator('[data-testid="turnstile"]').count() === 0);
@@ -296,7 +303,10 @@ console.log('\nthe log in page, on a desk (its sliding frame once collapsed to n
   turnstileKey = '0x4AAAAAAATestKeyForTheTest';
   const l = await open('/portal/#/signup');
   await sleep(1500);
-  chk('with a site key, the person check is on the sign up form', await l.p.locator('[data-testid="turnstile"]').count() === 1);
+  chk('with a site key, the person check waits for the last step', await l.p.locator('[data-testid="turnstile"]').count() === 0);
+  await l.p.fill('#su-name', 'Test Guest'); await l.p.fill('#su-phone', '0123456789'); await l.p.fill('#su-email', 'guest@test.invalid'); await l.p.fill('#su-pass', 'Abcd123!');
+  const nx = l.p.locator('form[aria-labelledby="su-title"] button.btn'); await nx.click(); await sleep(250); await nx.click(); await sleep(400);
+  chk('...and is asked there', await l.p.locator('[data-testid="turnstile"]').count() === 1);
   await l.c.close();
   turnstileKey = '';
 }
