@@ -1,12 +1,39 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { SlidersHorizontal } from 'lucide-react';
+import { Settings2, SlidersHorizontal } from 'lucide-react';
+import { message } from '../lib/supabase';
+import { usePeople } from '../lib/people';
+import { AvatarGroup } from '../components/ui/avatar';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { ENROL_STATUSES } from '../lib/types';
-import { Badge, Note, Spinner, STATUS_TONE } from '../components/ui';
+import { Badge, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 
-interface Counts { members?: Record<string, number>; asking?: number; invites?: number; studies?: Record<string, number>; tickets?: Record<string, number>; controllerReady: boolean }
+/* The widgets of this page. Admins choose which ones staff see (kept in Content as dashboard.widgets). */
+const WIDGETS = [
+  ['attention', 'What needs attention', 'Notes about staff requests, new tickets and missing set-up.'],
+  ['work', 'Work figures', 'Open, overdue, on hold and done across the workspace.'],
+  ['chart', 'Work by area', 'A bar for each area: open, done and stopped.'],
+  ['active', 'Active projects', 'The open projects due soonest, with the people on them.'],
+  ['people', 'People', 'Admins, staff, public users and invites. Admins only.'],
+  ['studies', 'Case studies', 'Studies and tickets, for those who manage them.'],
+  ['activity', 'Recent activity', 'The latest changes. Admins only.'],
+  ['booth', 'Booth controls', 'The way to the booth controls.'],
+] as const;
+type WKey = typeof WIDGETS[number][0];
+type Shown = Record<WKey, boolean>;
+const ALL_ON = Object.fromEntries(WIDGETS.map(w => [w[0], true])) as Shown;
+interface WorkRow { id: string; kind: string; title: string; status: string; ends_on: string | null; assignees: string[] | null }
+interface Act { id: number; at: string; actor: string | null; action: string }
+const KINDS: [string, string, string, string[], string[]][] = [  // kind, label, page, done, stopped
+  ['project', 'Projects', '/work/projects', ['Done'], ['On hold', 'Cancelled']], ['event', 'Events', '/work/events', ['Done'], ['Cancelled']],
+  ['training', 'Training', '/work/training', ['Final'], ['Archived']], ['activation', 'Brand activation', '/work/activation', ['Done'], ['On hold', 'Cancelled']],
+  ['product', 'Products', '/work/products', [], ['Discontinued']]];
+const ACT: Record<string, string> = { 'member.access': 'A member\'s access changed', 'member.invited_join': 'An invited person joined', 'content.save': 'Content saved',
+  'study.status': 'A case study changed status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'A ticket changed status' };
+
+interface Counts { work?: WorkRow[]; acts?: Act[]; members?: Record<string, number>; asking?: number; invites?: number; studies?: Record<string, number>; tickets?: Record<string, number>; controllerReady: boolean }
 const tally = (rows: { k: string }[] | null) => (rows ?? []).reduce<Record<string, number>>((a, r) => { a[r.k] = (a[r.k] ?? 0) + 1; return a; }, {});
 
 function Stat({ value, label, to }: { value: number | string; label: string; to?: string }) {
@@ -17,21 +44,28 @@ function Stat({ value, label, to }: { value: number | string; label: string; to?
 /** The first thing staff see: what needs attention, and the way to every control. Each number is read
     through the same rules as the screen behind it, so nobody is shown a count of something they cannot open. */
 export default function Overview() {
-  const { isAdmin, can } = useAuth();
+  const { isAdmin, can } = useAuth(); const people = usePeople();
   const [c, setC] = useState<Counts | null>(null);
+  const [shown, setShown] = useState<Shown>(ALL_ON); const [cfg, setCfg] = useState<Shown | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   useEffect(() => {
     let alive = true;
     (async () => {
       const out: Counts = { controllerReady: false };
       const none = Promise.resolve({ data: null, count: 0 });
       /* asked together, not one after another: the page is there in one round trip */
-      const [ctl, m, i, s, t] = await Promise.all([
+      const [ctl, m, i, s, t, w, a, d] = await Promise.all([
         supabase.from('fx_content').select('value').eq('key', 'pdpa.controller').maybeSingle(),
         isAdmin ? supabase.from('fx_profiles').select('k:role,wants_staff') : none,
         isAdmin ? supabase.from('fx_invites').select('email', { count: 'exact', head: true }) : none,
         can('case_studies') ? supabase.from('fx_studies').select('k:status') : none,
         can('case_studies') ? supabase.from('fx_enrolments').select('k:status') : none,
+        supabase.from('fx_items').select('id,kind,title,status,ends_on,assignees'),
+        isAdmin ? supabase.from('fx_audit').select('id,at,actor,action').order('id', { ascending: false }).limit(6) : none,
+        supabase.from('fx_content').select('value').eq('key', 'dashboard.widgets').maybeSingle(),
       ]);
+      out.work = (Array.isArray(w.data) ? w.data : []) as WorkRow[]; out.acts = (Array.isArray(a.data) ? a.data : []) as Act[];
+      const dv = (d.data as { value?: Partial<Shown> } | null)?.value;
+      if (alive && dv && typeof dv === 'object') setShown({ ...ALL_ON, ...dv });
       const v = (ctl.data?.value ?? {}) as { name?: string; address?: string; contact?: string };
       out.controllerReady = Boolean(v.name?.trim() && v.address?.trim() && v.contact?.trim());
       if (isAdmin) {
@@ -45,19 +79,77 @@ export default function Overview() {
   }, [isAdmin, can]);
   if (!c) return <Spinner label="Loading overview" />;
   const sum = (r?: Record<string, number>) => Object.values(r ?? {}).reduce((a, b) => a + b, 0);
+  const on = (k: WKey) => shown[k] !== false;
+  const day = new Date().toISOString().slice(0, 10);
+  const work = c.work ?? [];
+  const per = KINDS.map(([kind, label, to, done, stopped]) => { const r = work.filter(x => x.kind === kind);
+    const d = r.filter(x => done.includes(x.status)).length, st = r.filter(x => stopped.includes(x.status)).length;
+    return { kind, label, to, total: r.length, done: d, stopped: st, open: r.length - d - st,
+      overdue: r.filter(x => !done.includes(x.status) && !stopped.includes(x.status) && x.ends_on && x.ends_on < day).length }; });
+  const tot = (k: 'open' | 'done' | 'stopped' | 'overdue') => per.reduce((n, p) => n + p[k], 0);
+  const most = Math.max(1, ...per.map(p => p.total));
+  const active = work.filter(x => x.kind === 'project' && !['Done', 'On hold', 'Cancelled'].includes(x.status))
+    .sort((x, y) => (x.ends_on ?? '9999').localeCompare(y.ends_on ?? '9999')).slice(0, 6);
+  async function saveCfg() {
+    if (!cfg) return; setBusy(true); setErr('');
+    const { error } = await supabase.from('fx_content').update({ value: cfg }).eq('key', 'dashboard.widgets');
+    setBusy(false); if (error) { setErr(message(error)); return; }
+    setShown(cfg); setCfg(null);
+  }
   return (
-    <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
+    <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0" data-testid="overview">
+      {isAdmin && <div className="flex justify-end"><button type="button" className="btn-ghost inline-flex items-center gap-1.5 !py-1.5 text-sm" onClick={() => { setErr(''); setCfg({ ...shown }); }} data-testid="dash-configure"><Settings2 className="h-4 w-4" aria-hidden />Configure dashboard</button></div>}
+      {cfg && <Dialog open onOpenChange={o => { if (!o) setCfg(null); }}><DialogContent>
+        <DialogTitle className="text-lg font-semibold">Configure the dashboard</DialogTitle>
+        <DialogDescription className="text-sm text-ink-soft">Tick what staff see on Overview. It applies to everyone. Nobody is shown a figure for something they cannot open.</DialogDescription>
+        <ul className="mt-3 grid gap-1" data-testid="dash-widgets">{WIDGETS.map(([k, label, about]) => (
+          <li key={k}><label className="flex cursor-pointer items-start gap-2.5 rounded-xl p-2 hover:bg-page"><input type="checkbox" className="mt-1 h-4 w-4 accent-[#276AA5]" checked={cfg[k] !== false} onChange={e => setCfg(v => v && ({ ...v, [k]: e.target.checked }))} data-widget={k} />
+            <span><span className="block text-sm font-semibold">{label}</span><span className="block text-xs text-ink-soft">{about}</span></span></label></li>))}</ul>
+        {err && <Note tone="error">{err}</Note>}
+        <div className="mt-4 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setCfg(null)}>Cancel</button><button type="button" className="btn" disabled={busy} onClick={saveCfg}>Save</button></div>
+      </DialogContent></Dialog>}
+      {on('attention') && <>
       {!c.controllerReady && can('content') && <Note tone="warn">Before a case study can open to patients, Content still needs the contact for data requests (an e-mail or phone number patients can write to). <Link to="/admin/content" className="font-semibold underline">Open Content</Link></Note>}
       {isAdmin && (c.asking ?? 0) > 0 && <Note>{c.asking} {c.asking === 1 ? 'person is' : 'people are'} asking for staff access. <Link to="/admin/members" className="font-semibold underline">Open Members</Link></Note>}
       {c.tickets && (c.tickets.submitted ?? 0) > 0 && <Note>{c.tickets.submitted} new {c.tickets.submitted === 1 ? 'ticket is' : 'tickets are'} waiting to be looked at. <Link to="/admin/case-studies" className="font-semibold underline">Open Case studies</Link></Note>}
+      </>}
 
-      {c.members && <section><h2 className="mb-2 font-semibold">People</h2>
+      {on('work') && <section data-widget="work"><h2 className="mb-2 font-semibold">Work</h2>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat value={tot('open')} label="Open" to="/work/projects" /><Stat value={tot('overdue')} label="Past the due date" to="/work/projects" />
+          <Stat value={tot('stopped')} label="On hold or stopped" /><Stat value={tot('done')} label="Done" />
+        </div></section>}
+
+      {on('chart') && <section data-widget="chart"><h2 className="mb-2 font-semibold">Work by area</h2>
+        <div className="card grid gap-3 p-4">
+          {per.map(p => (
+            <Link key={p.kind} to={p.to} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 rounded-lg text-sm hover:bg-page/60" aria-label={`${p.label}: ${p.open} open, ${p.done} done, ${p.stopped} stopped`}>
+              <span className="truncate font-semibold">{p.label}</span>
+              <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden>
+                <span className="bg-brand" style={{ width: `${(p.open / most) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(p.done / most) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(p.stopped / most) * 100}%` }} />
+              </span>
+              <span className="tabular-nums text-ink-soft">{p.total}</span>
+            </Link>))}
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />Open</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Done</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />On hold or stopped</span></p>
+        </div></section>}
+
+      {on('active') && <section data-widget="active"><h2 className="mb-2 font-semibold">Active projects</h2>
+        {active.length === 0 ? <p className="card p-4 text-sm text-ink-soft">No open projects.</p> : (
+          <ul className="card divide-y divide-line/70">{active.map(x => (
+            <li key={x.id}><Link to="/work/projects" className="flex items-center gap-3 p-3 hover:bg-page/60">
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{x.title}</span>
+                <span className={`block text-xs ${x.ends_on && x.ends_on < day ? 'font-semibold text-rose-700' : 'text-ink-soft'}`}>{x.status}{x.ends_on ? ` · due ${fmtDate(x.ends_on)}` : ''}</span></span>
+              <AvatarGroup size={26} members={(x.assignees ?? []).map(id => ({ id, name: people[id]?.name ?? 'Former staff', avatar: people[id]?.avatar }))} />
+            </Link></li>))}</ul>)}
+      </section>}
+
+      {on('people') && c.members && <section data-widget="people"><h2 className="mb-2 font-semibold">People</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat value={c.members.admin ?? 0} label="Admins" to="/admin/members" /><Stat value={c.members.staff ?? 0} label="FACERINNA staff" to="/admin/members" />
           <Stat value={c.members.public ?? 0} label="Public users" to="/admin/members" /><Stat value={c.invites ?? 0} label="Invites waiting" to="/admin/members" />
         </div></section>}
 
-      {c.studies && c.tickets && <section><h2 className="mb-2 font-semibold">Case studies</h2>
+      {on('studies') && c.studies && c.tickets && <section data-widget="studies"><h2 className="mb-2 font-semibold">Case studies</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat value={c.studies.open ?? 0} label="Open to patients" to="/admin/case-studies" /><Stat value={c.studies.draft ?? 0} label="Drafts" to="/admin/case-studies" />
           <Stat value={sum(c.tickets)} label="Tickets issued" to="/admin/case-studies" /><Stat value={c.tickets.withdrawn ?? 0} label="Withdrawn" to="/admin/case-studies" />
@@ -65,12 +157,19 @@ export default function Overview() {
         {sum(c.tickets) > 0 && <div className="card mt-3 flex flex-wrap gap-2 p-4">{ENROL_STATUSES.map(s => <span key={s} className="inline-flex items-center gap-1.5 text-sm"><Badge tone={STATUS_TONE[s]}>{s}</Badge><b>{c.tickets![s] ?? 0}</b></span>)}</div>}
       </section>}
 
-      <section><h2 className="mb-2 font-semibold">Booth and site controls</h2>
+      {on('activity') && isAdmin && (c.acts ?? []).length > 0 && <section data-widget="activity"><h2 className="mb-2 font-semibold">Recent activity</h2>
+        <ul className="card divide-y divide-line/70">{c.acts!.map(r => (
+          <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 p-3 text-sm"><span>{ACT[r.action] ?? r.action}<span className="text-ink-soft">{r.actor && people[r.actor] ? ` · ${people[r.actor].name}` : ''}</span></span>
+            <span className="text-xs text-ink-soft">{new Date(r.at).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></li>))}</ul>
+        <Link to="/admin/activity" className="mt-2 inline-block text-sm font-semibold text-brand-deep hover:underline">All activity</Link>
+      </section>}
+
+      {on('booth') && <section data-widget="booth"><h2 className="mb-2 font-semibold">Booth and site controls</h2>
         <Link to="/admin/booth" className="card flex items-start justify-between gap-3 p-4 transition hover:border-brand" data-testid="booth-link">
           <span><span className="block font-semibold">Booth controls</span><span className="block text-sm text-ink-soft">Games and gifts, sections of the main page, QR codes and posters, tournament, visitors. Opens here with your portal sign-in, no second log in.</span></span>
           <SlidersHorizontal className="mt-1 h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
         </Link>
-      </section>
+      </section>}
     </div>
   );
 }
