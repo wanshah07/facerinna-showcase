@@ -330,6 +330,52 @@ console.log('\nbrand activation: the workbook, every tab, both ways');
   await a.c.close(); sheetUrl = '';
 }
 
+console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, workbook set-up');
+{
+  const w = await open('/portal/#/work/projects', { signedIn: true }); await sleep(1500);
+  await w.p.click('[data-view="table"]'); await w.p.click('tr[data-item]');
+  await until(() => w.p.locator('[role="dialog"] [data-testid="tracker"]').count().then(n => n > 0));
+  if (process.env.SHOTS) await w.p.screenshot({ path: process.env.SHOTS + 'tracker.png' });
+  const steps = await w.p.$$eval('[data-testid="tracker"] ol > li', l => l.length);
+  chk('opening a project shows where it stands, step by step', steps >= 3, steps);
+  await w.p.keyboard.press('Escape'); await sleep(500);
+  chk('Escape closes the dialog', await w.p.locator('[role="dialog"]').count() === 0);
+  await w.p.click('[data-view="timeline"]'); await sleep(600);
+  if (process.env.SHOTS) await w.p.screenshot({ path: process.env.SHOTS + 'timeline.png' });
+  chk('the timeline draws a bar for each project', await w.p.locator('[data-testid="project-timeline"] [data-bar]').count() === 3);
+  await w.p.locator('[data-bar]').first().click(); await sleep(500);
+  chk('pressing a bar opens that project', await w.p.locator('[role="dialog"] [data-testid="tracker"]').count() === 1);
+  await w.p.keyboard.press('Escape'); await sleep(400);
+  if (await w.p.locator('[data-view="flow"]').count()) {
+    await w.p.click('[data-view="flow"]'); await sleep(700);
+    if (process.env.SHOTS) await w.p.screenshot({ path: process.env.SHOTS + 'flow.png' });
+    const n = await w.p.locator('[data-testid="flowchart"] [data-flow]').count();
+    await w.p.locator('[data-flow="Done"]').click(); await sleep(400);
+    chk('the flow shows every step; pressing one keeps only the projects at that step', n >= 3 && await w.p.locator('[data-testid="work-cards"] [data-item]').count() === 1, n);
+  }
+  for (const [tag, vw] of [['phone', 390], ['desk', 1440]]) {
+    await w.p.setViewportSize({ width: vw, height: 900 }); await w.p.click('[data-view="timeline"]'); await sleep(500);
+    const o = await w.p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    chk(`${tag}: the timeline stays inside the page`, o <= 1, o);
+  }
+  chk('no errors', w.errs.length === 0, w.errs[0]);
+  await w.c.close();
+
+  const e = await open('/portal/#/admin/site', { signedIn: true }); await sleep(1500);
+  chk('no save reminder before anything changes', await e.p.locator('[data-testid="toast-save"]').count() === 0);
+  await e.p.locator('main input[type="text"], main input:not([type]), main textarea').first().fill('A changed line');
+  await until(() => e.p.locator('[data-testid="toast-save"]').count().then(n => n > 0));
+  chk('a change brings up the save reminder', true);
+  await e.p.locator('[data-testid="toast-save"] button:has-text("Reset")').click(); await sleep(500);
+  chk('Reset puts the section back and the reminder goes', await e.p.locator('[data-testid="toast-save"]').count() === 0);
+  chk('no errors', e.errs.length === 0, e.errs[0]);
+  await e.c.close();
+
+  const s = await open('/portal/#/work/activation', { signedIn: true }); await sleep(1500);
+  chk('with no workbook connected, an admin gets the box to paste the script address', await s.p.locator('[data-testid="sheet-setup"] input').count() === 1);
+  await s.c.close();
+}
+
 console.log('\nhide and unhide; series buttons on the runway');
 {
   const PREV = JSON.stringify({ hero: { hideSlides: true }, range: { hideShelf: true, products: [

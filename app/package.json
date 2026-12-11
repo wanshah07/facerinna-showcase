@@ -11,6 +11,7 @@
     "build:home": "FX_BUILD=home vite build -c vite.home.config.ts"
   },
   "dependencies": {
+    "@radix-ui/react-dialog": "^1.1.2",
     "@radix-ui/react-radio-group": "^1.2.3",
     "@supabase/supabase-js": "^2.46.1",
     "clsx": "^2.1.1",
