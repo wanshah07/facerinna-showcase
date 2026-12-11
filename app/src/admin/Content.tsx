@@ -9,13 +9,13 @@ type W = { line1: string; line2: string; body: string };
 /** What an admin (or staff with the Content area) can change without touching code. */
 export default function Content() {
   const { isAdmin } = useAuth();
-  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; sheet: string; welcome_on: boolean; ws: W; wg: W }>(null);
+  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; sheet: string; keep: string; welcome_on: boolean; ws: W; wg: W }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'activation.sheet_url', 'welcome.screen']).then(v => setC({
+    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'activation.sheet_url', 'welcome.screen', 'pdpa.retention']).then(v => setC({
       welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
-      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), sheet: String(v['activation.sheet_url'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W> }; return { welcome_on: w.on !== false, ws: { line1: '', line2: '', body: '', ...w.staff }, wg: { line1: '', line2: '', body: '', ...w.guest } }; })(),
+      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), sheet: String(v['activation.sheet_url'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W> }; return { welcome_on: w.on !== false, ws: { line1: '', line2: '', body: '', ...w.staff }, wg: { line1: '', line2: '', body: '', ...w.guest } }; })(),
     })).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
   if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label="Loading content" />;
@@ -26,7 +26,7 @@ export default function Content() {
     const rows = [
       { key: 'portal.welcome', value: c!.welcome.trim() }, { key: 'pdpa.version', value: c!.version.trim() },
       { key: 'pdpa.controller', value: { name: c!.controller.name.trim(), address: c!.controller.address.trim(), contact: c!.controller.contact.trim() } },
-      { key: 'welcome.screen', value: { on: c!.welcome_on, staff: c!.ws, guest: c!.wg } },
+      { key: 'welcome.screen', value: { on: c!.welcome_on, staff: c!.ws, guest: c!.wg } }, { key: 'pdpa.retention', value: c!.keep.trim() },
       { key: 'pdpa.notice_en', value: c!.en }, { key: 'pdpa.notice_ms', value: c!.ms },
       ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }, { key: 'auth.turnstile_site_key', value: c!.turnstile.trim() }, { key: 'activation.sheet_url', value: c!.sheet.trim() }] : []),
     ];
@@ -58,6 +58,8 @@ export default function Content() {
         <div><label className="label" htmlFor="ct-name">Company name (the legal entity)</label><input id="ct-name" className="field" maxLength={200} value={c.controller.name} onChange={ctl('name')} /></div>
         <div><label className="label" htmlFor="ct-contact">Contact for data requests (e-mail or phone)</label><input id="ct-contact" className="field" maxLength={200} value={c.controller.contact} onChange={ctl('contact')} /></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="ct-addr">Address</label><input id="ct-addr" className="field" maxLength={300} value={c.controller.address} onChange={ctl('address')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="ct-keep">How long the data is kept</label><input id="ct-keep" className="field" maxLength={200} placeholder="e.g. 24 months after the event" value={c.keep} onChange={e => setC(v => v && ({ ...v, keep: e.target.value }))} />
+          <p className="mt-1 text-xs text-ink-mute">These four also fill in the public privacy page (privacy.html). They used to be set in the booth controls.</p></div>
         {!ready && <div className="sm:col-span-2"><Note tone="warn">Not complete yet: case studies stay closed to patients.</Note></div>}
       </section>
       <section className="card grid gap-3 p-4">

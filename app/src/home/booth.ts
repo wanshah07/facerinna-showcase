@@ -433,7 +433,7 @@ export default function run() {
     applySections(states, preview);
     applyGames(off, preview);
     applyTour(st, off, preview);
-    drawSegments(cfg.segments);
+    /* extra segments are gone from the booth controls, so none is drawn, whatever an old sheet still holds */
     drawDocs(cfg.documents);
     drawMedia(cfg, preview);
     realign();

@@ -6,6 +6,7 @@ import { AnimatePresence } from 'motion/react';
 import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Spinner } from '../components/ui';
+import { BoothFrame } from './Booth';
 import { SECTIONS, SETTINGS, cleanSection, type Field, type Section, type SiteData } from '../site/schema';
 
 /* The main page, section by section, from the hero to the footer. Each section starts from what the page
@@ -24,6 +25,7 @@ export default function SiteEditor() {
   const [rows, setRows] = useState<Record<string, Row> | null>(null);
   const [err, setErr] = useState('');
   const [key, setKey] = useState(SECTIONS[0].key);
+  const LOCK = '__lock';   // not a section of the page: the page lock and each section's show, lock or hide
   const unsaved = useRef(false);
   const pick = (k: string) => {
     if (k === key) return;
@@ -42,7 +44,7 @@ export default function SiteEditor() {
   }, []);
   if (err) return <Note tone="error">{err}</Note>;
   if (!rows) return <Spinner label="Loading the main page" />;
-  const sec = SECTIONS.find(s => s.key === key)!;
+  const sec = SECTIONS.find(s => s.key === key) ?? SECTIONS[0];
   return (
     <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] [&>*]:min-w-0">
       <nav aria-label="Sections of the main page" className="card h-fit p-2">
@@ -61,10 +63,19 @@ export default function SiteEditor() {
             );
           })}
         </ul>
+        <p className="mt-2 border-t border-line px-2 pb-2 pt-3 text-xs font-bold uppercase tracking-wide text-ink-mute">The whole page</p>
+        <button type="button" onClick={() => pick(LOCK)} aria-current={key === LOCK ? 'true' : undefined} data-key="lock"
+          className={`flex w-full items-center rounded-xl px-3 py-2 text-left text-sm font-semibold transition ${key === LOCK ? 'bg-brand-soft text-brand-deep' : 'hover:bg-page'}`}>Page lock and sections</button>
       </nav>
-      <SectionEditor key={sec.key} sec={sec} row={rows[sec.key]} onDirty={d => { unsaved.current = d; }} onSaved={r => setRows(v => {
+      {key === LOCK ? (
+        <section className="grid gap-3" data-testid="site-lock">
+          <div className="card p-4"><h2 className="text-lg font-semibold">Page lock and sections</h2>
+            <p className="text-sm text-ink-soft">Open, lock or hide the whole main page, show the welcome strip, and show, lock behind a passcode or hide each section. These take effect on the page's next load, without the draft and live step above.</p></div>
+          <BoothFrame part="page" title="Page lock and sections" />
+        </section>
+      ) : <SectionEditor key={sec.key} sec={sec} row={rows[sec.key]} onDirty={d => { unsaved.current = d; }} onSaved={r => setRows(v => {
         const next = { ...v }; if (r) next[sec.key] = r; else delete next[sec.key]; return next;
-      })} />
+      })} />}
     </div>
   );
 }

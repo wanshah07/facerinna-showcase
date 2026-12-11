@@ -4,6 +4,7 @@ import { useLang, type Key } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
+import { TicketCard } from '../components/ui/steps';
 
 export default function MyTickets() {
   const { t } = useLang();
@@ -28,12 +29,8 @@ export default function MyTickets() {
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {rows?.map(r => (
           <article key={r.id} className="card p-5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0"><div className="eyebrow">{t('ticketIs')}</div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{r.ticket}</div></div>
-              <Badge tone={STATUS_TONE[r.status]}>{t(`s_${r.status}` as Key)}</Badge>
-            </div>
-            <p className="mt-2 font-semibold">{r.study_title}</p>
-            <p className="text-sm text-ink-soft">{t('joinedOn')} {fmtDate(r.consented_at)} · {t('noticeVersion')}: {r.consent_version}</p>
+            <TicketCard className="!mx-0" ticket={r.ticket} study={r.study_title} status={<Badge tone={STATUS_TONE[r.status]}>{t(`s_${r.status}` as Key)}</Badge>}
+              lines={[[t('joinedOn'), fmtDate(r.consented_at)], [t('noticeVersion'), r.consent_version]]} />
             {r.status !== 'withdrawn' && r.status !== 'completed' && r.status !== 'declined' &&
               <button type="button" onClick={() => withdraw(r)} disabled={busy === r.id} className="mt-3 text-sm font-semibold text-rose-700 underline-offset-2 hover:underline disabled:opacity-50">{t('withdraw')}</button>}
             <div className="mt-4 border-t border-line pt-4">

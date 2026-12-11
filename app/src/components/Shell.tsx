@@ -33,7 +33,7 @@ interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; gro
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
-  const { isAdmin, isStaff, can } = useAuth(); const { t } = useLang(); const invited = useMyStudy();
+  const { isAdmin, isStaff, can, hasBooth } = useAuth(); const { t } = useLang(); const invited = useMyStudy();
   return [
     { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
     /* a case study is by invitation: someone not invited to one is not shown the section at all */
@@ -49,7 +49,9 @@ function useItems(): Item[] {
     { to: '/admin/members', label: 'Members', icon: Users, group: 'admin', show: isAdmin },
     { to: '/admin/content', label: 'Content', icon: FileText, group: 'admin', show: can('content') },
     { to: '/admin/site', label: 'Main page', icon: PanelsTopLeft, group: 'admin', show: can('content') },
-    { to: '/admin/booth', label: 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff },
+    { to: '/admin/booth', label: 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff && hasBooth },
+    /* booth crew are not staff: the booth is all they are given */
+    { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
     { to: '/admin/activity', label: 'Activity', icon: Activity, group: 'admin', show: isAdmin },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
