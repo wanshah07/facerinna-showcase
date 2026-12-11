@@ -4,7 +4,7 @@ import { message } from '../lib/supabase';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import Work from './Work';
-import { keep, seen, useBook, useSheet, type BookInfo, type Grid } from './Activation';
+import { fetchAhead, keep, seen, useBook, useSheet, type BookInfo, type Grid } from './Activation';
 
 /* Projects, drawn from the Brand Activation workbook: each row of a tab is a project card (or a table row), not a
    spreadsheet. The workbook stays the one copy: a card is read from it, and changing a field on a card writes that
@@ -61,17 +61,19 @@ function SheetCards({ url }: { url: string }) {
   const [q, setQ] = useState(''); const [filter, setFilter] = useState(''); const [view, setView] = useState<'cards' | 'table'>('cards'); const [open, setOpen] = useState<number | null>(null);
   const want = useRef(tab);
 
-  const load = useCallback(async (name: string, first = false) => {
+  const load = useCallback(async (name: string, first = false, force = false) => {
     setBusy(true); setErr('');
+    const have = name ? seen<Grid>('activation', 't:' + name)?.stamp : undefined;
     try {
       if (first) {
-        const r = await call<BookInfo & { grid: Grid | null }>({ action: 'open', tab: name });
+        const r = await call<BookInfo & { grid: Grid | null }>({ action: 'open', tab: name, have });
         if (!r.ok) setErr(r.error);
         else { const info = { title: r.title, url: r.url, tabs: r.tabs }; setBook(info); keep('activation', undefined, info);
-          if (r.grid && (!want.current || want.current === r.grid.tab)) { want.current = r.grid.tab; setTab(r.grid.tab); keep('activation', '', r.grid.tab); setGrid(r.grid); } }
+          void fetchAhead(call, 'activation', r.tabs.map(t => t.name), r.grid?.tab ?? '');
+          if (r.grid && !r.grid.same && (!want.current || want.current === r.grid.tab)) { want.current = r.grid.tab; setTab(r.grid.tab); keep('activation', '', r.grid.tab); setGrid(r.grid); } }
       } else {
-        const r = await call<Grid>({ action: 'read', tab: name });
-        if (!r.ok) setErr(r.error); else if (want.current === name) setGrid(r); else keep('activation', 't:' + r.tab, r);
+        const r = await call<Grid>({ action: 'read', tab: name, have, force });
+        if (!r.ok) setErr(r.error); else if (r.same) { /* unchanged */ } else if (want.current === name) setGrid(r); else keep('activation', 't:' + r.tab, r);
       }
     } catch (e) { setErr(message(e)); }
     setBusy(false);
@@ -105,7 +107,7 @@ function SheetCards({ url }: { url: string }) {
     <Page title="Projects" eyebrow="Work" wide aside={
       <div className="flex flex-wrap items-center gap-2">
         {say && <span className="text-sm text-ink-soft" role="status">{say}</span>}
-        <button type="button" className="btn-ghost !py-2" onClick={() => tab && load(tab)} disabled={busy}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />Reload</button>
+        <button type="button" className="btn-ghost !py-2" onClick={() => tab && load(tab, false, true)} disabled={busy}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />Reload</button>
         {book && <a className="btn-ghost !py-2" href={book.url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" aria-hidden />Open in Google Sheets</a>}
       </div>}>
       <p className="-mt-2 mb-3 text-sm text-ink-soft">Each row of the Brand Activation workbook as a project. Open one to see and change its details; a change is written to the sheet. New rows are added on the Brand activation page or in Google Sheets.</p>

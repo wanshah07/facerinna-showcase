@@ -48,11 +48,12 @@ let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
 let notes = [];
+let askedFor = false;
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
 const sheetCalls = [];
-let sheetDelay = 0, bookId = '';
+let sheetDelay = 0, bookId = '', STAMP = 's1';
 const GRID = { ok: true, tab: 'Clinic Activation', rows: 4, cols: 4, frozenRows: 2, frozenCols: 1, cut: false,
   values: [['', 'POSTING', '', ''], ['NO.', 'CLINIC', 'STATUS', 'PITCHED'], ['1', 'Test Clinic A', 'Yes', 'TRUE'], ['2', 'Test Clinic B', 'TBC', 'FALSE']],
   kinds: [['', '', '', ''], ['', '', '', ''], ['', '', 0, 'c'], ['', '', 0, 'c']], lists: [['Yes', 'No', 'TBC']],
@@ -65,7 +66,8 @@ async function sheet(route) {
   if (b.token !== JWT) return send({ ok: false, error: 'signed out' });
   if (sheetDelay) await sleep(sheetDelay);
   const TABS = [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }];
-  if (b.action === 'open') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS, grid: b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID });
+  if (b.action === 'open') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS, grid: b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false, stamp: STAMP } : (b.have === STAMP && !b.force ? { ok: true, same: true, tab: GRID.tab, stamp: STAMP } : { ...GRID, stamp: STAMP }) });
+  if (b.action === 'read' && b.have === STAMP && !b.force) return send({ ok: true, same: true, tab: b.tab, stamp: STAMP });
   if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }] });
   if (b.action === 'read') return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID);
   if (b.action === 'write') { GRID.values[b.row - 1][b.col - 1] = b.value === true ? 'TRUE' : b.value === false ? 'FALSE' : String(b.value); return send({ ok: true, now: GRID.values[b.row - 1][b.col - 1] }); }
@@ -86,7 +88,13 @@ async function db(route) {
   }
   if (joinOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('pdpa.notice')) return send([{ key: 'pdpa.version', value: 'v1' },
     { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }]);
-  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: '', created_at: '2026-01-01T00:00:00Z' }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_study_cards') return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', granted: true, asked: false }, { id: 'st2', code: 'FXB', title: 'Sunscreen wear study', summary: 'Two weeks.', granted: false, asked: askedFor }]);
+  if (p === '/rest/v1/rpc/fx_ask_access') { askedFor = true; writes.push(['ask', JSON.parse(req.postData() || '{}')]); return send(true); }
+  if (p === '/rest/v1/fx_study_requests') return send(m === 'GET' ? [{ user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-10T00:00:00Z' }] : []);
+  if (p === '/rest/v1/rpc/fx_grant_access') { writes.push(['grant', JSON.parse(req.postData() || '{}')]); return send(true); }
+  if (p === '/rest/v1/fx_studies') return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', details: '', status: 'open', created_at: '2026-01-01T00:00:00Z' }]);
+  if (p === '/rest/v1/fx_study_access') { if (m === 'POST') { writes.push(['invite', JSON.parse(req.postData() || '[]')]); return send([], 201); } return send([]); }
+  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z' }]);
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
@@ -560,12 +568,17 @@ console.log('\nsheets: quicker to open, Events and Training both ways, Projects 
   sheetUrl = SHEET; sheetCalls.length = 0; GRID.values[2][2] = 'Yes'; GRID.values[3][2] = 'TBC';
   const a = await open('/portal/#/work/activation', { signedIn: true });
   await until(() => a.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
-  chk('the workbook opens in one round trip: the tab list and the first tab together', sheetCalls.length === 1 && sheetCalls[0].action === 'open' && sheetCalls[0].book === 'activation', sheetCalls.map(x => x.action));
+  chk('the workbook opens in one round trip: the tab list and the first tab together', sheetCalls[0].action === 'open' && sheetCalls[0].book === 'activation' && !sheetCalls.some(x => x.action === 'tabs'), sheetCalls.map(x => x.action));
   sheetDelay = 2500;
   await a.p.goto(BASE + '/portal/#/account'); await sleep(500); await a.p.goto(BASE + '/portal/#/work/activation'); await sleep(700);
   chk('coming back, the tab shows at once while the sheet is checked behind it', await a.p.locator('[data-testid="sheet-grid"]').count() === 1 && await a.p.locator('[data-testid="sheet-refreshing"]').count() === 1);
   await until(() => a.p.locator('[data-testid="sheet-refreshing"]').count().then(n => n === 0), 6000);
   chk('...and the note goes once the fresh copy is in', await a.p.locator('[data-testid="sheet-refreshing"]').count() === 0);
+  const again = sheetCalls.filter(x => x.action === 'open').pop();
+  chk('the second time the page says which copy it holds, so an unchanged tab is not sent again', again && again.have === 's1', again && again.have);
+  chk('the other tabs are fetched ahead, quietly', sheetCalls.some(x => x.action === 'read' && x.tab === 'Note'));
+  sheetCalls.length = 0; sheetDelay = 0; await a.p.click('button:has-text("Reload")'); await until(() => sheetCalls.some(x => x.action === 'read'));
+  chk('Reload always reads the sheet afresh', sheetCalls.find(x => x.action === 'read')?.force === true);
   sheetDelay = 0;
   chk('no errors', a.errs.length === 0, a.errs[0]);
   await a.c.close();
@@ -577,6 +590,9 @@ console.log('\nsheets: quicker to open, Events and Training both ways, Projects 
   await e0.c.close();
   bookId = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG'; sheetCalls.length = 0;
   const e1 = await open('/portal/#/work/events', { signedIn: true });
+  await until(() => e1.p.locator('[data-testid="book-views"]').count().then(n => n > 0)); await sleep(600);
+  chk('connecting a workbook keeps the dashboard: figures, cards, table and timeline are still there', await e1.p.locator('[data-testid="view-toggle"]').count() === 1 && await e1.p.locator('[data-testid="sheet-grid"]').count() === 0);
+  await e1.p.click('[data-bookview="sheet"]');
   await until(() => e1.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
   chk('Events with a workbook: the sheet, both ways, asked for as the events book', sheetCalls[0]?.book === 'events' && (await e1.p.textContent('h1')).includes('Events'), sheetCalls[0]);
   await e1.p.selectOption('[data-cell="4:3"] select', 'No');
@@ -653,6 +669,36 @@ console.log('\na patient\'s own feedback under their ticket; hint words in the b
   const ph = await st.p.$$eval('#st-title, #st-sum, #st-det', els => els.map(e => e.placeholder.length > 10));
   chk('the new study boxes carry example words', ph.length === 3 && ph.every(Boolean), ph);
   await st.c.close();
+}
+
+console.log('\ncase study cards for everyone, details only with access; inviting and giving access');
+{
+  joinOn = true; askedFor = false;
+  const c = await open('/portal/#/case-studies', { signedIn: true });
+  await until(() => c.p.locator('[data-testid="study-cards"] button').count().then(n => n === 2));
+  chk('a member sees the card of every open study', (await c.p.$$eval('[data-testid="study-cards"] button', b => b.map(x => x.dataset.study))).join() === 'FXA,FXB');
+  await c.p.click('[data-study="FXA"]'); await until(() => c.p.locator('[data-testid="study-open"]').count().then(n => n > 0));
+  chk('with access, opening it shows what taking part involves and the way to join', /Use it twice a day/.test(await c.p.textContent('[data-testid="study-open"]')) && await c.p.locator('[data-testid="study-open"] a.btn').count() === 1);
+  await c.p.keyboard.press('Escape'); await sleep(300);
+  await c.p.click('[data-study="FXB"]'); await until(() => c.p.locator('[data-testid="study-locked"]').count().then(n => n > 0));
+  chk('without access, it says by invitation and shows no details or way to join', /by invitation/.test(await c.p.textContent('[data-testid="study-locked"]')) && await c.p.locator('[role="dialog"] a.btn').count() === 0);
+  await c.p.click('[data-testid="study-locked"] button.btn'); await until(() => writes.some(w => w[0] === 'ask'));
+  await until(() => c.p.textContent('[data-testid="study-locked"]').then(x => /request has been sent/.test(x)));
+  chk('...and the member can ask for access', (writes.find(w => w[0] === 'ask') || [])[1]?.p_study === 'st2' && /request has been sent/.test(await c.p.textContent('[data-testid="study-locked"]')));
+  chk('no errors', c.errs.length === 0, c.errs[0]);
+  await c.c.close(); joinOn = false;
+
+  const a = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => a.p.locator('[data-invited="FXA"] textarea').count().then(n => n > 0));
+  chk('the invite box is open on the study, not behind a link', await a.p.locator('[data-invited="FXA"] textarea').isVisible());
+  await a.p.fill('[data-invited="FXA"] textarea', 'Patient@Test.Invalid'); await a.p.click('[data-invited="FXA"] form button.btn');
+  await until(() => writes.some(w => w[0] === 'invite'));
+  chk('typing an address and pressing Invite adds it to that study', (writes.find(w => w[0] === 'invite') || [])[1]?.[0]?.email === 'patient@test.invalid');
+  await a.p.click('[data-testid="access-asks"] button.btn'); await until(() => writes.some(w => w[0] === 'grant'));
+  const g = (writes.find(w => w[0] === 'grant') || [])[1];
+  chk('someone who asked is given access with one press', g && g.p_study === 'st1' && g.p_user === 'u9', g);
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
 }
 
 console.log('\nhide and unhide; series buttons on the runway');

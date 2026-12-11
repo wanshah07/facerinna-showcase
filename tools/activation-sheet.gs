@@ -28,7 +28,12 @@
 
    SPEED
    A sign-in already checked is remembered for five minutes, and so is each workbook's address, so most
-   requests go straight to the sheet. "open" answers with the tab list and the first tab together. */
+   requests go straight to the sheet. "open" answers with the tab list and the first tab together.
+   A tab that has not changed is not read again: the script keeps what it last sent for ten minutes and, when
+   the page already holds that same copy, answers with one word ("same") in place of the whole tab. Whether a
+   workbook has changed is read from its "last modified" time in Google Drive, which is why this script asks for
+   permission to see your Drive files when you deploy it. Google can take a little while to move that time on
+   after an edit made in Google Sheets itself; the Reload button always reads the sheet afresh. */
 
 var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
@@ -59,11 +64,13 @@ function doPost(e) {
     if (b.action === 'open') {
       /* the tab list and one tab in a single answer: the page is drawn after one round trip, not two */
       var list = tabs_(book), want = String(b.tab || ''), first = list.filter(function (t) { return t.name === want; })[0] || list[0];
-      return json_({ ok: true, title: book.getName(), url: book.getUrl(), tabs: list, grid: first ? grid_(book.getSheetByName(first.name)) : null });
+      var st = stamp_(id), g = null;
+      if (first) g = (st && b.have === st && want === first.name && b.force !== true) ? { ok: true, same: true, tab: first.name, stamp: st } : gridCached_(id, book.getSheetByName(first.name), st, b.force === true);
+      return json_({ ok: true, title: book.getName(), url: book.getUrl(), tabs: list, grid: g });
     }
-    if (b.action === 'read') return read_(book, b);
-    if (b.action === 'write') return write_(book, b, who);
-    if (b.action === 'append') return append_(book, b, who);
+    if (b.action === 'read') return read_(book, b, id);
+    if (b.action === 'write') { var w = write_(book, b, who); bump_(id); return w; }
+    if (b.action === 'append') { var a = append_(book, b, who); bump_(id); return a; }
     return fail_('unknown action');
   } catch (err) {
     return fail_('Something went wrong. Please try again.');
@@ -125,10 +132,48 @@ function tab_(book, name) {
 }
 
 /* One tab, as it looks: what each cell shows, header rows, merged cells, colours, dropdowns and tick boxes. */
-function read_(book, b) {
+function read_(book, b, id) {
   var s = tab_(book, b.tab);
   if (!s) return fail_('That tab is not in the workbook.');
-  return json_(grid_(s));
+  var st = stamp_(id);
+  if (st && b.have === st && b.force !== true) return json_({ ok: true, same: true, tab: s.getName(), stamp: st });
+  return json_(gridCached_(id, s, st, b.force === true));
+}
+
+/* A workbook's stamp: when Google Drive says it last changed, plus a mark this script moves on every change it
+   makes itself (Drive's own time can trail an edit by a moment). Empty when Drive cannot be asked: then nothing
+   is remembered and every read goes to the sheet, as before. */
+function stamp_(id) {
+  try { return String(DriveApp.getFileById(id).getLastUpdated().getTime()) + '.' + (CacheService.getScriptCache().get('bump:' + id) || '0'); }
+  catch (err) { return ''; }
+}
+function bump_(id) { try { CacheService.getScriptCache().put('bump:' + id, String(Date.now()), 21600); } catch (err) {} }
+
+/* One tab as it was last sent for this stamp, or read now and kept for ten minutes. The copy is kept in pieces,
+   because the cache holds 100 KB a piece; a tab too big for a hundred pieces is simply read each time. */
+var PIECE = 30000;
+function gridCached_(id, s, stamp, force) {
+  if (!stamp) return grid_(s);
+  var cache = CacheService.getScriptCache(), key = 'g:' + digest_(id + '|' + s.getName() + '|' + stamp);
+  if (!force) {
+    var n = parseInt(cache.get(key + ':n'), 10);
+    if (n > 0 && n <= 100) {
+      var names = []; for (var i = 0; i < n; i++) names.push(key + ':' + i);
+      var got = cache.getAll(names), text = '', whole = true;
+      for (var j = 0; j < n; j++) { if (typeof got[names[j]] !== 'string') { whole = false; break; } text += got[names[j]]; }
+      if (whole) { try { var kept = JSON.parse(text); kept.stamp = stamp; return kept; } catch (err) {} }
+    }
+  }
+  var g = grid_(s); g.stamp = stamp;
+  try {
+    var json = JSON.stringify(g), count = Math.ceil(json.length / PIECE);
+    if (count <= 100) {
+      var put = {}; for (var k = 0; k < count; k++) put[key + ':' + k] = json.substr(k * PIECE, PIECE);
+      put[key + ':n'] = String(count);
+      cache.putAll(put, 600);
+    }
+  } catch (err2) {}
+  return g;
 }
 function grid_(s) {
   var rows = Math.min(s.getLastRow(), MAX_ROWS), cols = Math.min(s.getLastColumn(), MAX_COLS);
