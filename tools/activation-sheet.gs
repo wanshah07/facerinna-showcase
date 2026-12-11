@@ -1,0 +1,191 @@
+/* FACERINNA portal <-> the Brand Activation workbook, both ways.
+
+   The portal's "Brand activation" page shows every tab of the workbook as it is in Google Sheets (header rows,
+   merged cells, colours, dropdowns, tick boxes) and lets FACERINNA staff change a cell or add a row from the
+   portal. The workbook stays the one copy: what is changed in Google Sheets shows in the portal on the next
+   load, and what is changed in the portal is written straight into the sheet. Nothing from the workbook is
+   kept in the portal's database or in the website's code.
+
+   SET UP (once)
+   1. script.google.com > New project. Paste this whole file over Code.gs.
+   2. Project Settings > Script properties > add  SHEET_ID  = the workbook's id (the part of its address
+      between /d/ and /edit).
+   3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Authorise when asked.
+   4. Copy the web app address (it ends in /exec) into the portal: Admin > Content > Brand activation sheet.
+
+   WHO CAN USE IT
+   Every request carries the person's portal sign-in. This script asks the portal's database who that is and
+   answers only active FACERINNA staff and admins. "Anyone" above is only how Google lets a web page reach
+   the script; without a staff sign-in it answers nothing.
+
+   Every change made from the portal is listed in a tab named "Portal log" (made on the first change). */
+
+var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
+var TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+var LOG = 'Portal log';
+var MAX_ROWS = 600, MAX_COLS = 45, MAX_TEXT = 2000;
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function fail_(m) { return json_({ ok: false, error: m }); }
+function doGet() { return json_({ ok: true, service: 'facerinna brand activation sheet' }); }
+
+function doPost(e) {
+  try {
+    var b;
+    try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (bad) { return fail_('bad json'); }
+    var token = String(b.token || '');
+    if (!TOKEN.test(token) || token.length > 4000) return fail_('signed out');
+    var who = who_(token);
+    if (!who.ok) return fail_(who.error);
+    var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+    if (!id) return fail_('The workbook is not set up yet (SHEET_ID in Script properties).');
+    var book;
+    try { book = SpreadsheetApp.openById(id); } catch (err) { return fail_('The workbook cannot be opened.'); }
+    if (b.action === 'tabs') return json_({ ok: true, title: book.getName(), url: book.getUrl(), tabs: tabs_(book) });
+    if (b.action === 'read') return read_(book, b);
+    if (b.action === 'write') return write_(book, b, who);
+    if (b.action === 'append') return append_(book, b, who);
+    return fail_('unknown action');
+  } catch (err) {
+    return fail_('Something went wrong. Please try again.');
+  }
+}
+
+/* Who is asking: the portal's database answers, as that person. Only active staff and admins pass. */
+function who_(token) {
+  var h = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token };
+  var r = UrlFetchApp.fetch(SUPABASE_URL + '/auth/v1/user', { headers: h, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return { ok: false, error: 'signed out' };
+  var u; try { u = JSON.parse(r.getContentText()); } catch (err) { return { ok: false, error: 'signed out' }; }
+  if (!u || !UUID.test(String(u.id || ''))) return { ok: false, error: 'signed out' };
+  var p = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/fx_profiles?select=role,status,full_name&id=eq.' + u.id, { headers: h, muteHttpExceptions: true });
+  var rows; try { rows = JSON.parse(p.getContentText()); } catch (err2) { rows = null; }
+  var me = rows && rows[0];
+  if (p.getResponseCode() !== 200 || !me || me.status !== 'active' || (me.role !== 'admin' && me.role !== 'staff')) {
+    return { ok: false, error: 'Only FACERINNA staff can open the brand activation sheet.' };
+  }
+  return { ok: true, email: String(u.email || ''), name: String(me.full_name || '') };
+}
+
+function tabs_(book) {
+  return book.getSheets().filter(function (s) { return !s.isSheetHidden() && s.getName() !== LOG; })
+    .map(function (s) { return { name: s.getName(), rows: s.getLastRow(), cols: s.getLastColumn() }; });
+}
+function tab_(book, name) {
+  name = String(name || '');
+  if (!name || name === LOG) return null;
+  var s = book.getSheetByName(name);
+  return s && !s.isSheetHidden() ? s : null;
+}
+
+/* One tab, as it looks: what each cell shows, header rows, merged cells, colours, dropdowns and tick boxes. */
+function read_(book, b) {
+  var s = tab_(book, b.tab);
+  if (!s) return fail_('That tab is not in the workbook.');
+  var rows = Math.min(s.getLastRow(), MAX_ROWS), cols = Math.min(s.getLastColumn(), MAX_COLS);
+  if (rows < 1 || cols < 1) return json_({ ok: true, tab: s.getName(), rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false });
+  var range = s.getRange(1, 1, rows, cols);
+  var values = range.getDisplayValues(), formulas = range.getFormulas();
+  var bg = range.getBackgrounds(), fg = range.getFontColors(), weight = range.getFontWeights(), align = range.getHorizontalAlignments();
+  var rules = range.getDataValidations();
+  var lists = [], listIndex = {}, kinds = [];        // kinds[r][c]: '' text, 'c' tick box, 'f' formula (not editable), or a number = index into lists
+  for (var r = 0; r < rows; r++) {
+    var row = [];
+    for (var c = 0; c < cols; c++) {
+      var k = '';
+      if (formulas[r][c]) k = 'f';
+      else if (rules[r][c]) {
+        var type = rules[r][c].getCriteriaType(), args = rules[r][c].getCriteriaValues();
+        if (type === SpreadsheetApp.DataValidationCriteria.CHECKBOX) k = 'c';
+        else if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) k = list_(args[0], lists, listIndex);
+        else if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) {
+          var opts = []; args[0].getDisplayValues().forEach(function (x) { x.forEach(function (v) { if (v !== '') opts.push(v); }); });
+          k = list_(opts, lists, listIndex);
+        }
+      }
+      row.push(k);
+    }
+    kinds.push(row);
+  }
+  var merges = range.getMergedRanges().map(function (m) { return [m.getRow() - 1, m.getColumn() - 1, m.getNumRows(), m.getNumColumns()]; });
+  var widths = []; for (var i = 1; i <= cols; i++) widths.push(s.getColumnWidth(i));
+  return json_({ ok: true, tab: s.getName(), rows: rows, cols: cols, values: values, kinds: kinds, lists: lists, bg: bg, fg: fg,
+    bold: weight.map(function (x) { return x.map(function (v) { return v === 'bold' ? 1 : 0; }); }),
+    align: align, merges: merges, widths: widths, frozenRows: s.getFrozenRows(), frozenCols: s.getFrozenColumns(),
+    cut: s.getLastRow() > MAX_ROWS || s.getLastColumn() > MAX_COLS });
+}
+function list_(opts, lists, index) {
+  opts = (opts || []).map(String).slice(0, 80);
+  var key = opts.join('\u0001');
+  if (!(key in index)) { index[key] = lists.length; lists.push(opts); }
+  return index[key];
+}
+
+/* What may be written into a cell: plain text, never a formula. */
+function clean_(v) {
+  var t = String(v == null ? '' : v).slice(0, MAX_TEXT);
+  return /^[=+\-@]/.test(t) && !/^[+\-]?\d[\d\s.,:%\/-]*$/.test(t) ? "'" + t : t;
+}
+
+/* One cell. Refused when the cell holds a formula, when it changed in Google Sheets since the portal read it,
+   or when the value is not one the cell's dropdown or tick box allows. */
+function write_(book, b, who) {
+  var s = tab_(book, b.tab);
+  if (!s) return fail_('That tab is not in the workbook.');
+  var row = Number(b.row), col = Number(b.col);
+  if (!(row >= 1 && row <= Math.min(s.getMaxRows(), MAX_ROWS) && col >= 1 && col <= Math.min(s.getMaxColumns(), MAX_COLS)) || row % 1 || col % 1) return fail_('That cell is outside the sheet.');
+  if (row <= s.getFrozenRows()) return fail_('Heading rows are changed in Google Sheets.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return fail_('The sheet is busy. Please try again.');
+  try {
+    var cell = s.getRange(row, col);
+    if (cell.isPartOfMerge()) cell = cell.getMergedRanges()[0].getCell(1, 1);
+    if (cell.getFormula()) return fail_('This cell is worked out by a formula. Change it in Google Sheets.');
+    var was = cell.getDisplayValue();
+    if (String(b.was == null ? '' : b.was) !== was) return json_({ ok: false, error: 'Someone changed this cell in Google Sheets. It has been reloaded.', now: was });
+    var rule = cell.getDataValidation(), value;
+    if (rule && rule.getCriteriaType() === SpreadsheetApp.DataValidationCriteria.CHECKBOX) value = b.value === true || b.value === 'TRUE';
+    else {
+      value = clean_(b.value);
+      if (rule && value !== '') {
+        var type = rule.getCriteriaType(), args = rule.getCriteriaValues(), opts = null;
+        if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_LIST) opts = args[0].map(String);
+        else if (type === SpreadsheetApp.DataValidationCriteria.VALUE_IN_RANGE) { opts = []; args[0].getDisplayValues().forEach(function (x) { x.forEach(function (v) { opts.push(v); }); }); }
+        if (opts && opts.indexOf(value) < 0) return fail_('Choose one of the options in the list.');
+      }
+    }
+    cell.setValue(value);
+    SpreadsheetApp.flush();
+    var now = cell.getDisplayValue();
+    log_(book, who, s.getName(), cell.getA1Notation(), was, now);
+    return json_({ ok: true, now: now });
+  } finally { lock.releaseLock(); }
+}
+
+/* A new row at the end of a tab. */
+function append_(book, b, who) {
+  var s = tab_(book, b.tab);
+  if (!s) return fail_('That tab is not in the workbook.');
+  if (!Array.isArray(b.values) || !b.values.length || b.values.length > MAX_COLS) return fail_('Nothing to add.');
+  var vals = b.values.map(clean_);
+  if (!vals.some(function (v) { return v !== ''; })) return fail_('Fill in at least one box.');
+  if (s.getLastRow() >= MAX_ROWS) return fail_('This tab is too long to add to from the portal. Add the row in Google Sheets.');
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return fail_('The sheet is busy. Please try again.');
+  try {
+    var row = s.getLastRow() + 1;
+    if (row > s.getMaxRows()) s.insertRowAfter(s.getMaxRows());
+    s.getRange(row, 1, 1, vals.length).setValues([vals]);
+    SpreadsheetApp.flush();
+    log_(book, who, s.getName(), 'row ' + row, '', vals.filter(String).join(' | ').slice(0, 500));
+    return json_({ ok: true, row: row });
+  } finally { lock.releaseLock(); }
+}
+
+function log_(book, who, tab, where, was, now) {
+  var s = book.getSheetByName(LOG);
+  if (!s) { s = book.insertSheet(LOG, book.getNumSheets()); s.appendRow(['When', 'Who', 'Tab', 'Where', 'Was', 'Now']); s.setFrozenRows(1); }
+  s.appendRow([new Date(), who.name ? who.name + ' <' + who.email + '>' : who.email, tab, where, "'" + was, "'" + now]);
+}

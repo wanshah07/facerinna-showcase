@@ -122,7 +122,7 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
   const counter=document.getElementById('heroCount');
 
   /* Slides saved in the portal: the first takes slide 01's place, the rest replace the banners above. */
-  const HERO=site('hero'), saved=Array.isArray(HERO.slides)?HERO.slides.filter(s=>s.img):[];
+  const HERO=site('hero'), saved=Array.isArray(HERO.slides)?HERO.slides.filter(s=>s.img&&s.off!==true):[];
   const kv=show.querySelector('.slide.active img.hero-kv-img');
   if(saved.length){
     if(kv){ kv.removeAttribute('srcset'); kv.src=saved[0].img; kv.alt=saved[0].alt||''; }

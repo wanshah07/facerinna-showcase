@@ -10,7 +10,7 @@
    Both read the page's own lists (window.SERIES, PRODUCTS and the hero slides main.ts prepared), which
    already carry anything an editor switched on. */
 import { createRoot } from 'react-dom/client';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { OrbitSlider, type OrbitSlide } from '../components/ui/orbit-slider';
 import RunwayLookbook, { type RunwayLook } from '../components/ui/runway-lookbook';
@@ -19,7 +19,7 @@ import { site } from './site';
 import { SETTINGS } from '../site/schema';
 
 type Product = { name: string; cat: string; active: string; img: string; best?: boolean };
-type Series = { key: string; desc?: string };
+type Series = { key: string; desc?: string; accent?: string };
 /* the page writes some series lines with HTML entities ("&amp;") for its own markup */
 const unentity = (s: string) => { const t = document.createElement('textarea'); t.innerHTML = s; return t.value; };
 type W = Window & {
@@ -40,8 +40,8 @@ function mount(host: HTMLElement, node: ReactNode, extraCss = '') {
 }
 
 function orbitHero() {
-  const hero = site('hero') as { style?: string; fit?: string; interval?: number };
-  if ((hero.style ?? 'orbit') !== 'orbit') return;
+  const hero = site('hero') as { style?: string; fit?: string; interval?: number; hideSlides?: boolean };
+  if ((hero.style ?? 'orbit') !== 'orbit' || hero.hideSlides) return;
   const show = document.getElementById('heroShow');
   const slides = (w.__FX_HERO_SLIDES ?? []).filter(s => s && s.src);
   if (!show || !show.parentElement || !slides.length) return;
@@ -88,12 +88,30 @@ function seriesRunway() {
     /* the details of the product at the front, a little larger than the stock lookbook's */
     '.rwl-copy{max-width:min(460px,58%)}.rwl-title{font-size:clamp(17px,1.9vw,28px);letter-spacing:.04em}' +
     '.rwl-blurb{font-size:clamp(12px,1vw,15px);max-width:380px}' +
-    '.rwl-shop{font-size:11px}';
+    '.rwl-shop{font-size:11px}' +
+    /* the series buttons, along the bottom of the stage */
+    '.rw-series{position:absolute;left:0;right:0;bottom:clamp(10px,2vh,18px);z-index:600;display:flex;justify-content:center;gap:6px;padding:0 12px;overflow-x:auto;scrollbar-width:none}' +
+    '.rw-series::-webkit-scrollbar{display:none}' +
+    '.rw-series button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--color-border);background:rgba(255,255,255,.9);color:var(--color-foreground);border-radius:999px;padding:7px 13px;font:600 12px/1 Inter,system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(6px);transition:background-color .2s,color .2s,border-color .2s}' +
+    '.rw-series button i{width:8px;height:8px;border-radius:50%;background:var(--dot,#276AA5)}' +
+    '.rw-series button[aria-pressed="true"]{background:var(--color-foreground);color:#fff;border-color:var(--color-foreground)}' +
+    '.rw-series button:focus-visible{outline:2px solid var(--color-primary);outline-offset:2px}' +
+    '@media (max-width:720px){.rw-series{justify-content:flex-start}.rwl-foot{bottom:64px !important}}' +
+    '@media (min-width:721px){.rwl-foot{bottom:clamp(20px,4.5vh,40px)}}';
   mount(sec, <Runway />, vars);
   function Runway() {
     const [at, setAt] = useState(0);
     const { p, s } = items[at] ?? items[0];
     const more = range.lookBlurb ?? String(SETTINGS.range.lookBlurb);
+    const go = useRef<((i: number) => void) | null>(null);
+    const chips = (
+      <div className="rw-series" role="group" aria-label="Go to a series">
+        {series.filter(x => items.some(it => it.s === x)).map(x => (
+          <button key={x.key} type="button" aria-pressed={x === s} style={{ ['--dot' as string]: x.accent ?? '#276AA5' }}
+            onClick={() => go.current?.(items.findIndex(it => it.s === x))}><i />{x.key}</button>
+        ))}
+      </div>
+    );
     return (
       <RunwayLookbook
         looks={looks}
@@ -107,6 +125,8 @@ function seriesRunway() {
         scrollPerLook={0.28}
         loop={false}
         onIndexChange={setAt}
+        overlay={chips}
+        goRef={go}
         onShopLook={i => open(items[i].p.name)}
         onPickLook={i => open(items[i].p.name)}
         ariaLabel="FACERINNA products"

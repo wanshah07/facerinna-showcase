@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { ExternalLink, Plus, RefreshCw } from 'lucide-react';
+import { supabase, message } from '../lib/supabase';
+import { getContent } from '../lib/content';
+import { useAuth } from '../auth/AuthProvider';
+import { Note, Page, Spinner } from '../components/ui';
+import Work from './Work';
+
+/* Brand activation: the workbook itself, every tab, as it is in Google Sheets, and editable from here.
+   The workbook is the one copy. A small Apps Script (tools/activation-sheet.gs) reads and writes it for
+   signed-in FACERINNA staff; nothing from it is kept in the portal's database. With no script address set
+   (Admin > Content), the page is the portal's own list, as before. */
+
+type Tab = { name: string; rows: number; cols: number };
+type Grid = {
+  tab: string; rows: number; cols: number; values: string[][]; kinds: (string | number)[][]; lists: string[][];
+  bg: string[][]; fg: string[][]; bold: number[][]; align: string[][]; merges: [number, number, number, number][];
+  widths: number[]; frozenRows: number; frozenCols: number; cut: boolean;
+};
+type Reply<T> = ({ ok: true } & T) | { ok: false; error: string; now?: string };
+
+function useSheet(url: string) {
+  return useCallback(async <T,>(body: Record<string, unknown>): Promise<Reply<T>> => {
+    const { data } = await supabase.auth.getSession();
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, token: data.session?.access_token ?? '' }) });
+    return await res.json() as Reply<T>;
+  }, [url]);
+}
+
+export default function Activation() {
+  const { isStaff } = useAuth();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => { getContent(['activation.sheet_url']).then(v => setUrl(String(v['activation.sheet_url'] ?? ''))).catch(() => setUrl('')); }, []);
+  if (!isStaff) return <Navigate to="/" replace />;
+  if (url === null) return <Page title="Brand activation" eyebrow="Work" wide><Spinner label="Loading" /></Page>;
+  if (!url) return <Work kind="activation" />;
+  return <Sheet url={url} />;
+}
+
+function Sheet({ url }: { url: string }) {
+  const call = useSheet(url);
+  const [book, setBook] = useState<{ title: string; url: string; tabs: Tab[] } | null>(null);
+  const [tab, setTab] = useState('');
+  const [grid, setGrid] = useState<Grid | null>(null);
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [say, setSay] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  const load = useCallback(async (name: string) => {
+    setBusy(true); setErr('');
+    try {
+      const r = await call<Grid>({ action: 'read', tab: name });
+      if (!r.ok) { setErr(r.error); setGrid(null); } else setGrid(r);
+    } catch (e) { setErr(message(e)); }
+    setBusy(false);
+  }, [call]);
+
+  useEffect(() => {
+    call<{ title: string; url: string; tabs: Tab[] }>({ action: 'tabs' }).then(r => {
+      if (!r.ok) { setErr(r.error); return; }
+      setBook(r); const first = r.tabs[0]?.name ?? ''; setTab(first); if (first) void load(first);
+    }).catch(e => setErr(message(e)));
+  }, [call, load]);
+
+  const pick = (name: string) => { setTab(name); setGrid(null); setAdding(false); setSay(''); void load(name); };
+
+  async function write(r: number, c: number, value: string | boolean) {
+    if (!grid) return;
+    const was = grid.values[r][c];
+    const shown = typeof value === 'boolean' ? (value ? 'TRUE' : 'FALSE') : value;
+    if (shown === was) return;
+    const put = (v: string) => setGrid(g => g && ({ ...g, values: g.values.map((row, i) => i === r ? row.map((x, j) => j === c ? v : x) : row) }));
+    put(shown); setSay('Saving…');
+    try {
+      const res = await call<{ now: string }>({ action: 'write', tab: grid.tab, row: r + 1, col: c + 1, value, was });
+      if (res.ok) { put(res.now); setSay('Saved to the sheet.'); }
+      else { put(res.now ?? was); setSay(''); setErr(res.error); }
+    } catch (e) { put(was); setSay(''); setErr(message(e)); }
+  }
+
+  return (
+    <Page title="Brand activation" eyebrow="Work" wide aside={
+      <div className="flex flex-wrap items-center gap-2">
+        {say && <span className="text-sm text-ink-soft" role="status">{say}</span>}
+        <button type="button" className="btn-ghost !py-2" onClick={() => tab && load(tab)} disabled={busy}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />Reload</button>
+        {book && <a className="btn-ghost !py-2" href={book.url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" aria-hidden />Open in Google Sheets</a>}
+      </div>}>
+      <p className="-mt-2 mb-3 text-sm text-ink-soft">The workbook itself, every tab. Change a cell here and it is written to the sheet; change the sheet and press Reload. Heading rows and formulas are changed in Google Sheets.</p>
+      {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
+      {!book && !err && <Spinner label="Opening the workbook" />}
+      {book && (
+        <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
+          <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1" role="tablist" aria-label="Tabs of the workbook" data-testid="sheet-tabs">
+            {book.tabs.map(t => (
+              <button key={t.name} type="button" role="tab" aria-selected={t.name === tab} onClick={() => pick(t.name)}
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition ${t.name === tab ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:bg-page hover:text-ink'}`}>{t.name}</button>
+            ))}
+          </div>
+          {!grid && busy && <Spinner label="Loading the tab" />}
+          {grid && grid.rows === 0 && <Note>This tab is empty.</Note>}
+          {grid && grid.rows > 0 && <>
+            {grid.cut && <Note tone="warn">This tab is longer than the portal shows. The rest is in Google Sheets.</Note>}
+            <GridView grid={grid} onWrite={write} />
+            <div>
+              {adding
+                ? <AddRow grid={grid} onCancel={() => setAdding(false)} onAdd={async values => {
+                    const r = await call<{ row: number }>({ action: 'append', tab: grid.tab, values });
+                    if (!r.ok) { setErr(r.error); return; }
+                    setAdding(false); setSay('Row added to the sheet.'); void load(grid.tab);
+                  }} />
+                : <button type="button" className="btn-ghost" onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden />Add a row</button>}
+            </div>
+          </>}
+        </div>
+      )}
+    </Page>
+  );
+}
+
+const WHITE = /^#?f{3,6}$/i;
+
+function GridView({ grid, onWrite }: { grid: Grid; onWrite: (r: number, c: number, v: string | boolean) => void }) {
+  const [edit, setEdit] = useState<[number, number] | null>(null);
+  // cells swallowed by a merge, and the span of the cell that owns it
+  const { skip, span } = useMemo(() => {
+    const skip = new Set<string>(), span = new Map<string, [number, number]>();
+    for (const [r, c, h, w] of grid.merges) {
+      span.set(`${r}:${c}`, [h, w]);
+      for (let i = r; i < r + h; i++) for (let j = c; j < c + w; j++) if (i !== r || j !== c) skip.add(`${i}:${j}`);
+    }
+    return { skip, span };
+  }, [grid.merges]);
+  // columns with nothing in them at all are left out; the rest keep the sheet's own widths
+  const cols = useMemo(() => Array.from({ length: grid.cols }, (_, c) => c).filter(c => grid.values.some(row => row[c] !== '')), [grid]);
+  const head = grid.frozenRows || 1;
+  const left = useMemo(() => { const o: number[] = []; let x = 0; for (const c of cols) { o[c] = x; x += Math.max(60, Math.min(360, grid.widths[c] ?? 100)); } return o; }, [cols, grid.widths]);
+
+  return (
+    <div className="max-h-[calc(100vh-250px)] min-h-[320px] overflow-auto rounded-xl border border-line bg-white shadow-card" data-testid="sheet-grid">
+      <table className="border-separate border-spacing-0 text-[13px] leading-snug" style={{ tableLayout: 'fixed', width: cols.reduce((n, c) => n + Math.max(60, Math.min(360, grid.widths[c] ?? 100)), 0) }}>
+        <colgroup>{cols.map(c => <col key={c} style={{ width: Math.max(60, Math.min(360, grid.widths[c] ?? 100)) }} />)}</colgroup>
+        <tbody>
+          {grid.values.map((row, r) => (
+            <tr key={r}>
+              {cols.map(c => {
+                if (skip.has(`${r}:${c}`)) return null;
+                const [h, w] = span.get(`${r}:${c}`) ?? [1, 1];
+                const shownW = cols.filter(x => x >= c && x < c + w).length || 1;
+                const isHead = r < head, kind = grid.kinds[r][c], v = row[c];
+                const bg = grid.bg[r][c], fg = grid.fg[r][c];
+                const sticky = isHead || c < grid.frozenCols;
+                const style: React.CSSProperties = {
+                  background: WHITE.test(bg) ? (sticky ? '#fff' : undefined) : bg, color: /^#?0{3,6}$/.test(fg) ? undefined : fg,
+                  fontWeight: grid.bold[r][c] || isHead ? 600 : undefined, textAlign: (grid.align[r][c].replace('general-', '') as 'left' | 'center' | 'right') || undefined,
+                  ...(isHead ? { position: 'sticky', top: r * 30, zIndex: c < grid.frozenCols ? 3 : 2 } : c < grid.frozenCols ? { position: 'sticky', left: left[c], zIndex: 1 } : {}),
+                  ...(isHead && c < grid.frozenCols ? { left: left[c] } : {}),
+                };
+                const editing = edit && edit[0] === r && edit[1] === c;
+                const can = !isHead && kind !== 'f';
+                const Cell = isHead ? 'th' : 'td';
+                return (
+                  <Cell key={c} rowSpan={h} colSpan={shownW} style={style} data-cell={`${r + 1}:${c + 1}`}
+                    className={`border-b border-r border-line/80 px-2 py-1.5 align-middle ${can && kind === '' ? 'cursor-text hover:outline hover:outline-1 hover:-outline-offset-1 hover:outline-brand' : ''}`}
+                    onClick={() => { if (can && kind === '' && !editing) setEdit([r, c]); }}>
+                    {kind === 'c' && !isHead
+                      ? <input type="checkbox" aria-label={`Row ${r + 1}`} checked={v === 'TRUE'} onChange={e => onWrite(r, c, e.target.checked)} className="h-4 w-4 accent-[#276AA5]" />
+                      : typeof kind === 'number' && !isHead
+                        ? <select aria-label={`Row ${r + 1}`} value={v} onChange={e => onWrite(r, c, e.target.value)}
+                            className="w-full cursor-pointer rounded-full border border-line bg-white/80 px-2 py-0.5 text-[12px] font-semibold text-ink">
+                            <option value=""></option>{!grid.lists[kind].includes(v) && v && <option value={v}>{v}</option>}
+                            {grid.lists[kind].map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        : editing
+                          ? <CellInput value={v} onDone={nv => { setEdit(null); if (nv !== null) onWrite(r, c, nv); }} />
+                          : <span className="block whitespace-pre-wrap break-words">{v}</span>}
+                  </Cell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CellInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { const el = ref.current; if (el) { el.focus(); el.select(); } }, []);
+  return (
+    <textarea ref={ref} defaultValue={value} rows={Math.min(6, Math.max(1, value.split('\n').length))} maxLength={2000}
+      className="block w-full resize-y rounded border border-brand bg-white px-1 py-0.5 text-[13px] text-ink outline-none"
+      onBlur={e => onDone(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onDone(null); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onDone((e.target as HTMLTextAreaElement).value); } }} />
+  );
+}
+
+function AddRow({ grid, onAdd, onCancel }: { grid: Grid; onAdd: (values: string[]) => Promise<void>; onCancel: () => void }) {
+  const headRow = Math.max(0, (grid.frozenRows || 1) - 1);
+  // a column's heading: its own heading cell, else the nearest one above it
+  const label = (c: number) => { for (let r = headRow; r >= 0; r--) if (grid.values[r][c]) return grid.values[r][c]; return `Column ${c + 1}`; };
+  const cols = Array.from({ length: grid.cols }, (_, c) => c).filter(c => grid.values.slice(0, headRow + 1).some(row => row[c] !== ''));
+  const last = grid.kinds[grid.rows - 1] ?? [];
+  const [vals, setVals] = useState<Record<number, string>>({}); const [busy, setBusy] = useState(false);
+  return (
+    <form className="card grid gap-3 p-4" onSubmit={async e => { e.preventDefault(); setBusy(true); const out = Array.from({ length: grid.cols }, (_, c) => vals[c] ?? ''); await onAdd(out); setBusy(false); }}>
+      <h2 className="font-semibold">A new row in "{grid.tab}"</h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {cols.map(c => { const k = last[c]; return (
+          <div key={c}><label className="label" htmlFor={`ar-${c}`}>{label(c)}</label>
+            {typeof k === 'number'
+              ? <select id={`ar-${c}`} className="field !py-2" value={vals[c] ?? ''} onChange={e => setVals(v => ({ ...v, [c]: e.target.value }))}><option value=""></option>{grid.lists[k].map(o => <option key={o}>{o}</option>)}</select>
+              : k === 'c' || k === 'f' ? <p className="text-xs text-ink-mute">Set in the sheet after adding.</p>
+              : <input id={`ar-${c}`} className="field !py-2" maxLength={2000} value={vals[c] ?? ''} onChange={e => setVals(v => ({ ...v, [c]: e.target.value }))} />}
+          </div>); })}
+      </div>
+      <div className="flex gap-2"><button className="btn" disabled={busy}>Add to the sheet</button><button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button></div>
+    </form>
+  );
+}
