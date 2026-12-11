@@ -9,7 +9,7 @@ interface Row { id: string; body: string; created_at: string; updated_at: string
 /** A patient's own notes on how the study is going, under their ticket: add, change, remove. With canWrite
     false (the staff view, or a ticket that is closed) it is a list to read. The database lets a patient reach
     only the notes on their own ticket. */
-export default function Feedback({ enrolmentId, canWrite }: { enrolmentId: string; canWrite: boolean }) {
+export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }: { enrolmentId: string; canWrite: boolean; canRemove?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms';
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const [text, setText] = useState(''); const [edit, setEdit] = useState<{ id: string; body: string } | null>(null);
@@ -58,8 +58,8 @@ export default function Feedback({ enrolmentId, canWrite }: { enrolmentId: strin
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words text-[15px]">{r.body}</p>
                   <p className="mt-1 text-xs text-ink-mute">{fmtDate(r.created_at)}{r.updated_at.slice(0, 16) !== r.created_at.slice(0, 16) ? (ms ? ' · diubah' : ' · changed') : ''}</p></div>
-                {canWrite && <>
-                  <button type="button" onClick={() => setEdit({ id: r.id, body: r.body })} className="rounded-lg p-1.5 text-ink-soft hover:bg-page" aria-label={ms ? 'Ubah nota' : 'Change this note'}><Pencil className="h-4 w-4" /></button>
+                {canWrite && <button type="button" onClick={() => setEdit({ id: r.id, body: r.body })} className="rounded-lg p-1.5 text-ink-soft hover:bg-page" aria-label={ms ? 'Ubah nota' : 'Change this note'}><Pencil className="h-4 w-4" /></button>}
+                {canRemove && <>
                   <button type="button" onClick={() => remove(r)} className="rounded-lg p-1.5 text-ink-soft hover:bg-rose-50 hover:text-rose-700" aria-label={ms ? 'Buang nota' : 'Remove this note'}><Trash2 className="h-4 w-4" /></button>
                 </>}
               </div>

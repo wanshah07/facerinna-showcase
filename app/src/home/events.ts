@@ -11,7 +11,7 @@ export default function run() {
 (function(){
   var sec=document.getElementById('eventsNow'), grid=document.getElementById('evsGrid'), eyebrow=document.getElementById('evsEyebrow');
   if(!sec || !grid) return;
-  var SHEET='1fZ5fj_1q1ABjXSEkGjnj8A8_55nnTq_nq4rgO7LZ5K8', GID='0', KEY='fx.events.strip', MAX=3, DAY=86400000, WEEK=7*DAY;
+  var SHEET='1fZ5fj_1q1ABjXSEkGjnj8A8_55nnTq_nq4rgO7LZ5K8', GID='321239974', KEY='fx.events.strip', MAX=3, DAY=86400000, WEEK=7*DAY;
   var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   function parseCSV(text){
     var rows=[], row=[], cur='', q=false, i=0;

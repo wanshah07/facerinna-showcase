@@ -482,7 +482,7 @@ console.log('\njoining a case study, one step at a time, and the ticket');
   joinOn = true;
   const j = await open('/portal/#/case-studies/st1/join', { signedIn: true });
   await until(() => j.p.locator('[data-testid="steps"]').count().then(n => n > 0)); await sleep(300);
-  const vis = () => j.p.evaluate(() => [...document.querySelectorAll('form > section')].map(x => !x.hidden).join());
+  const vis = () => j.p.evaluate(() => [...document.querySelectorAll('form > section')].map(x => !!x.offsetParent).join());
   chk('the form opens on the first of three steps', (await j.p.locator('[data-testid="steps"] li').count()) === 3 && (await vis()) === 'true,false,false', await vis());
   await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
   chk('Next does not move on while a field of this step is missing', (await vis()) === 'true,false,false');
@@ -699,6 +699,18 @@ console.log('\ncase study cards for everyone, details only with access; inviting
   chk('someone who asked is given access with one press', g && g.p_study === 'st1' && g.p_user === 'u9', g);
   chk('no errors', a.errs.length === 0, a.errs[0]);
   await a.c.close();
+}
+
+console.log('\naudit fixes: logging out leaves no booth session; the events tab');
+{
+  const o = await open('/portal/#/account', { signedIn: true }); await sleep(1200);
+  await o.p.evaluate(() => { sessionStorage.setItem('fx.admin.token', 'someone-elses-booth-session'); sessionStorage.setItem('fx.sheet.activation', '{"title":"x"}'); });
+  await o.p.click('button:has-text("Log out")'); await sleep(900);
+  const left = await o.p.evaluate(() => ({ booth: sessionStorage.getItem('fx.admin.token'), sheet: sessionStorage.getItem('fx.sheet.activation') }));
+  chk('logging out of the portal drops the booth session and the workbook copy kept in the tab', left.booth === null && left.sheet === null, left);
+  await o.c.close();
+  const src = fs.readFileSync(new URL('../events/index.html', import.meta.url), 'utf8') + fs.readFileSync(new URL('../app/src/home/events.ts', import.meta.url), 'utf8');
+  chk('the events pages ask for the tab that holds the events', (src.match(/321239974/g) || []).length === 2 && !/GID *= *["\']0["\']/.test(src));
 }
 
 console.log('\nhide and unhide; series buttons on the runway');
