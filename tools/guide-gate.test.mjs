@@ -74,7 +74,7 @@ console.log('the page file itself');
 const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 async function open_(tok, opts){
   const c=await b.newContext(Object.assign({viewport:{width:1280,height:900}}, opts||{}));
-  await c.addInitScript(([a,t])=>{ window.__BOOTH_API=a; try{ if(t) sessionStorage.setItem('fx.admin.token',t); }catch(e){} }, [API, tok||'']);
+  await c.addInitScript(([a,t])=>{ window.__BOOTH_API=a; try{ if(t) { sessionStorage.setItem('fx.admin.token',t); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"owner@facerinna.test"}}'); } }catch(e){} }, [API, tok||'']);
   const p=await c.newPage();
   const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   await p.goto(BASE+'/index.html',{waitUntil:'domcontentloaded'});
