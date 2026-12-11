@@ -6,26 +6,41 @@ import { getContent } from '../lib/content';
 import { useAuth } from '../auth/AuthProvider';
 import { Note, Page, Spinner } from '../components/ui';
 import Work from './Work';
+import { seen, keep, forgetSheets, type Book } from '../lib/sheetCache';
 
 /* Brand activation: the workbook itself, every tab, as it is in Google Sheets, and editable from here.
    The workbook is the one copy. A small Apps Script (tools/activation-sheet.gs) reads and writes it for
    signed-in FACERINNA staff; nothing from it is kept in the portal's database. With no script address set
    (Admin > Content), the page is the portal's own list, as before. */
 
-type Tab = { name: string; rows: number; cols: number };
-type Grid = {
+export type { Book };
+export type Tab = { name: string; rows: number; cols: number };
+export type BookInfo = { title: string; url: string; tabs: Tab[] };
+export type Grid = {
   tab: string; rows: number; cols: number; values: string[][]; kinds: (string | number)[][]; lists: string[][];
   bg: string[][]; fg: string[][]; bold: number[][]; align: string[][]; merges: [number, number, number, number][];
   widths: number[]; frozenRows: number; frozenCols: number; cut: boolean;
 };
-type Reply<T> = ({ ok: true } & T) | { ok: false; error: string; now?: string };
+export type Reply<T> = ({ ok: true } & T) | { ok: false; error: string; now?: string };
 
-function useSheet(url: string) {
+export function useSheet(url: string, book: Book = 'activation') {
   return useCallback(async <T,>(body: Record<string, unknown>): Promise<Reply<T>> => {
     const { data } = await supabase.auth.getSession();
-    const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, token: data.session?.access_token ?? '' }) });
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, book, token: data.session?.access_token ?? '' }) });
     return await res.json() as Reply<T>;
-  }, [url]);
+  }, [url, book]);
+}
+
+export { seen, keep, forgetSheets };
+
+/** The script address and, for Events and Training, the workbook an admin connected. */
+export function useBook(book: Book) {
+  const [st, setSt] = useState<{ url: string; id: string } | null>(null);
+  useEffect(() => {
+    const keys = ['activation.sheet_url', ...(book === 'activation' ? [] : [`${book}.sheet_id`])];
+    getContent(keys).then(v => setSt({ url: String(v['activation.sheet_url'] ?? ''), id: book === 'activation' ? 'set' : String(v[`${book}.sheet_id`] ?? '') })).catch(() => setSt({ url: '', id: '' }));
+  }, [book]);
+  return [st, setSt] as const;
 }
 
 export default function Activation() {
@@ -35,7 +50,44 @@ export default function Activation() {
   if (!isStaff) return <Navigate to="/" replace />;
   if (url === null) return <Page title="Brand activation" eyebrow="Work" wide><Spinner label="Loading" /></Page>;
   if (!url) return <><SetUp onSet={setUrl} /><Work kind="activation" /></>;
-  return <Sheet url={url} />;
+  return <Sheet url={url} book="activation" title="Brand activation" />;
+}
+
+/** Events, and Training and slides: their own workbook both ways once an admin has connected one; until then the
+    portal's own list, with a box for admins to connect the workbook. */
+export function SheetOr({ kind, book, title }: { kind: 'event' | 'training'; book: 'events' | 'training'; title: string }) {
+  const { isStaff, isAdmin } = useAuth(); const [st, setSt] = useBook(book);
+  const [v, setV] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  if (!isStaff) return <Navigate to="/" replace />;
+  if (!st) return <Page title={title} eyebrow="Work" wide><Spinner label="Loading" /></Page>;
+  if (st.url && st.id) return <Sheet url={st.url} book={book} title={title} onDisconnect={isAdmin ? async () => {
+    if (!confirm(`Disconnect the workbook from ${title}? The page goes back to the portal's own list. Nothing in Google Sheets is changed.`)) return;
+    const { error } = await supabase.from('fx_content').update({ value: '' }).eq('key', `${book}.sheet_id`);
+    if (!error) { forgetSheets(); setSt({ ...st, id: '' }); }
+  } : undefined} />;
+  return (
+    <>
+      {isAdmin && (
+        <form className="mx-4 mt-6 grid gap-2 rounded-2xl border border-brand/40 bg-brand-soft/40 p-4 sm:mx-6 2xl:mx-10" data-testid="book-setup" onSubmit={async e => {
+          e.preventDefault(); setErr('');
+          const id = (/\/d\/([A-Za-z0-9_-]{25,80})/.exec(v) ?? /^([A-Za-z0-9_-]{25,80})$/.exec(v.trim()))?.[1];
+          if (!id) { setErr('Paste the link of the Google Sheets workbook (it has /d/ and a long id in it).'); return; }
+          setBusy(true);
+          const { error } = await supabase.from('fx_content').update({ value: id }).eq('key', `${book}.sheet_id`);
+          setBusy(false); if (error) setErr(message(error)); else setSt({ ...st, id });
+        }}>
+          <h2 className="font-semibold">Connect a Google Sheets workbook to {title}</h2>
+          <p className="text-sm text-ink-soft">{st.url ? 'Paste the link of the workbook. The page then shows every tab of it, editable both ways, like Brand activation. The workbook must be one that the Google account running the sheet script can open. Only admins see this box.'
+            : 'First connect the sheet script on the Brand activation page. Then a workbook can be connected here.'}</p>
+          {st.url && <div className="flex flex-wrap gap-2"><label className="sr-only" htmlFor="book-link">Google Sheets link</label>
+            <input id="book-link" className="field min-w-0 flex-1 font-mono !text-sm" required maxLength={400} placeholder="https://docs.google.com/spreadsheets/d/…/edit" value={v} onChange={e => setV(e.target.value)} />
+            <button className="btn" disabled={busy}>Connect</button></div>}
+          {err && <Note tone="error">{err}</Note>}
+        </form>
+      )}
+      <Work kind={kind} />
+    </>
+  );
 }
 
 /** Shown to admins while no script address is set: paste it here, no need to find it under Content. */
@@ -58,31 +110,40 @@ function SetUp({ onSet }: { onSet: (u: string) => void }) {
   );
 }
 
-function Sheet({ url }: { url: string }) {
-  const call = useSheet(url);
-  const [book, setBook] = useState<{ title: string; url: string; tabs: Tab[] } | null>(null);
-  const [tab, setTab] = useState('');
-  const [grid, setGrid] = useState<Grid | null>(null);
+function Sheet({ url, book: which, title, onDisconnect }: { url: string; book: Book; title: string; onDisconnect?: () => void }) {
+  const call = useSheet(url, which);
+  /* what this tab last saw comes up at once; the fresh copy replaces it when it lands */
+  const [book, setBook] = useState<BookInfo | null>(() => seen<BookInfo>(which));
+  const [tab, setTab] = useState(() => seen<string>(which, '') ?? '');
+  const [grid, setGridRaw] = useState<Grid | null>(() => { const t = seen<string>(which, ''); return t ? seen<Grid>(which, 't:' + t) : null; });
+  const setGrid = useCallback((g: Grid | null | ((p: Grid | null) => Grid | null)) => setGridRaw(prev => {
+    const next = typeof g === 'function' ? g(prev) : g; if (next) keep(which, 't:' + next.tab, next); return next; }), [which]);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [say, setSay] = useState('');
   const [adding, setAdding] = useState(false);
 
+  const want = useRef(tab);   // the tab on screen: an answer for a tab since left is kept for later, not shown
   const load = useCallback(async (name: string) => {
     setBusy(true); setErr('');
     try {
       const r = await call<Grid>({ action: 'read', tab: name });
-      if (!r.ok) { setErr(r.error); setGrid(null); } else setGrid(r);
+      if (!r.ok) { setErr(r.error); if (want.current === name) setGridRaw(null); }
+      else if (want.current === name) setGrid(r); else keep(which, 't:' + r.tab, r);
     } catch (e) { setErr(message(e)); }
     setBusy(false);
-  }, [call]);
+  }, [call, setGrid, which]);
 
   useEffect(() => {
-    call<{ title: string; url: string; tabs: Tab[] }>({ action: 'tabs' }).then(r => {
+    /* one round trip: the tab list and the tab last looked at (or the first) together */
+    setBusy(true);
+    call<BookInfo & { grid: Grid | null }>({ action: 'open', tab: want.current }).then(r => {
+      setBusy(false);
       if (!r.ok) { setErr(r.error); return; }
-      setBook(r); const first = r.tabs[0]?.name ?? ''; setTab(first); if (first) void load(first);
-    }).catch(e => setErr(message(e)));
-  }, [call, load]);
+      const info = { title: r.title, url: r.url, tabs: r.tabs }; setBook(info); keep(which, undefined, info);
+      if (r.grid) { if (!want.current || want.current === r.grid.tab) { want.current = r.grid.tab; setTab(r.grid.tab); keep(which, '', r.grid.tab); setGrid(r.grid); } else keep(which, 't:' + r.grid.tab, r.grid); }
+    }).catch(e => { setBusy(false); setErr(message(e)); });
+  }, [call, setGrid, which]);
 
-  const pick = (name: string) => { setTab(name); setGrid(null); setAdding(false); setSay(''); void load(name); };
+  const pick = (name: string) => { want.current = name; setTab(name); keep(which, '', name); setGridRaw(seen<Grid>(which, 't:' + name)); setAdding(false); setSay(''); void load(name); };
 
   async function write(r: number, c: number, value: string | boolean) {
     if (!grid) return;
@@ -99,13 +160,14 @@ function Sheet({ url }: { url: string }) {
   }
 
   return (
-    <Page title="Brand activation" eyebrow="Work" wide aside={
+    <Page title={title} eyebrow="Work" wide aside={
       <div className="flex flex-wrap items-center gap-2">
         {say && <span className="text-sm text-ink-soft" role="status">{say}</span>}
         <button type="button" className="btn-ghost !py-2" onClick={() => tab && load(tab)} disabled={busy}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />Reload</button>
         {book && <a className="btn-ghost !py-2" href={book.url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" aria-hidden />Open in Google Sheets</a>}
+        {onDisconnect && <button type="button" className="btn-ghost !py-2 text-sm" onClick={onDisconnect}>Disconnect</button>}
       </div>}>
-      <p className="-mt-2 mb-3 text-sm text-ink-soft">The workbook itself, every tab. Change a cell here and it is written to the sheet; change the sheet and press Reload. Heading rows and formulas are changed in Google Sheets.</p>
+      <p className="-mt-2 mb-3 text-sm text-ink-soft">The workbook itself, every tab. Change a cell here and it is written to the sheet; what is changed in Google Sheets shows when the page is opened or Reload is pressed. Heading rows and formulas are changed in Google Sheets.</p>
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
       {!book && !err && <Spinner label="Opening the workbook" />}
       {book && (
@@ -117,6 +179,7 @@ function Sheet({ url }: { url: string }) {
             ))}
           </div>
           {!grid && busy && <Spinner label="Loading the tab" />}
+          {grid && busy && <p className="text-xs text-ink-mute" role="status" data-testid="sheet-refreshing">Showing what this tab last held. Checking the sheet for changes…</p>}
           {grid && grid.rows === 0 && <Note>This tab is empty.</Note>}
           {grid && grid.rows > 0 && <>
             {grid.cut && <Note tone="warn">This tab is longer than the portal shows. The rest is in Google Sheets.</Note>}
@@ -139,7 +202,7 @@ function Sheet({ url }: { url: string }) {
 
 const WHITE = /^#?f{3,6}$/i;
 
-function GridView({ grid, onWrite }: { grid: Grid; onWrite: (r: number, c: number, v: string | boolean) => void }) {
+export function GridView({ grid, onWrite }: { grid: Grid; onWrite: (r: number, c: number, v: string | boolean) => void }) {
   const [edit, setEdit] = useState<[number, number] | null>(null);
   // cells swallowed by a merge, and the span of the cell that owns it
   const { skip, span } = useMemo(() => {

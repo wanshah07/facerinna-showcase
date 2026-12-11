@@ -18,7 +18,17 @@
    answers only active FACERINNA staff and admins. "Anyone" above is only how Google lets a web page reach
    the script; without a staff sign-in it answers nothing.
 
-   Every change made from the portal is listed in a tab named "Portal log" (made on the first change). */
+   Every change made from the portal is listed in a tab named "Portal log" (made on the first change).
+
+   THREE WORKBOOKS, ONE SCRIPT
+   Brand Activation is the workbook named in SHEET_ID. Events and Training and slides each have their own
+   workbook: an admin pastes its Google Sheets link in the portal (on that page), and this script opens it.
+   The script runs as you, so share nothing extra: it can open any workbook you can. It opens only the
+   workbooks an admin has named in the portal, never one a page merely asks for.
+
+   SPEED
+   A sign-in already checked is remembered for five minutes, and so is each workbook's address, so most
+   requests go straight to the sheet. "open" answers with the tab list and the first tab together. */
 
 var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
@@ -39,11 +49,18 @@ function doPost(e) {
     if (!TOKEN.test(token) || token.length > 4000) return fail_('signed out');
     var who = who_(token);
     if (!who.ok) return fail_(who.error);
-    var id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
-    if (!id) return fail_('The workbook is not set up yet (SHEET_ID in Script properties).');
+    var which = String(b.book || 'activation');
+    if (BOOKS.indexOf(which) < 0) return fail_('unknown workbook');
+    var id = bookId_(which, token);
+    if (!id) return fail_(which === 'activation' ? 'The workbook is not set up yet (SHEET_ID in Script properties).' : 'No workbook is connected to this page yet. An admin pastes its Google Sheets link on the page.');
     var book;
-    try { book = SpreadsheetApp.openById(id); } catch (err) { return fail_('The workbook cannot be opened.'); }
+    try { book = SpreadsheetApp.openById(id); } catch (err) { return fail_('The workbook cannot be opened. It must be one that the account running this script can open.'); }
     if (b.action === 'tabs') return json_({ ok: true, title: book.getName(), url: book.getUrl(), tabs: tabs_(book) });
+    if (b.action === 'open') {
+      /* the tab list and one tab in a single answer: the page is drawn after one round trip, not two */
+      var list = tabs_(book), want = String(b.tab || ''), first = list.filter(function (t) { return t.name === want; })[0] || list[0];
+      return json_({ ok: true, title: book.getName(), url: book.getUrl(), tabs: list, grid: first ? grid_(book.getSheetByName(first.name)) : null });
+    }
     if (b.action === 'read') return read_(book, b);
     if (b.action === 'write') return write_(book, b, who);
     if (b.action === 'append') return append_(book, b, who);
@@ -53,8 +70,35 @@ function doPost(e) {
   }
 }
 
-/* Who is asking: the portal's database answers, as that person. Only active staff and admins pass. */
+var BOOKS = ['activation', 'events', 'training'];
+function digest_(t) { return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, t)); }
+
+/* Which workbook a page means. Brand Activation: the SHEET_ID property. The other two: the id an admin saved in
+   the portal (only an admin can change it there; it is read here with the asker's own sign-in). */
+function bookId_(which, token) {
+  if (which === 'activation') return PropertiesService.getScriptProperties().getProperty('SHEET_ID') || '';
+  var cache = CacheService.getScriptCache(), hit = cache.get('book:' + which);
+  if (hit !== null && hit !== '') return hit;
+  var r = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/fx_content?select=value&key=eq.' + which + '.sheet_id',
+    { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+  var rows; try { rows = JSON.parse(r.getContentText()); } catch (err) { rows = null; }
+  var id = r.getResponseCode() === 200 && rows && rows[0] && typeof rows[0].value === 'string' ? rows[0].value : '';
+  if (!/^[A-Za-z0-9_-]{25,80}$/.test(id)) return '';
+  cache.put('book:' + which, id, 300);
+  return id;
+}
+
+/* Who is asking: the portal's database answers, as that person. Only active staff and admins pass.
+   An answer is remembered for five minutes under a digest of the sign-in (never the sign-in itself), so a
+   person working in the sheet is not looked up again on every cell. */
 function who_(token) {
+  var cache = CacheService.getScriptCache(), slot = 'who:' + digest_(token), kept = cache.get(slot);
+  if (kept) { try { var k = JSON.parse(kept); if (k && k.ok === true) return k; } catch (err0) {} }
+  var out = whoAsk_(token);
+  if (out.ok) cache.put(slot, JSON.stringify(out), 300);
+  return out;
+}
+function whoAsk_(token) {
   var h = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token };
   var r = UrlFetchApp.fetch(SUPABASE_URL + '/auth/v1/user', { headers: h, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) return { ok: false, error: 'signed out' };
@@ -64,7 +108,7 @@ function who_(token) {
   var rows; try { rows = JSON.parse(p.getContentText()); } catch (err2) { rows = null; }
   var me = rows && rows[0];
   if (p.getResponseCode() !== 200 || !me || me.status !== 'active' || (me.role !== 'admin' && me.role !== 'staff')) {
-    return { ok: false, error: 'Only FACERINNA staff can open the brand activation sheet.' };
+    return { ok: false, error: 'Only FACERINNA staff can open this sheet.' };
   }
   return { ok: true, email: String(u.email || ''), name: String(me.full_name || '') };
 }
@@ -84,8 +128,11 @@ function tab_(book, name) {
 function read_(book, b) {
   var s = tab_(book, b.tab);
   if (!s) return fail_('That tab is not in the workbook.');
+  return json_(grid_(s));
+}
+function grid_(s) {
   var rows = Math.min(s.getLastRow(), MAX_ROWS), cols = Math.min(s.getLastColumn(), MAX_COLS);
-  if (rows < 1 || cols < 1) return json_({ ok: true, tab: s.getName(), rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false });
+  if (rows < 1 || cols < 1) return { ok: true, tab: s.getName(), rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false };
   var range = s.getRange(1, 1, rows, cols);
   var values = range.getDisplayValues(), formulas = range.getFormulas();
   var bg = range.getBackgrounds(), fg = range.getFontColors(), weight = range.getFontWeights(), align = range.getHorizontalAlignments();
@@ -111,10 +158,10 @@ function read_(book, b) {
   }
   var merges = range.getMergedRanges().map(function (m) { return [m.getRow() - 1, m.getColumn() - 1, m.getNumRows(), m.getNumColumns()]; });
   var widths = []; for (var i = 1; i <= cols; i++) widths.push(s.getColumnWidth(i));
-  return json_({ ok: true, tab: s.getName(), rows: rows, cols: cols, values: values, kinds: kinds, lists: lists, bg: bg, fg: fg,
+  return { ok: true, tab: s.getName(), rows: rows, cols: cols, values: values, kinds: kinds, lists: lists, bg: bg, fg: fg,
     bold: weight.map(function (x) { return x.map(function (v) { return v === 'bold' ? 1 : 0; }); }),
     align: align, merges: merges, widths: widths, frozenRows: s.getFrozenRows(), frozenCols: s.getFrozenColumns(),
-    cut: s.getLastRow() > MAX_ROWS || s.getLastColumn() > MAX_COLS });
+    cut: s.getLastRow() > MAX_ROWS || s.getLastColumn() > MAX_COLS };
 }
 function list_(opts, lists, index) {
   opts = (opts || []).map(String).slice(0, 80);

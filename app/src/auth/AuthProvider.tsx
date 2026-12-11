@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { Area, Profile } from '../lib/types';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
+import { forgetSheets } from '../lib/sheetCache';
 
 interface AuthState {
   loading: boolean;
@@ -82,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(data as Profile); return null;
       },
       refresh: () => load(session),
-      signOut: async () => { await supabase.auth.signOut(); setProfile(null); },
+      signOut: async () => { forgetSheets(); await supabase.auth.signOut(); setProfile(null); },
       doneRecovering: () => setRecovering(false),
     };
   }, [loading, session, profile, recovering, profileError, load]);
