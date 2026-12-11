@@ -116,7 +116,7 @@ for (const [name, opt] of [['desktop', { w: 1920, h: 1080 }], ['phone', { w: 390
     await sleep(2500);
     if (opt.mobile) { await p.click('#burger'); await sleep(300); }
     /* the link sits in the header's Science menu now: open the menu with the pointer, as a visitor does (on a narrow screen it is in the burger's flat list) */
-    if (await p.locator('.nav-grp:has(a[href="#evidence"]) .nav-grp-btn').isVisible()) await p.hover('.nav-grp:has(a[href="#evidence"])'); else if (await p.locator('#burger').isVisible()) await p.click('#burger');
+    if (await p.locator('.nav-grp:has(a[href="#evidence"]) .nav-grp-btn').isVisible()) await p.hover('.nav-grp:has(a[href="#evidence"])');
     await p.click('.nav-links a[href="#evidence"]');
     await sleep(3500);
     const r = await p.evaluate(() => { const t = document.getElementById('evidence'); const n = document.getElementById('heroes'); return { top: Math.round(t.getBoundingClientRect().top), prevBottom: Math.round(n.getBoundingClientRect().bottom), y: Math.round(scrollY) }; });
