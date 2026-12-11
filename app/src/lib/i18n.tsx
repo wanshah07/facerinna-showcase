@@ -28,7 +28,7 @@ const D = {
   home: ['Home', 'Utama'], caseStudies: ['Case studies', 'Kajian kes'], myTickets: ['My tickets', 'Tiket saya'], account: ['Account', 'Akaun'], admin: ['Admin', 'Admin'],
   backToSite: ['Back to FACERINNA', 'Kembali ke FACERINNA'],
   welcomeBack: ['Welcome', 'Selamat datang'],
-  openStudies: ['The case study you were invited to', 'Kajian kes yang anda dijemput'], myStudy: ['My case study', 'Kajian kes saya'], portal: ['FACERINNA Portal', 'Portal FACERINNA'],
+  openStudies: ['The case study you were invited to', 'Kajian kes yang anda dijemput'], myStudy: ['Case studies', 'Kajian kes'], portal: ['FACERINNA Portal', 'Portal FACERINNA'],
   noStudies: ['You have no case study. Taking part is by invitation from the FACERINNA team.', 'Anda tiada kajian kes. Penyertaan adalah melalui jemputan daripada pasukan FACERINNA.'],
   join: ['Join this case study', 'Sertai kajian kes ini'], joined: ['You have joined', 'Anda telah menyertai'],
   loginToJoin: ['Log in or sign up to join', 'Log masuk atau daftar untuk menyertai'],
