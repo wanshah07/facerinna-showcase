@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { Area, Profile } from '../lib/types';
+import { placeWaitingPhoto } from '../lib/pendingAvatar';
 
 interface AuthState {
   loading: boolean;
@@ -14,6 +15,8 @@ interface AuthState {
   isAdmin: boolean;
   isStaff: boolean;
   can: (area: Area) => boolean;
+  /** may open the booth controls: an admin, or staff or booth crew with a booth area ticked */
+  hasBooth: boolean;
   join: (fullName: string, phone: string, wantsStaff: boolean, staffNote: string) => Promise<string | null>;
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -43,6 +46,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     setProfile(row);
+    /* a photo chosen on the sign up form, waiting in this browser for the first log in */
+    if (row && await placeWaitingPhoto(row.id, row.email)) {
+      const again = await supabase.from('fx_profiles').select('*').eq('id', row.id).maybeSingle();
+      if (again.data) setProfile(again.data as Profile);
+    }
   }, []);
 
   useEffect(() => {
@@ -66,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isStaff = Boolean(active && (profile?.role === 'admin' || profile?.role === 'staff'));
     return {
       loading, session, profile, recovering, profileError, isAdmin, isStaff,
+      hasBooth: isAdmin || Boolean(active && (profile?.role === 'staff' || profile?.role === 'booth') && profile.areas.some(a => a.startsWith('booth_'))),
       can: (area: Area) => isAdmin || Boolean(active && profile?.role === 'staff' && profile.areas.includes(area)),
       join: async (fullName, phone, wantsStaff, staffNote) => {
         const { data, error } = await supabase.rpc('fx_join', { p_full_name: fullName, p_phone: phone, p_wants_staff: wantsStaff, p_staff_note: staffNote });

@@ -8,6 +8,7 @@ import { Note } from '../components/ui';
 import AuthSwitch from '@/components/ui/auth-switch';
 import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
 import { AvatarPicker } from '@/components/ui/avatar';
+import { shrinkPhoto, stashPhoto } from '../lib/pendingAvatar';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -38,6 +39,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as 'public' | 'staff', staff_note: '', avatar: 'preset:0' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
   const [legal, setLegal] = useState({ pdpa: false, cookies: false, terms: false });
+  const [photo, setPhoto] = useState<string | null>(null);
   const siteKey = useTurnstileKey();
   const [liToken, setLiToken] = useState(''); const [suToken, setSuToken] = useState('');
   const [liReset, setLiReset] = useState(0); const [suReset, setSuReset] = useState(0);
@@ -75,12 +77,20 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     });
     setBusy(false);
     if (error) { setErr(message(error)); if (siteKey) setSuReset(n => n + 1); return; }
+    if (photo) stashPhoto(f.email, photo);
     if (!data.session) setSent(true);
   }
   const fld = 'field !py-2';
+  const brand = (
+    <div className="mb-1 grid justify-items-center gap-1.5" data-testid="auth-brand">
+      <img src="/icon-192.png" alt="" className="h-11 w-11 rounded-xl shadow-card" />
+      <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-ink-soft">FACERINNA Portal</p>
+    </div>
+  );
   const signIn = (
     <form onSubmit={login} className="space-y-3" aria-labelledby="li-title">
-      <h2 id="li-title" className="mb-2 font-display text-3xl font-semibold">{t('login')}</h2>
+      {brand}
+      <h2 id="li-title" className="mb-2 text-center font-display text-3xl font-semibold">{t('login')}</h2>
       <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className={fld} type="email" autoComplete="email" required value={li.email} onChange={e => setLi(v => ({ ...v, email: e.target.value }))} /></div>
       <div><label className="label" htmlFor="li-pass">{t('password')}</label><input id="li-pass" className={fld} type="password" autoComplete="current-password" required value={li.password} onChange={e => setLi(v => ({ ...v, password: e.target.value }))} /></div>
       {siteKey && mode === 'in' && <Turnstile siteKey={siteKey} onToken={setLiToken} resetKey={liReset} lang={lang} />}
@@ -97,7 +107,8 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     </div>
   ) : (
     <form onSubmit={signup} className="space-y-2.5" aria-labelledby="su-title">
-      <h2 id="su-title" className="mb-1 font-display text-3xl font-semibold">{t('signup')}</h2>
+      {brand}
+      <h2 id="su-title" className="mb-1 text-center font-display text-3xl font-semibold">{t('signup')}</h2>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
         <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
@@ -105,8 +116,10 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" required value={f.email} onChange={set('email')} /></div>
       <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
       <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : 'Choose your avatar'}</span>
-        <AvatarPicker value={f.avatar} onChange={v => setF(x => ({ ...x, avatar: v }))} size={30} />
-        <p className="mt-1 text-xs text-ink-mute">{lang === 'ms' ? 'Anda boleh memuat naik gambar sendiri selepas log masuk, di Akaun.' : 'You can upload your own picture after you log in, under Account.'}</p></div>
+        <AvatarPicker value={f.avatar} onChange={v => { setPhoto(null); setF(x => ({ ...x, avatar: v })); }} size={30} photo={photo}
+          uploadLabel={lang === 'ms' ? 'Muat naik gambar anda' : 'Upload your photo'}
+          onUpload={file => { shrinkPhoto(file).then(setPhoto).catch(() => setErr(lang === 'ms' ? 'Sila pilih gambar JPEG, PNG atau WebP.' : 'A JPEG, PNG or WebP picture, please.')); }} />
+        {photo && <p className="mt-1 text-xs text-ink-mute">{lang === 'ms' ? 'Gambar anda disimpan dalam pelayar ini dan dipasang apabila anda log masuk kali pertama di sini.' : 'Your photo is kept in this browser and put in place the first time you log in here.'}</p>}</div>
       <fieldset>
         <legend className="label">{t('iAm')}</legend>
         <div className="grid gap-2 sm:grid-cols-2">

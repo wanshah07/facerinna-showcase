@@ -95,6 +95,17 @@ var FROM_NAME    = 'FACERINNA Booth';
 var PORTAL_DB      = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var PORTAL_KEY     = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';
 var PORTAL_HOURS   = 12;  /* a booth session opened from the portal lasts this long, then the portal renews it */
+/* Who may use the booth is decided in the portal, under Members. A portal admin holds everything. Anyone else
+   holds only what the areas ticked for them there open here: */
+var PORTAL_AREAS = {
+  booth_counter: ['counter', 'guide'],
+  booth_games:   ['games', 'gift', 'stock', 'claims'],
+  booth_media:   ['media', 'documents', 'visitors'],
+  content:       ['page', 'sections']          /* portal staff who edit the main page also lock and hide its parts */
+};
+/* The old way in (a code mailed to an address on the booth's own Admins tab) is closed: the People list is gone
+   from the page and nobody is mailed a code or a link. The portal is the only door. */
+var CODE_SIGNIN = false;
 
 var T_ADMINS = 'Admins', T_SETTINGS = 'Settings', T_SEGMENTS = 'Segments',
     T_SESSIONS = 'Admin sessions', T_SECTIONS = 'Sections', T_GIFTS = 'Gifts',
@@ -548,7 +559,18 @@ function auth_(b) {
   var s = findSession_(b && b.token);
   if (!s || !live_(s)) return null;
   var kind = String(s.kind);
-  if (kind !== 'session' && kind !== 'portal-admin' && kind !== 'portal-staff') return null;
+  var viaPortal = kind === 'portal-admin' || kind === 'portal-staff' || kind.indexOf('portal:') === 0;
+  if (kind !== 'session' && !viaPortal) return null;
+  if (viaPortal) {
+    /* What the portal said when this session opened. The page opens a fresh session each time it loads, so a
+       change under Members reaches a person the next time they open the booth controls or the counter screen. */
+    sheet_(T_SESSIONS).getRange(s._row, 7).setValue(now_());
+    var held = [];
+    if (kind === 'portal-admin') held = PERM_KEYS.slice();
+    else if (kind.indexOf('portal:') === 0) kind.slice(7).split(',').forEach(function (k) { if (PERM_KEYS.indexOf(k) >= 0 && held.indexOf(k) < 0) held.push(k); });
+    return { email: String(s.email || '').trim().toLowerCase(), name: '', active: true,
+             role: kind === 'portal-admin' ? 'admin' : 'staff', access: held, owner: false };
+  }
   var row = adminRow_(s.email);
   /* Someone on the booth's own list keeps the role and areas set there. */
   if (row && yes_(row.active)) { sheet_(T_SESSIONS).getRange(s._row, 7).setValue(now_()); return person_(row); }
@@ -574,15 +596,24 @@ function portal_(b) {
   var user = JSON.parse(u.getContentText() || '{}');
   var email = String(user.email || '').trim().toLowerCase();
   if (!email || !user.email_confirmed_at || !/^[0-9a-f-]{36}$/.test(String(user.id || ''))) return json_({ ok: false, error: 'signed out' });
-  var p = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/fx_profiles?select=role,status&id=eq.' + user.id, { headers: head, muteHttpExceptions: true });
+  var p = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/fx_profiles?select=role,status,areas&id=eq.' + user.id, { headers: head, muteHttpExceptions: true });
   var rows = p.getResponseCode() === 200 ? JSON.parse(p.getContentText() || '[]') : [];
   var me = rows && rows[0];
-  if (!me || me.status !== 'active' || (me.role !== 'admin' && me.role !== 'staff'))
-    return json_({ ok: false, reason: 'noaccess', error: 'Your portal account is not staff or admin, so it has no booth controls.' });
-  var row = adminRow_(email);
-  if (row && !yes_(row.active)) return json_({ ok: false, reason: 'revoked', error: 'That address is turned off in the booth admin list.' });
-  var token = addSession_(me.role === 'admin' ? 'portal-admin' : 'portal-staff', email, PORTAL_HOURS * 60);
-  return json_({ ok: true, token: token, email: email, expires: new Date(Date.now() + PORTAL_HOURS * 3600000).toISOString() });
+  if (!me || me.status !== 'active' || (me.role !== 'admin' && me.role !== 'staff' && me.role !== 'booth'))
+    return json_({ ok: false, reason: 'noaccess', error: 'Your portal account has no booth access. An admin gives it under Members in the portal.' });
+  var kind = 'portal-admin', held = PERM_KEYS.slice();
+  if (me.role !== 'admin') {
+    held = [];
+    (Array.isArray(me.areas) ? me.areas : []).forEach(function (a) {
+      if (me.role === 'booth' && String(a).indexOf('booth_') !== 0) return;   /* booth crew hold booth areas only */
+      (PORTAL_AREAS[a] || []).forEach(function (k) { if (held.indexOf(k) < 0) held.push(k); });
+    });
+    if (!held.length) return json_({ ok: false, reason: 'noaccess', error: 'No booth area is ticked for your portal account yet. An admin ticks it under Members in the portal.' });
+    kind = 'portal:' + held.join(',');
+  }
+  var token = addSession_(kind, email, PORTAL_HOURS * 60);
+  return json_({ ok: true, token: token, email: email, role: me.role === 'admin' ? 'admin' : 'staff', access: held,
+                 expires: new Date(Date.now() + PORTAL_HOURS * 3600000).toISOString() });
 }
 
 /* Ask for a link. The answer is the same whether or not the address is an
@@ -590,7 +621,7 @@ function portal_(b) {
 function login_(b) {
   var email = email_(b.email);
   if (!email) return json_({ ok: false, error: 'enter your e-mail address' });
-  if (isAdmin_(email)) {
+  if (CODE_SIGNIN && isAdmin_(email)) {
     var key = addSession_('link', email, LINK_MINUTES);
     var link = ADMIN_URL + '#k=' + key;
     MailApp.sendEmail({
@@ -670,7 +701,7 @@ function codeRequest_(b) {
 
   var sent = { ok: true, sent: true,
                note: 'If that address is an admin, a code is on its way.' };
-  if (!isAdmin_(email)) return json_(sent);
+  if (!CODE_SIGNIN || !isAdmin_(email)) return json_(sent);
 
   var props = PropertiesService.getScriptProperties();
   var slot = 'admincode:' + email;

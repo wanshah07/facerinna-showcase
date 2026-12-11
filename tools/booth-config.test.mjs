@@ -25,6 +25,8 @@ const S={
   admins:[{email:'wan@facerinna.test',active:true,name:'Wan'}],
   tokens:{'11111111-1111-4111-8111-111111111111':'wan@facerinna.test'},
   links:{'22222222-2222-4222-8222-222222222222':'wan@facerinna.test'},
+  /* the portal: the sign-ins it would vouch for, and the PDPA details kept under Admin, Content */
+  portal:{'sb.wan.x':'wan@facerinna.test'}, content:[],
   down:false, posted:[], mails:[]
 };
 const segMode = s => s.mode || (s.visible===false ? 'hidden' : 'show');
@@ -57,14 +59,9 @@ function handle(b){
       return b.passcode===S.passcode ? {ok:true} : {ok:false,error:'wrong passcode'};
     }
     case 'login': if(S.admins.some(a=>a.email===String(b.email).toLowerCase())) S.mails.push(b.email); return {ok:true,sent:true};
-    case 'code': { const e=String(b.email).toLowerCase();
-      if(S.admins.some(a=>a.email===e)){ S.mails.push(e); S.codes=S.codes||{}; S.codes[e]={code:'482913',tries:0}; }
-      return {ok:true,sent:true}; }
-    case 'redeem': { const e=String(b.email).toLowerCase(), r=(S.codes||{})[e];
-      if(!r) return {ok:false,reason:'nocode'};
-      if(String(b.code)!==r.code){ r.tries++; return {ok:false,reason:'badcode',left:5-r.tries}; }
-      delete S.codes[e]; const t='33333333-3333-4333-8333-333333333333'; S.tokens[t]=e;
-      return {ok:true,token:t,email:e,role:'admin',access:[]}; }
+    /* the portal sign-in, traded for a booth session; anything the portal does not know is refused */
+    case 'portal': { const e=S.portal[b.sb]; if(!e) return {ok:false,reason:'noaccess',error:'Your portal account has no booth access. An admin gives it under Members in the portal.'};
+      const t='33333333-3333-4333-8333-333333333333'; S.tokens[t]=e; return {ok:true,token:t,email:e,role:'admin',access:[]}; }
     case 'exchange': { const e=S.links[b.key]; if(!e) return {ok:false,error:'that link is not valid'}; delete S.links[b.key];
       const t='33333333-3333-4333-8333-333333333333'; S.tokens[t]=e; return {ok:true,token:t,email:e}; }
     case 'whoami': return auth() ? {ok:true,email:auth()} : {ok:false,error:'signed out'};
@@ -81,11 +78,6 @@ function handle(b){
         if(k in b.settings) S.settings[k]=b.settings[k];
       if('passcode' in b.settings) S.passcode=b.settings.passcode;
       return {ok:true,settings:{...S.settings,passcode:S.passcode},public:S.settings};
-    case 'admin.segment.save': if(!auth()) return {ok:false,error:'signed out'};
-      { const seg={...b.segment}; if(!seg.id){ seg.id='seg-'+String(S.segments.length+1).padStart(10,'0'); S.segments.push(seg); }
-        else { const i=S.segments.findIndex(s=>s.id===seg.id); S.segments[i]=seg; } return {ok:true,id:seg.id,segments:S.segments}; }
-    case 'admin.segment.delete': S.segments=S.segments.filter(s=>s.id!==b.id); return {ok:true,segments:S.segments};
-    case 'admin.segment.order': S.segments.sort((x,y)=>b.ids.indexOf(x.id)-b.ids.indexOf(y.id)); return {ok:true,segments:S.segments};
     default: return {ok:false,error:'unknown action'};
   }
 }
@@ -99,6 +91,8 @@ const srv=http.createServer((req,res)=>{
       res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(handle(b))); });
     return;
   }
+  /* the portal's content table, as privacy.html reads it */
+  if(u.pathname==='/rest/v1/fx_content'){ res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(S.content)); return; }
   let f=decodeURIComponent(u.pathname); if(f.endsWith('/')) f+='index.html';
   /* no worker here: it would answer later loads itself, and a registration
      that fails is swallowed by the pages */
@@ -111,7 +105,7 @@ await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 
 const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 async function ctx(){ const c=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-  await c.addInitScript(api=>{ window.__BOOTH_API=api; }, API);
+  await c.addInitScript(([api,db])=>{ window.__BOOTH_API=api; window.__PORTAL_DB=db; }, [API, BASE]);
   return c; }
 /* A save is finished when the page says so. Waiting on the server alone lets
    the answer land later and re-render the form underneath whatever is typed
@@ -129,22 +123,17 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   S.segments=[{id:'seg-0000000001',after:'qrcore',eyebrow:'Watch',title:'Skin IQ in 60 seconds',description:'A short clip.',
     thumbnail_url:BASE+'/docs/talk-poster-1.webp',embed_url:BASE+'/uv-card.html',link_url:'https://example.com/more',link_label:'More info',visible:true},
-    {id:'seg-0000000002',after:'end',title:'Hidden one',visible:false}];
+    {id:'seg-0000000002',after:'end',title:'Hidden one',visible:false},
+    {id:'seg-0000000003',after:'game',title:'Members video',description:'For clinic partners.',embed_url:BASE+'/uv-card.html?members=only',mode:'locked'}];
   await p.goto(BASE+'/index.html',{waitUntil:'load'});
-  await until(()=>p.evaluate(()=>!!document.querySelector('.booth-seg')));
+  await until(()=>p.evaluate(()=>{ try{ return !!JSON.parse(localStorage.getItem('fx.booth.config')).cfg.settings; }catch(e){ return false; } }));
+  await sleep(400);
   chk('open: no veil', (await veil(p))===null);
   chk('open: the welcome strip shows', await p.evaluate(()=>getComputedStyle(document.querySelector('.hero-marquee')).display!=='none'));
-  const seg=await p.evaluate(()=>{ const s=document.querySelector('.booth-seg'); if(!s) return null; const prev=s.previousElementSibling && s.previousElementSibling.previousElementSibling;
-    return {id:s.id, after:prev&&prev.id, title:s.querySelector('h2').textContent, eyebrow:(s.querySelector('.eyebrow')||{}).textContent, desc:(s.querySelector('.sec-head p')||{}).textContent,
-      img:!!s.querySelector('img.flyer-thumb'), open:!!s.querySelector('.seg-open'), link:(s.querySelector('a.btn')||{}).href, n:document.querySelectorAll('.booth-seg').length}; });
-  chk('open: the segment is drawn after the QR section with its title, eyebrow, description, thumbnail, Open and link', seg && seg.after==='qrcore' && seg.title==='Skin IQ in 60 seconds' && seg.eyebrow==='Watch' && seg.desc==='A short clip.' && seg.img && seg.open && /example\.com\/more/.test(seg.link), seg);
-  chk('open: the hidden segment is not drawn (the script never sends it)', seg.n===1);
-  await p.evaluate(()=>document.querySelector('.booth-seg').scrollIntoView());
-  await p.click('.booth-seg .seg-open'); await sleep(500);
-  const modal=await p.evaluate(()=>{ const m=document.getElementById('segModal'); return m ? {src:m.querySelector('iframe').getAttribute('src'), title:m.querySelector('b').textContent} : null; });
-  chk('open: Open shows the embed in a viewer', modal && /uv-card\.html$/.test(modal.src) && modal.title==='Skin IQ in 60 seconds', modal);
-  await p.click('#segModal .sm-x'); await sleep(200);
-  chk('open: and it closes', await p.evaluate(()=>!document.getElementById('segModal')));
+  /* Extra segments are gone from the booth controls. A sheet from before may still send some: none is drawn. */
+  chk('open: the page was sent the segments an old sheet still holds', await p.evaluate(()=>{ try{ return JSON.parse(localStorage.getItem('fx.booth.config')).cfg.segments.length; }catch(e){ return -1; } })===2);
+  chk('open: ...and draws none of them, shown or locked', await p.evaluate(()=>!document.querySelector('.booth-seg') && !document.getElementById('segModal')
+    && !document.documentElement.innerHTML.includes('Skin IQ in 60 seconds') && !document.documentElement.innerHTML.includes('Members video')));
   chk('open: the config is remembered for offline', await p.evaluate(()=>{ try{ return !!JSON.parse(localStorage.getItem('fx.booth.config')).cfg.settings; }catch(e){ return false; } }));
   /* the way into the admin is Log in now: the booth controls are inside the portal's admin */
   chk('open: Log in is the way into the admin, with no separate icon', await p.evaluate(()=>
@@ -195,39 +184,40 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
 /* -------------------------------------------------------------- the admin page */
 {
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
-  await p.goto(BASE+'/admin.html',{waitUntil:'load'}); await sleep(300);
-  chk('admin: connected, so no warning; the sign-in form shows', await p.evaluate(()=>document.getElementById('notConfigured').hidden && !document.getElementById('viewLogin').hidden && document.getElementById('app').hidden));
-  /* Signing in is by a mailed code, the counter screen's way. */
-  await p.fill('#loginEmail','stranger@elsewhere.test'); await p.click('#loginBtn');
-  chk('admin: any address gets the same answer, so the form cannot list the admins',
-      await until(()=>p.evaluate(()=>!document.getElementById('codeStep').hidden && /If that address is on the admin list/.test(document.getElementById('loginSay').textContent))));
-  chk('admin: ...but nothing is mailed to an address that is not on the list', !S.mails.includes('stranger@elsewhere.test'));
-  await p.click('#sendAgain');
-  chk('admin: "use another address" goes back to the address', await p.evaluate(()=>document.getElementById('codeStep').hidden && !document.getElementById('loginEmail').readOnly));
-  await p.fill('#loginEmail','Wan@facerinna.test'); await p.click('#loginBtn');
-  chk('admin: asking for a code posts the address and asks for the code', await until(()=>p.evaluate(()=>!document.getElementById('codeStep').hidden)) && S.posted.some(x=>x.action==='code' && x.email==='Wan@facerinna.test'));
-  chk('admin: the stand-in would have mailed it', S.mails.includes('wan@facerinna.test'));
-  await p.fill('#loginCode','111111'); await p.click('#loginBtn');
-  chk('admin: a wrong code says so, with the tries left', await until(()=>p.evaluate(()=>/not right.*4 more tries/.test(document.getElementById('loginErr').textContent))));
-  chk('admin: ...and stays signed out', await p.evaluate(()=>document.getElementById('app').hidden));
-  await p.fill('#loginCode','482913'); await p.click('#loginBtn');
-  chk('admin: the right code signs in', await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)));
+  await p.goto(BASE+'/admin.html?part=page',{waitUntil:'load'}); await sleep(400);
+  chk('admin: connected, so no warning; the sign-in card shows', await p.evaluate(()=>document.getElementById('notConfigured').hidden && !document.getElementById('viewLogin').hidden && document.getElementById('app').hidden));
+  /* The only way in is the portal account: no address to type, no mailed code. */
+  chk('admin: the card has one way on, to the portal log in, and nothing to type', await p.evaluate(()=>
+    document.getElementById('portalIn').getAttribute('href')==='portal/#/login' && !document.querySelector('#viewLogin input') && !document.getElementById('loginForm')));
+  chk('admin: with nobody logged in to the portal on this phone, the script is asked for no session', !S.posted.some(x=>['portal','code','login','redeem'].includes(x.action)), S.posted.map(x=>x.action));
+  /* a portal sign-in the script turns away */
+  await p.evaluate(exp=>localStorage.setItem('fx.portal.auth', JSON.stringify({access_token:'sb.stranger.x', refresh_token:'r', expires_at:exp})), Math.floor(Date.now()/1000)+3600);
+  await p.reload({waitUntil:'load'});
+  chk('admin: a portal account with no booth access stays out, and is told where access is given',
+      await until(()=>p.evaluate(()=>!document.getElementById('portalSay').hidden && /Members in the portal/.test(document.getElementById('portalSay').textContent)))
+      && await p.evaluate(()=>document.getElementById('app').hidden && !sessionStorage.getItem('fx.admin.token')));
+  /* one it lets in */
+  await p.evaluate(exp=>localStorage.setItem('fx.portal.auth', JSON.stringify({access_token:'sb.wan.x', refresh_token:'r', expires_at:exp})), Math.floor(Date.now()/1000)+3600);
+  await p.reload({waitUntil:'load'});
+  chk('admin: logged in to the portal on this phone, the page opens with no second sign-in', await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)));
+  chk('admin: ...by handing the portal sign-in to the script', S.posted.some(x=>x.action==='portal' && x.sb==='sb.wan.x'));
   chk('admin: ...and keeps the session', await p.evaluate(()=>sessionStorage.getItem('fx.admin.token')==='33333333-3333-4333-8333-333333333333'));
+  await p.evaluate(()=>localStorage.removeItem('fx.portal.auth'));
   await p.click('#signOut'); await sleep(200);
-  chk('admin: signing out goes back to the address step', await p.evaluate(()=>!document.getElementById('viewLogin').hidden && document.getElementById('codeStep').hidden));
+  chk('admin: signing out goes back to the sign-in card', await p.evaluate(()=>!document.getElementById('viewLogin').hidden && document.getElementById('app').hidden && !sessionStorage.getItem('fx.admin.token')));
   S.tokens['33333333-3333-4333-8333-333333333333']=undefined;
 
   /* the link is opened -- from the mail, so a fresh load, not a hash change
      on the page already open (that would be a same-document navigation and
      nothing would run) */
   await p.goto('about:blank');
-  await p.goto(BASE+'/admin.html#k=22222222-2222-4222-8222-222222222222',{waitUntil:'load'});
+  await p.goto(BASE+'/admin.html?part=page#k=22222222-2222-4222-8222-222222222222',{waitUntil:'load'});
   chk('admin: the link signs in', await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)));
   chk('admin: the key is taken off the address bar', await p.evaluate(()=>!location.hash));
   chk('admin: it says who is signed in', await p.evaluate(()=>document.getElementById('whoEmail').textContent==='wan@facerinna.test'));
   chk('admin: the session is kept', await p.evaluate(()=>sessionStorage.getItem('fx.admin.token')==='33333333-3333-4333-8333-333333333333'));
   const st=await p.evaluate(()=>({open:document.getElementById('modeOpen').checked, pass:document.getElementById('passcode').value, lock:document.getElementById('lockMessage').value, welcome:document.getElementById('welcome').checked}));
-  chk('admin: the settings tab shows what the sheet holds', st.open && st.pass==='booth2026' && /Ask the team/.test(st.lock) && st.welcome, st);
+  chk('admin: the page lock tab shows what the sheet holds', st.open && st.pass==='booth2026' && /Ask the team/.test(st.lock) && st.welcome, st);
 
   await p.check('#modeLocked'); await p.fill('#lockMessage','Members only tonight'); await p.uncheck('#welcome'); await p.click('#saveSettings');
   chk('admin: saving posts the settings', await until(()=>Promise.resolve(S.settings.page_mode==='locked' && S.settings.lock_message==='Members only tonight' && S.settings.welcome==='hide')), S.settings);
@@ -241,29 +231,10 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   await p.check('#modeLocked'); await p.fill('#passcode',''); await p.click('#saveSettings'); await sleep(300);
   chk('admin: locking with an empty passcode is refused on the page', await p.evaluate(()=>/passcode/i.test(document.getElementById('toast').textContent)) && S.passcode==='booth2026');
 
-  await p.click('#tabSegments');
-  chk('admin: the segments tab lists what the sheet holds, hidden ones included', await p.evaluate(()=>document.querySelectorAll('#segList .item').length===2 && !!document.querySelector('#segList .item.hidden')));
-  chk('admin: the place menu comes from the script', await p.evaluate(()=>[...document.querySelectorAll('#segAfter option')].map(o=>o.value).join()==='range,qrcore,talk,game,end'));
-  await p.fill('#segTitle','Registration video'); await p.fill('#segEyebrow','Watch'); await p.selectOption('#segAfter','talk');
-  await p.fill('#segThumb','https://img.example/reg.jpg'); await p.fill('#segEmbed','https://www.youtube.com/embed/xyz'); await p.click('#segSave');
-  chk('admin: adding a segment posts it and it appears in the list', await until(()=>Promise.resolve(S.segments.length===3)) && await until(()=>p.evaluate(()=>document.querySelectorAll('#segList .item').length===3)));
-  const saved=S.segments[2];
-  chk('admin: with what was typed', saved.title==='Registration video' && saved.after==='talk' && saved.embed_url==='https://www.youtube.com/embed/xyz' && saved.mode==='show', saved);
-  chk('admin: the form is cleared for the next one', await p.evaluate(()=>document.getElementById('segTitle').value===''));
-  await p.click('#segList .item:nth-child(3) button[data-act="up"]');
-  chk('admin: the arrows reorder', await until(()=>Promise.resolve(S.posted.some(x=>x.action==='admin.segment.order') && S.segments[1].id===saved.id)));
-  await p.click('#segList .item:nth-child(2) button[data-act="edit"]');
-  chk('admin: edit loads it into the form', await p.evaluate(()=>document.getElementById('segTitle').value==='Registration video' && document.getElementById('segId').value!==''));
-  await p.fill('#segTitle','Registration video (edited)'); await p.click('#segSave');
-  chk('admin: saving an edit keeps the id', await until(()=>Promise.resolve(S.segments.length===3 && S.segments.some(s=>s.id===saved.id && s.title==='Registration video (edited)'))));
-  p.once('dialog', d=>d.accept());
-  await p.click('#segList .item:nth-child(2) button[data-act="del"]');
-  chk('admin: delete asks, then posts', await until(()=>Promise.resolve(S.segments.length===2 && !S.segments.some(s=>s.id===saved.id))));
-
-  await p.click('#tabAdmins');
-  chk('admin: the admins tab lists the sheet, read-only', await p.evaluate(()=>document.querySelectorAll('#adminList .item').length===1 && /wan@facerinna.test/.test(document.getElementById('adminList').textContent) && !document.querySelector('#viewAdmins input')));
+  chk('admin: there is no Segments tab and no People tab any more', await p.evaluate(()=>
+    ['tabSegments','viewSegments','segList','segForm','tabAdmins','viewAdmins','adminList','teamForm'].filter(i=>document.getElementById(i)).join())==='');
   await p.click('#signOut');
-  chk('admin: sign out returns to the form and forgets the session', await until(()=>p.evaluate(()=>!document.getElementById('viewLogin').hidden && !sessionStorage.getItem('fx.admin.token'))) && S.posted.some(x=>x.action==='logout'));
+  chk('admin: sign out returns to the sign-in card and forgets the session', await until(()=>p.evaluate(()=>!document.getElementById('viewLogin').hidden && !sessionStorage.getItem('fx.admin.token'))) && S.posted.some(x=>x.action==='logout'));
   chk('admin: no page errors'+(errs.length?': '+errs[0]:''), errs.length===0);
   await c.close();
 }
@@ -355,46 +326,23 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   await c.close();
 }
 
-/* ------------------------------------------- a locked segment holds back */
-{
-  const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
-  S.segments=[{id:'seg-locked-1',after:'game',title:'Members video',description:'For clinic partners.',
-    thumbnail_url:BASE+'/docs/talk-poster-1.webp',embed_url:BASE+'/uv-card.html?members=only',
-    link_url:'https://example.com/secret',link_label:'Watch',mode:'locked'}];
-  await p.goto(BASE+'/index.html',{waitUntil:'load'});
-  await until(()=>p.evaluate(()=>!!document.querySelector('.booth-seg .booth-lock')));
-  let seg=await p.evaluate(()=>{ const s=document.querySelector('.booth-seg');
-    return { title:s.querySelector('h2').textContent, lock:!!s.querySelector('.booth-lock'),
-             openBtn:!!s.querySelector('.seg-open'), links:s.querySelectorAll('a.btn').length,
-             html:document.documentElement.innerHTML }; });
-  chk('segment: a locked one still shows its title', seg.title==='Members video');
-  chk('segment: with a passcode card and no way in', seg.lock && !seg.openBtn && seg.links===0, {lock:seg.lock,openBtn:seg.openBtn,links:seg.links});
-  /* the page links to uv-card.html on its own account, so the query string is
-     what tells this segment's embed apart from the game in the gallery */
-  chk('segment: its embed and its link are nowhere in the page, not merely covered',
-      !seg.html.includes('example.com/secret') && !seg.html.includes('members=only'));
-  await p.evaluate(()=>document.querySelector('.booth-seg').scrollIntoView());
-  await p.fill('.booth-seg .booth-lock input','nope'); await p.click('.booth-seg .booth-lock button'); await sleep(500);
-  chk('segment: a wrong passcode brings nothing back',
-      await p.evaluate(()=>!!document.querySelector('.booth-seg .booth-lock') && !document.documentElement.innerHTML.includes('example.com/secret')));
-  await p.fill('.booth-seg .booth-lock input','booth2026'); await p.click('.booth-seg .booth-lock button');
-  chk('segment: the right one fetches the content and draws it',
-      await until(()=>p.evaluate(()=>{ const s=document.querySelector('.booth-seg');
-        return !!s && !s.querySelector('.booth-lock') && !!s.querySelector('.seg-open') && s.querySelectorAll('a.btn').length===1; })));
-  await p.click('.booth-seg .seg-open'); await sleep(600);
-  chk('segment: and it opens in the viewer like any other',
-      await p.evaluate(()=>{ const m=document.getElementById('segModal'); return !!m && /uv-card\.html\?members=only$/.test(m.querySelector('iframe').getAttribute('src')); }));
-  chk('segment: no page errors'+(errs.length?': '+errs[0]:''), errs.length===0);
-  S.segments=[];
-  await c.close();
-}
-
 /* ------------------------------------------- the admin's sections tab */
 {
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   await c.addInitScript(()=>{ sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'); });
+  /* the page has two faces; the main page one (the page lock and Sections) is admin.html?part=page */
+  const tabs = () => p.evaluate(()=>[...document.querySelectorAll('.tab')].filter(t=>!t.hidden).map(t=>t.dataset.view).join());
+  const gone = sel => p.evaluate(x=>{ const e=document.querySelector(x); return !e || !!e.closest('[hidden]'); }, sel);
   await p.goto(BASE+'/admin.html',{waitUntil:'load'});
-  await until(()=>p.evaluate(()=>!document.getElementById('app').hidden));
+  await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)); await sleep(300);
+  chk('admin: on its own the page is the booth: no page lock card and no Sections tab',
+      await gone('#cardPage') && await gone('#cardAbout') && await gone('#tabSections') && !/sections/.test(await tabs()), await tabs());
+  chk('admin: ...with the gift and counter cards', !(await gone('#cardGift')) && !(await gone('#cardCounter')));
+  await p.goto(BASE+'/admin.html?part=page',{waitUntil:'load'});
+  await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)); await sleep(300);
+  chk('admin: ?part=page is the page lock and Sections, and nothing of the booth', (await tabs())==='settings,sections'
+      && !(await gone('#cardPage')) && await gone('#cardGames') && await gone('#cardGift') && await gone('#cardCounter')
+      && await gone('#tabGifts') && await gone('#tabMedia') && await gone('#tabDocs') && await gone('#tabVisitors'), await tabs());
   chk('admin: the View page button stays in this tab', await p.evaluate(()=>{
     const a=document.querySelector('.who a[href="index.html"]'); return !!a && !a.target; }));
   await p.click('#tabSections');
@@ -413,16 +361,8 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   await saved(p, ()=>p.click('#secList .item[data-id="qrcore"] .secsave'));
   chk('admin: and back to Show', S.sectionRows.find(x=>x.id==='qrcore').mode==='show', S.sectionRows[1]);
 
-  await p.click('#tabSegments');
-  chk('admin: a segment has the same three states', await p.evaluate(()=>
-    [...document.querySelectorAll('#segMode option')].map(o=>o.value).join()==='show,locked,hidden'));
-  await p.click('#tabSettings');
-  chk('admin: the privacy fields are on the settings tab', await p.evaluate(()=>
-    ['privEntity','privEmail','privAddress','privRetention'].every(i=>!!document.getElementById(i))));
-  await p.fill('#privEntity','FACERINNA Sdn. Bhd.'); await p.fill('#privEmail','privacy@facerinna.test');
-  await p.fill('#privAddress','12 Jalan Contoh'); await p.fill('#privRetention','24 months');
-  await saved(p, ()=>p.click('#saveSettings'));
-  chk('admin: saving posts them', S.settings.privacy_entity==='FACERINNA Sdn. Bhd.' && S.settings.privacy_retention==='24 months', S.settings);
+  chk('admin: the privacy details are not edited here any more (the portal holds them)', await p.evaluate(()=>
+    ['cardPrivacy','privEntity','privEmail','privAddress','privRetention'].filter(i=>document.getElementById(i)).join())==='');
   chk('admin: no page errors'+(errs.length?': '+errs[0]:''), errs.length===0);
   await c.close();
 }
@@ -430,9 +370,11 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
 /* ------------------------------------------------------ the privacy page */
 {
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+  /* what the booth sheet still holds, from when these were typed into the admin page */
+  Object.assign(S.settings, {privacy_entity:'FACERINNA Sdn. Bhd.', privacy_email:'privacy@facerinna.test', privacy_address:'12 Jalan Contoh', privacy_retention:'24 months'});
   await p.goto(BASE+'/privacy.html',{waitUntil:'load'}); await sleep(1200);
   let t=await p.evaluate(()=>document.body.innerText);
-  chk('privacy: it names the entity, the address and the contact from the admin',
+  chk('privacy: it names the entity, the address and the contact the booth sheet holds',
       /FACERINNA Sdn\. Bhd\./.test(t) && /12 Jalan Contoh/.test(t) && /privacy@facerinna\.test/.test(t), t.slice(0,200));
   chk('privacy: and the retention period', /24 months/.test(t));
   chk('privacy: it says what each form collects', /phone number/i.test(t) && /organisation/i.test(t) && /user-agent/i.test(t));
@@ -445,6 +387,25 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   await p.goto(BASE+'/privacy.html',{waitUntil:'load'}); await sleep(1200);
   t=await p.evaluate(()=>document.body.innerText);
   chk('privacy: an unfilled detail says so in its own place', (t.match(/Not yet stated/g)||[]).length>=4, (t.match(/Not yet stated/g)||[]).length);
+
+  /* The details are edited in the portal now (Admin, Content). What is filled in there wins; what is left
+     empty there keeps what the booth sheet said. */
+  Object.assign(S.settings, {privacy_entity:'Old name Sdn. Bhd.', privacy_email:'old@facerinna.test', privacy_address:'12 Jalan Contoh', privacy_retention:'24 months'});
+  S.content=[{key:'pdpa.controller', value:{name:'FACERINNA Holdings Sdn. Bhd.', address:'', contact:'dpo@facerinna.test'}}, {key:'pdpa.retention', value:'12 months'}];
+  await p.evaluate(()=>localStorage.removeItem('fx.booth.config'));
+  await p.goto(BASE+'/privacy.html',{waitUntil:'load'}); await sleep(1200);
+  t=await p.evaluate(()=>document.body.innerText);
+  chk('privacy: the name, contact and retention filled in in the portal win',
+      /FACERINNA Holdings Sdn\. Bhd\./.test(t) && /dpo@facerinna\.test/.test(t) && /12 months/.test(t)
+      && !/Old name/.test(t) && !/old@facerinna\.test/.test(t) && !/24 months/.test(t), t.slice(0,300));
+  chk('privacy: the address left empty in the portal keeps what the booth sheet said', /12 Jalan Contoh/.test(t));
+  S.content=[{key:'pdpa.controller', value:{name:'', address:'', contact:'03-1234 5678'}}];
+  S.settings.privacy_email='';
+  await p.evaluate(()=>localStorage.removeItem('fx.booth.config'));
+  await p.goto(BASE+'/privacy.html',{waitUntil:'load'}); await sleep(1200);
+  t=await p.evaluate(()=>document.body.innerText);
+  chk('privacy: a contact that is a phone number is shown as it is', /03-1234 5678/.test(t) && /Old name Sdn\. Bhd\./.test(t), t.slice(0,300));
+  S.content=[]; S.settings.privacy_entity=''; S.settings.privacy_address=''; S.settings.privacy_retention='';
   chk('privacy: no page errors'+(errs.length?': '+errs[0]:''), errs.length===0);
   await c.close();
 }
