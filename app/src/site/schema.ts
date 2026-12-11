@@ -53,6 +53,7 @@ export const SECTIONS: Section[] = [
         { k: 'caption', label: 'Small line under the title', type: 'text', max: 160 },
         { k: 'tags', label: 'Up to three words that ride the ring (orbit style)', type: 'tags', max: 3 },
       ] },
+      { k: 'hideSlides', label: 'Hide the slides (the hero keeps its strip and moving line)', type: 'bool' },
       T('marquee', 'Moving line under the slides', 60),
     ],
   },
@@ -66,6 +67,7 @@ export const SECTIONS: Section[] = [
     about: 'The shelf of every product, the series they belong to, and the series-by-series runway.',
     fields: [
       T('eyebrow', 'Small heading', 120), T('title', 'Heading', 120), P('intro', 'Line under the heading', 300),
+      { k: 'hideShelf', label: 'Hide the product rack (the row of packs to flick through)', type: 'bool' },
       { k: 'lookbook', label: 'Show the product runway (one product at a time, series by series, as the page scrolls)', type: 'bool' },
       { k: 'lookTitle', label: 'Runway: the word before the number at the bottom', type: 'text', max: 20 },
       { k: 'lookBlurb', label: 'Runway: line after each product\'s details', type: 'textarea', max: 300 },
@@ -194,6 +196,8 @@ function cleanField(f: Field, v: unknown): unknown {
     case 'tags': return (Array.isArray(v) ? v : []).map(x => str(x, 120)).filter(Boolean).slice(0, f.max ?? 12);
     case 'list': return (Array.isArray(v) ? v : []).slice(0, f.max ?? 50).map(row => {
       const o: Record<string, unknown> = {};
+      // a row can be hidden from the page without being removed
+      if ((row as Record<string, unknown> | null)?.off === true) o.off = true;
       for (const g of f.item) { const c = cleanField(g, (row as Record<string, unknown> | null)?.[g.k]); if (c !== undefined) o[g.k] = c; }
       return o;
     });

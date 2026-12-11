@@ -19,6 +19,7 @@ import Overview from './admin/Overview';
 import Activity from './admin/Activity';
 import Booth from './admin/Booth';
 import SiteEditor from './admin/Site';
+import Activation from './work/Activation';
 import Work from './work/Work';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
@@ -73,7 +74,7 @@ function Routed() {
         <Route path="work/projects" element={<Private><Work kind="project" /></Private>} />
         <Route path="work/events" element={<Private><Work kind="event" /></Private>} />
         <Route path="work/training" element={<Private><Work kind="training" /></Private>} />
-        <Route path="work/activation" element={<Private><Work kind="activation" /></Private>} />
+        <Route path="work/activation" element={<Private><Activation /></Private>} />
         <Route path="work/products" element={<Private><Work kind="product" /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
