@@ -80,8 +80,8 @@ export default function Join() {
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
         <section ref={el => { parts.current[0] = el; }} hidden={step !== 0} className="card grid gap-4 p-5 sm:grid-cols-2">
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
-          <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
-          <div><label className="label" htmlFor="j-phone">{t('phone')}</label><input id="j-phone" className="field" type="tel" required minLength={7} maxLength={40} autoComplete="tel" value={f.phone} onChange={set('phone')} /></div>
+          <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : 'Your full name, as on your IC'} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
+          <div><label className="label" htmlFor="j-phone">{t('phone')}</label><input id="j-phone" className="field" placeholder={'012-345 6789'} type="tel" required minLength={7} maxLength={40} autoComplete="tel" value={f.phone} onChange={set('phone')} /></div>
           <div><label className="label" htmlFor="j-year">{t('birthYear')}</label><input id="j-year" className="field" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} required placeholder="1990" value={f.birth_year} onChange={e => setF(v => ({ ...v, birth_year: e.target.value.replace(/\D/g, '') }))} />
             {age !== null && age < 18 && <p className="mt-1 text-sm text-rose-700">{t('adult')}</p>}</div>
           <div><label className="label" htmlFor="j-gender">{t('gender')}</label><select id="j-gender" className="field" required value={f.gender} onChange={set('gender')}><option value="">{t('choose')}</option><option value="female">{t('female')}</option><option value="male">{t('male')}</option><option value="undisclosed">{t('undisclosed')}</option></select></div>
@@ -101,9 +101,9 @@ export default function Join() {
                 </label>); })}
             </div>
           </fieldset>
-          <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{t('concernNote')}</label><textarea id="j-note" className="field" rows={3} maxLength={1000} value={f.concern_note} onChange={set('concern_note')} /></div>
-          <div><label className="label" htmlFor="j-treat">{t('treatment')}</label><textarea id="j-treat" className="field" rows={3} maxLength={1000} value={f.current_treatment} onChange={set('current_treatment')} /></div>
-          <div><label className="label" htmlFor="j-all">{t('allergies')}</label><textarea id="j-all" className="field" rows={3} maxLength={1000} value={f.allergies} onChange={set('allergies')} /></div>
+          <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{t('concernNote')}</label><textarea id="j-note" className="field" placeholder={lang === 'ms' ? 'cth. Kulit kering dan gatal di pipi sejak dua bulan' : 'e.g. Dry, itchy cheeks for the last two months'} rows={3} maxLength={1000} value={f.concern_note} onChange={set('concern_note')} /></div>
+          <div><label className="label" htmlFor="j-treat">{t('treatment')}</label><textarea id="j-treat" className="field" placeholder={lang === 'ms' ? 'cth. Krim daripada klinik, sekali sehari. Tulis Tiada jika tiada.' : 'e.g. A cream from my clinic, once a day. Write None if there is none.'} rows={3} maxLength={1000} value={f.current_treatment} onChange={set('current_treatment')} /></div>
+          <div><label className="label" htmlFor="j-all">{t('allergies')}</label><textarea id="j-all" className="field" placeholder={lang === 'ms' ? 'cth. Pewangi, lanolin. Tulis Tiada jika tiada.' : 'e.g. Fragrance, lanolin. Write None if there is none.'} rows={3} maxLength={1000} value={f.allergies} onChange={set('allergies')} /></div>
         </section>
 
         <section ref={el => { parts.current[2] = el; }} hidden={step !== 2} className="card grid gap-4 p-5">
@@ -117,7 +117,7 @@ export default function Join() {
           {consent('consent_publish', 'cPublish', false)}
           <div>
             <label className="label" htmlFor="j-sign">{t('sign')}</label>
-            <input id="j-sign" className="field font-display text-lg italic" required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
+            <input id="j-sign" className="field font-display text-lg italic" placeholder={lang === 'ms' ? 'Taip nama penuh anda sebagai tandatangan' : 'Type your full name as your signature'} required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
             {f.signature.length > 0 && !sigOk && <p className="mt-1 text-sm text-rose-700">{t('signMismatch')}</p>}
             <p className="mt-1 text-sm text-ink-soft">{t('adultConfirm')}</p>
           </div>

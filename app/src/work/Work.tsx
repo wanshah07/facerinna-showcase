@@ -236,15 +236,15 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
         <div className="flex items-start justify-between gap-3 sm:col-span-2"><h2 className="text-lg font-semibold">{item ? `Edit ${cfg.one}` : `Add ${cfg.one}`}</h2><button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button></div>
         {stepped && <div className="sm:col-span-2"><Steps labels={['The basics', kind === 'project' ? 'When and who' : 'When and where', 'Details and links']} current={step} /></div>}
         <div {...part(0)}>
-        <div className="sm:col-span-2"><label className="label" htmlFor="w-title">Title</label><input id="w-title" className="field" required maxLength={300} value={f.title} onChange={set('title')} autoFocus /></div>
-        <div><label className="label" htmlFor="w-cat">{cfg.categoryLabel}</label><input id="w-cat" className="field" maxLength={120} list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="w-title">Title</label><input id="w-title" className="field" required maxLength={300} placeholder={`e.g. ${kind === 'event' ? 'Clinic open day, Kuala Lumpur' : kind === 'training' ? 'Product training for clinic staff' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talkers for clinic counters'}`} value={f.title} onChange={set('title')} autoFocus /></div>
+        <div><label className="label" htmlFor="w-cat">{cfg.categoryLabel}</label><input id="w-cat" className="field" maxLength={120} placeholder="Type, or choose one used before" list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></div>
         <div><label className="label" htmlFor="w-status">Status</label><select id="w-status" className="field" value={f.status} onChange={set('status')}>{cfg.statuses.map(s => <option key={s}>{s}</option>)}</select></div>
         </div>
         <div {...part(1)}>
         {cfg.dates === 'range' && <div><label className="label" htmlFor="w-start">Date (or first day)</label><input id="w-start" type="date" className="field" value={f.starts_on} onChange={set('starts_on')} /></div>}
         {cfg.dates !== 'none' && <div><label className="label" htmlFor="w-end">{cfg.dates === 'due' ? 'Due date' : 'Last day (if more than one)'}</label><input id="w-end" type="date" className="field" value={f.ends_on} onChange={set('ends_on')} /></div>}
         {cfg.dates !== 'none' && <div><label className="label" htmlFor="w-when">Time or note on the date</label><input id="w-when" className="field" maxLength={200} placeholder="e.g. 9am to 4pm, or TBC" value={f.when_note} onChange={set('when_note')} /></div>}
-        {cfg.place && <div><label className="label" htmlFor="w-place">Place</label><input id="w-place" className="field" maxLength={300} value={f.place} onChange={set('place')} /></div>}
+        {cfg.place && <div><label className="label" htmlFor="w-place">Place</label><input id="w-place" className="field" maxLength={300} placeholder="e.g. Clinic name, city, or Online" value={f.place} onChange={set('place')} /></div>}
         {kind === 'project' ? <>
           <div><label className="label" htmlFor="w-by">Assigned by</label><select id="w-by" className="field" value={by} onChange={e => setBy(e.target.value)}>{Object.entries(dir).map(([id, n]) => <option key={id} value={id}>{n}{id === me ? ' (me)' : ''}</option>)}</select></div>
           <fieldset className="sm:col-span-2"><legend className="label">Assigned to</legend>
@@ -253,10 +253,10 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
             <div className="mt-2 flex gap-2"><select id="w-to" className="field !py-2" aria-label="Add a person" value={pick} onChange={e => setPick(e.target.value)}><option value="">Add a person…</option>{Object.entries(dir).filter(([id]) => !to.includes(id)).map(([id, n]) => <option key={id} value={id}>{n}{id === me ? ' (me)' : ''}</option>)}</select>
               <button type="button" className="btn-ghost !py-2" disabled={!pick} onClick={() => { setTo(v => [...v, pick]); setPick(''); }}>Add</button></div>
           </fieldset>
-        </> : <div><label className="label" htmlFor="w-owner">{cfg.ownerLabel}</label><input id="w-owner" className="field" maxLength={200} value={f.owner_name} onChange={set('owner_name')} /></div>}
+        </> : <div><label className="label" htmlFor="w-owner">{cfg.ownerLabel}</label><input id="w-owner" className="field" maxLength={200} placeholder="Name of the person" value={f.owner_name} onChange={set('owner_name')} /></div>}
         </div>
         <div {...part(2)}>
-        <div className="sm:col-span-2"><label className="label" htmlFor="w-sum">Details</label><textarea id="w-sum" className="field" rows={5} maxLength={8000} value={f.summary} onChange={set('summary')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="w-sum">Details</label><textarea id="w-sum" className="field" rows={5} maxLength={8000} placeholder="What it is for, what is needed and what done looks like" value={f.summary} onChange={set('summary')} /></div>
         <fieldset className="grid gap-2 sm:col-span-2"><legend className="label">Links (Google Drive folders, slides, sheets)</legend>
           {links.map((l, i) => <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
             <input className="field !py-2" aria-label="Link label" placeholder="Label" maxLength={200} value={l.label} onChange={e => setLinks(v => v.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} />
