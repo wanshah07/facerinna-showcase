@@ -4,16 +4,18 @@ import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
 
+type W = { line1: string; line2: string; body: string };
+
 /** What an admin (or staff with the Content area) can change without touching code. */
 export default function Content() {
   const { isAdmin } = useAuth();
-  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; sheet: string }>(null);
+  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; sheet: string; welcome_on: boolean; ws: W; wg: W }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'activation.sheet_url']).then(v => setC({
+    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'activation.sheet_url', 'welcome.screen']).then(v => setC({
       welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
-      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), sheet: String(v['activation.sheet_url'] ?? ''),
+      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), sheet: String(v['activation.sheet_url'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W> }; return { welcome_on: w.on !== false, ws: { line1: '', line2: '', body: '', ...w.staff }, wg: { line1: '', line2: '', body: '', ...w.guest } }; })(),
     })).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
   if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label="Loading content" />;
@@ -24,6 +26,7 @@ export default function Content() {
     const rows = [
       { key: 'portal.welcome', value: c!.welcome.trim() }, { key: 'pdpa.version', value: c!.version.trim() },
       { key: 'pdpa.controller', value: { name: c!.controller.name.trim(), address: c!.controller.address.trim(), contact: c!.controller.contact.trim() } },
+      { key: 'welcome.screen', value: { on: c!.welcome_on, staff: c!.ws, guest: c!.wg } },
       { key: 'pdpa.notice_en', value: c!.en }, { key: 'pdpa.notice_ms', value: c!.ms },
       ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }, { key: 'auth.turnstile_site_key', value: c!.turnstile.trim() }, { key: 'activation.sheet_url', value: c!.sheet.trim() }] : []),
     ];
@@ -36,6 +39,18 @@ export default function Content() {
       <section className="card grid gap-3 p-4">
         <h2 className="font-semibold">Welcome line</h2>
         <input className="field" maxLength={300} aria-label="Welcome line" value={c.welcome} onChange={e => setC(v => v && ({ ...v, welcome: e.target.value }))} />
+      </section>
+      <section className="card grid gap-3 p-4" data-testid="welcome-edit">
+        <h2 className="font-semibold">Welcome screen after log in</h2>
+        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={c.welcome_on} onChange={e => setC(v => v && ({ ...v, welcome_on: e.target.checked }))} />Show the welcome screen</label>
+        <p className="text-sm text-ink-soft">Shown once each time someone logs in. Write {'{name}'} where their first name should go.</p>
+        {(['ws', 'wg'] as const).map(k => (
+          <fieldset key={k} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-semibold">{k === 'ws' ? 'For staff and admins' : 'For guests'}</legend>
+            {(['line1', 'line2', 'body'] as const).map(f => (
+              <div key={f} className={f === 'body' ? 'sm:col-span-2' : ''}><label className="label" htmlFor={`w-${k}-${f}`}>{f === 'line1' ? 'Big line' : f === 'line2' ? 'Second line' : 'Small line'}</label>
+                <input id={`w-${k}-${f}`} className="field" maxLength={f === 'body' ? 200 : 80} value={c[k][f]} onChange={e => setC(v => v && ({ ...v, [k]: { ...v[k], [f]: e.target.value } }))} /></div>))}
+          </fieldset>))}
       </section>
       <section className="card grid gap-3 p-4 sm:grid-cols-2">
         <div className="sm:col-span-2"><h2 className="font-semibold">Who is responsible for patients' data (PDPA)</h2>

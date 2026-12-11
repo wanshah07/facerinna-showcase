@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ExternalLink, LayoutGrid, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
+import { AvatarGroup } from '@/components/ui/avatar';
+import { usePeople, useOnline } from '../lib/people';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
@@ -20,6 +22,12 @@ function useDirectory(): Dir {
     dirCache.then(setD).catch(() => setD({}));
   }, []);
   return d;
+}
+/** The people on a piece of work, as faces: a green dot on whoever is online now. */
+function Faces({ ids, size = 24 }: { ids: string[]; size?: number }) {
+  const people = usePeople(); const online = useOnline();
+  if (!ids.length) return null;
+  return <AvatarGroup size={size} members={ids.map(id => ({ id, name: people[id]?.name ?? 'Former staff', avatar: people[id]?.avatar, online: online.has(id) }))} />;
 }
 const names = (ids: string[], d: Dir) => ids.map(i => d[i] ?? 'Former staff').join(', ');
 
@@ -130,7 +138,7 @@ export default function Work({ kind }: { kind: Kind }) {
                     <dl className="mt-auto grid gap-1 text-sm">
                       {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? 'Due' : 'Date'}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && ' (overdue)'}</dd></div>}
                       {cfg.place && r.place && <div className="flex gap-2"><dt className="text-ink-mute">Place</dt><dd className="min-w-0 truncate text-ink-soft">{r.place}</dd></div>}
-                      {who && <div className="flex gap-2"><dt className="text-ink-mute">{kind === 'project' ? 'Assigned to' : cfg.ownerLabel}</dt><dd className="min-w-0 truncate text-ink-soft">{who}</dd></div>}
+                      {who && <div className="flex items-center gap-2"><dt className="text-ink-mute">{kind === 'project' ? 'Assigned to' : cfg.ownerLabel}</dt><dd className="flex min-w-0 items-center gap-1.5 text-ink-soft">{kind === 'project' && <Faces ids={r.assignees} size={22} />}<span className="min-w-0 truncate">{who}</span></dd></div>}
                       {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} link{r.links.length > 1 ? 's' : ''}</div>}
                     </dl>
                   </button>
@@ -153,7 +161,7 @@ export default function Work({ kind }: { kind: Kind }) {
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && ' (overdue)'}</td>}
                   {cfg.place && <td className="max-w-[200px] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
                   {kind === 'project'
-                    ? <><td className="max-w-[200px] px-3 py-2.5 text-ink-soft" data-assignees><span className="line-clamp-2">{r.assignees.length ? names(r.assignees, dir) : '-'}</span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir) : '-'}</td></>
+                    ? <><td className="max-w-[240px] px-3 py-2.5 text-ink-soft" data-assignees><span className="flex items-center gap-2"><Faces ids={r.assignees} /><span className="line-clamp-2 min-w-0">{r.assignees.length ? names(r.assignees, dir) : '-'}</span></span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir) : '-'}</td></>
                     : <td className="px-3 py-2.5 text-ink-soft">{r.owner_name || '-'}</td>}
                   <td className="px-3 py-2.5">{r.status ? <Badge tone={TONE[r.status] ?? 'slate'}>{r.status}</Badge> : '-'}</td>
                 </tr>))}</tbody>

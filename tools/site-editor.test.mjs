@@ -45,6 +45,7 @@ const ITEMS = [1, 2, 3].map(i => ({ id: '00000000-0000-4000-8000-00000000000' + 
   links: [], assignees: [UID], assigned_by: UID, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z' }));
 let turnstileKey = '';
 let sheetUrl = '';
+let welcomeOn = false;
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
 const sheetCalls = [];
@@ -72,10 +73,11 @@ async function db(route) {
   if (p === '/auth/v1/user') return send(USER);
   if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }]);
+  if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items') return send(ITEMS);
-  if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin' }]);
+  if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin', avatar: 'preset:3' }]);
   if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z' }; return send(one ? me : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
   if (p === '/rest/v1/fx_site') {
@@ -358,6 +360,27 @@ console.log('\nhide and unhide; series buttons on the runway');
   await ed.p.click('[data-list="products"] li[data-row="0"] [data-hide]');
   chk('...and shows it again', await ed.p.locator('[data-list="products"] li[data-off]').count() === 0);
   await ed.c.close();
+}
+
+console.log('\navatars and the welcome screen');
+{
+  welcomeOn = true;
+  const wv = await open('/portal/#/work/projects', { signedIn: true });
+  await until(() => wv.p.locator('[data-testid="welcome"]').count().then(n => n > 0));
+  chk('staff are welcomed as Facerinarians, by first name', (await wv.p.textContent('[data-testid="welcome"]')).includes('Welcome, Facerinarian.') && (await wv.p.textContent('[data-testid="welcome"]')).includes('Hello Test.'));
+  await wv.p.click('[data-testid="welcome"] .cw-go');
+  await until(() => wv.p.locator('[data-testid="welcome"]').count().then(n => n === 0));
+  chk('Enter leaves it for the dashboard', await wv.p.locator('[data-testid="welcome"]').count() === 0);
+  await wv.p.reload(); await sleep(1500);
+  chk('it is not shown again in the same visit', await wv.p.locator('[data-testid="welcome"]').count() === 0);
+  await wv.p.click('[data-view="table"]').catch(() => {});
+  chk('a project shows the faces of the people on it', await wv.p.locator('[data-assignees] [data-avatar]').count() >= 1);
+  await wv.p.goto(BASE + '/portal/#/account'); await sleep(900);
+  chk('Account offers twelve avatars and an upload', await wv.p.locator('[data-testid="avatar-card"] [role="radio"]').count() === 12 && await wv.p.locator('[data-testid="avatar-card"] input[type="file"]').count() === 1);
+  await wv.c.close(); welcomeOn = false;
+  const su = await open('/portal/#/signup'); await sleep(1200);
+  chk('sign up lets you choose an avatar', await su.p.locator('form[aria-labelledby="su-title"] [data-testid="avatar-picker"] [role="radio"]').count() === 12);
+  await su.c.close();
 }
 
 console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');
