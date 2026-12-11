@@ -47,6 +47,7 @@ let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
+let notes = [];
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
@@ -89,6 +90,13 @@ async function db(route) {
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
+  if (p === '/rest/v1/fx_feedback') {
+    if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); notes.unshift({ id: 'n' + (notes.length + 1), body: b.body, created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z' }); writes.push(['fb-add', b]); return send([], 201); }
+    if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const n = notes.find(x => x.id === id); if (n) n.body = JSON.parse(req.postData() || '{}').body; writes.push(['fb-change', id]); return send([]); }
+    if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); notes = notes.filter(x => x.id !== id); writes.push(['fb-remove', id]); return send([]); }
+    return send(notes);
+  }
+  if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send([{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1' }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
@@ -607,6 +615,34 @@ console.log('\nadding a project, one step at a time');
   chk('editing an existing one shows everything at once', await w.p.locator('[role="dialog"] [data-testid="steps"]').count() === 0 && (await seen()) === 'true,true,true', await seen());
   chk('no errors', w.errs.length === 0, w.errs[0]);
   await w.c.close();
+}
+
+console.log('\na patient\'s own feedback under their ticket; hint words in the boxes');
+{
+  joinOn = true; notes = [];
+  const t = await open('/portal/#/my', { signedIn: true });
+  await until(() => t.p.locator('[data-testid="feedback"] textarea').count().then(n => n > 0));
+  chk('the feedback box says what to write', /Week 2/.test(await t.p.getAttribute('[data-testid="feedback"] textarea', 'placeholder') || ''));
+  await t.p.fill('[data-testid="feedback"] textarea', 'Week 1. No redness.'); await t.p.click('[data-testid="feedback"] form button.btn');
+  await until(() => t.p.locator('[data-feedback]').count().then(n => n === 1));
+  const sent = (writes.find(w => w[0] === 'fb-add') || [])[1];
+  chk('a note is added under that ticket', sent && sent.enrolment_id === 'en1' && sent.body === 'Week 1. No redness.', sent);
+  await t.p.click('[data-feedback] button[aria-label="Change this note"]'); await t.p.fill('[data-feedback] textarea', 'Week 1. A little dryness.'); await t.p.click('[data-feedback] button.btn');
+  await until(() => t.p.textContent('[data-feedback]').then(x => /A little dryness/.test(x)));
+  chk('...changed', writes.some(w => w[0] === 'fb-change'));
+  t.p.once('dialog', d => d.accept());
+  await t.p.click('[data-feedback] button[aria-label="Remove this note"]');
+  await until(() => t.p.locator('[data-feedback]').count().then(n => n === 0));
+  chk('...and removed', writes.some(w => w[0] === 'fb-remove'));
+  chk('no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close(); joinOn = false;
+
+  const st = await open('/portal/#/admin/case-studies', { signedIn: true }); await sleep(1500);
+  chk('Case studies explains how to invite patients and what they see', await st.p.locator('[data-testid="study-how"]').count() === 1);
+  await st.p.click('button:has-text("New study")'); await sleep(300);
+  const ph = await st.p.$$eval('#st-title, #st-sum, #st-det', els => els.map(e => e.placeholder.length > 10));
+  chk('the new study boxes carry example words', ph.length === 3 && ph.every(Boolean), ph);
+  await st.c.close();
 }
 
 console.log('\nhide and unhide; series buttons on the runway');

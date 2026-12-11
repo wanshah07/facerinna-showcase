@@ -4,10 +4,11 @@ import { useLang, type Key } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
+import Feedback from '../components/Feedback';
 import { TicketCard } from '../components/ui/steps';
 
 export default function MyTickets() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [rows, setRows] = useState<MyTicket[] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState('');
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('fx_my_enrolments');
@@ -33,6 +34,11 @@ export default function MyTickets() {
               lines={[[t('joinedOn'), fmtDate(r.consented_at)], [t('noticeVersion'), r.consent_version]]} />
             {r.status !== 'withdrawn' && r.status !== 'completed' && r.status !== 'declined' &&
               <button type="button" onClick={() => withdraw(r)} disabled={busy === r.id} className="mt-3 text-sm font-semibold text-rose-700 underline-offset-2 hover:underline disabled:opacity-50">{t('withdraw')}</button>}
+            <div className="mt-4 border-t border-line pt-4">
+              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : 'Your feedback'}</h3>
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Only you and the FACERINNA study team can see this. You can change or remove it.'}</p>
+              <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} />
+            </div>
             <div className="mt-4 border-t border-line pt-4">
               <h3 className="mb-2 font-semibold">{t('photosResults')}</h3>
               <Uploads enrolmentId={r.id} canAdd={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove />
