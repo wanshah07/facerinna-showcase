@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
+import { Activity, ArrowLeft, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
@@ -52,9 +52,35 @@ function useItems(): Item[] {
     { to: '/admin/booth', label: 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
     { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
+    { to: '/admin/subscribers', label: 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
     { to: '/admin/activity', label: 'Activity', icon: Activity, group: 'admin', show: isAdmin },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
+}
+
+/** The top bar's menus: each group of the sidebar opens under its name on hover (or with the keyboard). On a
+    phone the same links are in the menu button's drawer. From the pasted hover navigation, in the portal's colours. */
+function HoverNav() {
+  const items = useItems(); const { t } = useLang();
+  const groups = ([['study', 'grpStudy'], ['work', 'grpWork'], ['admin', 'grpAdmin']] as [Item['group'], Key][])
+    .map(([g, label]) => ({ g, label: t(label), list: items.filter(i => i.group === g) })).filter(x => x.list.length > 1);
+  if (!groups.length) return null;
+  return (
+    <nav aria-label="Quick menu" className="hidden items-center gap-1 md:flex" data-testid="hover-nav">
+      {groups.map(({ g, label, list }) => (
+        <div key={g} className="group relative">
+          <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-ink-soft transition hover:bg-page hover:text-brand-deep group-focus-within:bg-page group-focus-within:text-brand-deep">
+            {label}<ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" aria-hidden /></button>
+          <div className="invisible absolute left-0 top-full z-40 w-60 origin-top translate-y-0 scale-95 pt-2 opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover:visible group-hover:scale-100 group-hover:opacity-100 group-focus-within:visible group-focus-within:scale-100 group-focus-within:opacity-100 motion-reduce:transition-none">
+            <ul className="grid gap-0.5 rounded-2xl border border-line bg-white p-1.5 shadow-xl">
+              {list.map(i => <li key={i.to}><NavLink to={i.to} end={i.end} onClick={e => (e.currentTarget as HTMLElement).blur()}
+                className={({ isActive }) => `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold ${isActive ? 'bg-brand-soft text-brand-deep' : 'text-ink hover:bg-page'}`}><i.icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden />{i.label}</NavLink></li>)}
+            </ul>
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -109,6 +135,7 @@ function Workspace() {
         <header className="glass sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line px-3 sm:px-5">
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark compact /></span>
+          <HoverNav />
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <OnlineNow />
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />

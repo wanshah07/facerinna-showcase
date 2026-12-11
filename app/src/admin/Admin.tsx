@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Note, Page } from '../components/ui';
 
-const TITLES: Record<string, string> = { overview: 'Overview', 'case-studies': 'Case studies', members: 'Members', content: 'Content', site: 'Main page', booth: 'Booth controls', activity: 'Activity' };
+const TITLES: Record<string, string> = { overview: 'Overview', 'case-studies': 'Case studies', members: 'Members', content: 'Content', site: 'Main page', booth: 'Booth controls', activity: 'Activity', subscribers: 'Subscribers' };
 
 /** The admin area. The sidebar lists only what this person may open; the database enforces the same rule. */
 export default function Admin() {
