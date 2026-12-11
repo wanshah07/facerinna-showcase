@@ -112,7 +112,7 @@ export default function run() {
   const f=document.getElementById('ctForm');
   if(!f) return;
   const st=document.getElementById('ctStatus');
-  const TO='info@facerinnamalaysia.com';
+  const TO='infofacerinna@gmail.com';
   const val=n=>f.elements[n].value.trim();
   f.addEventListener('submit',e=>{
     e.preventDefault();
