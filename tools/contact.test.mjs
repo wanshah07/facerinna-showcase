@@ -60,7 +60,7 @@ console.log('\n── desktop 1440×900');
       bg:cs(c).backgroundImage,playBg:cs(play).backgroundColor+'|'+cs(play).backgroundImage,plainBg:cs(plain).backgroundColor+'|'+cs(plain).backgroundImage,
       color:cs(c).color,lk:c.classList.contains('nav-lk'),
       last:[...document.querySelectorAll('#navLinks>a')].filter(a=>!a.id).pop()===c,
-      talk:document.querySelector('#navLinks a[href="#talk"]').textContent.trim()};});
+      talk:document.querySelector('#navLinks a[href="#talk"]').firstChild.textContent.trim()};});
   chk('header has a Contact CTA pointing at #contact', !!nav&&nav.href==='#contact'&&nav.text==='Contact'&&nav.icon, nav);
   chk('… filled with a gradient, unlike the plain links', !!nav&&/gradient/.test(nav.bg)&&!/gradient/.test(nav.plainBg), nav);
   chk('… and unlike Play & Win', !!nav&&nav.bg!==nav.playBg&&!/gradient/.test(nav.playBg), nav);

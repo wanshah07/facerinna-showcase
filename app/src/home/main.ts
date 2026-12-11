@@ -2269,6 +2269,28 @@ addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passi
 })();
 document.getElementById('burger').addEventListener('click',()=>document.getElementById('navLinks').classList.toggle('open'));
 document.querySelectorAll('.nav-links a').forEach(a=>a.addEventListener('click',()=>document.getElementById('navLinks').classList.remove('open')));
+/* Someone already logged in to the portal on this browser is not asked to log in again: the header's link goes
+   straight to the portal. (The portal itself still checks the sign-in; this only changes the word and the address.) */
+(function(){
+  var a=document.getElementById('portalLink'); if(!a) return;
+  try{ var s=JSON.parse(localStorage.getItem('fx.portal.auth')||'null');
+    if(s && s.access_token && s.refresh_token){ a.textContent='Portal'; a.href='portal/'; a.dataset.signedIn=''; } }catch(e){}
+})();
+/* the header's hover menus, for a tap and the keyboard as well: the button opens and closes its menu, Escape
+   and a press anywhere else close it, and choosing a link closes it */
+(function(){
+  const groups=[...document.querySelectorAll('.nav-grp')];
+  const shut=(but)=>groups.forEach(g=>{ if(g!==but){ g.classList.remove('open'); g.querySelector('.nav-grp-btn').setAttribute('aria-expanded','false'); } });
+  groups.forEach(g=>{
+    const b=g.querySelector('.nav-grp-btn');
+    b.addEventListener('click',()=>{ const on=!g.classList.contains('open'); shut(g); g.classList.toggle('open',on); b.setAttribute('aria-expanded',String(on)); });
+    g.addEventListener('mouseenter',()=>{ shut(g); b.setAttribute('aria-expanded','true'); });
+    g.addEventListener('mouseleave',()=>{ if(!g.classList.contains('open')) b.setAttribute('aria-expanded','false'); });
+    g.addEventListener('keydown',e=>{ if(e.key==='Escape'){ shut(null); b.focus(); b.blur(); } });
+    g.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{ shut(null); if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); }));
+  });
+  document.addEventListener('click',e=>{ if(!e.target.closest('.nav-grp')) shut(null); });
+})();
 
 const io=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{threshold:.14});
 /* A game's Booth button comes back to #game, not the top. The browser jumps

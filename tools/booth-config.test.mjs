@@ -313,9 +313,9 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
   /* an admin sees the page whole */
   await p.evaluate(()=>sessionStorage.setItem('fx.admin.token','11111111-1111-4111-8111-111111111111'));
   await p.goto(BASE+'/index.html',{waitUntil:'load'}); await sleep(1600);
-  chk('section: a signed-in admin sees what a visitor sees, and the ribbon names it',
+  chk('section: a signed-in admin sees what a visitor sees; the ribbon counts it and names it in its tooltip',
       (await look(p,'game')).lock && !(await look(p,'game')).contents && (await look(p,'qrcore')).shown
-      && await p.evaluate(()=>/Games is locked/.test((document.getElementById('boothRibbon')||{}).textContent||'')));
+      && await p.evaluate(()=>{ const r=document.getElementById('boothRibbon')||{}; return /section/.test(r.textContent||'') && (r.textContent||'').length < 160 && /Games is locked/.test(r.title||''); }));
   await p.click('#boothPreviewBtn'); await sleep(400);
   chk('section: "Show the hidden parts" shows them all, the locked one opened',
       (await look(p,'game')).contents && !(await look(p,'game')).lock && (await look(p,'qrcore')).shown);
