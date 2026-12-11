@@ -125,8 +125,8 @@ export default function Join() {
         </section>
         <div className="flex flex-wrap gap-3" data-testid="step-buttons">
           {step > 0 && <button type="button" className="btn-ghost" onClick={() => go(step - 1)}>{lang === 'ms' ? 'Kembali' : 'Back'}</button>}
-          {step < 2 ? <button type="button" className="btn" onClick={() => { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
-            : <button className="btn" disabled={busy}>{t('submit')}</button>}
+          {step < 2 ? <button key="next" type="button" className="btn" onClick={() => { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
+            : <button key="send" className="btn" disabled={busy}>{t('submit')}</button>}
           <Link to="/case-studies" className="btn-ghost">{t('cancel')}</Link>
         </div>
       </form>

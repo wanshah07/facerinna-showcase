@@ -20,7 +20,8 @@ import Activity from './admin/Activity';
 import Subscribers from './admin/Subscribers';
 import Booth, { BoothCrew } from './admin/Booth';
 import SiteEditor from './admin/Site';
-import Activation from './work/Activation';
+import Activation, { SheetOr } from './work/Activation';
+import Projects from './work/SheetCards';
 import Welcome from './components/Welcome';
 import { PresenceProvider } from './lib/people';
 import Work from './work/Work';
@@ -75,9 +76,9 @@ function Routed() {
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
-        <Route path="work/projects" element={<Private><Work kind="project" /></Private>} />
-        <Route path="work/events" element={<Private><Work kind="event" /></Private>} />
-        <Route path="work/training" element={<Private><Work kind="training" /></Private>} />
+        <Route path="work/projects" element={<Private><Projects /></Private>} />
+        <Route path="work/events" element={<Private><SheetOr kind="event" book="events" title="Events" /></Private>} />
+        <Route path="work/training" element={<Private><SheetOr kind="training" book="training" title="Training and slides" /></Private>} />
         <Route path="work/activation" element={<Private><Activation /></Private>} />
         <Route path="work/products" element={<Private><Work kind="product" /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>

@@ -51,6 +51,7 @@ let dash = { attention: true, work: true, chart: true, active: true, people: tru
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
 const sheetCalls = [];
+let sheetDelay = 0, bookId = '';
 const GRID = { ok: true, tab: 'Clinic Activation', rows: 4, cols: 4, frozenRows: 2, frozenCols: 1, cut: false,
   values: [['', 'POSTING', '', ''], ['NO.', 'CLINIC', 'STATUS', 'PITCHED'], ['1', 'Test Clinic A', 'Yes', 'TRUE'], ['2', 'Test Clinic B', 'TBC', 'FALSE']],
   kinds: [['', '', '', ''], ['', '', '', ''], ['', '', 0, 'c'], ['', '', 0, 'c']], lists: [['Yes', 'No', 'TBC']],
@@ -61,6 +62,9 @@ async function sheet(route) {
   const b = JSON.parse(route.request().postData() || '{}'); sheetCalls.push(b);
   const send = o => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) });
   if (b.token !== JWT) return send({ ok: false, error: 'signed out' });
+  if (sheetDelay) await sleep(sheetDelay);
+  const TABS = [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }];
+  if (b.action === 'open') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS, grid: b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID });
   if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }] });
   if (b.action === 'read') return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID);
   if (b.action === 'write') { GRID.values[b.row - 1][b.col - 1] = b.value === true ? 'TRUE' : b.value === false ? 'FALSE' : String(b.value); return send({ ok: true, now: GRID.values[b.row - 1][b.col - 1] }); }
@@ -74,7 +78,7 @@ async function db(route) {
   if (m === 'OPTIONS') return send({});
   if (p === '/auth/v1/user') return send(USER);
   if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
-  if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }]);
+  if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }, { key: 'events.sheet_id', value: bookId }, { key: 'training.sheet_id', value: '' }]);
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('dashboard.widgets')) {
     if (m === 'PATCH') { dash = JSON.parse(req.postData() || '{}').value; writes.push(['dash']); return send([]); }
     return send(one ? { value: dash } : [{ value: dash }]);
@@ -531,6 +535,78 @@ console.log('\nsubscribe, the hover menus, and the header for someone already lo
   const sx = await open('/portal/#/admin/site', { signedIn: true }); await sleep(1500);
   chk('Main page has a Subscribe section to switch on', await sx.p.locator('[data-testid="site-sections"] [data-key="subscribe"]').count() === 1);
   await sx.c.close();
+}
+
+console.log('\nsheets: quicker to open, Events and Training both ways, Projects as cards from the workbook');
+{
+  sheetUrl = SHEET; sheetCalls.length = 0; GRID.values[2][2] = 'Yes'; GRID.values[3][2] = 'TBC';
+  const a = await open('/portal/#/work/activation', { signedIn: true });
+  await until(() => a.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
+  chk('the workbook opens in one round trip: the tab list and the first tab together', sheetCalls.length === 1 && sheetCalls[0].action === 'open' && sheetCalls[0].book === 'activation', sheetCalls.map(x => x.action));
+  sheetDelay = 2500;
+  await a.p.goto(BASE + '/portal/#/account'); await sleep(500); await a.p.goto(BASE + '/portal/#/work/activation'); await sleep(700);
+  chk('coming back, the tab shows at once while the sheet is checked behind it', await a.p.locator('[data-testid="sheet-grid"]').count() === 1 && await a.p.locator('[data-testid="sheet-refreshing"]').count() === 1);
+  await until(() => a.p.locator('[data-testid="sheet-refreshing"]').count().then(n => n === 0), 6000);
+  chk('...and the note goes once the fresh copy is in', await a.p.locator('[data-testid="sheet-refreshing"]').count() === 0);
+  sheetDelay = 0;
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+
+  const e0 = await open('/portal/#/work/events', { signedIn: true }); await sleep(1500);
+  chk('Events with no workbook: the portal list, and a box for admins to connect one', await e0.p.locator('[data-testid="book-setup"] input').count() === 1 && await e0.p.locator('[data-testid="sheet-grid"]').count() === 0);
+  await e0.p.fill('#book-link', 'not a link'); await e0.p.click('[data-testid="book-setup"] button.btn'); await sleep(200);
+  chk('...which wants a Google Sheets link', /Paste the link/.test(await e0.p.textContent('[data-testid="book-setup"]')));
+  await e0.c.close();
+  bookId = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG'; sheetCalls.length = 0;
+  const e1 = await open('/portal/#/work/events', { signedIn: true });
+  await until(() => e1.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
+  chk('Events with a workbook: the sheet, both ways, asked for as the events book', sheetCalls[0]?.book === 'events' && (await e1.p.textContent('h1')).includes('Events'), sheetCalls[0]);
+  await e1.p.selectOption('[data-cell="4:3"] select', 'No');
+  await until(() => sheetCalls.some(x => x.action === 'write'));
+  chk('...a change there is written to that workbook', sheetCalls.find(x => x.action === 'write')?.book === 'events');
+  await e1.c.close(); bookId = ''; GRID.values[3][2] = 'TBC';
+
+  sheetCalls.length = 0;
+  const p = await open('/portal/#/work/projects', { signedIn: true });
+  await until(() => p.p.locator('[data-testid="sheet-cards"] button').count().then(n => n === 2));
+  const cards = await p.p.$$eval('[data-testid="sheet-cards"] button', bs => bs.map(b => b.textContent));
+  chk('Projects shows each row of the workbook as a card, not a grid', cards.length === 2 && /Test Clinic A/.test(cards[0]) && /Yes/.test(cards[0]) && await p.p.locator('[data-testid="sheet-grid"]').count() === 0, cards);
+  await p.p.locator('[data-testid="sheet-cards"] button').nth(1).click();
+  await until(() => p.p.locator('[data-testid="sheet-detail"] select').count().then(n => n > 0));
+  await p.p.selectOption('[data-testid="sheet-detail"] select', 'Yes');
+  await until(() => sheetCalls.some(x => x.action === 'write'));
+  const w = sheetCalls.find(x => x.action === 'write');
+  chk('changing a field on a card writes that cell of the sheet', w && w.row === 4 && w.col === 3 && w.value === 'Yes' && w.was === 'TBC', w);
+  if (process.env.SHOTS) { await p.p.keyboard.press('Escape'); await sleep(400); await p.p.screenshot({ path: process.env.SHOTS + 'sheet-projects.png' }); }
+  else await p.p.keyboard.press('Escape');
+  await p.p.click('[data-view="table"]'); await sleep(300);
+  chk('the same rows as a table', await p.p.locator('[data-testid="sheet-table"] tbody tr').count() === 2);
+  for (const vw of [390, 1920]) { await p.p.setViewportSize({ width: vw, height: 900 }); await sleep(300); chk(`Projects from the sheet fits a ${vw} wide screen`, await p.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); }
+  await p.p.setViewportSize({ width: 1280, height: 900 });
+  await p.p.click('[data-source="portal"]'); await sleep(900);
+  chk('the portal\'s own projects are the second tab', await p.p.locator('[data-testid="view-toggle"]').count() === 1 && await p.p.locator('[data-item]').count() >= 1);
+  chk('no errors', p.errs.length === 0, p.errs[0]);
+  await p.c.close(); sheetUrl = '';
+}
+
+console.log('\nadding a project, one step at a time');
+{
+  const w = await open('/portal/#/work/projects', { signedIn: true }); await sleep(1500);
+  await w.p.click('button:has-text("Add project")');
+  await until(() => w.p.locator('[role="dialog"] [data-testid="steps"]').count().then(n => n > 0));
+  const seen = () => w.p.evaluate(() => ['w-title', 'w-end', 'w-sum'].map(i => !!document.getElementById(i)?.offsetParent).join());
+  chk('Add project opens on the first of three steps', (await seen()) === 'true,false,false', await seen());
+  await w.p.click('[data-testid="editor-buttons"] button.btn'); await sleep(200);
+  chk('Next waits for the title', (await seen()) === 'true,false,false');
+  await w.p.fill('#w-title', 'A stepped project'); await w.p.click('[data-testid="editor-buttons"] button.btn'); await sleep(200);
+  chk('then the dates and people', (await seen()) === 'false,true,false', await seen());
+  await w.p.click('[data-testid="editor-buttons"] button.btn'); await sleep(200);
+  chk('then the details and links, with Add project to finish', (await seen()) === 'false,false,true' && /Add project/.test(await w.p.textContent('[data-testid="editor-buttons"] button.btn')));
+  await w.p.keyboard.press('Escape'); await sleep(300);
+  await w.p.click('[data-view="table"]'); await w.p.click('tr[data-item]'); await sleep(400); await w.p.click('[role="dialog"] button:has-text("Edit")'); await sleep(400);
+  chk('editing an existing one shows everything at once', await w.p.locator('[role="dialog"] [data-testid="steps"]').count() === 0 && (await seen()) === 'true,true,true', await seen());
+  chk('no errors', w.errs.length === 0, w.errs[0]);
+  await w.c.close();
 }
 
 console.log('\nhide and unhide; series buttons on the runway');
