@@ -119,11 +119,11 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         </div>
       </fieldset>
       {guest && (
-        <fieldset className="grid gap-1.5 rounded-xl border border-line p-2.5" data-testid="legal">
-          <legend className="px-1 text-xs font-semibold text-ink-soft">{t('legalTitle')}</legend>
+        <fieldset className="grid gap-1 rounded-xl border border-line px-2.5 py-1.5" data-testid="legal">
+          <legend className="px-1 text-[11px] font-semibold text-ink-soft">{t('legalTitle')}</legend>
           {([['pdpa', 'legalPdpa', 'privacy.html'], ['cookies', 'legalCookies', 'cookies.html'], ['terms', 'legalTerms', 'terms.html']] as const).map(([k, label, page]) => (
-            <label key={k} className="flex items-start gap-2 text-[13px] leading-snug">
-              <input type="checkbox" name={`agree-${k}`} required checked={legal[k]} onChange={e => setLegal(v => ({ ...v, [k]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 accent-[#276AA5]" />
+            <label key={k} className="flex items-start gap-1.5 text-[11.5px] leading-snug">
+              <input type="checkbox" name={`agree-${k}`} required checked={legal[k]} onChange={e => setLegal(v => ({ ...v, [k]: e.target.checked }))} className="mt-px h-3.5 w-3.5 shrink-0 accent-[#276AA5]" />
               <span>{t(label)} <a href={SITE + page} target="_blank" rel="noopener" className="font-semibold text-brand-deep underline">{t('legalRead')}</a></span>
             </label>
           ))}
@@ -132,7 +132,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
       {siteKey && mode === 'up' && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
       {err && <Note tone="error">{err}</Note>}
-      <button className="btn w-full !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>
+      <button className="btn mt-1 min-h-[44px] w-full shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>
     </form>
   );
   const ms = lang === 'ms';
