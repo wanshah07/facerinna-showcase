@@ -265,7 +265,8 @@ table.vt .bar{display:block;height:4px;border-radius:2px;background:var(--brand2
 
   <!-- the admin -->
   <section id="app" hidden>
-    <h1>Admin Dashboard</h1>
+    <h1 id="appTitle">Admin Dashboard</h1>
+    <script>if (window.self !== window.top) document.getElementById("appTitle").hidden = true;</script>
     <div class="tabs" role="tablist">
       <button class="tab" id="tabSettings" role="tab" aria-selected="true" data-view="settings" type="button">⚙ Settings</button>
       <button class="tab" id="tabSections" role="tab" aria-selected="false" data-view="sections" type="button">▤ Sections</button>
