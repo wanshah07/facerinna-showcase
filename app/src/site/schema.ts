@@ -137,6 +137,11 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    key: 'subscribe', label: 'Subscribe', anchor: 'subscribe', hideable: true,
+    about: 'A box near the bottom of the page where visitors leave their e-mail for news. It is off until you switch this section on. The addresses are listed under Admin, Subscribers.',
+    fields: [T('eyebrow', 'Small label', 40), T('title', 'Heading', 80), P('text', 'Line under the heading', 240), T('button', 'Button', 24), T('consent', 'Consent line (the Privacy notice link follows it)', 200)],
+  },
+  {
     key: 'footer', label: 'Footer', anchor: 'footer', hideable: false,
     about: 'The bottom of the page: the brand line and how to reach FACERINNA.',
     fields: [

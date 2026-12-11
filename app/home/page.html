@@ -78,13 +78,30 @@
     </div>
     <nav class="nav-links" id="navLinks">
       <a href="#top" class="nav-lk">Home</a>
-      <a href="#range" class="nav-lk">The Range</a>
-      <a href="#heroes" class="nav-lk">Hero Products</a>
-      <a href="#evidence" class="nav-lk">Clinical Study</a>
-      <a href="#gallery" class="nav-lk">Gallery</a>
-      <a href="#clinic" class="nav-lk">Clinic Activation</a>
-      <a href="#qrcore" class="nav-lk">QR Code</a>
-      <a href="#talk" class="nav-lk">Talk</a>
+      <!-- three menus that open on hover (or a tap, or the keyboard). On a narrow screen the burger lists every
+           link flat, as before. A menu whose links are all hidden goes with them. -->
+      <div class="nav-grp">
+        <button type="button" class="nav-grp-btn" aria-expanded="false" aria-haspopup="true">Products</button>
+        <div class="nav-drop">
+          <a href="#range" class="nav-lk">The Range<small>Every series, product by product</small></a>
+          <a href="#heroes" class="nav-lk">Hero Products<small>The ones to start with</small></a>
+        </div>
+      </div>
+      <div class="nav-grp">
+        <button type="button" class="nav-grp-btn" aria-expanded="false" aria-haspopup="true">Science</button>
+        <div class="nav-drop">
+          <a href="#evidence" class="nav-lk">Clinical Study<small>What was measured</small></a>
+          <a href="#talk" class="nav-lk">Talk<small>From the clinic</small></a>
+        </div>
+      </div>
+      <div class="nav-grp">
+        <button type="button" class="nav-grp-btn" aria-expanded="false" aria-haspopup="true">Clinics</button>
+        <div class="nav-drop">
+          <a href="#gallery" class="nav-lk">Gallery<small>Events and activations</small></a>
+          <a href="#clinic" class="nav-lk">Clinic Activation<small>For clinic partners</small></a>
+          <a href="#qrcore" class="nav-lk">QR Code<small>Scan and go</small></a>
+        </div>
+      </div>
       <!-- A page of its own, not a section: nav-ext keeps it out of the
            scrollspy, which matches on "#"+id and would only ever clear it. -->
       <a href="events/" class="nav-ext">Events</a>
@@ -909,6 +926,31 @@
   </div>
 </div>
 
+<!-- SUBSCRIBE: off until an admin switches it on in the portal (Main page, Subscribe). Addresses are kept in the
+     portal, for admins only. -->
+<section id="subscribe" class="sec-tight subscribe" data-site-sec="subscribe" hidden>
+  <div class="wrap">
+    <div class="sub-card">
+      <div class="sec-head">
+        <span class="eyebrow" data-site="subscribe.eyebrow">Stay in touch</span>
+        <h2 data-site="subscribe.title">FACERINNA news by e-mail</h2>
+        <p data-site="subscribe.text">New launches, clinic events and study results. Write to us to stop at any time.</p>
+      </div>
+      <form class="sub-form" id="subForm" novalidate>
+        <div class="sub-row">
+          <label class="sr-only" for="subEmail">Your e-mail address</label>
+          <input type="email" id="subEmail" required maxlength="160" autocomplete="email" placeholder="you@example.com">
+          <button class="btn btn-primary" type="submit" id="subGo" data-site="subscribe.button">Subscribe</button>
+        </div>
+        <!-- left empty by people; a filled one is a robot and is quietly dropped -->
+        <input type="text" id="subWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="sub-trap">
+        <label class="sub-agree"><input type="checkbox" id="subAgree" required>
+          <span><span data-site="subscribe.consent">I agree to receive e-mails from FACERINNA and have read the</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>.</span></label>
+        <p class="sub-say" id="subSay" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </div>
+</section>
 
 <!-- FOOTER -->
 <footer class="footer" data-site-sec="footer">
