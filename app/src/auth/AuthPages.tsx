@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
 import { supabase, PORTAL_URL, message } from '../lib/supabase';
@@ -9,6 +9,7 @@ import AuthSwitch from '@/components/ui/auth-switch';
 import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
 import { AvatarPicker } from '@/components/ui/avatar';
 import { shrinkPhoto, stashPhoto } from '../lib/pendingAvatar';
+import { Steps, stepValid } from '../components/ui/steps';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -40,6 +41,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
   const [legal, setLegal] = useState({ pdpa: false, cookies: false, terms: false });
   const [photo, setPhoto] = useState<string | null>(null);
+  const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
   const siteKey = useTurnstileKey();
   const [liToken, setLiToken] = useState(''); const [suToken, setSuToken] = useState('');
   const [liReset, setLiReset] = useState(0); const [suReset, setSuReset] = useState(0);
@@ -57,9 +59,19 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     setLiBusy(false);
     if (error) { setLiErr(message(error)); if (siteKey) setLiReset(n => n + 1); }
   }
+  /* sign up is taken in three short steps: the account, the profile, the agreement */
+  function nextStep() {
+    setErr('');
+    if (!stepValid(parts.current[step])) return;
+    if (step === 0 && !strongPassword(f.password)) { setErr(t('passwordWeak')); return; }
+    setStep(step + 1);
+  }
   async function signup(e: FormEvent) {
     e.preventDefault();
-    if (!strongPassword(f.password)) { setErr(t('passwordWeak')); return; }
+    if (step < 2) { nextStep(); return; }
+    if (!stepValid(parts.current[0])) { setStep(0); return; }
+    if (!stepValid(parts.current[1])) { setStep(1); return; }
+    if (!strongPassword(f.password)) { setStep(0); setErr(t('passwordWeak')); return; }
     if (!legalOk) { setErr(t('legalNeeded')); return; }
     if (siteKey && !suToken) { setErr(t('captchaWait')); return; }
     setBusy(true); setErr('');
@@ -106,15 +118,19 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); switchTo('in'); }}>{t('login')}</button>
     </div>
   ) : (
-    <form onSubmit={signup} className="space-y-2.5" aria-labelledby="su-title">
+    <form onSubmit={signup} noValidate className="space-y-2.5" aria-labelledby="su-title">
       {brand}
       <h2 id="su-title" className="mb-1 text-center font-display text-3xl font-semibold">{t('signup')}</h2>
+      <Steps className="!my-3" labels={lang === 'ms' ? ['Akaun', 'Profil', 'Persetujuan'] : ['Account', 'Profile', 'Agree']} current={step} />
+      <div ref={el => { parts.current[0] = el; }} className={step === 0 ? 'space-y-2.5' : 'hidden'}>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" placeholder={lang === 'ms' ? 'cth. Nur Aisyah' : 'e.g. Nur Aisyah'} required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
         <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" placeholder="012-345 6789" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
       </div>
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={f.email} onChange={set('email')} /></div>
       <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+      </div>
+      <div ref={el => { parts.current[1] = el; }} className={step === 1 ? 'space-y-2.5' : 'hidden'}>
       <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : 'Choose your avatar'}</span>
         <AvatarPicker value={f.avatar} onChange={v => { setPhoto(null); setF(x => ({ ...x, avatar: v })); }} size={30} photo={photo}
           uploadLabel={lang === 'ms' ? 'Muat naik gambar anda' : 'Upload your photo'}
@@ -131,6 +147,10 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
           ))}
         </div>
       </fieldset>
+      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : 'e.g. Marketing team, joined in January'} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
+      </div>
+      <div ref={el => { parts.current[2] = el; }} className={step === 2 ? 'space-y-2.5' : 'hidden'}>
+      {!guest && <p className="text-sm text-ink-soft">{lang === 'ms' ? 'Semak butiran anda, kemudian daftar. Admin akan mengesahkan akses kakitangan anda.' : 'Check your details, then sign up. An admin will confirm your staff access.'}</p>}
       {guest && (
         <fieldset className="grid gap-1 rounded-xl border border-line px-2.5 py-1.5" data-testid="legal">
           <legend className="px-1 text-[11px] font-semibold text-ink-soft">{t('legalTitle')}</legend>
@@ -142,10 +162,15 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
           ))}
         </fieldset>
       )}
-      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : 'e.g. Marketing team, joined in January'} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
-      {siteKey && mode === 'up' && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
+      {/* the person check is asked for only on the last step, so its answer is fresh when the form is sent */}
+      {siteKey && mode === 'up' && step === 2 && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
+      </div>
       {err && <Note tone="error">{err}</Note>}
-      <button className="btn mt-1 min-h-[44px] w-full shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>
+      <div className="flex gap-2" data-testid="signup-buttons">
+        {step > 0 && <button key="back" type="button" className="btn-ghost min-h-[44px] !rounded-full" onClick={() => { setErr(''); setStep(step - 1); }}>{lang === 'ms' ? 'Kembali' : 'Back'}</button>}
+        {step < 2 ? <button key="next" type="button" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" onClick={nextStep}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
+          : <button key="send" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>}
+      </div>
     </form>
   );
   const ms = lang === 'ms';
