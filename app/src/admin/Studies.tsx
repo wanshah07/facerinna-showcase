@@ -88,11 +88,14 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
 
 /** Who may see and join this case study. It is private: nobody else is shown it, signed in or not. */
 function Invited({ study }: { study: Study }) {
-  const [rows, setRows] = useState<{ email: string; created_at: string }[] | null>(null); const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState<{ email: string; created_at: string }[] | null>(null); const [open, setOpen] = useState(true);
+  const [asks, setAsks] = useState<{ user_id: string; email: string; full_name: string; created_at: string }[]>([]);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_study_access').select('email,created_at').eq('study_id', study.id).order('email');
     if (error) setMsg({ ok: false, text: message(error) }); else setRows(data as { email: string; created_at: string }[]);
+    const q = await supabase.from('fx_study_requests').select('user_id,email,full_name,created_at').eq('study_id', study.id).order('created_at');
+    if (!q.error) setAsks(q.data as typeof asks);
   }, [study.id]);
   useEffect(() => { load(); }, [load]);
   async function add(e: FormEvent) {
@@ -114,9 +117,21 @@ function Invited({ study }: { study: Study }) {
   }
   return (
     <div className="mt-3 border-t border-line pt-3" data-invited={study.code}>
-      <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={open} onClick={() => setOpen(v => !v)}>Invited patients ({rows ? rows.length : '…'})</button>
+      <button type="button" className="inline-flex items-center gap-2 text-sm font-semibold text-brand-deep hover:underline" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+        Who can open this study ({rows ? rows.length : '…'}){asks.length > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{asks.length} asking</span>}<span aria-hidden>{open ? '▾' : '▸'}</span></button>
       {open && <div className="mt-2 grid gap-2">
-        <p className="text-sm text-ink-soft">Only the people listed here can see and join this case study, and only while it is open. Everyone else sees no case study at all. They must sign up with the same e-mail address.</p>
+        {asks.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3" data-testid="access-asks">
+          <p className="mb-2 text-sm font-semibold text-amber-900">Asking for access</p>
+          <ul className="grid gap-1.5">{asks.map(a => (
+            <li key={a.user_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm">
+              <span className="min-w-0 break-all"><b>{a.full_name || a.email}</b>{a.full_name && <span className="text-ink-soft"> · {a.email}</span>}</span>
+              <span className="flex gap-1.5">
+                <button type="button" className="btn !px-3 !py-1.5 text-sm" onClick={async () => { const { error } = await supabase.rpc('fx_grant_access', { p_study: study.id, p_user: a.user_id }); if (error) setMsg({ ok: false, text: message(error) }); else { setMsg({ ok: true, text: `Access given to ${a.email}.` }); load(); } }}>Give access</button>
+                <button type="button" className="btn-ghost !px-3 !py-1.5 text-sm" onClick={async () => { const { error } = await supabase.from('fx_study_requests').delete().eq('study_id', study.id).eq('user_id', a.user_id); if (error) setMsg({ ok: false, text: message(error) }); else load(); }}>Decline</button>
+              </span>
+            </li>))}</ul>
+        </div>}
+        <p className="text-sm text-ink-soft">Every member sees this study's card (title and summary) while it is open. Only the people listed here can open it, read what taking part involves and join. Type a patient's e-mail address below and press Invite; they must sign up with that same address. A patient can also ask for access from the card, and you give it above.</p>
         <form onSubmit={add} className="grid gap-2 sm:grid-cols-[1fr_auto]">
           <label className="sr-only" htmlFor={`inv-${study.code}`}>E-mail addresses to invite</label>
           <textarea id={`inv-${study.code}`} className="field !py-2 text-sm" rows={2} placeholder="patient@example.com, one or several" value={text} onChange={e => setText(e.target.value)} />
@@ -171,10 +186,11 @@ export default function Studies() {
           <ol className="mt-2 grid list-decimal gap-1 pl-5 text-ink-soft">
             <li>Add the study with <b>New study</b>. It starts as a draft that nobody outside staff can see.</li>
             <li>Press <b>Open to invited patients</b> when it is ready.</li>
-            <li>Under the study, open <b>Invited patients</b>, type each patient's e-mail address and press <b>Invite</b>.</li>
-            <li>Tell the patient to sign up in the portal as a Guest with that same e-mail address. After they confirm it and log in, they see this study, fill in the form and get a ticket.</li>
+            <li>Under the study, in <b>Who can open this study</b>, type each patient's e-mail address and press <b>Invite</b>.</li>
+            <li>Tell the patient to sign up in the portal as a Guest with that same e-mail address. After they confirm it and log in, they open the study, fill in the form and get a ticket.</li>
+            <li>Or let the patient sign up first: they see the study's card, press <b>Ask for access</b>, and you press <b>Give access</b> here.</li>
           </ol>
-          <p className="mt-2 text-ink-soft">A patient sees only the study they were invited to and their own ticket. Under <b>My tickets</b> they can add, change and remove their feedback, and add or remove their photos. They cannot see any other patient, ticket, photo or note, and they see nothing of the workspace or admin. Someone who was not invited sees no case study at all.</p>
+          <p className="mt-2 text-ink-soft">Every member sees the card of an open study: its title and one-line summary, nothing more. Only a patient with access can open it and join. Under <b>My tickets</b> a patient can add, change and remove their feedback, and add or remove their photos. They cannot see any other patient, ticket, photo or note, and they see nothing of the workspace or admin.</p>
         </details>
         {studies && studies.length === 0 && !editing && <Empty>No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.</Empty>}
         <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
