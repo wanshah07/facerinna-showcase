@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Activity, ArrowLeft, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
+import { Avatar, AvatarGroup } from '@/components/ui/avatar';
+import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, type Key } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
@@ -84,7 +86,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Signed in: a sidebar on the left, the page on the right (a drawer on a phone). */
 function Workspace() {
-  const { profile, isAdmin, signOut } = useAuth(); const { t } = useLang();
+  const { profile, isAdmin, isStaff, signOut } = useAuth(); const { t } = useLang();
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   const who = profile?.full_name || profile?.email || '';
@@ -106,9 +108,10 @@ function Workspace() {
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark compact /></span>
           <div className="ml-auto flex min-w-0 items-center gap-2">
+            <OnlineNow />
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
             <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep" aria-hidden>{(who[0] || '?').toUpperCase()}</span>
+              <Avatar name={who} avatar={profile?.avatar} size={32} online={isStaff} />
               <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[10.5px] text-ink-mute">{role}</span></span>
             </NavLink>
             <button type="button" onClick={signOut} className="btn-ghost !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('logout')}</span><span className="sr-only sm:hidden">{t('logout')}</span></button>
@@ -118,6 +121,15 @@ function Workspace() {
       </div>
     </div>
   );
+}
+
+/** Colleagues online now, other than yourself. Staff only: guests are not on the channel. */
+function OnlineNow() {
+  const { session, isStaff } = useAuth(); const people = usePeople(); const online = useOnline();
+  if (!isStaff) return null;
+  const others = [...online].filter(id => id !== session?.user.id && people[id]).map(id => ({ ...people[id], online: true }));
+  if (!others.length) return null;
+  return <span className="hidden items-center gap-1.5 md:inline-flex" data-testid="online-now" title={`Online now: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[11px] font-semibold text-ink-mute">online</span></span>;
 }
 
 /** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */

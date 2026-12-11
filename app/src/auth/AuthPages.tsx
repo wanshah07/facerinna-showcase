@@ -7,6 +7,7 @@ import { useLang } from '../lib/i18n';
 import { Note } from '../components/ui';
 import AuthSwitch from '@/components/ui/auth-switch';
 import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
+import { AvatarPicker } from '@/components/ui/avatar';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -34,7 +35,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const { session } = useAuth(); const { t, lang } = useLang(); const next = useNext(); const nav = useNavigate();
   const [mode, setMode] = useState<'in' | 'up'>(initial);
   const [li, setLi] = useState({ email: '', password: '' }); const [liBusy, setLiBusy] = useState(false); const [liErr, setLiErr] = useState('');
-  const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as 'public' | 'staff', staff_note: '' });
+  const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as 'public' | 'staff', staff_note: '', avatar: 'preset:0' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
   const [legal, setLegal] = useState({ pdpa: false, cookies: false, terms: false });
   const siteKey = useTurnstileKey();
@@ -67,7 +68,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         emailRedirectTo: PORTAL_URL,
         /* "app" marks the login as a FACERINNA one. The name and phone wait here until the e-mail is confirmed. */
         /* a guest's agreement to the privacy notice, cookie notice and terms is kept with the account, with the time */
-        data: { app: 'facerinna', full_name: f.full_name.trim(), phone: f.phone.trim(), wants_staff: f.as === 'staff', staff_note: f.staff_note.trim(),
+        data: { app: 'facerinna', full_name: f.full_name.trim(), phone: f.phone.trim(), wants_staff: f.as === 'staff', staff_note: f.staff_note.trim(), avatar: f.avatar,
           ...(guest ? { agreed: { privacy: at, cookies: at, terms: at, lang } } : {}) },
         ...(suToken ? { captchaToken: suToken } : {}),
       },
@@ -103,6 +104,9 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       </div>
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" required value={f.email} onChange={set('email')} /></div>
       <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+      <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : 'Choose your avatar'}</span>
+        <AvatarPicker value={f.avatar} onChange={v => setF(x => ({ ...x, avatar: v }))} size={30} />
+        <p className="mt-1 text-xs text-ink-mute">{lang === 'ms' ? 'Anda boleh memuat naik gambar sendiri selepas log masuk, di Akaun.' : 'You can upload your own picture after you log in, under Account.'}</p></div>
       <fieldset>
         <legend className="label">{t('iAm')}</legend>
         <div className="grid gap-2 sm:grid-cols-2">

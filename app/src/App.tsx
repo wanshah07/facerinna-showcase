@@ -20,6 +20,8 @@ import Activity from './admin/Activity';
 import Booth from './admin/Booth';
 import SiteEditor from './admin/Site';
 import Activation from './work/Activation';
+import Welcome from './components/Welcome';
+import { PresenceProvider } from './lib/people';
 import Work from './work/Work';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
@@ -92,5 +94,5 @@ function Routed() {
   );
 }
 export default function App() {
-  return <LangProvider><AuthProvider><PrefsProvider><AppBg /><HashRouter><Routed /></HashRouter></PrefsProvider></AuthProvider></LangProvider>;
+  return <LangProvider><AuthProvider><PrefsProvider><PresenceProvider><AppBg /><Welcome /><HashRouter><Routed /></HashRouter></PresenceProvider></PrefsProvider></AuthProvider></LangProvider>;
 }
