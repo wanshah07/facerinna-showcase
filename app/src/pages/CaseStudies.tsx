@@ -60,6 +60,10 @@ export default function CaseStudies() {
                 ? <Link to="/my" className="btn-ghost">{t('joined')}: <b>{ticket.ticket}</b></Link>
                 : <Link to={`/case-studies/${open.id}/join`} className="btn">{t('join')}</Link>}</div>
             </div>
+          ) : open.granted ? (
+            /* access is given but the details did not arrive: say so, and do not offer to ask again */
+            <div data-testid="study-retry"><Note tone="warn">{ms ? 'Butiran tidak dapat dimuatkan. Sila cuba lagi.' : 'The details could not be loaded. Please try again.'}</Note>
+              <button type="button" className="btn-ghost mt-3" onClick={() => { void load(); }}>{ms ? 'Cuba lagi' : 'Try again'}</button></div>
           ) : (
             <div data-testid="study-locked">
               <DialogDescription className="mt-1 flex items-start gap-2 text-ink-soft"><Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

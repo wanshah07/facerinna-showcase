@@ -37,8 +37,11 @@ export default function Join() {
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr('');
     /* Enter in a field of an earlier step moves on a step; nothing is sent until the last one is complete */
+    if (step === 0 && (f.full_name.trim().length < 3 || f.phone.trim().length < 7)) { setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : 'Please fill in your full name and phone number.'); return; }
     if (step < 2) { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) { setStep(step + 1); window.scrollTo({ top: 0 }); } return; }
     for (let i = 0; i < 3; i++) if (!stepValid(parts.current[i])) { if (i !== step) setStep(i); return; }
+    /* a name or number filled in from the account is not checked by the browser: check it here, on its own step */
+    if (f.full_name.trim().length < 3 || f.phone.trim().length < 7) { setStep(0); setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : 'Please fill in your full name and phone number.'); return; }
     if (age !== null && age < 18) { setErr(t('adult')); return; }
     if (!sigOk) { setErr(t('signMismatch')); return; }
     setBusy(true);
@@ -78,7 +81,7 @@ export default function Join() {
     <Page title={study.title} eyebrow={t('join')}>
       <form onSubmit={submit} noValidate className="grid gap-5">
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
-        <section ref={el => { parts.current[0] = el; }} hidden={step !== 0} className="card grid gap-4 p-5 sm:grid-cols-2">
+        <section ref={el => { parts.current[0] = el; }} data-step={0} className={step === 0 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
           <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : 'Your full name, as on your IC'} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
           <div><label className="label" htmlFor="j-phone">{t('phone')}</label><input id="j-phone" className="field" placeholder={'012-345 6789'} type="tel" required minLength={7} maxLength={40} autoComplete="tel" value={f.phone} onChange={set('phone')} /></div>
@@ -88,7 +91,7 @@ export default function Join() {
           <div><label className="label" htmlFor="j-state">{t('state')}</label><select id="j-state" className="field" required value={f.state} onChange={set('state')}><option value="">{t('choose')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select></div>
         </section>
 
-        <section ref={el => { parts.current[1] = el; }} hidden={step !== 1} className="card grid gap-4 p-5 sm:grid-cols-2">
+        <section ref={el => { parts.current[1] = el; }} data-step={1} className={step === 1 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourSkin')}</h2>
           <div><label className="label" htmlFor="j-skin">{t('skinType')}</label><select id="j-skin" className="field" required value={f.skin_type} onChange={set('skin_type')}><option value="">{t('choose')}</option>{(['normal', 'dry', 'oily', 'combination', 'sensitive', 'unsure'] as const).map(k => <option key={k} value={k}>{t(k)}</option>)}</select></div>
           <div><label className="label" htmlFor="j-preg">{t('pregnant')}</label><select id="j-preg" className="field" required value={f.pregnant_or_nursing} onChange={set('pregnant_or_nursing')}><option value="">{t('choose')}</option><option value="no">{t('no')}</option><option value="yes">{t('yes')}</option><option value="na">{t('na')}</option></select></div>
@@ -106,7 +109,7 @@ export default function Join() {
           <div><label className="label" htmlFor="j-all">{t('allergies')}</label><textarea id="j-all" className="field" placeholder={lang === 'ms' ? 'cth. Pewangi, lanolin. Tulis Tiada jika tiada.' : 'e.g. Fragrance, lanolin. Write None if there is none.'} rows={3} maxLength={1000} value={f.allergies} onChange={set('allergies')} /></div>
         </section>
 
-        <section ref={el => { parts.current[2] = el; }} hidden={step !== 2} className="card grid gap-4 p-5">
+        <section ref={el => { parts.current[2] = el; }} data-step={2} className={step === 2 ? "card grid gap-4 p-5" : "hidden"}>
           <h2 className="font-display text-lg font-semibold">{t('consent')}</h2>
           <p className="text-sm text-ink-soft">{t('readNotice')}</p>
           <div className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label="PDPA notice" data-testid="notice">{pdpa.notice}</div>
@@ -121,11 +124,11 @@ export default function Join() {
             {f.signature.length > 0 && !sigOk && <p className="mt-1 text-sm text-rose-700">{t('signMismatch')}</p>}
             <p className="mt-1 text-sm text-ink-soft">{t('adultConfirm')}</p>
           </div>
-          {err && <Note tone="error">{err}</Note>}
         </section>
+        {err && <Note tone="error">{err}</Note>}
         <div className="flex flex-wrap gap-3" data-testid="step-buttons">
           {step > 0 && <button type="button" className="btn-ghost" onClick={() => go(step - 1)}>{lang === 'ms' ? 'Kembali' : 'Back'}</button>}
-          {step < 2 ? <button key="next" type="button" className="btn" onClick={() => { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
+          {step < 2 ? <button key="next" type="button" className="btn" onClick={() => { setErr(''); if (step === 0 && (f.full_name.trim().length < 3 || f.phone.trim().length < 7)) { setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : 'Please fill in your full name and phone number.'); return; } if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
             : <button key="send" className="btn" disabled={busy}>{t('submit')}</button>}
           <Link to="/case-studies" className="btn-ghost">{t('cancel')}</Link>
         </div>

@@ -36,8 +36,8 @@ export default function MyTickets() {
               <button type="button" onClick={() => withdraw(r)} disabled={busy === r.id} className="mt-3 text-sm font-semibold text-rose-700 underline-offset-2 hover:underline disabled:opacity-50">{t('withdraw')}</button>}
             <div className="mt-4 border-t border-line pt-4">
               <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : 'Your feedback'}</h3>
-              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Only you and the FACERINNA study team can see this. You can change or remove it.'}</p>
-              <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} />
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda masih boleh membuangnya.') : (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Only you and the FACERINNA study team can see this. You can change or remove it.' : 'Only you and the FACERINNA study team can see this. You can still remove it.')}</p>
+              <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove />
             </div>
             <div className="mt-4 border-t border-line pt-4">
               <h3 className="mb-2 font-semibold">{t('photosResults')}</h3>

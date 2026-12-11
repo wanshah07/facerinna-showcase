@@ -1,9 +1,16 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { Area, Profile } from '../lib/types';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
 import { forgetSheets } from '../lib/sheetCache';
+
+/* Logging out leaves nothing of this person in the tab: the workbook copies, and the booth session the booth
+   pages keep for the tab (so the next person to log in here does not inherit it). */
+function leaveNothing() {
+  forgetSheets();
+  try { sessionStorage.removeItem('fx.admin.token'); } catch { /* nothing kept */ }
+}
 
 interface AuthState {
   loading: boolean;
@@ -32,8 +39,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [recovering, setRecovering] = useState(false);
   const [profileError, setProfileError] = useState(false);
 
-  const load = useCallback(async (s: Session | null) => {
-    if (!s) { setProfile(null); setProfileError(false); return; }
+  /* several things ask for the profile at once on a fresh sign-in (the stored session, then each auth event):
+     they share one answer instead of racing each other */
+  const flight = useRef<{ user: string; done: Promise<void> } | null>(null);
+  const load = useCallback(async (s: Session | null): Promise<void> => {
+    if (!s) { flight.current = null; setProfile(null); setProfileError(false); return; }
+    if (flight.current && flight.current.user === s.user.id) return flight.current.done;
+    const done = loadNow(s).finally(() => { if (flight.current?.done === done) flight.current = null; });
+    flight.current = { user: s.user.id, done };
+    return done;
+  }, []);
+  const loadNow = useCallback(async (s: Session) => {
     const { data, error } = await supabase.from('fx_profiles').select('*').eq('id', s.user.id).maybeSingle();
     if (error) { console.error('Profile load failed:', error.message); setProfileError(true); return; }   // a passing network fault must not sign anyone out
     setProfileError(false);
@@ -44,6 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (m.full_name) {
         const r = await supabase.rpc('fx_join', { p_full_name: m.full_name, p_phone: m.phone ?? '', p_wants_staff: Boolean(m.wants_staff), p_staff_note: m.staff_note ?? '' });
         if (!r.error) row = r.data as Profile;
+        else {
+          /* another load of this same sign-in got there first: the profile exists, read it */
+          const again = await supabase.from('fx_profiles').select('*').eq('id', s.user.id).maybeSingle();
+          if (again.data) row = again.data as Profile;
+        }
       }
     }
     setProfile(row);
@@ -63,6 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true);
+      if (event === 'SIGNED_OUT') leaveNothing();   // also a log out in another tab, or a sign-in that ran out
       setSession(s);
       setTimeout(() => { load(s); }, 0);            // never call the client from inside its own callback
     });
@@ -83,7 +105,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(data as Profile); return null;
       },
       refresh: () => load(session),
-      signOut: async () => { forgetSheets(); await supabase.auth.signOut(); setProfile(null); },
+      signOut: async () => { leaveNothing(); await supabase.auth.signOut(); setProfile(null); },
       doneRecovering: () => setRecovering(false),
     };
   }, [loading, session, profile, recovering, profileError, load]);

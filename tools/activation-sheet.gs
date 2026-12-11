@@ -91,7 +91,7 @@ function bookId_(which, token) {
   var rows; try { rows = JSON.parse(r.getContentText()); } catch (err) { rows = null; }
   var id = r.getResponseCode() === 200 && rows && rows[0] && typeof rows[0].value === 'string' ? rows[0].value : '';
   if (!/^[A-Za-z0-9_-]{25,80}$/.test(id)) return '';
-  cache.put('book:' + which, id, 300);
+  cache.put('book:' + which, id, 60);   /* one minute: a workbook an admin disconnects or swaps is let go of quickly */
   return id;
 }
 
@@ -279,5 +279,6 @@ function append_(book, b, who) {
 function log_(book, who, tab, where, was, now) {
   var s = book.getSheetByName(LOG);
   if (!s) { s = book.insertSheet(LOG, book.getNumSheets()); s.appendRow(['When', 'Who', 'Tab', 'Where', 'Was', 'Now']); s.setFrozenRows(1); }
-  s.appendRow([new Date(), who.name ? who.name + ' <' + who.email + '>' : who.email, tab, where, "'" + was, "'" + now]);
+  /* the name is the member's own to choose, so it is written as text like every other value: never as a formula */
+  s.appendRow([new Date(), "'" + (who.name ? who.name + ' <' + who.email + '>' : who.email).slice(0, 300), tab, where, "'" + was, "'" + now]);
 }

@@ -7,6 +7,12 @@
   var DB = (typeof window.__PORTAL_DB === 'string') ? window.__PORTAL_DB : 'https://hjnqcunyjfnpnunkiacw.supabase.co';
   var KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself carries */
   var SLOT = 'fx.portal.auth';
+  /* Whose portal sign-in this browser holds ('' when nobody's). The booth pages use it to drop a booth session
+     that was opened by somebody else in this tab. */
+  window.fxPortalEmail = function () {
+    try { var s = JSON.parse(localStorage.getItem(SLOT) || 'null'); return s && s.access_token && s.user && s.user.email ? String(s.user.email).trim().toLowerCase() : ''; }
+    catch (e) { return ''; }
+  };
   window.fxPortalSignin = function () {
     var s = null;
     try { s = JSON.parse(localStorage.getItem(SLOT) || 'null'); } catch (e) { s = null; }
