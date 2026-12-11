@@ -1,52 +1,75 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, Lock } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 
+interface Card { id: string; code: string; title: string; summary: string | null; granted: boolean; asked: boolean }
+
+/** Every member sees the card of an open case study. Opening it shows what taking part involves, and the way
+    to join, only to someone who has been given access; anyone else is told it is by invitation and can ask.
+    The database decides both: details are never sent to a person without access. */
 export default function CaseStudies() {
-  const { session } = useAuth(); const { t } = useLang();
-  const [rows, setRows] = useState<Study[] | null>(null); const [mine, setMine] = useState<MyTicket[]>([]); const [err, setErr] = useState('');
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const s = await supabase.rpc('fx_my_studies');   /* only what this person was invited to */
-      if (!alive) return;
-      if (s.error) { setErr(message(s.error)); return; }
-      setRows(s.data as Study[]);
-      if (session) { const m = await supabase.rpc('fx_my_enrolments'); if (alive && !m.error) setMine(m.data as MyTicket[]); }
-    })();
-    return () => { alive = false; };
-  }, [session]);
+  const { t, lang } = useLang(); const ms = lang === 'ms';
+  const [cards, setCards] = useState<Card[] | null>(null); const [full, setFull] = useState<Study[]>([]); const [mine, setMine] = useState<MyTicket[]>([]);
+  const [err, setErr] = useState(''); const [open, setOpen] = useState<Card | null>(null); const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    const [c, s, m] = await Promise.all([supabase.rpc('fx_study_cards'), supabase.rpc('fx_my_studies'), supabase.rpc('fx_my_enrolments')]);
+    if (c.error) { setErr(message(c.error)); return; }
+    setCards(c.data as Card[]); setFull((s.data as Study[] | null) ?? []); setMine((m.data as MyTicket[] | null) ?? []);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  async function ask(c: Card) {
+    setBusy(true); setErr('');
+    const { error } = await supabase.rpc('fx_ask_access', { p_study: c.id });
+    setBusy(false);
+    if (error) { setErr(message(error)); return; }
+    setOpen({ ...c, asked: true }); void load();
+  }
+  const study = open ? full.find(x => x.id === open.id) : undefined;
+  const ticket = open ? mine.find(m => m.study_id === open.id) : undefined;
   return (
-    <Page title={t('myStudy')} eyebrow={t('openStudies')}>
-      {err && <Note tone="error">{err}</Note>}
-      {!rows && !err && <Spinner label={t('loading')} />}
-      {rows && rows.length === 0 && <Empty>{t('noStudies')}</Empty>}
-      <div className="grid gap-4">
-        {rows?.map(s => {
-          const ticket = mine.find(m => m.study_id === s.id);
-          return (
-            <article key={s.id} className="card p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="font-display text-xl font-semibold">{s.title}</h2>
-                <Badge tone="blue">{s.code}</Badge>
-              </div>
-              {s.summary && <p className="mt-2 text-ink-soft">{s.summary}</p>}
-              {s.details && <p className="mt-3 whitespace-pre-line text-[15px]">{s.details}</p>}
-              <div className="mt-4">
-                {ticket
-                  ? <Link to="/my" className="btn-ghost">{t('joined')}: <b>{ticket.ticket}</b></Link>
-                  : session
-                    ? <Link to={`/case-studies/${s.id}/join`} className="btn">{t('join')}</Link>
-                    : <Link to={`/login?next=${encodeURIComponent(`/case-studies/${s.id}/join`)}`} className="btn">{t('loginToJoin')}</Link>}
-              </div>
-            </article>
-          );
-        })}
-      </div>
+    <Page title={ms ? 'Kajian kes' : 'Case studies'} eyebrow="FACERINNA">
+      {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
+      {!cards && !err && <Spinner label={t('loading')} />}
+      {cards && cards.length === 0 && <Empty>{ms ? 'Tiada kajian kes dibuka pada masa ini.' : 'No case study is open at the moment.'}</Empty>}
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="study-cards">
+        {cards?.map(c => { const tk = mine.find(m => m.study_id === c.id); return (
+          <li key={c.id} className="min-w-0">
+            <button type="button" onClick={() => setOpen(c)} data-study={c.code} data-granted={c.granted ? '' : undefined}
+              className="group relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-white p-5 pr-14 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
+              <span className="absolute -right-px -top-px grid h-11 w-11 place-items-center rounded-bl-2xl border-b border-l border-line bg-page text-ink-soft transition group-hover:bg-brand-deep group-hover:text-white" aria-hidden>{c.granted ? <ArrowUpRight className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
+              <span className="mb-2 flex flex-wrap gap-1.5"><Badge tone="blue">{c.code}</Badge>
+                {tk ? <Badge tone="green">{ms ? 'Anda telah menyertai' : 'You have joined'}</Badge> : c.granted ? <Badge tone="green">{ms ? 'Akses diberi' : 'Access granted'}</Badge> : c.asked ? <Badge tone="amber">{ms ? 'Akses diminta' : 'Access asked for'}</Badge> : <Badge>{ms ? 'Melalui jemputan' : 'By invitation'}</Badge>}</span>
+              <span className="block font-display text-lg font-semibold leading-snug">{c.title}</span>
+              {c.summary && <span className="mt-1 block text-sm text-ink-soft">{c.summary}</span>}
+            </button>
+          </li>); })}
+      </ul>
+      {open && (
+        <Dialog open onOpenChange={o => { if (!o) setOpen(null); }}><DialogContent>
+          <DialogTitle className="pr-8 font-display text-xl font-semibold">{open.title}</DialogTitle>
+          {open.granted && study ? (
+            <div data-testid="study-open">
+              <DialogDescription className="mt-1 text-ink-soft">{study.summary}</DialogDescription>
+              {study.details && <p className="mt-3 whitespace-pre-line text-[15px]">{study.details}</p>}
+              <div className="mt-4">{ticket
+                ? <Link to="/my" className="btn-ghost">{t('joined')}: <b>{ticket.ticket}</b></Link>
+                : <Link to={`/case-studies/${open.id}/join`} className="btn">{t('join')}</Link>}</div>
+            </div>
+          ) : (
+            <div data-testid="study-locked">
+              <DialogDescription className="mt-1 flex items-start gap-2 text-ink-soft"><Lock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <span>{ms ? 'Kajian kes ini melalui jemputan. Butirannya dibuka selepas pasukan FACERINNA memberi anda akses.' : 'This case study is by invitation. Its details open once the FACERINNA team has given you access.'}</span></DialogDescription>
+              <div className="mt-4">{open.asked
+                ? <Note tone="ok">{ms ? 'Permintaan anda telah dihantar. Kami akan memaklumkan anda.' : 'Your request has been sent. The team will get back to you.'}</Note>
+                : <button type="button" className="btn" disabled={busy} onClick={() => ask(open)}>{ms ? 'Minta akses' : 'Ask for access'}</button>}</div>
+            </div>
+          )}
+        </DialogContent></Dialog>)}
     </Page>
   );
 }
