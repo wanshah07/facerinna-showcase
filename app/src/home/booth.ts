@@ -451,6 +451,10 @@ export default function run() {
   function isAdminSession(){
     var t=null; try{ t=sessionStorage.getItem(ADMIN); }catch(e){}
     if(!t) return Promise.resolve(false);
+    /* The booth session only counts while its owner is still logged in to the portal in this browser. Logged
+       out there (in any tab), the page is a visitor's again and the leftover session is thrown away. */
+    var who=''; try{ var s=JSON.parse(localStorage.getItem('fx.portal.auth')||'null'); who = s && s.access_token && s.user && s.user.email ? String(s.user.email).trim().toLowerCase() : ''; }catch(e){}
+    if(!who){ try{ sessionStorage.removeItem(ADMIN); }catch(e){} return Promise.resolve(false); }
     /* preview is false for somebody whose areas do not include the page or
        its sections -- counter staff see the page as visitors do. A script
        from before roles does not send it, and everyone it knew was an admin. */

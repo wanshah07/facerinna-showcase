@@ -293,7 +293,7 @@ function thumbHTML(p, accent){
     const sec = document.createElement('section');
     sec.className = 'series-slide';
     /* the range taken off the page in the portal takes its series with it */
-    if(site('range').hidden===true) sec.hidden=true;
+    if(site('range').hidden===true || site('range').hideGrid===true) sec.hidden=true;
     sec.dataset.series = s.key;
     sec.innerHTML = `<div class="wrap">
       <div class="series-group" data-series="${s.key}" style="--accent:${s.accent}">

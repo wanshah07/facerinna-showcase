@@ -784,20 +784,29 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   await a.c.close();
 }
 
+console.log('\nthe hero banner turns by itself');
+{
+  const h = await open('/', {}); await sleep(2500);
+  const run = await h.p.evaluate(() => { const r = document.getElementById('heroOrbit').shadowRoot; return [...r.querySelectorAll('circle')].some(c => c.getAnimations().some(a => a.playState === 'running')); });
+  chk('the countdown round the ring is running after the page loads', run === true, run);
+  await h.c.close();
+}
+
 console.log('\nhide and unhide; series buttons on the runway');
 {
-  const PREV = JSON.stringify({ hero: { hideSlides: true }, range: { hideShelf: true, products: [
+  const PREV = JSON.stringify({ hero: { hideSlides: true }, range: { hideShelf: true, hideGrid: true, products: [
     { name: '2% Niacinamide Power Bright Cleanser', cat: 'Niacinamide', active: 'x', img: 'products/2-niacinamide-power-bright-cleanser.webp' },
     { name: 'Salicylic Acid Acne Toner', cat: 'Salicylic Acid', active: 'x', img: 'products/salicylic-acid-acne-toner.webp', off: true },
     { name: 'Low pH B5 Gel Cleanser', cat: 'Ceramide', active: 'x', img: 'products/low-ph-b5-gel-cleanser.webp' }] } });
   const m = await open('/', {});
   await m.c.addInitScript(v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} }, PREV);
   await m.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await sleep(1800);
-  const r = await m.p.evaluate(() => ({ stage: getComputedStyle(document.querySelector('#top .hero-stage')).display, shelf: getComputedStyle(document.getElementById('shelfWrap')).display,
+  const r = await m.p.evaluate(() => ({ stage: getComputedStyle(document.querySelector('#top .hero-stage')).display, shelf: getComputedStyle(document.getElementById('shelfWrap')).display, grid: [...document.querySelectorAll('.series-slide')].every(x => x.hidden),
     strip: getComputedStyle(document.getElementById('brandStrip')).display, names: PRODUCTS.map(p => p.name),
     chips: [...document.getElementById('seriesRun').shadowRoot.querySelectorAll('.rw-series button')].map(b => b.textContent) }));
   chk('the slides can be hidden, the rest of the hero stays', r.stage === 'none' && r.strip !== 'none', r);
-  chk('the product rack can be hidden', r.shelf === 'none', r);
+  chk('the product carousel can be hidden', r.shelf === 'none', r);
+  chk('the product rack (the rows, series by series) can be hidden', r.grid === true, r);
   chk('a product switched to hidden is left off the page, the others stay', r.names.length === 2 && !r.names.includes('Salicylic Acid Acne Toner'), r.names);
   chk('the runway has a button per series that has products', r.chips.join() === 'Niacinamide,Ceramide', r.chips);
   const y0 = await m.p.evaluate(() => scrollY);

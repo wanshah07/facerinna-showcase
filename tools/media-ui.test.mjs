@@ -220,7 +220,7 @@ console.log('\n── the real thing: the script, the page, a visitor and an adm
   call({action:'admin.media.set',id:'builtin-poster-session-talk',on:false});
   const open=async(admin)=>{
     const c=await b.newContext({viewport:{width:1280,height:900}});
-    await c.addInitScript(([a,t])=>{ window.__BOOTH_API=a; if(t) try{ sessionStorage.setItem('fx.admin.token',t); }catch(e){} }, [API, admin?own.token:null]);
+    await c.addInitScript(([a,t])=>{ window.__BOOTH_API=a; if(t) try{ { sessionStorage.setItem('fx.admin.token',t); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"owner@facerinna.test"}}'); } }catch(e){} }, [API, admin?own.token:null]);
     await c.route(u=>u.hostname==='lh3.googleusercontent.com', r=>r.fulfill({contentType:'image/png',body:ONE_PX}));
     const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
     await p.goto(BASE+'/index.html',{waitUntil:'load'});
