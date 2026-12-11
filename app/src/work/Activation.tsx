@@ -34,8 +34,28 @@ export default function Activation() {
   useEffect(() => { getContent(['activation.sheet_url']).then(v => setUrl(String(v['activation.sheet_url'] ?? ''))).catch(() => setUrl('')); }, []);
   if (!isStaff) return <Navigate to="/" replace />;
   if (url === null) return <Page title="Brand activation" eyebrow="Work" wide><Spinner label="Loading" /></Page>;
-  if (!url) return <Work kind="activation" />;
+  if (!url) return <><SetUp onSet={setUrl} /><Work kind="activation" /></>;
   return <Sheet url={url} />;
+}
+
+/** Shown to admins while no script address is set: paste it here, no need to find it under Content. */
+function SetUp({ onSet }: { onSet: (u: string) => void }) {
+  const { isAdmin } = useAuth(); const [v, setV] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  if (!isAdmin) return null;
+  return (
+    <form className="mx-4 mt-6 grid gap-2 rounded-2xl border border-brand/40 bg-brand-soft/40 p-4 sm:mx-6 2xl:mx-10" data-testid="sheet-setup" onSubmit={async e => {
+      e.preventDefault(); setBusy(true); setErr('');
+      const { error } = await supabase.from('fx_content').update({ value: v.trim() }).eq('key', 'activation.sheet_url');
+      setBusy(false); if (error) setErr(message(error)); else onSet(v.trim());
+    }}>
+      <h2 className="font-semibold">Connect the Brand Activation workbook</h2>
+      <p className="text-sm text-ink-soft">Paste the web app address of the deployed <span className="font-mono">activation-sheet.gs</span> script (it ends in /exec). The page then shows every tab of the workbook, editable both ways. Only admins see this box.</p>
+      <div className="flex flex-wrap gap-2"><label className="sr-only" htmlFor="sheet-url">Script address</label>
+        <input id="sheet-url" className="field min-w-0 flex-1 font-mono !text-sm" required maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={v} onChange={e => setV(e.target.value)} />
+        <button className="btn" disabled={busy}>Connect</button></div>
+      {err && <Note tone="error">{err}</Note>}
+    </form>
+  );
 }
 
 function Sheet({ url }: { url: string }) {
