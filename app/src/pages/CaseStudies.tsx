@@ -6,6 +6,7 @@ import { useLang } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
+import StudyFiles from '../components/StudyFiles';
 
 interface Card { id: string; code: string; title: string; summary: string | null; granted: boolean; asked: boolean }
 
@@ -56,6 +57,15 @@ export default function CaseStudies() {
             <div data-testid="study-open">
               <DialogDescription className="mt-1 text-ink-soft">{study.summary}</DialogDescription>
               {study.details && <p className="mt-3 whitespace-pre-line text-[15px]">{study.details}</p>}
+              {/* the study itself, as the team wrote it: only the parts that are filled in */}
+              <dl className="mt-3 grid gap-2 text-sm" data-testid="study-protocol">
+                {([[ms ? 'Objektif' : 'Objective', study.objective], [ms ? 'Produk' : 'Product', study.products], [ms ? 'Tempoh' : 'Duration', study.duration],
+                  [ms ? 'Lawatan' : 'Visits', (study.visits ?? []).length > 1 ? study.visits.map(d => `${ms ? 'Hari' : 'Day'} ${d}`).join(', ') : ''],
+                  [ms ? 'Kaedah' : 'How the study is done', study.methodology], [ms ? 'Kelulusan etika' : 'Ethics approval', study.ethics],
+                  [ms ? 'Penaja dan rakan kerjasama' : 'Sponsor and collaborators', study.sponsors], [ms ? 'Penilai' : 'Assessors', study.assessors]] as [string, string][])
+                  .filter(([, v]) => v && v.trim()).map(([k, v]) => <div key={k}><dt className="text-xs font-bold uppercase tracking-wide text-ink-mute">{k}</dt><dd className="whitespace-pre-line">{v}</dd></div>)}
+              </dl>
+              {(study.files ?? []).length > 0 && <div className="mt-3"><p className="mb-1 text-xs font-bold uppercase tracking-wide text-ink-mute">{ms ? 'Lampiran' : 'Attachments'}</p><StudyFiles studyId={study.id} files={study.files} /></div>}
               <div className="mt-4">{ticket
                 ? <Link to="/my" className="btn-ghost">{t('joined')}: <b>{ticket.ticket}</b></Link>
                 : <Link to={`/case-studies/${open.id}/join`} className="btn">{t('join')}</Link>}</div>

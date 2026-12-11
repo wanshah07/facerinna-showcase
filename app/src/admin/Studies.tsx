@@ -5,16 +5,24 @@ import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '..
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
+import Assessments from '../components/Assessments';
+import StudyFiles, { type StudyFile } from '../components/StudyFiles';
+import { INSTRUMENTS } from '../lib/instruments';
 
-const blank = { code: '', title: '', summary: '', details: '' };
+const blank = { code: '', title: '', summary: '', details: '', objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: '0, 14, 28' };
 
 function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void }) {
-  const [f, setF] = useState(study ? { code: study.code, title: study.title, summary: study.summary, details: study.details } : blank);
+  const [f, setF] = useState(study ? { code: study.code, title: study.title, summary: study.summary, details: study.details, objective: study.objective ?? '', duration: study.duration ?? '', methodology: study.methodology ?? '',
+    ethics: study.ethics ?? '', sponsors: study.sponsors ?? '', assessors: study.assessors ?? '', products: study.products ?? '', visits: (study.visits ?? [0]).join(', ') } : blank);
+  const [forms, setForms] = useState<string[]>(study?.instruments ?? []); const [files, setFiles] = useState<StudyFile[]>(study?.files ?? []);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
   async function save(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
-    const row = { code: f.code.trim().toUpperCase(), title: f.title.trim(), summary: f.summary.trim(), details: f.details.trim() };
+    const days = [...new Set(f.visits.split(/[\s,;]+/).filter(Boolean).map(x => Number(x.replace(/^d(ay)?\s*-?/i, ''))))].sort((a, b) => a - b);
+    if (!days.length || days.some(d => !Number.isInteger(d) || d < 0 || d > 730)) { setBusy(false); setErr('Visits are days from the start, for example: 0, 14, 28.'); return; }
+    const row = { code: f.code.trim().toUpperCase(), title: f.title.trim(), summary: f.summary.trim(), details: f.details.trim(), objective: f.objective.trim(), duration: f.duration.trim(), methodology: f.methodology.trim(),
+      ethics: f.ethics.trim(), sponsors: f.sponsors.trim(), assessors: f.assessors.trim(), products: f.products.trim(), visits: days, instruments: forms, files: files.map(x => ({ label: x.label.trim() || 'Attachment', path: x.path })) };
     const { error } = study ? await supabase.from('fx_studies').update(row).eq('id', study.id) : await supabase.from('fx_studies').insert(row);
     setBusy(false);
     if (error) setErr(/duplicate key/.test(error.message) ? 'Another study already uses that code.' : message(error)); else onDone();
@@ -25,6 +33,26 @@ function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void 
       <div><label className="label" htmlFor="st-title">Title</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder="e.g. Ceramide B5 Moisturiser, four-week use study" value={f.title} onChange={set('title')} /></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">One-line summary</label><input id="st-sum" className="field" maxLength={300} placeholder="e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels" value={f.summary} onChange={set('summary')} /></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-det">What taking part involves</label><textarea id="st-det" className="field" rows={4} maxLength={4000} placeholder={"e.g. Who can join (age, skin type).\nWhat to do each day and for how long.\nWhat to send us: a photo before, at week 2 and at week 4, and a short note each week.\nWho to contact with a question."} value={f.details} onChange={set('details')} /></div>
+      <h3 className="mt-2 border-t border-line pt-3 font-semibold sm:col-span-2">The study</h3>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-obj">Objective</label><textarea id="st-obj" className="field" rows={2} maxLength={4000} placeholder="e.g. To see whether twice-daily use for 28 days reduces dryness and itch in adults with dry, sensitive skin" value={f.objective} onChange={set('objective')} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-prod">Product used</label><input id="st-prod" className="field" maxLength={1000} placeholder="e.g. Ceramide B5 Moisturiser, 50 ml, batch number" value={f.products} onChange={set('products')} /></div>
+      <div><label className="label" htmlFor="st-dur">Duration</label><input id="st-dur" className="field" maxLength={200} placeholder="e.g. 28 days" value={f.duration} onChange={set('duration')} /></div>
+      <div><label className="label" htmlFor="st-vis">Visits (days from the start)</label><input id="st-vis" className="field" maxLength={120} placeholder="0, 14, 28" value={f.visits} onChange={set('visits')} aria-describedby="st-vis-h" /><p id="st-vis-h" className="mt-1 text-xs text-ink-mute">Day 0 is the baseline. Forms and photographs are filed under each visit.</p></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-meth">Methodology</label><textarea id="st-meth" className="field" rows={4} maxLength={8000} placeholder={"e.g. Open-label, single-arm, in-use study.\nWho is included and excluded.\nHow the product is used.\nWhat is assessed at each visit, by whom, and how photographs are taken (same light, distance and angle)."} value={f.methodology} onChange={set('methodology')} /></div>
+      <div><label className="label" htmlFor="st-eth">Ethics approval</label><input id="st-eth" className="field" maxLength={1000} placeholder="e.g. Committee name and reference number, or: not applicable, with the reason" value={f.ethics} onChange={set('ethics')} /></div>
+      <div><label className="label" htmlFor="st-spon">Sponsor and collaborators</label><input id="st-spon" className="field" maxLength={1000} placeholder="e.g. FACERINNA Malaysia, with a clinic or a university" value={f.sponsors} onChange={set('sponsors')} /></div>
+      <div className="sm:col-span-2"><label className="label" htmlFor="st-ass">Assessors</label><input id="st-ass" className="field" maxLength={1000} placeholder="e.g. Name and qualification of each assessor" value={f.assessors} onChange={set('assessors')} /></div>
+      <fieldset className="sm:col-span-2" data-testid="study-forms"><legend className="label">Assessment forms used at each visit</legend>
+        <div className="grid gap-1.5 sm:grid-cols-2">{INSTRUMENTS.map(i => { const on = forms.includes(i.key); return (
+          <label key={i.key} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#276AA5]" checked={on} onChange={() => setForms(v => on ? v.filter(x => x !== i.key) : [...v, i.key])} data-form={i.key} />
+            <span><span className="block font-semibold">{i.title[0]}</span><span className="block text-xs text-ink-soft">{i.rater === 'patient' ? 'Filled in by the participant' : 'Filled in by the assessor'}</span></span>
+          </label>); })}</div>
+        <p className="mt-1 text-xs text-ink-mute">Licensed questionnaires such as the DLQI are not included: a study that needs one records it on paper under its licence.</p>
+      </fieldset>
+      <div className="sm:col-span-2"><span className="label">Attachments (poster, protocol, ethics letter)</span>
+        {study ? <StudyFiles studyId={study.id} files={files} onChange={setFiles} /> : <p className="text-sm text-ink-soft">Add the study as a draft first, then open Edit to attach files.</p>}
+        <p className="mt-1 text-xs text-ink-mute">Kept privately. Only your study team and the people with access to this study can open them. Press Save changes after adding or removing one.</p></div>
       {err && <div className="sm:col-span-2"><Note tone="error">{err}</Note></div>}
       <div className="flex gap-2 sm:col-span-2"><button className="btn" disabled={busy}>{study ? 'Save changes' : 'Add as a draft'}</button><button type="button" className="btn-ghost" onClick={onDone}>Cancel</button></div>
     </form>
@@ -41,13 +69,14 @@ function csv(rows: Enrolment[], code: string) {
   a.download = `${code}-patients-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; onSaved: () => void }) {
+function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | null; onClose: () => void; onSaved: () => void }) {
   const [status, setStatus] = useState<EnrolStatus>(e.status); const [note, setNote] = useState(e.staff_note);
+  const [day0, setDay0] = useState(e.started_on ?? ''); const [stop, setStop] = useState(e.stop_intent_at);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
   async function save() {
     if (status === 'withdrawn' && e.status !== 'withdrawn' && !confirm('Record that this patient withdrew? It cannot be undone: they would have to join again themselves.')) return;
     setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note, ...(status === 'withdrawn' && e.status !== 'withdrawn' ? { withdrawn_reason: 'Recorded by staff at the patient\'s request' } : {}) }).eq('id', e.id);
+    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note, started_on: day0 || null, stop_intent_at: stop, ...(stop ? {} : { stop_intent_note: '' }), ...(status === 'withdrawn' && e.status !== 'withdrawn' ? { withdrawn_reason: 'Recorded by staff at the patient\'s request' } : {}) }).eq('id', e.id);
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
@@ -69,6 +98,18 @@ function Patient({ e, onClose, onSaved }: { e: Enrolment; onClose: () => void; o
         </dl>
         <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{showNotice ? 'Hide' : 'Show'} the notice this patient signed</button>
         {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}
+        {stop && <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="stop-notice">
+          <p className="font-semibold text-amber-900">This patient said they are thinking of stopping ({fmtDate(stop)}).</p>
+          {e.stop_intent_note && <p className="mt-1 whitespace-pre-wrap text-amber-900">{e.stop_intent_note}</p>}
+          <p className="mt-1 text-amber-900">Get in touch with them. Their ticket is unchanged until they withdraw.</p>
+          <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>Mark as dealt with (then Save)</button>
+        </div>}
+        <div className="mt-4 border-t border-line pt-3" data-testid="patient-visits">
+          <h3 className="mb-2 font-semibold">Visits and assessments</h3>
+          <div className="mb-3 max-w-xs"><label className="label" htmlFor="pt-day0">Day 0 for this patient</label><input id="pt-day0" type="date" className="field !py-2" value={day0} onChange={ev => setDay0(ev.target.value)} />
+            <p className="mt-1 text-xs text-ink-mute">Visit dates are counted from this day. Empty: the day they joined. Press Save after changing it.</p></div>
+          <Assessments enrolmentId={e.id} visits={study?.visits ?? [0]} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} rater="assessor" canWrite={e.status !== 'withdrawn' && e.status !== 'declined'} />
+        </div>
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">Feedback from the patient</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">Photos and results from the patient</h3><Uploads enrolmentId={e.id} canAdd={false} /></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
@@ -232,7 +273,7 @@ export default function Studies() {
                     <tr key={r.id} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40" onClick={() => setOpen(r)}>
                       <td className="px-3 py-2 font-semibold text-brand-deep"><button type="button" className="hover:underline">{r.ticket}</button></td>
                       <td className="px-3 py-2">{r.full_name}</td><td className="px-3 py-2">{r.phone}</td><td className="px-3 py-2">{r.state}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.consented_at)}</td><td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge></td>
+                      <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.consented_at)}</td><td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>{r.stop_intent_at && <span className="ml-1.5"><Badge tone="amber">may stop</Badge></span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -241,7 +282,7 @@ export default function Studies() {
           )}
         </section>
       )}
-      {open && <Patient e={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} />}
+      {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} />}
     </div>
   );
 }
