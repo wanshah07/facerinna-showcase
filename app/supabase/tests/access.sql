@@ -265,6 +265,16 @@ begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
   select count(*) into n from public.fx_content where key = 'activation.sheet_url'; r := r || E'\n' || ('a visitor sees the brand activation address (want 0): '||n);
   execute 'reset role';
+  -- avatars: a built-in one or a picture in your own folder, nothing else
+  perform set_config('request.jwt.claims', json_build_object('sub',q,'role','authenticated')::text, true); execute 'set local role authenticated';
+  update public.fx_profiles set avatar = 'preset:4' where id = q; select x.avatar into t from public.fx_profiles x where x.id = q; r := r || E'\n' || ('a member picks a built-in avatar (want preset:4): '||coalesce(t,'none'));
+  begin update public.fx_profiles set avatar = 'https://evil.example/x.png' where id = q; r := r || E'\n' || 'FAIL an avatar from another site was accepted'; exception when others then r := r || E'\n' || 'ok an avatar from another site is refused'; end;
+  begin update public.fx_profiles set avatar = 'https://hjnqcunyjfnpnunkiacw.supabase.co/storage/v1/object/public/fx-avatars/'||a::text||'/x.png' where id = q; r := r || E'\n' || 'FAIL a picture from someone else''s folder was accepted'; exception when others then r := r || E'\n' || ('ok only your own folder: '||sqlerrm); end;
+  update public.fx_profiles set avatar = 'https://hjnqcunyjfnpnunkiacw.supabase.co/storage/v1/object/public/fx-avatars/'||q::text||'/me.png' where id = q; r := r || E'\n' || 'ok a picture in your own folder is accepted';
+  select count(*) into n from public.fx_staff_directory(); r := r || E'\n' || ('a guest sees the staff directory with avatars (want 0): '||n);
+  execute 'reset role';
+  select count(*) into n from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname like 'fx_online_%' and qual::text || coalesce(with_check::text,'') like '%fx_is_staff%';
+  r := r || E'\n' || ('the online channel is for staff only (want 2 rules): '||n);
   select count(*) into n from public.fx_enrolments where user_agent is not null; r := r || E'\n' || ('enrolments holding a user-agent (want 0): '||n);
   select count(*) into n from public.fx_audit; r := r || E'\n' || ('audit rows written: '||n);
   raise exception E'RESULTS (rolled back):%', r;
