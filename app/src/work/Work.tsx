@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ExternalLink, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { AvatarGroup } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Steps, stepValid } from '../components/ui/steps';
 import { Tracker } from '@/components/ui/tracker';
 import { ProjectTimeline, type TimelineAccent } from '@/components/ui/project-timeline';
 import Flowchart, { type FlowEdge, type FlowStep } from '@/components/ui/flowchart';
@@ -215,8 +216,13 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
   const [by, setBy] = useState(item?.assigned_by ?? me); const [to, setTo] = useState<string[]>(item?.assignees ?? []); const [pick, setPick] = useState('');
   const [links, setLinks] = useState<LinkRow[]>(item?.links ?? []); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
+  /* a new entry is taken in three short steps; editing one shows everything at once */
+  const stepped = !item; const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
+  const part = (i: number) => ({ ref: (el: HTMLDivElement | null) => { parts.current[i] = el; }, className: stepped && step !== i ? 'hidden' : 'contents' });
+  const next = () => { if (stepValid(parts.current[step])) setStep(step + 1); };
   async function save(e: FormEvent) {
     e.preventDefault(); setErr('');
+    if (stepped && step < 2) { next(); return; }
     const clean = links.map(l => ({ label: l.label.trim(), url: l.url.trim() })).filter(l => l.url);
     if (clean.some(l => !/^https:\/\/\S+$/.test(l.url))) { setErr('A link must start with https://'); return; }
     const row = { ...f, title: f.title.trim(), starts_on: f.starts_on || null, ends_on: f.ends_on || null, links: clean, ...(kind === 'project' ? { assignees: to, assigned_by: to.length ? (by || me) : null } : {}) };
@@ -226,11 +232,15 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
   }
   return (
     <Shellbox label={item ? `Edit ${cfg.one}` : `Add ${cfg.one}`} onClose={onClose}>
-      <form onSubmit={save} className="grid gap-3 sm:grid-cols-2">
+      <form onSubmit={save} noValidate={stepped} className="grid gap-3 sm:grid-cols-2">
         <div className="flex items-start justify-between gap-3 sm:col-span-2"><h2 className="text-lg font-semibold">{item ? `Edit ${cfg.one}` : `Add ${cfg.one}`}</h2><button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button></div>
+        {stepped && <div className="sm:col-span-2"><Steps labels={['The basics', kind === 'project' ? 'When and who' : 'When and where', 'Details and links']} current={step} /></div>}
+        <div {...part(0)}>
         <div className="sm:col-span-2"><label className="label" htmlFor="w-title">Title</label><input id="w-title" className="field" required maxLength={300} value={f.title} onChange={set('title')} autoFocus /></div>
         <div><label className="label" htmlFor="w-cat">{cfg.categoryLabel}</label><input id="w-cat" className="field" maxLength={120} list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></div>
         <div><label className="label" htmlFor="w-status">Status</label><select id="w-status" className="field" value={f.status} onChange={set('status')}>{cfg.statuses.map(s => <option key={s}>{s}</option>)}</select></div>
+        </div>
+        <div {...part(1)}>
         {cfg.dates === 'range' && <div><label className="label" htmlFor="w-start">Date (or first day)</label><input id="w-start" type="date" className="field" value={f.starts_on} onChange={set('starts_on')} /></div>}
         {cfg.dates !== 'none' && <div><label className="label" htmlFor="w-end">{cfg.dates === 'due' ? 'Due date' : 'Last day (if more than one)'}</label><input id="w-end" type="date" className="field" value={f.ends_on} onChange={set('ends_on')} /></div>}
         {cfg.dates !== 'none' && <div><label className="label" htmlFor="w-when">Time or note on the date</label><input id="w-when" className="field" maxLength={200} placeholder="e.g. 9am to 4pm, or TBC" value={f.when_note} onChange={set('when_note')} /></div>}
@@ -244,6 +254,8 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
               <button type="button" className="btn-ghost !py-2" disabled={!pick} onClick={() => { setTo(v => [...v, pick]); setPick(''); }}>Add</button></div>
           </fieldset>
         </> : <div><label className="label" htmlFor="w-owner">{cfg.ownerLabel}</label><input id="w-owner" className="field" maxLength={200} value={f.owner_name} onChange={set('owner_name')} /></div>}
+        </div>
+        <div {...part(2)}>
         <div className="sm:col-span-2"><label className="label" htmlFor="w-sum">Details</label><textarea id="w-sum" className="field" rows={5} maxLength={8000} value={f.summary} onChange={set('summary')} /></div>
         <fieldset className="grid gap-2 sm:col-span-2"><legend className="label">Links (Google Drive folders, slides, sheets)</legend>
           {links.map((l, i) => <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
@@ -252,8 +264,13 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
             <button type="button" className="rounded-lg p-2 text-rose-700 hover:bg-page" aria-label="Remove link" onClick={() => setLinks(v => v.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></button></div>)}
           {links.length < 30 && <div><button type="button" className="text-sm font-semibold text-brand-deep hover:underline" onClick={() => setLinks(v => [...v, { label: '', url: '' }])}>+ Add a link</button></div>}
         </fieldset>
+        </div>
         {err && <div className="sm:col-span-2"><Note tone="error">{err}</Note></div>}
-        <div className="flex gap-2 sm:col-span-2"><button className="btn" disabled={busy}>{item ? 'Save' : `Add ${cfg.one}`}</button><button type="button" className="btn-ghost" onClick={onClose}>Cancel</button></div>
+        <div className="flex gap-2 sm:col-span-2" data-testid="editor-buttons">
+          {stepped && step > 0 && <button type="button" className="btn-ghost" onClick={() => setStep(step - 1)}>Back</button>}
+          {/* keys: without them the Next button itself would turn into the submit button mid-click and send the form */}
+          {stepped && step < 2 ? <button key="next" type="button" className="btn" onClick={next}>Next</button> : <button key="send" className="btn" disabled={busy}>{item ? 'Save' : `Add ${cfg.one}`}</button>}
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button></div>
       </form>
     </Shellbox>
   );
