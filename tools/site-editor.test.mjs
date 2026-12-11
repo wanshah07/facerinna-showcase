@@ -46,6 +46,7 @@ const ITEMS = [1, 2, 3].map(i => ({ id: '00000000-0000-4000-8000-00000000000' + 
 let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
+let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
 const sheetCalls = [];
@@ -73,6 +74,10 @@ async function db(route) {
   if (p === '/auth/v1/user') return send(USER);
   if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }]);
+  if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('dashboard.widgets')) {
+    if (m === 'PATCH') { dash = JSON.parse(req.postData() || '{}').value; writes.push(['dash']); return send([]); }
+    return send(one ? { value: dash } : [{ value: dash }]);
+  }
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
@@ -374,6 +379,32 @@ console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, wo
   const s = await open('/portal/#/work/activation', { signedIn: true }); await sleep(1500);
   chk('with no workbook connected, an admin gets the box to paste the script address', await s.p.locator('[data-testid="sheet-setup"] input').count() === 1);
   await s.c.close();
+}
+
+console.log('\nthe dashboard, and sign up that is never cut off');
+{
+  const o = await open('/portal/#/admin/overview', { signedIn: true });
+  await until(() => o.p.locator('[data-testid="overview"]').count().then(n => n > 0)); await sleep(400);
+  const w = await o.p.$$eval('[data-testid="overview"] [data-widget]', l => l.map(x => x.dataset.widget));
+  chk('Overview shows work figures, the chart by area, active projects and the booth link', ['work', 'chart', 'active', 'booth'].every(k => w.includes(k)), w);
+  chk('active projects leave out the finished one', await o.p.locator('[data-widget="active"] li').count() === 2);
+  if (process.env.SHOTS) await o.p.screenshot({ path: process.env.SHOTS + 'dash.png', fullPage: true });
+  await o.p.click('[data-testid="dash-configure"]'); await o.p.uncheck('input[data-widget="chart"]'); await o.p.click('[role="dialog"] button:has-text("Save")');
+  await until(() => writes.some(x => x[0] === 'dash'));
+  chk('an admin can switch a widget off; it is saved for everyone and leaves the page', dash.chart === false && await o.p.locator('section[data-widget="chart"]').count() === 0, dash);
+  chk('no errors', o.errs.length === 0, o.errs[0]);
+  await o.c.close(); dash.chart = true;
+
+  turnstileKey = '';
+  for (const [tag, vw, vh] of [['desk', 1280, 720], ['laptop', 1366, 640], ['phone', 390, 844]]) for (const lang of ['en', 'ms']) {
+    const s = await open('/portal/#/signup', { init: `try { localStorage.setItem('fx.portal.lang', '${lang}'); } catch (e) {}` });
+    await s.p.setViewportSize({ width: vw, height: vh }); await sleep(1500);
+    const r = await s.p.evaluate(() => { const f = document.querySelector('form[aria-labelledby="su-title"]'), b = f.querySelector('button.btn'), box = document.querySelector('.asw-box').getBoundingClientRect(), br = b.getBoundingClientRect(), t = document.getElementById('su-title').getBoundingClientRect();
+      return { inside: br.bottom <= box.bottom - 8 && t.top >= box.top + 8, h: Math.round(br.height), over: document.documentElement.scrollWidth - innerWidth, lang: document.documentElement.lang }; });
+    chk(`${tag} ${lang}: the whole sign up form, title to button, is inside the frame`, r.inside && r.h >= 44 && r.over <= 1, r);
+    if (process.env.SHOTS && tag === 'laptop') await s.p.screenshot({ path: process.env.SHOTS + `signup-${lang}.png`, fullPage: true });
+    await s.c.close();
+  }
 }
 
 console.log('\nhide and unhide; series buttons on the runway');

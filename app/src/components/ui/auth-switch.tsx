@@ -20,14 +20,15 @@ const CSS = `
 .asw { width: 100%; max-width: 960px; }
 .asw-box { position: relative; width: 100%; max-width: 960px; min-height: 660px; margin: 0 auto; background: rgb(var(--surface)); color: rgb(var(--ink));
   border-radius: 22px; box-shadow: 0 30px 80px rgba(3, 11, 24, .45); overflow: hidden; }
-.asw-forms { position: absolute; inset: 0; }
-.asw-pair { position: absolute; top: 50%; left: 75%; width: 50%; transform: translate(-50%, -50%); transition: 1s .7s ease-in-out;
-  display: grid; grid-template-columns: 1fr; z-index: 5; }
+/* the forms are in the flow, so the frame grows with the longer form: nothing is ever cut off at the bottom */
+.asw-forms { position: relative; min-height: 660px; display: flex; align-items: center; }
+.asw-pair { position: relative; width: 50%; margin-left: 50%; padding: 1.75rem 0; transition: margin-left 1s .7s ease-in-out;
+  display: grid; grid-template-columns: 1fr; align-items: center; z-index: 5; }
 .asw-form { grid-column: 1 / 2; grid-row: 1 / 2; display: flex; flex-direction: column; justify-content: center; padding: 0 3.25rem;
   transition: all .2s .7s; overflow: hidden; }
 .asw-form.asw-up { opacity: 0; z-index: 1; pointer-events: none; }
 .asw-form.asw-in { z-index: 2; }
-.asw-box.asw-mode-up .asw-pair { left: 25%; }
+.asw-box.asw-mode-up .asw-pair { margin-left: 0; }
 .asw-box.asw-mode-up .asw-form.asw-up { opacity: 1; z-index: 2; pointer-events: auto; }
 .asw-box.asw-mode-up .asw-form.asw-in { opacity: 0; z-index: 1; pointer-events: none; }
 .asw-panels { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(2, 1fr); pointer-events: none; }
@@ -42,7 +43,7 @@ const CSS = `
 .asw-ghost:hover { background: rgba(255,255,255,.12); transform: translateY(-2px); }
 .asw-ghost:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .asw-right .asw-content { transform: translateX(900px); }
-.asw-box::before { content: ""; position: absolute; height: 2200px; width: 2200px; top: -10%; right: 48%; transform: translateY(-50%);
+.asw-box::before { content: ""; position: absolute; height: 2600px; width: 2600px; top: -10%; right: 48%; transform: translateY(-50%);
   background: linear-gradient(-45deg, #4898D8 0%, #276AA5 45%, #0B2A55 100%); transition: 1.8s ease-in-out; border-radius: 50%; z-index: 6; }
 .asw-box.asw-mode-up::before { transform: translate(100%, -50%); right: 52%; }
 .asw-box.asw-mode-up .asw-left .asw-content { transform: translateX(-900px); }
@@ -57,8 +58,8 @@ const CSS = `
 @media (max-width: 870px) {
   .asw-box { min-height: 0; }
   .asw-box::before, .asw-panels { display: none; }
-  .asw-forms { position: static; }
-  .asw-pair { position: static; transform: none; width: 100%; display: block; transition: none; }
+  .asw-forms { position: static; display: block; min-height: 0; }
+  .asw-pair { position: static; margin-left: 0 !important; padding: 0; width: 100%; display: block; transition: none; }
   .asw-form { padding: 1.5rem 1.25rem 1.75rem; transition: none; }
   .asw-form.asw-up, .asw-box.asw-mode-up .asw-form.asw-in { display: none; }
   .asw-box.asw-mode-up .asw-form.asw-up { display: flex; }
