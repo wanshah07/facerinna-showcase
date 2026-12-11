@@ -114,7 +114,11 @@ export function applyText() {
   for (const [key, v] of Object.entries(all)) {
     if (!v || v.hidden !== true) continue;
     const el = document.querySelector('[data-site-sec="' + key + '"]');
-    if (el) { el.hidden = true; el.dataset.siteHidden = ''; }
+    if (el) {
+      el.hidden = true; el.dataset.siteHidden = '';
+      // and the header and footer links that lead to it
+      if (el.id) document.querySelectorAll('a[href="#' + el.id + '"]').forEach(a => { a.hidden = true; a.style.display = 'none'; });
+    }
   }
 
   const blocks = site('extra').blocks;
