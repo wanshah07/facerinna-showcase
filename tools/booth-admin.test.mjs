@@ -6,7 +6,11 @@
 import fs from 'fs';
 import crypto from 'node:crypto';
 import { ROOT, PAGE } from './paths.mjs';
-const src = fs.readFileSync(ROOT+'tools/booth-admin.gs','utf8');
+/* The deployed script has the mailed link and code closed (CODE_SIGNIN = false: the portal is the only way in).
+   Most of what follows still drives the script through them, so they are opened here, the way the harness
+   does it; the last section loads the script as it ships and checks the door really is shut. */
+const shipped = fs.readFileSync(ROOT+'tools/booth-admin.gs','utf8');
+const src = shipped.replace('var CODE_SIGNIN = false;', 'var CODE_SIGNIN = true;');
 
 /* The id the script reads from Script Properties. A placeholder in the repo:
    the real id is a secret and lives in the deployed script's properties. */
@@ -79,14 +83,17 @@ class FakeDate extends RealDate {
 const Date_ = FakeDate;
 /* The portal's database, for portal sign-in: who each sign-in is, and their portal role. */
 const PORTAL = { 'tok.admin.x': { id:'11111111-1111-4111-8111-111111111111', email:'boss@fx-test.invalid', role:'admin', status:'active' },
-                 'tok.staff.x': { id:'22222222-2222-4222-8222-222222222222', email:'helper@fx-test.invalid', role:'staff', status:'active' },
+                 'tok.staff.x': { id:'22222222-2222-4222-8222-222222222222', email:'helper@fx-test.invalid', role:'staff', status:'active', areas:['booth_counter','content'] },
+                 'tok.bare.x': { id:'44444444-4444-4444-8444-444444444444', email:'bare@fx-test.invalid', role:'staff', status:'active', areas:[] },
+                 'tok.crew.x': { id:'55555555-5555-4555-8555-555555555555', email:'crew@fx-test.invalid', role:'booth', status:'active', areas:['booth_games','content','nonsense'] },
+                 'tok.off.x': { id:'66666666-6666-4666-8666-666666666666', email:'off@fx-test.invalid', role:'staff', status:'suspended', areas:['booth_counter'] },
                  'tok.public.x': { id:'33333333-3333-4333-8333-333333333333', email:'visitor@fx-test.invalid', role:'public', status:'active' } };
 const UrlFetchApp = { fetch(url, opt) {
   const t = String(opt.headers.Authorization).replace('Bearer ', ''); const u = PORTAL[t];
   const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
   if (!u) return reply(401, { msg: 'bad jwt' });
   if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: u.id, email: u.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
-  if (/fx_profiles/.test(url)) return reply(200, url.includes(u.id) ? [{ role: u.role, status: u.status }] : []);
+  if (/fx_profiles/.test(url)) return reply(200, url.includes(u.id) ? [{ role: u.role, status: u.status, areas: u.areas }] : []);
   return reply(404, {});
 } };
 
@@ -508,15 +515,49 @@ console.log('\nsigning in from the portal');
   const w = call({action:'whoami', token:a.token});
   check('...and is a booth admin with every area', w.ok===true && w.role==='admin' && w.access.length>3, w);
   check('...that can open the admin', call({action:'admin.get', token:a.token}).ok===true);
+  check('...and the answer says so, for the counter screen to read', a.role==='admin' && a.access.indexOf('counter')>=0, a);
   const st = call({action:'portal', sb:'tok.staff.x'});
   const ws = call({action:'whoami', token:st.token});
-  check('portal staff not on the booth list get in, with no areas until an admin gives them some', st.ok===true && ws.role==='staff' && ws.access.length===0, ws);
+  check('portal staff hold what the areas ticked for them in the portal open here, and nothing else',
+    st.ok===true && st.role==='staff' && ws.role==='staff' && ws.access.slice().sort().join()==='counter,guide,page,sections', ws);
+  check('...the answer carries the same list', st.access.slice().sort().join()==='counter,guide,page,sections', st.access);
+  const sg = call({action:'admin.get', token:st.token});
+  check('...so they are sent the page settings but not the gift ones', sg.ok===true && 'page_mode' in sg.settings && !('gift_products' in sg.settings), Object.keys(sg.settings||{}));
+  check('...and an area not ticked is refused', call({action:'admin.stock.set', token:st.token, product:'x', quantity:1}).reason==='forbidden');
+  const bare = call({action:'portal', sb:'tok.bare.x'});
+  check('portal staff with no booth area ticked are refused, and told where it is ticked', bare.ok===false && bare.reason==='noaccess' && /Members/.test(bare.error||''), bare);
+  const crew = call({action:'portal', sb:'tok.crew.x'});
+  check('booth crew hold their booth areas only: a main page area ticked for them opens nothing here',
+    crew.ok===true && crew.access.slice().sort().join()==='claims,games,gift,stock', crew);
+  check('a portal account that is not active is refused', call({action:'portal', sb:'tok.off.x'}).reason==='noaccess');
   check('a public portal user is refused', call({action:'portal', sb:'tok.public.x'}).reason==='noaccess');
   check('a made-up portal sign-in is refused', call({action:'portal', sb:'tok.nobody.x'}).ok===false);
   check('something that is not a sign-in at all is refused before anything is asked', call({action:'portal', sb:'<script>'}).ok===false);
   NOW += 13*3600*1000;
   check('a booth session from the portal runs out after 12 hours (the portal renews it)', call({action:'whoami', token:a.token}).ok===false);
   NOW -= 13*3600*1000;
+}
+
+console.log('\nthe script as it ships: the portal is the only door');
+{
+  const tabs2 = {}; const mails2 = [];
+  const M = (() => {
+    const SpreadsheetApp = { flush(){}, openById: () => ({ getSheetByName: n => tabs2[n] ? mkSheet(tabs2[n]) : null,
+      insertSheet: n => { tabs2[n]={rows:[]}; return mkSheet(tabs2[n]); } }) };
+    const MailApp = { sendEmail: o => mails2.push(o), getRemainingDailyQuota: () => 100 };
+    const Date = Date_;
+    return eval(`(() => { ${shipped}
+      return { doPost, setUp }; })()`);
+  })();
+  const call2 = o => JSON.parse(M.doPost({ postData:{ contents: JSON.stringify(o), type:'text/plain' } }));
+  M.setUp();
+  const l = call2({action:'login', email:OWNER});
+  check('asking for a link as the owner answers as it always did, and mails nothing', l.ok===true && l.sent===true && mails2.length===0, mails2.length);
+  const c2 = call2({action:'code', email:OWNER});
+  check('asking for a code as the owner answers as it always did, and mails nothing', c2.ok===true && c2.sent===true && mails2.length===0, mails2.length);
+  check('...so there is no code to type in', call2({action:'redeem', email:OWNER, code:'123456'}).ok===false);
+  const pa = call2({action:'portal', sb:'tok.admin.x'});
+  check('the portal sign-in still opens a session', pa.ok===true && call2({action:'admin.get', token:pa.token}).ok===true, pa);
 }
 
 console.log(ok? '\nadmin: sign in by link or code, settings, sections, segments, privacy, gifts, the guide' : '\nSOMETHING IS WRONG');

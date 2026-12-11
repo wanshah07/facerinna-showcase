@@ -1,10 +1,15 @@
-export type Role = 'admin' | 'staff' | 'public';
-export type Area = 'case_studies' | 'content' | 'products';
+export type Role = 'admin' | 'staff' | 'booth' | 'public';
+export type Area = 'case_studies' | 'content' | 'products' | 'booth_counter' | 'booth_games' | 'booth_media';
 export const AREAS: { key: Area; label: string; note: string }[] = [
   { key: 'case_studies', label: 'Case studies', note: 'Open a study, see who joined, move a ticket along' },
   { key: 'content', label: 'Content', note: 'The welcome line and the PDPA notice' },
   { key: 'products', label: 'Products', note: 'Product information and pictures (coming next)' },
+  { key: 'booth_counter', label: 'Booth counter', note: 'Scan gift codes at the counter and spin the wheel' },
+  { key: 'booth_games', label: 'Booth games and gifts', note: 'Games on or off, tournament, gift rules, stock and claims' },
+  { key: 'booth_media', label: 'Booth QR, posters, documents', note: 'QR codes and posters, documents to sign, visitors' },
 ];
+/** The areas that open something in the booth controls. Booth crew can hold only these. */
+export const BOOTH_AREAS: Area[] = ['booth_counter', 'booth_games', 'booth_media'];
 
 export interface Profile {
   id: string; email: string | null; full_name: string | null; phone: string | null;

@@ -31,7 +31,7 @@ export function Badge({ tone = 'slate', children }: { tone?: keyof typeof TONES;
 }
 export const STATUS_TONE: Record<string, keyof typeof TONES> = {
   submitted: 'blue', screening: 'amber', accepted: 'green', active: 'purple', completed: 'green', declined: 'slate', withdrawn: 'red',
-  draft: 'slate', open: 'green', closed: 'amber', admin: 'purple', staff: 'blue', public: 'slate', disabled: 'red',
+  draft: 'slate', open: 'green', closed: 'amber', admin: 'purple', staff: 'blue', booth: 'amber', public: 'slate', disabled: 'red',
 };
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="card px-4 py-10 text-center text-ink-soft">{children}</div>;

@@ -174,13 +174,14 @@
 var API = (typeof window.__BOOTH_API === 'string') ? window.__BOOTH_API
   : 'https://script.google.com/macros/s/AKfycbyXD0qJ_aYCCowg8_U552PYiO5GXaq8hBGiLX1tQle0N7ELYUocBLGUPO-cwdEmy1C8/exec';
 var CACHE='fx.booth.config';
+var booth = {};
 var TODO='<span class="todo">Not yet stated &mdash; ask at the booth</span>';
 var $=function(id){ return document.getElementById(id); };
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){
   return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
 function fill(st){
-  st = st || {};
+  st = st || {}; booth = st;
   $('pvEntity').innerHTML  = st.privacy_entity  ? esc(st.privacy_entity) : TODO;
   $('pvAddress').innerHTML = st.privacy_address ? esc(st.privacy_address).replace(/\n/g,'<br>') : TODO;
   $('pvEmail').innerHTML   = st.privacy_email
@@ -203,7 +204,25 @@ if(API){
     .then(function(r){ return r.json(); })
     .then(function(j){ if(j && j.ok && j.settings) fill(j.settings); })
     .catch(function(){})
-    .finally(function(){ if(t) clearTimeout(t); });
+    .finally(function(){ if(t) clearTimeout(t); portal(); });
+} else portal();
+/* The same details are kept in the portal (Admin, Content), which is where they are edited now. What is filled in
+   there wins; a detail left empty there keeps what this page already showed. */
+function portal(){
+  var DB = (typeof window.__PORTAL_DB === 'string') ? window.__PORTAL_DB : 'https://hjnqcunyjfnpnunkiacw.supabase.co';
+  if(!DB) return;
+  fetch(DB + '/rest/v1/fx_content?select=key,value&key=in.(pdpa.controller,pdpa.retention)', { headers:{ apikey:'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf' } })
+    .then(function(r){ return r.ok ? r.json() : []; })
+    .then(function(rows){
+      var c = {}, keep = '';
+      (rows||[]).forEach(function(r){ if(r.key==='pdpa.controller' && r.value && typeof r.value==='object') c = r.value; if(r.key==='pdpa.retention') keep = String(r.value||''); });
+      var txt = function(v){ return typeof v==='string' ? v.trim() : ''; };
+      var contact = txt(c.contact), mail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+      var st = { privacy_entity: txt(c.name) || booth.privacy_entity, privacy_address: txt(c.address) || booth.privacy_address,
+                 privacy_email: (mail ? contact : '') || booth.privacy_email, privacy_retention: keep.trim() || booth.privacy_retention };
+      fill(st);
+      if(contact && !mail && !booth.privacy_email) $('pvEmail').textContent = contact;   /* a phone number, say */
+    }).catch(function(){});
 }
 })();
 </script>

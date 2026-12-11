@@ -4,7 +4,8 @@
    phone's camera does not reliably hand the scan back to the browser that was
    signed in -- so the counter was typing an address per visitor. This page is
    opened once and not left, so what is under test is that one sign-in carries
-   across visitor after visitor, that what it reads is checked before anything
+   across visitor after visitor, that the only way in is the portal account
+   (no address, no mailed code), that what it reads is checked before anything
    is spent, and that the wheel still lands where the script says.
 
    Most of it is driven through the page's own reader. The last section does
@@ -30,9 +31,14 @@ const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript','.webp':
 const PRODUCTS=['Niacinamide Brightening Serum Sunscreen SPF50 PA++++','2% Salicylic Acid Acne Serum',
   'Ceramide B5 Balancing Moisturizer','5% B5 Centella Calming Gel Cream','Low pH B5 Gel Cleanser',
   'Ceramide B5 Balancing Toner','10% Niacinamide 3% TXA Bright Dark Spot Serum','5% B5 Intensive Barrier Cream'];
-const TOKEN='11111111-1111-4111-8111-111111111111', ADMIN='owner@facerinna.test', CODE='123456';
+const TOKEN='11111111-1111-4111-8111-111111111111', ADMIN='owner@facerinna.test';
+/* Portal sign-ins, as the portal keeps them in the browser (fx.portal.auth): one that may use the counter, one
+   without Counter ticked, one the portal has run out and renews, and one the portal no longer knows. */
+const SB_OK='sb.counter.ok', SB_NOCOUNTER='sb.no.counter', SB_RENEWED='sb.renewed.ok', SB_DEAD='sb.dead';
+const NOCOUNTER_TOKEN='22222222-2222-4222-8222-222222222222';
+const soon=()=>Math.floor(Date.now()/1000)+3600;
 const A='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', B='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', SPENT='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
-const S={ pick:{[A]:3,[B]:6}, seen:[], spent:{} };
+const S={ pick:{[A]:3,[B]:6}, seen:[], spent:{}, renewals:[] };
 const srv=http.createServer((req,res)=>{
   const u=new URL(req.url,BASE);
   if(u.pathname==='/api'){
@@ -40,9 +46,10 @@ const srv=http.createServer((req,res)=>{
       let b={}; try{ b=JSON.parse(raw||'{}'); }catch(e){}
       S.seen.push(b);
       let out={ok:false,error:'unknown action'};
-      if(b.action==='code') out = {ok:true, sent:true};
-      else if(b.action==='redeem') out = (b.email===ADMIN && b.code===CODE)
-        ? {ok:true, token:TOKEN, email:ADMIN} : {ok:false, reason:'badcode', left:4};
+      if(b.action==='portal') out = (b.sb===SB_OK || b.sb===SB_RENEWED)
+        ? {ok:true, token:TOKEN, email:ADMIN, role:'staff', access:['counter','guide']}
+        : b.sb===SB_NOCOUNTER ? {ok:true, token:NOCOUNTER_TOKEN, email:'media@facerinna.test', role:'staff', access:['media','documents','visitors']}
+        : {ok:false, error:'signed out'};
       else if(b.action==='admin.gift.redeem'){
         if(b.token!==TOKEN) out={ok:false,error:'signed out'};
         else if(b.claim===SPENT) out={ok:true,already:true,product:PRODUCTS[2],index:2,products:PRODUCTS,at:'2026-09-18T15:30:00Z',score:7100,name:'Lena'};
@@ -53,6 +60,16 @@ const srv=http.createServer((req,res)=>{
         } else out={ok:false,error:'no such claim'};
       }
       res.writeHead(200,{'Content-Type':'application/json'}); res.end(JSON.stringify(out)); });
+    return;
+  }
+  /* the portal, for the one thing the page asks of it directly: a new sign-in for one that has run out */
+  if(u.pathname==='/auth/v1/token'){
+    let raw=''; req.on('data',c=>raw+=c); req.on('end',()=>{
+      let b={}; try{ b=JSON.parse(raw||'{}'); }catch(e){}
+      S.renewals.push(b.refresh_token);
+      const good=b.refresh_token==='refresh.good';
+      res.writeHead(good?200:400,{'Content-Type':'application/json'});
+      res.end(JSON.stringify(good?{access_token:SB_RENEWED, refresh_token:'refresh.next', expires_in:3600}:{error:'invalid_grant'})); });
     return;
   }
   let f=decodeURIComponent(u.pathname); if(f.endsWith('/')) f+='index.html';
@@ -66,10 +83,14 @@ await new Promise(r=>srv.listen(PORT,'127.0.0.1',r));
 
 const b=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader',
   '--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
-async function open_(tok){
+/* tok: a counter session already kept in this tab. portal: what the portal keeps in this browser, if anything. */
+async function open_(tok, portal){
   const c=await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,permissions:['camera']});
   await c.addInitScript(WAKE_STUB);
-  await c.addInitScript(([a,t])=>{ window.__BOOTH_API=a; try{ if(t) sessionStorage.setItem('fx.admin.token',t); }catch(e){} }, [API, tok||'']);
+  await c.addInitScript(([a,t,db,pt])=>{ window.__BOOTH_API=a; window.__PORTAL_DB=db;
+    try{ if(t) sessionStorage.setItem('fx.admin.token',t); }catch(e){}
+    try{ if(pt && !sessionStorage.getItem('fx.test.seeded')){ localStorage.setItem('fx.portal.auth', JSON.stringify(pt)); sessionStorage.setItem('fx.test.seeded','1'); } }catch(e){}
+  }, [API, tok||'', BASE, portal||null]);
   const p=await c.newPage();
   const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   await p.goto(BASE+'/scan.html',{waitUntil:'domcontentloaded'});
@@ -141,7 +162,7 @@ console.log('\none sign-in, then visitor after visitor');
       spun && shown && (await txt(p,'prize'))===PRODUCTS[6],
       {spun, shown, prize: await txt(p,'prize')});
   chk('...and the counter was never asked to sign in again',
-      S.seen.filter(x=>x.action==='code'||x.action==='redeem').length===0, S.seen.map(x=>x.action));
+      S.seen.filter(x=>x.action==='portal').length===0, S.seen.map(x=>x.action));
   chk('two visitors, two claims spent, no more', S.seen.filter(x=>x.action==='admin.gift.redeem').length===2);
   chk('no page errors', errs.length===0, errs[0]);
   await c.close();
@@ -160,29 +181,92 @@ console.log('\na code that was already spent');
   await c.close();
 }
 
-console.log('\na counter that has never been signed in');
+console.log('\na counter on a phone nobody has logged in to the portal on');
 {
-  S.seen=[];
+  S.seen=[]; S.spent={};
   const {c,p,errs}=await open_('');
-  chk('is asked once, and told it is once', await until(()=>vis(p,'gate'))
-      && /stays signed in/i.test(await txt(p,'gate')));
-  await p.fill('#gateMail', ADMIN);
+  chk('is shown one button, and told it is once', await until(()=>vis(p,'gate'))
+      && /stays open/i.test(await txt(p,'gate')) && (await txt(p,'gateGo'))==='Open the counter');
+  chk('...with no address or code to type', await p.evaluate(()=>!document.querySelector('#gate input') && !document.getElementById('gateForm')));
+  chk('...and a way to the portal log in', await p.evaluate(()=>document.getElementById('gatePortal').getAttribute('href')==='portal/#/login'));
+  await sleep(400);
+  chk('the quiet try on opening says nothing and asks the script nothing', (await txt(p,'gateSay'))==='' && S.seen.length===0, S.seen.map(x=>x.action));
   await p.click('#gateGo');
-  chk('the address gets a code', await until(()=>Promise.resolve(S.seen.some(x=>x.action==='code'))));
-  chk('...and somewhere to type it', await until(()=>p.evaluate(()=>{
-    const d=document.getElementById('gateCode'); return !!d && !d.classList.contains('hidden'); })));
-  await p.fill('#gateCode','000000');
-  await p.click('#gateGo');
-  chk('a wrong code is refused and keeps nothing',
-      await until(async()=>/not right/i.test(await txt(p,'gateSay')))
+  chk('tapping says to log in to the portal first',
+      await until(async()=>/Nobody is logged in to the FACERINNA portal/i.test(await txt(p,'gateSay'))), await txt(p,'gateSay'));
+  chk('...still asking the script nothing, and keeping nothing', S.seen.length===0
       && await p.evaluate(()=>{ try{ return !sessionStorage.getItem('fx.admin.token'); }catch(e){ return true; } }));
-  await p.fill('#gateCode',CODE);
+  chk('...and the camera stays shut', !(await vis(p,'camWrap')));
+
+  /* they log in to the portal (the portal writes its sign-in to this browser), come back and tap */
+  await p.evaluate(([sb,exp])=>localStorage.setItem('fx.portal.auth', JSON.stringify({access_token:sb, refresh_token:'r', expires_at:exp})), [SB_OK, soon()]);
   await p.click('#gateGo');
-  chk('the right one opens the camera and is kept for the day',
-      await until(()=>vis(p,'camWrap'))
-      && await p.evaluate(()=>{ try{ return sessionStorage.getItem('fx.admin.token'); }catch(e){ return null; } })===TOKEN);
+  chk('after logging in to the portal, one tap opens the camera', await until(()=>vis(p,'camWrap')) && !(await vis(p,'gate')));
+  chk('...by handing the portal sign-in to the script', S.seen.length===1 && S.seen[0].action==='portal' && S.seen[0].sb===SB_OK, S.seen);
+  chk('...and the counter session is kept for the day',
+      await p.evaluate(()=>{ try{ return sessionStorage.getItem('fx.admin.token'); }catch(e){ return null; } })===TOKEN);
+  await p.evaluate(a=>window.__scan.handle(a), A);
+  chk('...and it serves a visitor', await until(()=>vis(p,'wheelWrap')));
   chk('no page errors', errs.length===0, errs[0]);
   await c.close();
+}
+
+console.log('\na phone already logged in to the portal');
+{
+  S.seen=[]; S.renewals=[];
+  const {c,p,errs}=await open_('', {access_token:SB_OK, refresh_token:'r', expires_at:soon()});
+  chk('opens the camera by itself, with nobody tapping anything', await until(()=>vis(p,'camWrap')) && !(await vis(p,'gate')));
+  chk('...on one ask to the script, with the portal sign-in', S.seen.filter(x=>x.action==='portal').length===1 && S.seen[0].sb===SB_OK, S.seen);
+  chk('...without going back to the portal for a sign-in that is still good', S.renewals.length===0, S.renewals);
+  chk('no page errors', errs.length===0, errs[0]);
+  await c.close();
+}
+
+console.log('\na portal sign-in that has run out');
+{
+  S.seen=[]; S.renewals=[];
+  const {c,p,errs}=await open_('', {access_token:'sb.old', refresh_token:'refresh.good', expires_at:Math.floor(Date.now()/1000)-60});
+  chk('is renewed with the portal first, and the counter opens', await until(()=>vis(p,'camWrap')));
+  chk('...the script is handed the new sign-in, never the old one',
+      S.renewals.join()==='refresh.good' && S.seen.filter(x=>x.action==='portal').map(x=>x.sb).join()===SB_RENEWED, {renewals:S.renewals, seen:S.seen});
+  chk('...and the browser keeps the new one for next time',
+      await p.evaluate(()=>{ const s=JSON.parse(localStorage.getItem('fx.portal.auth')); return s.access_token+'|'+s.refresh_token+'|'+(s.expires_at*1000>Date.now()); })===SB_RENEWED+'|refresh.next|true');
+  chk('no page errors', errs.length===0, errs[0]);
+  await c.close();
+
+  S.seen=[]; S.renewals=[];
+  const o=await open_('', {access_token:'sb.old', refresh_token:'refresh.gone', expires_at:Math.floor(Date.now()/1000)-60});
+  await until(()=>Promise.resolve(S.renewals.length===1)); await sleep(300);
+  chk('one the portal will not renew leaves the gate up, and the script is not asked', await vis(o.p,'gate') && !(await vis(o.p,'camWrap')) && S.seen.length===0, S.seen);
+  await o.p.click('#gateGo');
+  chk('...and a tap says to log in to the portal', await until(async()=>/Nobody is logged in/i.test(await txt(o.p,'gateSay'))));
+  chk('no page errors', o.errs.length===0, o.errs[0]);
+  await o.c.close();
+}
+
+console.log('\na portal account the script turns away');
+{
+  S.seen=[];
+  const {c,p,errs}=await open_('', {access_token:SB_NOCOUNTER, refresh_token:'r', expires_at:soon()});
+  chk('without Counter ticked: told plainly, and where it is ticked',
+      await until(async()=>/booth counter is not ticked/i.test(await txt(p,'gateSay')))
+      && /Members in the FACERINNA portal/.test(await txt(p,'gateSay')), await txt(p,'gateSay'));
+  chk('...the gate stays, the camera stays shut', await vis(p,'gate') && !(await vis(p,'camWrap')));
+  chk('...and the session that may not use the counter is not kept',
+      await p.evaluate(()=>{ try{ return !sessionStorage.getItem('fx.admin.token'); }catch(e){ return true; } }));
+  /* an admin ticks Counter for them in the portal: the next tap is a fresh ask, and it opens */
+  await p.evaluate(([sb,exp])=>localStorage.setItem('fx.portal.auth', JSON.stringify({access_token:sb, refresh_token:'r', expires_at:exp})), [SB_OK, soon()]);
+  await p.click('#gateGo');
+  chk('once it is ticked, a tap opens the counter', await until(()=>vis(p,'camWrap')));
+  chk('no page errors', errs.length===0, errs[0]);
+  await c.close();
+
+  S.seen=[];
+  const o=await open_('', {access_token:SB_DEAD, refresh_token:'r', expires_at:soon()});
+  chk('a sign-in the portal no longer knows: the script says no, and the page says so',
+      await until(async()=>/signed out/i.test(await txt(o.p,'gateSay'))) && await vis(o.p,'gate') && !(await vis(o.p,'camWrap')), await txt(o.p,'gateSay'));
+  chk('no page errors', o.errs.length===0, o.errs[0]);
+  await o.c.close();
 }
 
 console.log('\na sign-in the script has stopped honouring');
