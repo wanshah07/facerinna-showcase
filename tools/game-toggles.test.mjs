@@ -119,7 +119,7 @@ const wheel = p => p.evaluate(()=>{
            rankShown:!document.getElementById('rankBtn').closest('[hidden]'),
            wheelShown:!document.getElementById('gameGallery').closest('[hidden]'),
            quiz:getComputedStyle(document.getElementById('skinIQ')).display,
-           ribbon:(document.getElementById('boothRibbon')||{}).textContent||'' };
+           ribbon:(document.getElementById('boothRibbon')||{}).textContent||'', ribbonTip:(document.getElementById('boothRibbon')||{}).title||'' };
 });
 
 console.log('\nthe admin page');
@@ -263,7 +263,7 @@ console.log('\nthe booth page, for an admin');
      The ribbon names what is off and offers the preview. */
   let w = await wheel(p);
   chk('an admin sees the page as a visitor does: the off games are not on the wheel', w.ids.length===13 && !w.ids.includes('uv-card') && !w.ids.includes('facy-run'), w.ids);
-  chk('...and the ribbon says which are off, with a button to show them', /UV Card, Facy Run are off/.test(w.ribbon) && /Show the hidden parts/.test(w.ribbon), w.ribbon);
+  chk('...and the ribbon says how many are off, names them in its tooltip, and has a button to show them', /2 games off/.test(w.ribbon) && /UV Card, Facy Run are off/.test(w.ribbonTip) && /Show the hidden parts/.test(w.ribbon), [w.ribbon, w.ribbonTip]);
   await p.click('#boothPreviewBtn'); await sleep(400);
   w = await wheel(p);
   chk('the button shows every game', w.ids.length===15, w.ids);

@@ -388,7 +388,7 @@ function handle(text){
     post({ action:'admin.gift.redeem', token:token(), claim:claim, attempt:attempt }, 25000).then(function(j){
       if (j && j.ok === true) return done(j);
       var err = (j && (j.error || j.reason)) || 'no answer';
-      if (/signed out/i.test(err)) { idleSpin(false); drop(); return gate('This counter’s sign-in has expired. Sign in again.'); }
+      if (/signed out/i.test(err)) { idleSpin(false); drop(); gate('This counter’s sign-in has run out. Opening it again…'); openCounter(true); return; }
       if (retryable(j)) return later(err);
       idleSpin(false); fail(err);
     }).catch(function(e){ later(e && e.message || String(e)); });
@@ -466,7 +466,17 @@ document.addEventListener('visibilitychange', function(){
 function counterOk(j){ return !j || !Array.isArray(j.access) || j.role === 'admin' || j.access.indexOf('counter') >= 0; }
 var NO_COUNTER = 'You are logged in, but the booth counter is not ticked for your account. Ask an admin to tick it under Members in the FACERINNA portal, then tap Open the counter.';
 
-if(token()) startCam(); else { gate('Open the counter once and this screen stays open.'); openCounter(true); }
+(function(){
+  if(!token()){ gate('Open the counter once and this screen stays open.'); openCounter(true); return; }
+  /* a counter session kept in this tab belongs to whoever opened it: if the portal sign-in here is now somebody
+     else's, it is dropped and the counter is opened afresh as that person */
+  var pe = (typeof window.fxPortalEmail === 'function') ? window.fxPortalEmail() : '';
+  if(!pe){ startCam(); return; }
+  post({ action:'whoami', token:token() }).then(function(j){
+    if(j && j.ok === true && String(j.email || '').trim().toLowerCase() === pe) return startCam();
+    drop(); gate('Open the counter once and this screen stays open.'); openCounter(true);
+  }).catch(function(){ startCam(); });
+})();
 
 /* the tests, and nothing else */
 window.__scan = {

@@ -108,7 +108,7 @@ export default function Members() {
           <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder="Search name, e-mail or phone" aria-label="Search members" value={q} onChange={e => setQ(e.target.value)} />
           <select className="field !w-auto !py-2" aria-label="Show" value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
             <option value="all">Everyone ({rows?.length ?? 0})</option><option value="admin">Admin ({count('admin')})</option><option value="staff">FACERINNA staff ({count('staff')})</option>
-            <option value="public">Public users ({count('public')})</option><option value="asking">Asking for staff access ({(rows ?? []).filter(p => p.wants_staff).length})</option>
+            <option value="booth">Booth crew ({count('booth')})</option><option value="public">Public users ({count('public')})</option><option value="asking">Asking for staff access ({(rows ?? []).filter(p => p.wants_staff).length})</option>
           </select>
         </div>
         {!rows && !err && <Spinner label="Loading members" />}

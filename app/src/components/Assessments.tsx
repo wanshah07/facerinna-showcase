@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
+import { supabase, message } from '../lib/supabase';
+import { useLang } from '../lib/i18n';
+import { INSTRUMENTS, visitDate, visitName, type Instrument, type Scores } from '../lib/instruments';
+import { Badge, Note, Spinner, fmtDate } from './ui';
+
+interface Row { id: string; visit: number; instrument: string; rater: 'patient' | 'assessor'; scores: Scores; total: number | null; note: string; done_on: string; updated_at: string }
+
+/** The visits of a case study, one at a time (Day 0, Day 14 ...), with the forms due at each. `rater` is who is
+    looking: a patient fills in the patient forms, the study team the assessor forms; each sees the other's
+    answers but cannot change them. The database enforces the same. */
+export default function Assessments({ enrolmentId, visits, instruments, startedOn, rater, canWrite }:
+  { enrolmentId: string; visits: number[]; instruments: string[]; startedOn: string | null; rater: 'patient' | 'assessor'; canWrite: boolean }) {
+  const { lang } = useLang(); const ms = lang === 'ms'; const tx = (l: readonly [string, string]) => l[ms ? 1 : 0];
+  const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState('');
+  const days = useMemo(() => [...new Set(visits.length ? visits : [0])].sort((a, b) => a - b), [visits]);
+  const forms = useMemo(() => INSTRUMENTS.filter(i => instruments.includes(i.key)), [instruments]);
+  const today = new Date().toISOString().slice(0, 10);
+  /* open on the visit that is due: the last one whose day has come */
+  const due = useMemo(() => { let d = days[0]; for (const x of days) { const on = visitDate(startedOn, x); if (on && on <= today) d = x; } return d; }, [days, startedOn, today]);
+  const [visit, setVisit] = useState(due); const [edit, setEdit] = useState<string | null>(null);
+  useEffect(() => { setVisit(due); }, [due]);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('fx_assessments').select('id,visit,instrument,rater,scores,total,note,done_on,updated_at').eq('enrolment_id', enrolmentId);
+    if (error) setErr(message(error)); else setRows(data as Row[]);
+  }, [enrolmentId]);
+  useEffect(() => { void load(); }, [load]);
+
+  if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : 'This study has no assessment forms.') : 'No assessment forms are ticked for this study. Tick them under Edit.'}</p>;
+  if (err && !rows) return <Note tone="error">{err}</Note>;
+  if (!rows) return <Spinner label={ms ? 'Memuatkan' : 'Loading'} />;
+  const got = (v: number, key: string, who: Row['rater']) => rows.find(r => r.visit === v && r.instrument === key && r.rater === who);
+  const mine = forms.filter(f => f.rater === rater);
+  const doneAt = (v: number) => mine.filter(f => got(v, f.key, rater)).length;
+
+  return (
+    <div className="grid gap-3" data-testid="assessments">
+      {/* the visits, in order: where the patient is in the study */}
+      <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : 'Visits'} data-testid="visits">
+        {days.map(d => { const on = visitDate(startedOn, d); const all = mine.length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
+          return (
+            <li key={d}><button type="button" onClick={() => { setVisit(d); setEdit(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
+              className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
+              <span className="flex items-center gap-1.5 text-sm font-semibold">{state === 'done' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : <CircleDashed className={`h-4 w-4 ${state === 'due' ? 'text-amber-600' : 'text-ink-mute'}`} aria-hidden />}{visitName(d, ms)}</span>
+              <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : 'Date not set')}</span>
+              {all > 0 && <span className="text-[11px] text-ink-mute">{n}/{all} {ms ? 'borang' : all === 1 ? 'form' : 'forms'}</span>}
+            </button></li>); })}
+      </ol>
+      {err && <Note tone="error">{err}</Note>}
+      <ul className="grid gap-2">
+        {forms.map(f => { const row = got(visit, f.key, f.rater); const own = f.rater === rater; const editing = edit === f.key;
+          return (
+            <li key={f.key} className="rounded-xl border border-line bg-white p-3" data-form={f.key} data-rater={f.rater}>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0"><p className="font-semibold">{tx(f.title)}</p>
+                  <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : 'Filled in by the participant') : (ms ? 'Diisi oleh penilai' : 'Filled in by the assessor')}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
+                <div className="flex items-center gap-2">
+                  {row && <Result f={f} row={row} tx={tx} />}
+                  {own && canWrite && !editing && <button type="button" className={row ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn !px-3 !py-1.5 text-sm'} onClick={() => setEdit(f.key)}>{row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : 'Change'}</> : (ms ? 'Isi' : 'Fill in')}</button>}
+                  {!row && !(own && canWrite) && <Badge>{ms ? 'Belum diisi' : 'Not filled in yet'}</Badge>}
+                </div>
+              </div>
+              {editing && <Form f={f} row={row} tx={tx} ms={ms} onCancel={() => setEdit(null)} onSave={async (scores, total, note) => {
+                const { error } = await supabase.from('fx_assessments').upsert({ enrolment_id: enrolmentId, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today }, { onConflict: 'enrolment_id,visit,instrument,rater' });
+                if (error) return message(error);
+                setEdit(null); void load(); return '';
+              }} />}
+              {row && !editing && row.note && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{row.note}</p>}
+            </li>); })}
+      </ul>
+    </div>
+  );
+}
+
+function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: readonly [string, string]) => string }) {
+  const band = row.total !== null && f.band ? f.band(Number(row.total)) : null; const flag = f.flag?.(row.scores);
+  /* a single choice reads better as its own words than as a number */
+  const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
+  return (
+    <span className="flex items-center gap-1.5 text-sm" data-result>
+      {flag && <AlertTriangle className="h-4 w-4 text-rose-600" aria-label="Needs attention" />}
+      {one ? <span className="max-w-[16rem] truncate font-semibold" title={tx(one[1])}>{tx(one[1])}</span>
+        : row.total !== null && <span className="font-semibold tabular-nums">{Number(row.total)}{f.max ? <span className="font-normal text-ink-mute"> / {f.max}</span> : null}</span>}
+      {band && <Badge tone={/severe|teruk/i.test(band[0]) ? 'red' : /moderate/i.test(band[0]) ? 'amber' : 'green'}>{tx(band)}</Badge>}
+    </span>
+  );
+}
+
+function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: readonly [string, string]) => string; ms: boolean; onSave: (s: Scores, total: number | null, note: string) => Promise<string>; onCancel: () => void }) {
+  const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const total = f.total ? f.total(s) : null; const band = total !== null && f.band ? f.band(total) : null;
+  const complete = f.items.every(i => typeof s[i.k] === 'number');
+  async function submit(e: FormEvent) {
+    e.preventDefault(); if (!complete) { setErr(ms ? 'Sila jawab setiap soalan.' : 'Please answer every question.'); return; }
+    setBusy(true); setErr(''); const m = await onSave(s, total, note.trim()); setBusy(false); if (m) setErr(m);
+  }
+  return (
+    <form onSubmit={submit} className="mt-3 grid gap-3 border-t border-line pt-3">
+      <p className="text-sm text-ink-soft">{tx(f.about)}</p>
+      <div className={f.items.length > 2 ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
+        {f.items.map(i => (
+          <div key={i.k}>
+            <label className="label" htmlFor={`as-${f.key}-${i.k}`}>{tx(i.label)}</label>
+            {i.type === 'scale' ? (
+              <div>
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
+                  {Array.from({ length: i.max - i.min + 1 }, (_, n) => n + i.min).map(n => (
+                    <button key={n} type="button" role="radio" aria-checked={s[i.k] === n} onClick={() => setS(v => ({ ...v, [i.k]: n }))} data-value={n}
+                      className={`grid h-10 w-10 place-items-center rounded-full border text-sm font-bold transition ${s[i.k] === n ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{n}</button>))}
+                </div>
+                <p className="mt-1 flex justify-between text-xs text-ink-mute"><span>{i.min}: {tx(i.lo)}</span><span>{i.max}: {tx(i.hi)}</span></p>
+              </div>
+            ) : i.type === 'yesno' ? (
+              <div className="flex gap-2" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
+                {([[0, ms ? 'Tidak' : 'No'], [1, ms ? 'Ya' : 'Yes']] as const).map(([v, l]) => (
+                  <button key={v} type="button" role="radio" aria-checked={s[i.k] === v} onClick={() => setS(x => ({ ...x, [i.k]: v }))} data-value={v}
+                    className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${s[i.k] === v ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`}>{l}</button>))}
+              </div>
+            ) : (
+              <select id={`as-${f.key}-${i.k}`} className="field !py-2" value={typeof s[i.k] === 'number' ? String(s[i.k]) : ''} onChange={e => setS(v => { const n = { ...v }; if (e.target.value === '') delete n[i.k]; else n[i.k] = Number(e.target.value); return n; })}>
+                <option value="">{ms ? 'Pilih' : 'Choose'}</option>{i.options.map(o => <option key={o[0]} value={o[0]}>{tx(o[1])}</option>)}
+              </select>
+            )}
+          </div>))}
+      </div>
+      {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{ms ? 'Skor' : 'Score'}: </span><b className="tabular-nums">{total}</b>{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
+      <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : 'Note (optional)'}</label>
+        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : 'e.g. Itchier at night') : 'e.g. Assessed under the same light as Day 0'} /></div>
+      <p className="text-[11px] leading-snug text-ink-mute">{f.source}</p>
+      {err && <Note tone="error">{err}</Note>}
+      <div className="flex gap-2"><button className="btn !py-2" disabled={busy}>{ms ? 'Simpan' : 'Save'}</button><button type="button" className="btn-ghost !py-2" onClick={onCancel}>{ms ? 'Batal' : 'Cancel'}</button></div>
+    </form>
+  );
+}

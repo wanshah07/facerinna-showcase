@@ -19,6 +19,8 @@ export interface Profile {
 export interface Study {
   id: string; code: string; title: string; summary: string; details: string;
   status: 'draft' | 'open' | 'closed'; created_at: string;
+  objective: string; duration: string; methodology: string; ethics: string; sponsors: string; assessors: string; products: string;
+  visits: number[]; instruments: string[]; files: { label: string; path: string }[];
 }
 export type EnrolStatus = 'submitted' | 'screening' | 'accepted' | 'active' | 'completed' | 'declined' | 'withdrawn';
 export const ENROL_STATUSES: EnrolStatus[] = ['submitted', 'screening', 'accepted', 'active', 'completed', 'declined', 'withdrawn'];
@@ -28,10 +30,12 @@ export interface Enrolment {
   current_treatment: string; allergies: string; pregnant_or_nursing: string;
   consent_publish: boolean; signature_name: string; consent_version: string; consent_lang: string; consent_notice: string;
   consented_at: string; status: EnrolStatus; staff_note: string; withdrawn_at: string | null; withdrawn_reason: string | null;
+  stop_intent_at: string | null; stop_intent_note: string; started_on: string | null;
 }
 export interface MyTicket {
   id: string; ticket: string; study_id: string; study_title: string; study_code: string; status: EnrolStatus;
   consented_at: string; consent_version: string; consent_publish: boolean; withdrawn_at: string | null;
+  visits: number[]; instruments: string[]; started_on: string | null; stop_intent_at: string | null;
 }
 export const STATES = ['Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis',
   'Pulau Pinang', 'Putrajaya', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu'];

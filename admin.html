@@ -1401,7 +1401,13 @@ function start(){
   var t=null; try{ t = sessionStorage.getItem(KEY); }catch(e){}
   if(t){
     state.token = t;
-    api('whoami').then(function(r){ return enter(t, r.email); })
+    api('whoami').then(function(r){
+      /* a booth session kept in this tab belongs to whoever opened it. If the portal sign-in here is now somebody
+         else's, it is dropped and a fresh one is asked for as that person. */
+      var pe = (typeof window.fxPortalEmail === 'function') ? window.fxPortalEmail() : '';
+      if(pe && pe !== String(r.email || '').trim().toLowerCase()){ state.token=null; try{ sessionStorage.removeItem(KEY); }catch(e){} toLogin(); askPortal(); return; }
+      return enter(t, r.email);
+    })
       .catch(function(){ state.token=null; try{ sessionStorage.removeItem(KEY); }catch(e){} toLogin(); askPortal(); });
   } else { toLogin(); askPortal(); }
 }

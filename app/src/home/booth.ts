@@ -426,7 +426,7 @@ export default function run() {
     var brief=[];
     if(states.length) brief.push(many(states.length,'section','sections')+' hidden or locked');
     if(off.length) brief.push(many(off.length,'game','games')+' off');
-    if(bo.length) brief.push(many(bo.length,'other item','other items')+' off');
+    if(bo.length) brief.push(many(bo.length,'QR code or poster','QR codes or posters')+' off');
     var full=notes.join(', ');
     if(st.page_mode==='hidden' || (st.page_mode==='locked' && !unlocked)){
       if(isAdmin){ unveil(); ribbon('Admin preview: the page is '+st.page_mode+' for visitors.'); }

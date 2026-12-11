@@ -217,9 +217,11 @@ function Sheet({ url, book: which, title, onDisconnect }: { url: string; book: B
             <div>
               {adding
                 ? <AddRow grid={grid} onCancel={() => setAdding(false)} onAdd={async values => {
-                    const r = await call<{ row: number }>({ action: 'append', tab: grid.tab, values });
-                    if (!r.ok) { setErr(r.error); return; }
-                    setAdding(false); setSay('Row added to the sheet.'); void load(grid.tab);
+                    try {
+                      const r = await call<{ row: number }>({ action: 'append', tab: grid.tab, values });
+                      if (!r.ok) { setErr(r.error); return; }
+                      setAdding(false); setSay('Row added to the sheet.'); void load(grid.tab, true);
+                    } catch (e) { setErr(message(e)); }
                   }} />
                 : <button type="button" className="btn-ghost" onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden />Add a row</button>}
             </div>
@@ -316,7 +318,7 @@ function AddRow({ grid, onAdd, onCancel }: { grid: Grid; onAdd: (values: string[
   const last = grid.kinds[grid.rows - 1] ?? [];
   const [vals, setVals] = useState<Record<number, string>>({}); const [busy, setBusy] = useState(false);
   return (
-    <form className="card grid gap-3 p-4" onSubmit={async e => { e.preventDefault(); setBusy(true); const out = Array.from({ length: grid.cols }, (_, c) => vals[c] ?? ''); await onAdd(out); setBusy(false); }}>
+    <form className="card grid gap-3 p-4" onSubmit={async e => { e.preventDefault(); setBusy(true); const out = Array.from({ length: grid.cols }, (_, c) => vals[c] ?? ''); try { await onAdd(out); } finally { setBusy(false); } }}>
       <h2 className="font-semibold">A new row in "{grid.tab}"</h2>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cols.map(c => { const k = last[c]; return (
