@@ -84,6 +84,30 @@ function setText(el, v) {
   lines.forEach((l, i) => { if (i) el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(l)); });
 }
 
+/* The Subscribe box. The address goes to one function of the portal's database, which checks it and answers the
+   same whether it is new or already there; only admins can read the list. Messages are set as text, never markup. */
+function subscribeForm() {
+  const form = document.getElementById('subForm'); if (!form || form.dataset.on) return; form.dataset.on = '1';
+  const mail = document.getElementById('subEmail'), agree = document.getElementById('subAgree'), go = document.getElementById('subGo'), out = document.getElementById('subSay');
+  const say = (t, bad) => { out.textContent = t; out.classList.toggle('bad', !!bad); };
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const email = mail.value.trim().toLowerCase();
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/.test(email)) { say('Please enter your e-mail address.', true); mail.focus(); return; }
+    if (!agree.checked) { say('Please tick the box to agree first.', true); agree.focus(); return; }
+    if (document.getElementById('subWeb').value) { say('Thank you. You are on the list.'); form.reset(); return; }
+    go.disabled = true; say('One moment…');
+    try {
+      const base = typeof window.__PORTAL_DB === 'string' ? window.__PORTAL_DB : DB;
+      const r = await fetch(base + '/rest/v1/rpc/fx_subscribe', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_email: email, p_lang: 'en', p_agreed: true }) });
+      if (r.ok) { say('Thank you. You are on the list.'); form.reset(); }
+      else { const j = await r.json().catch(() => ({})); say(r.status === 400 && j && typeof j.message === 'string' && j.message.length < 120 ? j.message : 'That did not work just now. Please try again later.', true); }
+    } catch (err) { say('That did not work just now. Please check your connection and try again.', true); }
+    go.disabled = false;
+  });
+}
+
 /** Headings, lines, hidden sections, the footer's contact and any extra sections. */
 export function applyText() {
   const all = window.__FX_SITE || {};
@@ -121,6 +145,11 @@ export function applyText() {
       if (el.id) document.querySelectorAll('a[href="#' + el.id + '"]').forEach(a => { a.hidden = true; a.style.display = 'none'; });
     }
   }
+
+  // Subscribe is off in the page's own markup: it shows only once an editor has switched its section on.
+  const sub = document.getElementById('subscribe');
+  if (sub && all.subscribe && all.subscribe.hidden !== true) sub.hidden = false;
+  subscribeForm();
 
   if (site('hero').hideSlides === true) document.querySelectorAll('#top .hero-stage').forEach(el => { el.hidden = true; el.style.display = 'none'; });
   if (site('range').hideShelf === true) document.querySelectorAll('#range .shelf-wrap, #range .shelf-tools').forEach(el => { el.hidden = true; el.style.display = 'none'; });

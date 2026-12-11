@@ -17,6 +17,7 @@ import Studies from './admin/Studies';
 import Content from './admin/Content';
 import Overview from './admin/Overview';
 import Activity from './admin/Activity';
+import Subscribers from './admin/Subscribers';
 import Booth, { BoothCrew } from './admin/Booth';
 import SiteEditor from './admin/Site';
 import Activation from './work/Activation';
@@ -83,6 +84,7 @@ function Routed() {
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
           <Route path="activity" element={<Gate adminOnly><Activity /></Gate>} />
+          <Route path="subscribers" element={<Gate adminOnly><Subscribers /></Gate>} />
           <Route path="booth" element={<Booth />} />
           <Route path="case-studies" element={<Gate area="case_studies"><Studies /></Gate>} />
           <Route path="members" element={<Gate adminOnly><Members /></Gate>} />

@@ -61,11 +61,11 @@ export default function run() {
       setTimeout(function(){ try{ input.focus(); }catch(e){} }, 50);
     }
   }
-  function ribbon(text, btn){
+  function ribbon(text, btn, tip){
     var r=document.getElementById('boothRibbon');
     if(!text){ if(r) r.remove(); ribbonRoom(null); return; }
     if(!r){ r=document.createElement('div'); r.id='boothRibbon'; r.className='booth-ribbon'; document.body.appendChild(r); }
-    r.textContent=text;
+    r.textContent=text; r.title=tip||'';
     if(btn){
       var b=document.createElement('button'); b.type='button'; b.className='booth-ribbon-btn'; b.id='boothPreviewBtn';
       b.textContent=btn.label; b.addEventListener('click', btn.fn); r.appendChild(document.createTextNode(' ')); r.appendChild(b);
@@ -420,15 +420,23 @@ export default function run() {
     if(off.length) notes.push(off.map(function(id){ return GAME_NAMES[id]; }).join(', ')+(off.length===1?' is':' are')+' off');
     var bo=(cfg.builtin_off||[]).filter(function(id){ return BUILTIN_NAMES[id]; });
     if(bo.length) notes.push(bo.map(function(id){ return BUILTIN_NAMES[id]; }).join(', ')+(bo.length===1?' is':' are')+' off');
+    /* the strip says how many, not which: the full list made it run the width of a TV. The list is still there
+       for whoever wants it, as the strip's tooltip. */
+    var many=function(n, one, more){ return n+' '+(n===1?one:more); };
+    var brief=[];
+    if(states.length) brief.push(many(states.length,'section','sections')+' hidden or locked');
+    if(off.length) brief.push(many(off.length,'game','games')+' off');
+    if(bo.length) brief.push(many(bo.length,'other item','other items')+' off');
+    var full=notes.join(', ');
     if(st.page_mode==='hidden' || (st.page_mode==='locked' && !unlocked)){
       if(isAdmin){ unveil(); ribbon('Admin preview: the page is '+st.page_mode+' for visitors.'); }
       else { ribbon(''); drawVeil(st); }
     } else if(isAdmin && notes.length){
       unveil();
-      if(preview) ribbon('Admin preview, everything shown: ' + notes.join(', ') + ' for visitors (marked on the page).',
-                         { label:'Back to the visitor view', fn:function(){ setPreview(false); } });
-      else ribbon('Signed in as admin. You see what visitors see: ' + notes.join(', ') + '.',
-                  { label:'Show the hidden parts', fn:function(){ setPreview(true); } });
+      if(preview) ribbon('Admin preview, everything shown: ' + brief.join(', ') + ' for visitors (marked on the page).',
+                         { label:'Back to the visitor view', fn:function(){ setPreview(false); } }, full);
+      else ribbon('Admin view, as visitors see it: ' + brief.join(', ') + '.',
+                  { label:'Show the hidden parts', fn:function(){ setPreview(true); } }, full);
     } else { unveil(); ribbon(''); }
     applySections(states, preview);
     applyGames(off, preview);

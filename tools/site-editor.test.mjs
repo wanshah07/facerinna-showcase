@@ -83,6 +83,8 @@ async function db(route) {
     { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }]);
   if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: '', created_at: '2026-01-01T00:00:00Z' }]);
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
+  if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
+  if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
@@ -130,7 +132,7 @@ const dialogs = []; p.on('dialog', d => { dialogs.push(d.message()); d.accept();
 await until(() => p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
 if (process.env.DEBUG) { console.log(p.url(), (await p.textContent('body')).slice(0, 400), errs); }
 const keys = await p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'footer', 'extra']), keys);
+chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'subscribe', 'footer', 'extra']), keys);
 chk('the sidebar has the Main page link', await p.locator('a[href="#/admin/site"]').count() > 0);
 await p.click('[data-key="hero"]');
 chk('hero: the moving line starts as the page has it', await p.inputValue('[data-field="marquee"]') === 'WELCOME TO FACERINNA BOOTH');
@@ -469,6 +471,66 @@ console.log('\njoining a case study, one step at a time, and the ticket');
   if (process.env.SHOTS) await j.p.screenshot({ path: process.env.SHOTS + 'ticket.png' });
   chk('no errors', j.errs.length === 0, j.errs[0]);
   await j.c.close(); joinOn = false;
+}
+
+console.log('\nsubscribe, the hover menus, and the header for someone already logged in');
+{
+  const m = await open('/', {}); await m.p.setViewportSize({ width: 1600, height: 900 });
+  await m.p.goto(BASE + '/', { waitUntil: 'load' }); await sleep(1500);
+  chk('Subscribe is off until an admin switches it on', await m.p.evaluate(() => document.getElementById('subscribe').hidden === true));
+  chk('the header says Log in to someone who is not', (await m.p.textContent('#portalLink')).trim() === 'Log in');
+  const g = m.p.locator('.nav-grp').first();
+  const shut = await g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility);
+  await g.hover(); await sleep(400);
+  const open1 = await g.locator('.nav-drop').evaluate(e => ({ v: getComputedStyle(e).visibility, o: getComputedStyle(e).opacity, inside: e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0 }));
+  chk('a header menu is shut until the pointer is on it, then opens with its links', shut === 'hidden' && open1.v === 'visible' && open1.o === '1' && open1.inside && await g.locator('.nav-drop a').count() === 2, { shut, open1 });
+  await m.p.mouse.move(800, 700); await sleep(400);
+  await g.locator('.nav-grp-btn').focus(); await m.p.keyboard.press('Enter'); await sleep(300);
+  chk('...and with the keyboard, saying so to a screen reader', await g.locator('.nav-grp-btn').getAttribute('aria-expanded') === 'true' && await g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility) === 'visible');
+  await m.p.keyboard.press('Escape'); await sleep(200);
+  chk('the header still fits the screen', await m.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  await m.p.setViewportSize({ width: 390, height: 844 }); await sleep(400);
+  await m.p.click('#burger'); await sleep(300);
+  const flat = await m.p.evaluate(() => ({ links: [...document.querySelectorAll('#navLinks a')].filter(a => a.offsetParent && a.getBoundingClientRect().height > 20).length, btns: [...document.querySelectorAll('.nav-grp-btn')].filter(b => b.offsetParent).length }));
+  chk('on a phone the menu lists every link flat, with no menus inside menus', flat.links >= 8 && flat.btns === 0, flat);
+  chk('main page: no errors', m.errs.length === 0, m.errs[0]);
+  await m.c.close();
+
+  const v = await open('/', {});
+  await v.c.addInitScript(x => { try { localStorage.setItem('fx.site.preview', x); } catch (e) {} }, JSON.stringify({ subscribe: { title: 'News from the lab' } }));
+  await v.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await sleep(1500);
+  chk('switched on, Subscribe shows with the editor\'s heading', await v.p.evaluate(() => !document.getElementById('subscribe').hidden && document.querySelector('[data-site="subscribe.title"]').textContent === 'News from the lab'));
+  await v.p.fill('#subEmail', 'Visitor@Test.Invalid'); await v.p.click('#subGo'); await sleep(300);
+  chk('nothing is sent without the consent tick', !writes.some(w => w[0] === 'subscribe') && /tick the box/.test(await v.p.textContent('#subSay')));
+  await v.p.check('#subAgree'); await v.p.click('#subGo');
+  await until(() => writes.some(w => w[0] === 'subscribe'));
+  const sent = (writes.find(w => w[0] === 'subscribe') || [])[1];
+  chk('with it, the address goes to the portal, lower case, marked as agreed', sent && sent.p_email === 'visitor@test.invalid' && sent.p_agreed === true, sent);
+  await until(() => v.p.textContent('#subSay').then(t => /on the list/.test(t)));
+  chk('the visitor is thanked and the form is emptied', /on the list/.test(await v.p.textContent('#subSay')) && await v.p.inputValue('#subEmail') === '');
+  for (const w of [390, 1920]) { await v.p.setViewportSize({ width: w, height: 900 }); await sleep(300); chk(`Subscribe fits a ${w} wide screen`, await v.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); }
+  if (process.env.SHOTS) { await v.p.setViewportSize({ width: 1440, height: 900 }); await v.p.locator('#subscribe').scrollIntoViewIfNeeded(); await sleep(500); await v.p.screenshot({ path: process.env.SHOTS + 'subscribe.png' }); }
+  await v.c.close();
+
+  const li = await open('/', { signedIn: true }); await li.p.setViewportSize({ width: 1600, height: 900 }); await sleep(1500);
+  chk('someone logged in to the portal sees Portal, not Log in', (await li.p.textContent('#portalLink')).trim() === 'Portal' && (await li.p.getAttribute('#portalLink', 'href')) === 'portal/');
+  if (process.env.SHOTS) { await li.p.locator('.nav-grp').nth(2).hover(); await sleep(400); await li.p.screenshot({ path: process.env.SHOTS + 'hovernav.png', clip: { x: 0, y: 0, width: 1600, height: 330 } }); }
+  await li.c.close();
+
+  const su = await open('/portal/#/admin/subscribers', { signedIn: true });
+  await until(() => su.p.locator('[data-testid="subscribers"] tbody tr').count().then(n => n === 2));
+  chk('admins see the subscribers, with export', await su.p.locator('[data-testid="subscribers"] tbody tr').count() === 2 && await su.p.locator('button:has-text("Export CSV")').count() === 1);
+  await su.p.fill('input[aria-label="Search subscribers"]', 'two'); await sleep(200);
+  chk('...and can search them', await su.p.locator('[data-testid="subscribers"] tbody tr').count() === 1);
+  const hn = su.p.locator('[data-testid="hover-nav"] .group').last();
+  await hn.hover(); await sleep(350);
+  chk('the portal top bar has hover menus for the workspace and admin', await su.p.locator('[data-testid="hover-nav"] .group').count() >= 2 && await hn.locator('a').first().isVisible());
+  if (process.env.SHOTS) await su.p.screenshot({ path: process.env.SHOTS + 'portal-hover.png' });
+  chk('no errors', su.errs.length === 0, su.errs[0]);
+  await su.c.close();
+  const sx = await open('/portal/#/admin/site', { signedIn: true }); await sleep(1500);
+  chk('Main page has a Subscribe section to switch on', await sx.p.locator('[data-testid="site-sections"] [data-key="subscribe"]').count() === 1);
+  await sx.c.close();
 }
 
 console.log('\nhide and unhide; series buttons on the runway');
