@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { ERRORS_MS } from './errors-ms';
 
 /* The portal's own Supabase project. The key below is the project's PUBLISHABLE key: it is meant to be
    in a web page, and on its own it can read only what the row-level security rules give to a visitor.
@@ -16,7 +17,8 @@ export const supabase = createClient(SUPABASE_URL, KEY, {
 });
 
 export function message(e: unknown): string {
-  const m = (e as { message?: string } | null)?.message || String(e ?? '');
-  if (/failed to fetch|networkerror|load failed/i.test(m)) return 'No connection. Check your internet and try again.';
-  return m;
+  let m = (e as { message?: string } | null)?.message || String(e ?? '');
+  if (/failed to fetch|networkerror|load failed/i.test(m)) m = 'No connection. Check your internet and try again.';
+  let ms = false; try { ms = localStorage.getItem('fx.portal.lang') === 'ms'; } catch { /* private mode */ }
+  return (ms && ERRORS_MS[m]) || m;
 }

@@ -93,6 +93,7 @@ const UrlFetchApp = { fetch(url, opt) {
   const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
   if (!u) return reply(401, { msg: 'bad jwt' });
   if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: u.id, email: u.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
+  if (/rpc\/fx_my_enrolments$/.test(url)) return reply(200, typeof u.enrol === 'function' ? u.enrol() : []);
   if (/fx_profiles/.test(url)) return reply(200, url.includes(u.id) ? [{ role: u.role, status: u.status, areas: u.areas }] : []);
   return reply(404, {});
 } };
@@ -533,6 +534,20 @@ console.log('\nsigning in from the portal');
   check('a public portal user is refused', call({action:'portal', sb:'tok.public.x'}).reason==='noaccess');
   check('a made-up portal sign-in is refused', call({action:'portal', sb:'tok.nobody.x'}).ok===false);
   check('something that is not a sign-in at all is refused before anything is asked', call({action:'portal', sb:'<script>'}).ok===false);
+  /* a participant says they may stop: the team is mailed the ticket, once, and nothing about the person */
+  {
+    const n0 = mails.length;
+    PORTAL['tok.public.x'].enrol = () => [{ ticket:'FX-ZQXT-0007', study_title:'Barrier <b>study</b>', status:'accepted', stop_intent_at:new Date_(NOW).toISOString() },
+                                           { ticket:'FX-ZQXT-0008', study_title:'Old', status:'accepted', stop_intent_at:new Date_(NOW-3600000).toISOString() },
+                                           { ticket:'FX-ZQXT-0009', study_title:'None', status:'accepted', stop_intent_at:null }];
+    const s1 = call({action:'study.stop', sb:'tok.public.x'});
+    const got = mails.slice(n0);
+    check('a notice of stopping mails the team once, for the ticket that just said so', s1.ok===true && got.length===1 && got[0].to===OWNER && /FX-ZQXT-0007/.test(got[0].subject), got.map(x=>x.subject));
+    check('...with the ticket and study only: no e-mail address, no markup from the title', !/visitor@|<b>study/.test(got[0].htmlBody) && /Barrier bstudy/.test(got[0].htmlBody.replace(/\//g,'')), got[0].htmlBody);
+    call({action:'study.stop', sb:'tok.public.x'});
+    check('...asked again, nothing more is sent', mails.length===n0+1);
+    check('...and someone not signed in to the portal sends nothing', call({action:'study.stop', sb:'tok.nobody.x'}).ok===false && mails.length===n0+1);
+  }
   NOW += 13*3600*1000;
   check('a booth session from the portal runs out after 12 hours (the portal renews it)', call({action:'whoami', token:a.token}).ok===false);
   NOW -= 13*3600*1000;
