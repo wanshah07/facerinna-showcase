@@ -618,6 +618,39 @@ function portal_(b) {
                  expires: new Date(Date.now() + PORTAL_HOURS * 3600000).toISOString() });
 }
 
+/* Body: {action:'study.stop', sb: <the portal sign-in>}
+   A case study participant has just said, in the portal, that they may stop. The portal is asked, as that
+   person, which of their own tickets carry the notice; for each one said in the last quarter of an hour, one
+   mail goes to whoever runs this script: the ticket and the study's title, never a name or anything about
+   their skin. One mail per ticket in six hours, however often it is asked. The answer is the same either way. */
+function studyStop_(b) {
+  var done = json_({ ok: true });
+  var sb = String((b && b.sb) || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
+  var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_my_enrolments', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
+  var rows; try { rows = JSON.parse(r.getContentText() || '[]'); } catch (e) { rows = []; }
+  var to = owner_(); if (!to || !Array.isArray(rows)) return done;
+  var cache = null; try { cache = CacheService.getScriptCache(); } catch (e2) {}
+  rows.forEach(function (x) {
+    var ticket = String((x && x.ticket) || ''), at = Date.parse((x && x.stop_intent_at) || '');
+    if (!/^[A-Z0-9-]{4,40}$/.test(ticket) || !at || x.status === 'withdrawn' || Math.abs(Date.now() - at) > 15 * 60000) return;
+    var slot = 'stopmail:' + ticket;
+    if (cache && cache.get(slot)) return;
+    var quota = 0; try { quota = MailApp.getRemainingDailyQuota(); } catch (e3) {}
+    if (quota < 5) return;
+    var title = String(x.study_title || 'a case study').replace(/[<>&"]/g, '').slice(0, 120);
+    MailApp.sendEmail({ to: to, name: 'FACERINNA Portal',
+      subject: 'A case study participant may stop: ' + ticket,
+      htmlBody: '<p>The participant holding ticket <b>' + ticket + '</b> in <b>' + title + '</b> has said in the portal that they are thinking of stopping.</p>' +
+        '<p>They have not withdrawn. Open the portal, Admin, Case studies, and their record to see what they wrote and get in touch.</p>' +
+        '<p style="color:#667;font-size:13px">This mail carries no personal details on purpose.</p>' });
+    if (cache) cache.put(slot, '1', 21600);
+  });
+  return done;
+}
+
 /* Ask for a link. The answer is the same whether or not the address is an
    admin -- otherwise this is a free way to list who is. */
 function login_(b) {
@@ -2494,6 +2527,7 @@ function doPost(e) {
     if (action === 'login')   return login_(b);
     if (action === 'exchange') return exchange_(b);
     if (action === 'portal')  return portal_(b);
+    if (action === 'study.stop') return studyStop_(b);
     if (action === 'whoami')  return whoami_(b);
     if (action === 'logout')  return logout_(b);
     if (action === 'code')    return codeRequest_(b);
