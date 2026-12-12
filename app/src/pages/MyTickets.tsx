@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BOOTH_API } from '../lib/booth';
 import { supabase, message } from '../lib/supabase';
 import { useLang, type Key } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
@@ -31,7 +32,13 @@ export default function MyTickets() {
     setBusy(r.id); setErr('');
     const { error } = await supabase.rpc('fx_stop_intent', { p_enrolment: r.id, p_on: on, p_note: note });
     setBusy('');
-    if (error) setErr(message(error)); else load();
+    if (error) { setErr(message(error)); return; }
+    load();
+    /* tell the team by e-mail too. Best effort: the notice is already on their record in the portal. */
+    if (on) {
+      const sb = (await supabase.auth.getSession()).data.session?.access_token;
+      if (sb && BOOTH_API) void fetch(BOOTH_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'study.stop', sb }) }).catch(() => {});
+    }
   }
   return (
     <Page title={t('myTickets')}>

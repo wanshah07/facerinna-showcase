@@ -47,6 +47,7 @@ let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
+const boothAsked = [];
 let notJoined = false;
 let notes = [];
 let askedFor = false;
@@ -117,7 +118,7 @@ async function db(route) {
   if (p === '/rest/v1/fx_enrolments' && m === 'GET') return send([{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', user_id: 'u9', full_name: 'Test Patient', email: 'patient@test.invalid', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
     skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
     consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01' }]);
-  if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' } } }]);
+  if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items') return send(ITEMS);
@@ -152,6 +153,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
+  await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop') return r.abort(); boothAsked.push(act); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
   return { c, p, errs };
@@ -747,6 +749,7 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   const st = (writes.find(w => w[0] === 'stop') || [])[1];
   chk('"I am thinking of stopping" tells the team, with the reason, without withdrawing', st && st.p_on === true && st.p_note === 'Too busy' && st.p_enrolment === 'en1', st);
   await until(() => t.p.locator('[data-testid="stop-said"]').count().then(n => n > 0));
+  chk('...and the team is mailed through the booth script', await until(() => boothAsked.includes('study.stop')), boothAsked);
   chk('...and can be taken back', await t.p.locator('[data-testid="stop-said"] button').count() === 1);
   if (process.env.SHOTS) await t.p.screenshot({ path: process.env.SHOTS + 'visits.png', fullPage: true });
   chk('no errors', t.errs.length === 0, t.errs[0]);
@@ -840,6 +843,10 @@ console.log('\navatars and the welcome screen');
   chk('a project shows the faces of the people on it', await wv.p.locator('[data-assignees] [data-avatar]').count() >= 1);
   await wv.p.goto(BASE + '/portal/#/account'); await sleep(900);
   chk('Account offers twelve avatars and an upload', await wv.p.locator('[data-testid="avatar-card"] [role="radio"]').count() === 12 && await wv.p.locator('[data-testid="avatar-card"] input[type="file"]').count() === 1);
+  const wm = await open('/portal/#/', { signedIn: true, init: () => { try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {} } });
+  await until(() => wm.p.locator('[data-testid="welcome"]').count().then(n => n > 0));
+  chk('someone using the portal in BM is welcomed in BM', (await wm.p.textContent('[data-testid="welcome"]')).includes('Selamat datang, Facerinarian.') && (await wm.p.textContent('[data-testid="welcome"]')).includes('Hai Test.'));
+  await wm.c.close();
   await wv.c.close(); welcomeOn = false;
   const su = await open('/portal/#/signup'); await sleep(1200);
   chk('sign up lets you choose an avatar', await su.p.locator('form[aria-labelledby="su-title"] [data-testid="avatar-picker"] [role="radio"]').count() === 12);
