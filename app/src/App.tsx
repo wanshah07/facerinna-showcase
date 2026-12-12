@@ -11,6 +11,7 @@ import CaseStudies from './pages/CaseStudies';
 import Join from './pages/Join';
 import MyTickets from './pages/MyTickets';
 import Account from './pages/Account';
+import Reports from './pages/Reports';
 import Admin, { AdminIndex } from './admin/Admin';
 import Members from './admin/Members';
 import Studies from './admin/Studies';
@@ -75,6 +76,7 @@ function Routed() {
         <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
+        <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
         <Route path="work/projects" element={<Private><Projects /></Private>} />
         <Route path="work/events" element={<Private><SheetOr kind="event" book="events" title="Events" /></Private>} />
