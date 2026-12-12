@@ -100,7 +100,7 @@ function subscribeForm() {
     try {
       const base = typeof window.__PORTAL_DB === 'string' ? window.__PORTAL_DB : DB;
       const r = await fetch(base + '/rest/v1/rpc/fx_subscribe', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_email: email, p_lang: 'en', p_agreed: true }) });
+        body: JSON.stringify({ p_email: email, p_lang: /^ms\b/i.test(navigator.language || '') ? 'ms' : 'en', p_agreed: true }) });
       if (r.ok) { say('Thank you. You are on the list.'); form.reset(); }
       else { const j = await r.json().catch(() => ({})); say(r.status === 400 && j && typeof j.message === 'string' && j.message.length < 120 ? j.message : 'That did not work just now. Please try again later.', true); }
     } catch (err) { say('That did not work just now. Please check your connection and try again.', true); }
