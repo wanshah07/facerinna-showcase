@@ -1944,7 +1944,8 @@ addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passi
   let mode=null;
   /* the events strip is three small cards: on a whole screen it is mostly empty, so the deck leaves it out */
   const slides=()=>Array.from(document.querySelectorAll('body > section, body > footer'))
-                       .filter(el=>!el.hidden && el.id!=='eventsNow' && !el.classList.contains('no-deck'));
+                       /* nor anything taken off the page, in the portal or in the booth controls: it is not a slide */
+                       .filter(el=>!el.hidden && el.id!=='eventsNow' && !el.classList.contains('no-deck') && !el.classList.contains('booth-sec-hidden'));
 
   /* Each slide's contents get a wrapper purely so the horizontal deck has a
      single element to scale. It is layout-neutral while --k is 1. */
