@@ -78,6 +78,8 @@ export type RunwayLookbookProps = {
   rail?: boolean
   /** Scroll per look, as a fraction of the stage height. */
   scrollPerLook?: number
+  /** Size of the figures against the stock lookbook's: 1 as designed, 0.7 for smaller ones. */
+  figureScale?: number
   /**
    * Scroll on forever: past the last look the first walks in again, and up
    * past the first the last comes back. Use it as the page or a full view.
@@ -144,9 +146,10 @@ export type Pose = { x: number; y: number; scale: number; blur: number; alpha: n
  * Pose of a look `d` places behind the front, for a stage `w` x `h`. `base`
  * is the front figure's height in px, so `scale` is relative to it.
  */
-export function pose(d: number, w: number, h: number, n = Infinity): Pose & { base: number } {
+export function pose(d: number, w: number, h: number, n = Infinity, z = 1): Pose & { base: number } {
   const narrow = w < 0.9 * h
-  const k = narrow ? Math.min(1, w / (0.62 * h)) : 1
+  // z shrinks (or grows) every figure about its own floor line; the queue keeps its places
+  const k = (narrow ? Math.min(1, w / (0.62 * h)) : 1) * z
   const s = Math.max(-1, Math.min(SLOTS.length - 2, d)) + 1
   const i = Math.min(SLOTS.length - 2, Math.floor(s))
   const t = s - i
@@ -341,6 +344,7 @@ export default function RunwayLookbook({
   cartCount = 0,
   rail = true,
   scrollPerLook = 0.55,
+  figureScale = 1,
   loop = true,
   fontSrc = null,
   chrome = true,
@@ -362,6 +366,8 @@ export default function RunwayLookbook({
   const pos = React.useRef({ v: 0 })
   const st = React.useRef(null as ScrollTrigger | null)
   const size = React.useRef({ w: 1, h: 1, railH: 1 })
+  const zoom = React.useRef(figureScale)
+  zoom.current = figureScale
   const [index, setIndex] = React.useState(0)
   const [narrow, setNarrow] = React.useState(false)
   const [reduced, setReduced] = React.useState(false)
@@ -382,7 +388,7 @@ export default function RunwayLookbook({
       const el = figRefs.current[i]
       if (!el) continue
       const d = offsetOf(i, p, count)
-      const q = pose(d, w, h, count)
+      const q = pose(d, w, h, count, zoom.current)
       el.style.transform =
         "translate3d(" + q.x.toFixed(2) + "px," + q.y.toFixed(2) + "px,0) scale(" + q.scale.toFixed(4) + ")"
       el.style.filter = q.blur > 0.15 ? "blur(" + (q.blur / q.scale).toFixed(2) + "px)" : "none"
@@ -427,7 +433,7 @@ export default function RunwayLookbook({
       const isNarrow = track.clientWidth < 720
       setNarrow(isNarrow)
       size.current = { w: el.clientWidth, h: el.clientHeight, railH: railRef.current?.clientHeight ?? el.clientHeight }
-      const base = pose(0, el.clientWidth, el.clientHeight).base
+      const base = pose(0, el.clientWidth, el.clientHeight, Infinity, zoom.current).base
       for (const f of figRefs.current) {
         if (!f) continue
         const img = f.firstElementChild as HTMLImageElement | null

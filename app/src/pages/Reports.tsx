@@ -16,16 +16,25 @@ const VAULT_API: string = (typeof (window as { __VAULT_API?: unknown }).__VAULT_
   : 'https://script.google.com/macros/s/AKfycbxSfLoqRohdEn2R4gLeiaaWjyvKg78ktp0u_uNG7vLTE_-hf5TRKJ2utDmxWTo2iRduQg/exec';
 const VAULT_PAGE = '../facerinna-test-reports-claims/';
 const SLOT = 'fx.vault.token';
+/* when this tab was given that session, and for whom: within the script's two hours it is used again, so coming
+   back to the reports does not ask the script twice */
+const SLOT_AT = 'fx.vault.at';
+const FRESH_MS = 100 * 60000;
+function held(uid: string): boolean {
+  try { const [at, who] = (sessionStorage.getItem(SLOT_AT) || '').split('|'); return who === uid && !!sessionStorage.getItem(SLOT) && Date.now() - Number(at) < FRESH_MS; } catch { return false; }
+}
 
 type State = 'asking' | 'open' | 'noaccess' | 'old' | 'down';
 
 export default function Reports() {
   const { isStaff, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
   const allowed = isStaff || profile?.vault === true;
-  const [state, setState] = useState<State>(allowed ? 'asking' : 'noaccess');
+  const uid = profile?.id ?? '';
+  const [state, setState] = useState<State>(!allowed ? 'noaccess' : held(uid) ? 'open' : 'asking');
   const [round, setRound] = useState(0);
   useEffect(() => {
     if (!allowed) { setState('noaccess'); return; }
+    if (round === 0 && held(uid)) { setState('open'); return; }
     let live = true; setState('asking');
     (async () => {
       try {
@@ -34,14 +43,14 @@ export default function Reports() {
         const r = await fetch(VAULT_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'portal', sb }) });
         const j = await r.json() as { ok?: boolean; token?: string; reason?: string; error?: string };
         if (!live) return;
-        if (j.ok === true && j.token) { try { sessionStorage.setItem(SLOT, j.token); } catch { /* private window */ } setState('open'); }
+        if (j.ok === true && j.token) { try { sessionStorage.setItem(SLOT, j.token); sessionStorage.setItem(SLOT_AT, `${Date.now()}|${uid}`); } catch { /* private window */ } setState('open'); }
         else if (j.reason === 'noaccess') setState('noaccess');
         else if (j.error === 'unknown action') setState('old');
         else setState('down');
       } catch { if (live) setState('down'); }
     })();
     return () => { live = false; };
-  }, [allowed, round]);
+  }, [allowed, round, uid]);
   const title = ms ? 'Laporan ujian dan tuntutan' : 'Test reports and claims';
   /* Open, the reports take the whole of the portal's content area, edge to edge: no page frame round them, no
      second scrollbar beside the portal's own. Only a slim line stays above, to say they are confidential. */

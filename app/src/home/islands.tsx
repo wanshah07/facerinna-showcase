@@ -123,6 +123,8 @@ function seriesRunway() {
         numberLabel={range.lookTitle || 'No.'}
         ctaLabel="Clinical data"
         scrollPerLook={0.28}
+        /* the packs a size down on every screen: they were filling the stage */
+        figureScale={0.7}
         loop={false}
         onIndexChange={setAt}
         overlay={chips}
