@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import StudyResults, { Reminders } from './StudyResults';
 import { Download, Plus, X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
@@ -217,6 +218,7 @@ export default function Studies() {
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
+      <Reminders />
       <section>
         <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-semibold">Studies</h2>
           {!editing && <button type="button" className="btn !py-2" onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden />New study</button>}</div>
@@ -282,6 +284,7 @@ export default function Studies() {
           )}
         </section>
       )}
+      {current && rows && rows.length > 0 && <StudyResults study={current} enrolments={rows} />}
       {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} />}
     </div>
   );

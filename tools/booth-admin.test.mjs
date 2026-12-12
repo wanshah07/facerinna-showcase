@@ -93,6 +93,8 @@ const UrlFetchApp = { fetch(url, opt) {
   const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
   if (!u) return reply(401, { msg: 'bad jwt' });
   if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: u.id, email: u.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
+  if (/rpc\/fx_due_reminders$/.test(url)) return u.due ? reply(200, u.due()) : reply(400, { message: 'Not found' });
+  if (/rpc\/fx_mark_reminded$/.test(url)) { (u.marked = u.marked || []).push(JSON.parse(opt.payload)); return reply(200, true); }
   if (/rpc\/fx_my_enrolments$/.test(url)) return reply(200, typeof u.enrol === 'function' ? u.enrol() : []);
   if (/fx_profiles/.test(url)) return reply(200, url.includes(u.id) ? [{ role: u.role, status: u.status, areas: u.areas }] : []);
   return reply(404, {});
@@ -547,6 +549,18 @@ console.log('\nsigning in from the portal');
     call({action:'study.stop', sb:'tok.public.x'});
     check('...asked again, nothing more is sent', mails.length===n0+1);
     check('...and someone not signed in to the portal sends nothing', call({action:'study.stop', sb:'tok.nobody.x'}).ok===false && mails.length===n0+1);
+  }
+  /* reminders of a visit that is due */
+  {
+    const n0 = mails.length; const U = PORTAL['tok.admin.x'];
+    U.due = () => [{ enrolment_id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', ticket:'FX-ZQXT-0007', study_title:'Barrier study', visit:14, due_on:'2026-12-10', email:'patient@fx-test.invalid' },
+                   { enrolment_id:'not-an-id', ticket:'x', study_title:'x', visit:0, email:'bad@fx-test.invalid' }];
+    const r1 = call({action:'study.remind', sb:'tok.admin.x'});
+    const got = mails.slice(n0);
+    check('case study staff can send the reminders that are due: one mail to the participant, naming the visit and the study', r1.ok===true && r1.sent===1 && got.length===1 && got[0].to==='patient@fx-test.invalid' && /Day 14/.test(got[0].subject) && /Barrier study/.test(got[0].htmlBody), r1);
+    check('...the portal is told, so it is not sent again', (U.marked||[]).length===1 && U.marked[0].p_visit===14 && U.marked[0].p_enrolment==='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', U.marked);
+    check('...and a row that is not a real ticket is skipped', !got.some(x => x.to==='bad@fx-test.invalid'));
+    check('someone the portal does not let ask (not case study staff) sends nothing', call({action:'study.remind', sb:'tok.public.x'}).ok===false && mails.length===n0+1);
   }
   NOW += 13*3600*1000;
   check('a booth session from the portal runs out after 12 hours (the portal renews it)', call({action:'whoami', token:a.token}).ok===false);

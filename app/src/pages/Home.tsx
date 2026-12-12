@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ClipboardList, FlaskConical, ShieldCheck, Ticket, UserRound } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { getContent } from '../lib/content';
+import { supabase } from '../lib/supabase';
 import { Note } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
 
@@ -19,6 +20,18 @@ function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title:
 export default function Home() {
   const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const invited = useMyStudy(); const { t, lang } = useLang();
   const [welcome, setWelcome] = useState('');
+  /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the
+     participants who have said they may stop */
+  const [due, setDue] = useState(0); const [stopping, setStopping] = useState(0);
+  const uid = session?.user.id; const studies = can('case_studies');
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    if (invited) supabase.rpc('fx_my_forms_due').then(({ data }) => { if (live && typeof data === 'number') setDue(data); });
+    if (studies) supabase.from('fx_enrolments').select('id', { count: 'exact', head: true }).not('stop_intent_at', 'is', null).neq('status', 'withdrawn').then(({ count }) => { if (live && typeof count === 'number') setStopping(count); });
+    return () => { live = false; };
+  }, [uid, invited, studies]);
+  const ms = lang === 'ms';
   useEffect(() => { getContent(['portal.welcome']).then(c => setWelcome(String(c['portal.welcome'] ?? ''))).catch(() => undefined); }, []);
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
@@ -26,11 +39,15 @@ export default function Home() {
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
       {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4 max-w-2xl"><Note>{t('staffWait')}</Note></div>}
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2" data-testid="home-tiles">
+        {due > 0 && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${due} borang menunggu anda` : `${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`} note={ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : 'Your visit day has come. Fill them in under your ticket.'} />}
+        {stopping > 0 && <Tile to="/admin/case-studies" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`} note="They have told us so in the portal. Open their record and get in touch." />}
         {session && invited && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
         {session
           ? invited && <Tile to="/my" icon={<Ticket className="h-5 w-5" aria-hidden />} title={t('myTickets')} note={lang === 'ms' ? 'Tiket dan status anda' : 'Your tickets and where they stand'} />
           : <><Tile to="/login" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('login')} note="FACERINNA" /><Tile to="/signup" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('signup')} note="FACERINNA" /></>}
+        {(isStaff || profile?.vault === true) && <Tile to="/reports" icon={<FileSearch className="h-5 w-5" aria-hidden />} title={ms ? 'Laporan ujian dan tuntutan' : 'Test reports and claims'} note={ms ? 'Laporan makmal dan tuntutan setiap produk' : 'Lab reports and the claims each one supports, product by product'} />}
+        {isStaff && <Tile to="/work/projects" icon={<FolderKanban className="h-5 w-5" aria-hidden />} title="Projects" note="What is open, who is on it and what is due" />}
         {hasBooth && !isStaff && <Tile to="/booth" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title="Booth" note="The counter, the games and what an admin has ticked for you" />}
         {can('case_studies') && <Tile to="/admin/case-studies" icon={<ClipboardList className="h-5 w-5" aria-hidden />} title="Manage case studies" note="Studies, patients who joined, ticket status" />}
         {isAdmin && <Tile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title="Members and access" note="Who is staff, who is admin, what each can open" />}
