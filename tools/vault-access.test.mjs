@@ -608,5 +608,12 @@ const okMsg = m.checkWorkbooks();
 check('...and says OK, naming the book it read, once there is one again',
       /^OK: reports 1/.test(okMsg) && /from "FACERINNA Vault Reports v2"/.test(okMsg), okMsg);
 
+console.log('\nwhat a failure tells the caller');
+{
+  REFUSE_OPEN.add(BOOK_ID);
+  const e = call({action:'status', email:'someone@fx-test.invalid'});
+  check('a script failure names no workbook and repeats nothing Google said', e.ok === false && e.error === 'script error', e);
+  REFUSE_OPEN.delete(BOOK_ID);
+}
 console.log(ok ? '\nall good' : '\nSOMETHING IS WRONG');
 process.exit(ok ? 0 : 1);
