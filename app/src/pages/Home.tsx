@@ -7,6 +7,7 @@ import { getContent } from '../lib/content';
 import { supabase } from '../lib/supabase';
 import { Note } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
+import Overview from '../admin/Overview';
 
 function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title: string; note: string }) {
   return (
@@ -34,7 +35,7 @@ export default function Home() {
   const ms = lang === 'ms';
   useEffect(() => { getContent(['portal.welcome']).then(c => setWelcome(String(c['portal.welcome'] ?? ''))).catch(() => undefined); }, []);
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
+    <div className={`mx-auto w-full px-4 py-8 sm:py-10 ${isStaff ? 'max-w-6xl' : 'max-w-5xl'}`}>
       <div className="eyebrow mb-2">FACERINNA</div>
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
       {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
@@ -53,6 +54,9 @@ export default function Home() {
         {isAdmin && <Tile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title="Members and access" note="Who is staff, who is admin, what each can open" />}
         {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="sm:col-span-2"><Note>You are signed in as staff, with no area switched on yet. An admin sets that under Members.</Note></div>}
       </div>
+      {/* staff and admins get the whole overview here, the same one as under Admin: figures, charts, the due dates
+          calendar, workload. Each of them sees only what they may open. */}
+      {isStaff && <div className="mt-8" data-testid="home-overview"><Overview /></div>}
     </div>
   );
 }
