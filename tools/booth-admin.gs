@@ -651,6 +651,45 @@ function studyStop_(b) {
   return done;
 }
 
+/* Body: {action:'study.remind', sb: <the portal sign-in of someone who manages case studies>}
+   Mails each participant whose visit day has come and whose own forms are not filled in. The portal says who
+   (its fx_due_reminders, asked with the caller's own sign-in, so only case study staff get an answer) and the
+   portal is told of each mail sent (fx_mark_reminded), which is what stops a second one for three days. The
+   mail names the study and the visit, and nothing about the person's skin.
+   Back: {ok:true, sent:n, left:n} */
+function studyRemind_(b) {
+  var sb = String((b && b.sb) || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
+  var ask = function (fn, body) {
+    return UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body || {}), headers: head, muteHttpExceptions: true });
+  };
+  var r = ask('fx_due_reminders');
+  if (r.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
+  var rows; try { rows = JSON.parse(r.getContentText() || '[]'); } catch (e) { rows = []; }
+  if (!Array.isArray(rows)) rows = [];
+  var sent = 0, left = 0;
+  rows.forEach(function (x) {
+    var to = email_(x && x.email), visit = Number(x && x.visit);
+    if (!to || !(visit >= 0) || !/^[0-9a-f-]{36}$/.test(String((x && x.enrolment_id) || ''))) return;
+    var quota = 0; try { quota = MailApp.getRemainingDailyQuota(); } catch (e3) {}
+    if (quota < 5 || sent >= 30) { left++; return; }
+    var title = String(x.study_title || 'your case study').replace(/[<>&"]/g, '').slice(0, 120);
+    /* the portal is told first: a mail that then fails is one reminder lost, never one sent twice */
+    if (ask('fx_mark_reminded', { p_enrolment: x.enrolment_id, p_visit: visit }).getResponseCode() !== 200) { left++; return; }
+    try {
+      MailApp.sendEmail({ to: to, name: 'FACERINNA Portal',
+        subject: 'Your Day ' + visit + ' visit: please fill in your forms',
+        htmlBody: '<p>Hello,</p><p>Day ' + visit + ' of <b>' + title + '</b> has come. Please log in to the FACERINNA portal and fill in your forms for this visit, and add your photograph if one is asked for.</p>' +
+          '<p><a href="https://my.facerinna.com/portal/#/my">Open My tickets</a></p>' +
+          '<p style="color:#667;font-size:13px">Helo. Hari ' + visit + ' bagi <b>' + title + '</b> telah tiba. Sila log masuk ke portal FACERINNA dan isi borang anda untuk lawatan ini.</p>' +
+          '<p style="color:#667;font-size:13px">You receive this because you joined this case study. To stop, open My tickets and withdraw, or reply to this mail.</p>' });
+      sent++;
+    } catch (e4) { left++; }
+  });
+  return json_({ ok: true, sent: sent, left: left });
+}
+
 /* Ask for a link. The answer is the same whether or not the address is an
    admin -- otherwise this is a free way to list who is. */
 function login_(b) {
@@ -2528,6 +2567,7 @@ function doPost(e) {
     if (action === 'exchange') return exchange_(b);
     if (action === 'portal')  return portal_(b);
     if (action === 'study.stop') return studyStop_(b);
+    if (action === 'study.remind') return studyRemind_(b);
     if (action === 'whoami')  return whoami_(b);
     if (action === 'logout')  return logout_(b);
     if (action === 'code')    return codeRequest_(b);

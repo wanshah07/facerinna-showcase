@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Download, Send } from 'lucide-react';
+import { supabase, message } from '../lib/supabase';
+import { INSTRUMENTS, visitName } from '../lib/instruments';
+import { dueReminders, sendReminders, type Due } from '../lib/reminders';
+import type { Enrolment, Study } from '../lib/types';
+import { Note, Spinner } from '../components/ui';
+
+interface Row { enrolment_id: string; visit: number; instrument: string; rater: string; total: number | null; done_on: string }
+
+/* The visit reminders that are due across every open study, and the button that sends them. */
+export function Reminders() {
+  const [due, setDue] = useState<Due[] | null>(null); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const load = useCallback(() => { dueReminders().then(setDue).catch(() => setDue([])); }, []);
+  useEffect(() => { load(); }, [load]);
+  async function send() {
+    setBusy(true); setMsg(null);
+    try { const r = await sendReminders(); setMsg({ ok: true, text: `${r.sent} ${r.sent === 1 ? 'reminder' : 'reminders'} sent${r.left ? `, ${r.left} not sent (the day's mail allowance, or an address that bounced)` : ''}.` }); load(); }
+    catch (e) { setMsg({ ok: false, text: message(e) }); }
+    setBusy(false);
+  }
+  if (!due) return null;
+  return (
+    <div className="card p-4" data-testid="reminders">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0"><h2 className="font-semibold">Visit reminders</h2>
+          <p className="text-sm text-ink-soft">{due.length === 0 ? 'Nobody is due a reminder now.' : `${due.length} ${due.length === 1 ? 'participant has' : 'participants have'} a visit day that has come and forms not filled in: ${due.slice(0, 6).map(d => `${d.ticket} (${visitName(d.visit)})`).join(', ')}${due.length > 6 ? ', ...' : ''}`}</p></div>
+        <button type="button" className="btn !py-2" disabled={busy || due.length === 0} onClick={send}><Send className="h-4 w-4" aria-hidden />{busy ? 'Sending…' : 'Send reminders'}</button>
+      </div>
+      <p className="mt-2 text-xs text-ink-mute">An e-mail asks them to log in and fill in their forms. Nobody is reminded of the same visit twice in three days, or more than twice in all. They are also sent once a day when someone who manages case studies opens the admin overview.</p>
+      {msg && <div className="mt-3"><Note tone={msg.ok ? 'info' : 'error'}>{msg.text}</Note></div>}
+    </div>
+  );
+}
+
+/* One small line: the mean at each visit, for one form. Values are placed between the form's lowest and highest
+   mean, so the shape is the change, and the figures are in the table beside it. */
+function Spark({ pts }: { pts: { visit: number; mean: number }[] }) {
+  if (pts.length < 2) return null;
+  const W = 120, H = 34, lo = Math.min(...pts.map(p => p.mean)), hi = Math.max(...pts.map(p => p.mean)), x0 = pts[0].visit, x1 = pts[pts.length - 1].visit;
+  const xy = pts.map(p => [4 + (W - 8) * (x1 === x0 ? 0.5 : (p.visit - x0) / (x1 - x0)), hi === lo ? H / 2 : 4 + (H - 8) * (1 - (p.mean - lo) / (hi - lo))] as const);
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Mean by visit: ${pts.map(p => `${visitName(p.visit)} ${p.mean.toFixed(1)}`).join(', ')}`} className="text-brand-deep">
+      <polyline fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" points={xy.map(p => p.join(',')).join(' ')} />
+      {xy.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="2.4" fill="currentColor" />)}
+    </svg>
+  );
+}
+
+/* What the forms say so far, for one study: for each form the study uses, the mean of the totals entered at
+   each visit and how many participants that is. It is a running summary for the team, not an analysis: no test
+   is run, and a participant who missed a visit is simply not counted at it. */
+export default function StudyResults({ study, enrolments }: { study: Study; enrolments: Enrolment[] }) {
+  const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState('');
+  const ids = useMemo(() => enrolments.map(e => e.id), [enrolments]);
+  useEffect(() => {
+    if (!ids.length) { setRows([]); return; }
+    let live = true; setRows(null); setErr('');
+    supabase.from('fx_assessments').select('enrolment_id,visit,instrument,rater,total,done_on').in('enrolment_id', ids)
+      .then(({ data, error }) => { if (!live) return; if (error) { setErr(message(error)); setRows([]); } else setRows(data as Row[]); });
+    return () => { live = false; };
+  }, [ids]);
+  const visits = useMemo(() => [...(study.visits ?? [0])].sort((a, b) => a - b), [study.visits]);
+  const forms = useMemo(() => INSTRUMENTS.filter(i => (study.instruments ?? []).includes(i.key)), [study.instruments]);
+  const cell = useCallback((form: string, visit: number) => {
+    const v = (rows ?? []).filter(r => r.instrument === form && r.visit === visit && typeof r.total === 'number').map(r => Number(r.total));
+    return v.length ? { n: v.length, mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
+  }, [rows]);
+  function download() {
+    const ticket = new Map(enrolments.map(e => [e.id, e.ticket]));
+    const lines = [['ticket', 'visit_day', 'form', 'filled_in_by', 'total', 'date'].join(',')]
+      .concat((rows ?? []).slice().sort((a, b) => (ticket.get(a.enrolment_id) ?? '').localeCompare(ticket.get(b.enrolment_id) ?? '') || a.visit - b.visit || a.instrument.localeCompare(b.instrument))
+        .map(r => [ticket.get(r.enrolment_id) ?? '', r.visit, r.instrument, r.rater, r.total ?? '', r.done_on].join(',')));
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = `${study.code}-forms.csv`; a.click(); URL.revokeObjectURL(url);
+  }
+  if (!forms.length) return null;
+  return (
+    <section data-testid="study-results">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">Results so far: {study.title}</h2>
+        <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={download}><Download className="h-4 w-4" aria-hidden />Forms CSV</button>
+      </div>
+      {err && <Note tone="error">{err}</Note>}
+      {!rows && <Spinner label="Loading results" />}
+      {rows && (
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-sm">
+            <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
+              <th className="px-3 py-2">Form</th>{visits.map(v => <th key={v} className="px-3 py-2 whitespace-nowrap">{visitName(v)}</th>)}<th className="px-3 py-2">Change from first</th><th className="px-3 py-2">By visit</th></tr></thead>
+            <tbody>
+              {forms.map(f => {
+                const cs = visits.map(v => ({ visit: v, c: cell(f.key, v) })); const have = cs.filter(x => x.c) as { visit: number; c: { n: number; mean: number } }[];
+                const first = have[0], last = have[have.length - 1];
+                return (
+                  <tr key={f.key} className="border-b border-line/70 last:border-0" data-result={f.key}>
+                    <td className="px-3 py-2"><span className="font-semibold">{f.title[0]}</span><span className="block text-xs text-ink-mute">{f.rater === 'patient' ? 'by the participant' : 'by the assessor'}</span></td>
+                    {cs.map(x => <td key={x.visit} className="px-3 py-2 whitespace-nowrap" data-visit={x.visit}>{x.c ? <><b>{x.c.mean.toFixed(1)}</b> <span className="text-xs text-ink-mute">n={x.c.n}</span></> : <span className="text-ink-mute">no entry</span>}</td>)}
+                    <td className="px-3 py-2 whitespace-nowrap">{have.length >= 2 ? `${(last.c.mean - first.c.mean) >= 0 ? '+' : ''}${(last.c.mean - first.c.mean).toFixed(1)} (${visitName(first.visit)} to ${visitName(last.visit)})` : <span className="text-ink-mute">needs two visits</span>}</td>
+                    <td className="px-3 py-2"><Spark pts={have.map(x => ({ visit: x.visit, mean: x.c.mean }))} /></td>
+                  </tr>);
+              })}
+            </tbody>
+          </table>
+        </div>)}
+      <p className="mt-2 text-xs text-ink-mute">Each figure is the mean of the totals entered at that visit, and n is how many participants that is. The change compares the means of the first and the latest visit with entries, which may not be the same participants. This is a running summary for the team, not a statistical analysis, and not wording for advertising.</p>
+    </section>
+  );
+}
