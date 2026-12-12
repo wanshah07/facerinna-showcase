@@ -48,6 +48,7 @@ let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
 const boothAsked = [];
+let asRole = 'admin', myVault = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
 let notJoined = false;
 let notes = [];
 let askedFor = false;
@@ -123,7 +124,9 @@ async function db(route) {
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items') return send(ITEMS);
   if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin', avatar: 'preset:3' }]);
-  if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z' }; return send(one ? me : [me]); }
+  if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: asRole, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z', vault: myVault };
+    if (req.method() === 'PATCH') { writes.push(['member', JSON.parse(req.postData() || '{}')]); return send([]); }
+    return send(one ? me : withGuest && !u.searchParams.get('id') ? [me, { id: '99999999-9999-4999-8999-999999999999', email: 'guest@test.invalid', full_name: 'Gina Guest', phone: '0', role: 'public', status: 'active', areas: [], wants_staff: false, created_at: '2026-02-01T00:00:00Z', vault: false }] : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
   if (p === '/rest/v1/fx_site') {
     const anon = !(req.headers()['authorization'] || '').includes(JWT);
@@ -153,6 +156,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop') return r.abort(); boothAsked.push(act); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -785,6 +789,46 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   chk('saving keeps them, the visits as days and the ticked forms', sv && sv.objective === 'To measure dryness.' && sv.visits.join() === '0,7,14' && sv.instruments.includes('iga') && sv.ethics === 'Ref 123' && sv.sponsors === 'Clinic A, UKM' && sv.assessors === 'Dr Test', sv);
   chk('no errors', a.errs.length === 0, a.errs[0]);
   await a.c.close();
+}
+
+console.log('\nthe test reports page, opened from the portal');
+{
+  const r = await open('/portal/#/reports', { signedIn: true });
+  await until(() => r.p.locator('[data-testid="reports-open"] iframe').count().then(n => n > 0));
+  chk('staff and admins get the reports inside the portal, with no code to type', await r.p.locator('[data-testid="reports-open"] iframe').count() === 1 && /facerinna-test-reports-claims\/$/.test(await r.p.getAttribute('[data-testid="reports-open"] iframe', 'src')));
+  chk('...the reports script was asked with the portal sign-in, and the reports page then reads its rows with that session', vaultAsked.some(q => q.action === 'portal' && q.sb === SESSION.access_token) && await until(() => vaultAsked.some(q => q.action === 'data' && q.token === 'pv-11111111-1111-4111-8111-111111111111')), vaultAsked.map(q => q.action));
+  chk('...and it is on the menu', await r.p.locator('a[href="#/reports"]').count() >= 1);
+  chk('no errors', r.errs.length === 0, r.errs[0]);
+  await r.c.close();
+
+  asRole = 'public'; vaultAsked.length = 0;
+  const g = await open('/portal/#/reports', { signedIn: true });
+  await until(() => g.p.locator('[data-testid="reports-locked"]').count().then(n => n > 0));
+  chk('a guest nobody has allowed is told to ask an admin, and the script is not even asked', await g.p.locator('[data-testid="reports-locked"]').count() === 1 && await g.p.locator('iframe').count() === 0 && vaultAsked.length === 0);
+  chk('...and it is not on their menu', await g.p.locator('a[href="#/reports"]').count() === 0);
+  await g.c.close();
+
+  myVault = true;
+  const a = await open('/portal/#/reports', { signedIn: true });
+  await until(() => a.p.locator('[data-testid="reports-open"] iframe').count().then(n => n > 0));
+  chk('a guest an admin has allowed gets the reports', await a.p.locator('[data-testid="reports-open"] iframe').count() === 1 && await a.p.locator('a[href="#/reports"]').count() >= 1);
+  await a.c.close();
+  vaultSays = { ok: false, reason: 'noaccess' };
+  const n = await open('/portal/#/reports', { signedIn: true });
+  await until(() => n.p.locator('[data-testid="reports-locked"]').count().then(x => x > 0));
+  chk('the script has the last word: if it says no, nothing is shown', await n.p.locator('iframe').count() === 0 && await n.p.evaluate(() => !sessionStorage.getItem('fx.vault.token')));
+  await n.c.close();
+  asRole = 'admin'; myVault = false; vaultSays = null;
+
+  withGuest = true;
+  const m = await open('/portal/#/admin/members', { signedIn: true });
+  await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
+  chk('Members: an admin can allow a guest to open the test reports', await m.p.locator('[data-member="guest@test.invalid"] [data-testid="vault-tick"] input').count() === 1);
+  await m.p.check('[data-member="guest@test.invalid"] [data-testid="vault-tick"] input');
+  await m.p.click('[data-member="guest@test.invalid"] button:has-text("Save")');
+  await until(() => writes.some(w => w[0] === 'member'));
+  chk('...and saving sends it', (writes.find(w => w[0] === 'member') || [])[1]?.vault === true, writes.find(w => w[0] === 'member'));
+  await m.c.close(); withGuest = false;
 }
 
 console.log('\nthe hero banner turns by itself');

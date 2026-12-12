@@ -110,7 +110,20 @@ const ContentService = { MimeType:{JSON:'j'}, createTextOutput: s => ({ setMimeT
    test make it refuse too. */
 let EXPORT_CODE = 200; const FETCHED = [];
 const toCsv = grid => grid.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"'+String(v).replace(/"/g,'""')+'"' : String(v)).join(',')).join('\n');
+/* The portal, for sign-in from the portal: who each sign-in is, and whether the portal lets them read the reports. */
+const PORTAL_PEOPLE = { 'tok.staff.x': { email:'staff@fx-test.invalid', can:true }, 'tok.guest.x': { email:'guest@fx-test.invalid', can:false },
+                        'tok.allowed.x': { email:'allowed@fx-test.invalid', can:true } };
+const CACHE = {}; let CACHE_GONE = false;
+const CacheService = { getScriptCache: () => ({ get: k => CACHE_GONE ? null : (CACHE[k] || null), put: (k, v) => { CACHE[k] = v; } }) };
 const UrlFetchApp = { fetch: (url, opt) => {
+  if (/supabase\.co\//.test(url)) {
+    const who = PORTAL_PEOPLE[String(opt.headers.Authorization).replace('Bearer ', '')];
+    const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
+    if (!who) return reply(401, { msg: 'bad jwt' });
+    if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: 'x', email: who.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
+    if (/rpc\/fx_can_vault$/.test(url)) return reply(200, who.can);
+    return reply(404, {});
+  }
   FETCHED.push({ url, auth: opt && opt.headers && opt.headers.Authorization });
   const m = url.match(/spreadsheets\/d\/([^/]+)\/export\?format=csv&gid=(\d+)/);
   const grid = m && books[m[1]] && books[m[1]].byGid && books[m[1]].byGid[m[2]];
@@ -241,6 +254,23 @@ const TOKEN = SIGNED.token;
 
 console.log('\nwith the token, the reports arrive');
 const d = call({action:'data',token:TOKEN});
+
+console.log('\nin from the portal');
+{
+  const st = call({action:'portal', sb:'tok.staff.x'});
+  check('FACERINNA staff logged in to the portal get a session with no code and no row in the sheet', st.ok === true && /^pv-/.test(st.token) && !REQ.rows.some(r => r.includes(st.token)), st);
+  const pd = call({action:'data', token:st.token});
+  check('...which reads the reports', pd.ok === true && Array.isArray(pd.reports) && pd.reports.length === 2 && pd.who === 'staff@fx-test.invalid', {ok:pd.ok, who:pd.who});
+  check('a guest an admin has allowed gets in the same way', call({action:'portal', sb:'tok.allowed.x'}).ok === true);
+  const g = call({action:'portal', sb:'tok.guest.x'});
+  check('a guest nobody has allowed is refused, and gets no session', g.ok === false && g.reason === 'noaccess' && !g.token, g);
+  check('someone not logged in to the portal is refused', call({action:'portal', sb:'tok.nobody.x'}).reason === 'signedout');
+  check('something that is not a sign-in is refused before anything is asked', call({action:'portal', sb:'<script>'}).reason === 'signedout');
+  check('a made-up portal session reads nothing', call({action:'data', token:'pv-00000000-0000-4000-8000-999999999999'}).reason === 'unknown');
+  CACHE_GONE = true;
+  check('once the session has run out it reads nothing', call({action:'data', token:st.token}).reason === 'unknown');
+  CACHE_GONE = false;
+}
 check('ok',            d.ok === true);
 check('reports read',  d.reports.length === 2);
 check('the spacer row was dropped', d.reports.every(r => r.no > 0));

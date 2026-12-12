@@ -419,6 +419,17 @@ function vaultData_(b) {
   var token = String(b.token || '').trim();
   if (!token) return json_({ ok: false, reason: 'unknown' });
 
+  /* A session opened from the portal (see portalOpen_): it is not a row in the sheet. */
+  if (PORTAL_TOKEN.test(token)) {
+    var held = null; try { held = CacheService.getScriptCache().get('pv:' + token); } catch (e0) {}
+    if (!held) return json_({ ok: false, reason: 'unknown' });
+    var pd;
+    try { pd = readVault_(); }
+    catch (err0) { console.error('vault read failed: ' + (err0 && err0.message || err0)); return json_({ ok: false, reason: 'readfail' }); }
+    pd.ok = true; pd.who = held;
+    return json_(pd);
+  }
+
   var sh = reqTab_();
   var last = sh.getLastRow();
   if (last < 2) return json_({ ok: false, reason: 'unknown' });
@@ -452,6 +463,33 @@ function vaultData_(b) {
     return json_(d);
   }
   return json_({ ok: false, reason: 'unknown' });
+}
+
+/* ------------------------------------------------------ in from the portal
+   Body: {action:'portal', sb: <the portal sign-in>}
+   Back: {ok:true, token} when the portal says this person may read the reports: FACERINNA staff and admins
+   always, anyone else only when an admin has allowed it for them under Members. The portal decides
+   (its fx_can_vault, asked with the person's own sign-in); this script only asks. The session lasts
+   PORTAL_HOURS and lives in the script's cache, not the sheet, so taking the permission away in the portal
+   ends it within that time. The portal sign-in itself is never kept. */
+var PORTAL_DB    = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
+var PORTAL_KEY   = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself carries */
+var PORTAL_HOURS = 2;
+var PORTAL_TOKEN = /^pv-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function portalOpen_(b) {
+  var sb = String((b && b.sb) || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, reason: 'signedout' });
+  var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
+  var u = UrlFetchApp.fetch(PORTAL_DB + '/auth/v1/user', { headers: head, muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) return json_({ ok: false, reason: 'signedout' });
+  var user; try { user = JSON.parse(u.getContentText() || '{}'); } catch (e) { user = {}; }
+  var email = String(user.email || '').trim().toLowerCase();
+  if (!email || !user.email_confirmed_at) return json_({ ok: false, reason: 'signedout' });
+  var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_can_vault', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200 || String(r.getContentText()).trim() !== 'true') return json_({ ok: false, reason: 'noaccess' });
+  var token = 'pv-' + Utilities.getUuid();
+  CacheService.getScriptCache().put('pv:' + token, email, PORTAL_HOURS * 3600);
+  return json_({ ok: true, token: token, hours: PORTAL_HOURS });
 }
 
 /* Where a visitor checks on a request that has not been decided yet, without
@@ -764,6 +802,7 @@ function doPost(e) {
       case 'status':  return checkStatus_(b);
       case 'code':    return codeRequest_(b);
       case 'redeem':  return codeRedeem_(b);
+      case 'portal':  return portalOpen_(b);
       default:        return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {

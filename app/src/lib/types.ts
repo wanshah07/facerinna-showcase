@@ -15,6 +15,8 @@ export interface Profile {
   id: string; email: string | null; full_name: string | null; phone: string | null;
   role: Role; status: 'active' | 'disabled'; wants_staff: boolean; staff_note: string | null;
   areas: Area[]; created_at: string; prefs?: Record<string, unknown>; avatar?: string | null;
+  /** may open the test reports page (staff and admins always may); only an admin can set it */
+  vault?: boolean;
 }
 export interface Study {
   id: string; code: string; title: string; summary: string; details: string;

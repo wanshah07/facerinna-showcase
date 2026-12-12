@@ -19,12 +19,12 @@ function AreaTicks({ value, onChange, disabled, boothOnly }: { value: Area[]; on
 }
 
 function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }) {
-  const [role, setRole] = useState<Role>(p.role); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status);
+  const [role, setRole] = useState<Role>(p.role); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const dirty = role !== p.role || status !== p.status || areas.slice().sort().join() !== p.areas.slice().sort().join();
+  const dirty = role !== p.role || status !== p.status || vault !== (p.vault === true) || areas.slice().sort().join() !== p.areas.slice().sort().join();
   async function save() {
     setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_profiles').update({ role, status, areas: role === 'staff' ? areas : role === 'booth' ? areas.filter(a => BOOTH_AREAS.includes(a)) : [] }).eq('id', p.id);
+    const { error } = await supabase.from('fx_profiles').update({ role, status, vault, areas: role === 'staff' ? areas : role === 'booth' ? areas.filter(a => BOOTH_AREAS.includes(a)) : [] }).eq('id', p.id);
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
@@ -42,7 +42,9 @@ function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }
         <select className="field !py-2" aria-label={`Category of ${p.email}`} value={role} onChange={e => setRole(e.target.value as Role)}>
           <option value="public">Public user</option><option value="booth">Booth crew</option><option value="staff">FACERINNA staff</option><option value="admin">Admin</option>
         </select>
-        <div>{role === 'staff' || role === 'booth' ? <><AreaTicks value={areas} onChange={setAreas} boothOnly={role === 'booth'} />{role === 'booth' && <span className="mt-1 block text-xs text-ink-mute">Booth only: no workspace, no admin, no main page editor.</span>}</> : <span className="text-sm text-ink-mute">{role === 'admin' ? 'Everything, including Members and the booth' : 'Own tickets only'}</span>}</div>
+        <div>{role === 'staff' || role === 'booth' ? <><AreaTicks value={areas} onChange={setAreas} boothOnly={role === 'booth'} />{role === 'booth' && <span className="mt-1 block text-xs text-ink-mute">Booth only: no workspace, no admin, no main page editor.</span>}</> : <span className="text-sm text-ink-mute">{role === 'admin' ? 'Everything, including Members and the booth' : 'Own tickets only'}</span>}
+          {(role === 'public' || role === 'booth') && <label className="mt-2 flex items-center gap-2 text-sm" data-testid="vault-tick"><input type="checkbox" checked={vault} onChange={e => setVault(e.target.checked)} />May open Test reports and claims</label>}
+          {(role === 'staff' || role === 'admin') && <span className="mt-1 block text-xs text-ink-mute">Test reports and claims: always open to staff and admins.</span>}</div>
         <select className="field !py-2" aria-label={`Status of ${p.email}`} value={status} onChange={e => setStatus(e.target.value as 'active' | 'disabled')}>
           <option value="active">Active</option><option value="disabled">Switched off</option>
         </select>
@@ -113,7 +115,7 @@ export default function Members() {
         </div>
         {!rows && !err && <Spinner label="Loading members" />}
         {rows && shown.length === 0 && <Empty>Nobody here yet.</Empty>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${p.role}:${p.status}:${p.areas.join()}`} p={p} me={profile?.id ?? ''} onSaved={load} />)}</ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}`} p={p} me={profile?.id ?? ''} onSaved={load} />)}</ul>
       </section>
     </div>
   );
