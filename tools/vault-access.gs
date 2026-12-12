@@ -86,7 +86,9 @@
 function sheetId_() {
   var id = PropertiesService.getScriptProperties().getProperty('ADMIN_WORKBOOK_ID');
   if (!id) throw new Error('ADMIN_WORKBOOK_ID is not set in Script Properties (Project Settings -> Script properties).');
-  return id;
+  /* The whole address of the sheet pasted in place of its id is the commonest slip: take the id out of it. */
+  var m = String(id).match(/\/d\/([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : String(id).trim();
 }
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
@@ -806,7 +808,10 @@ function doPost(e) {
       default:        return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {
-    return json_({ ok: false, error: String(err && err.message || err) });
+    /* The detail goes to the execution log, never to the caller: an error from Google names the workbook
+       it could not open, and anybody can call this script. */
+    console.error('vault script error: ' + (err && err.message || err));
+    return json_({ ok: false, error: 'script error' });
   }
 }
 
