@@ -798,6 +798,8 @@ console.log('\nthe test reports page, opened from the portal');
   chk('staff and admins get the reports inside the portal, with no code to type', await r.p.locator('[data-testid="reports-open"] iframe').count() === 1 && /facerinna-test-reports-claims\/$/.test(await r.p.getAttribute('[data-testid="reports-open"] iframe', 'src')));
   chk('...the reports script was asked with the portal sign-in, and the reports page then reads its rows with that session', vaultAsked.some(q => q.action === 'portal' && q.sb === SESSION.access_token) && await until(() => vaultAsked.some(q => q.action === 'data' && q.token === 'pv-11111111-1111-4111-8111-111111111111')), vaultAsked.map(q => q.action));
   chk('...and it is on the menu', await r.p.locator('a[href="#/reports"]').count() >= 1);
+  const fit = await r.p.evaluate(() => { const f = document.querySelector('[data-testid="reports-open"] iframe').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return { l: Math.round(f.left - m.left), r: Math.round(m.right - f.right), b: Math.round(innerHeight - f.bottom), page: document.documentElement.scrollHeight - innerHeight }; });
+  chk('the reports fill the content area edge to edge, down to the bottom, with no second page scroll', fit.l === 0 && fit.r === 0 && Math.abs(fit.b) <= 1 && fit.page <= 1, fit);
   chk('no errors', r.errs.length === 0, r.errs[0]);
   await r.c.close();
 
