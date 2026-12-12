@@ -47,7 +47,7 @@ let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
-const boothAsked = [];
+const boothAsked = []; let formsDue = 0, dueList = [];
 let asRole = 'admin', myVault = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
 let notJoined = false;
 let notes = [];
@@ -111,6 +111,8 @@ async function db(route) {
   }
   if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send(notJoined ? [] : [{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1',
     visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt }]);
+  if (p === '/rest/v1/rpc/fx_my_forms_due') return send(formsDue);
+  if (p === '/rest/v1/rpc/fx_due_reminders') return send(dueList);
   if (p === '/rest/v1/rpc/fx_stop_intent') { const b = JSON.parse(req.postData() || '{}'); stopAt = b.p_on ? '2026-12-11T00:00:00Z' : null; writes.push(['stop', b]); return send(true); }
   if (p === '/rest/v1/fx_assessments') {
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); marks = marks.filter(x => !(x.visit === b.visit && x.instrument === b.instrument && x.rater === b.rater)); marks.push({ id: 'a' + (marks.length + 1), updated_at: '2026-12-11T00:00:00Z', ...b }); writes.push(['assess', b]); return send([], 201); }
@@ -157,7 +159,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
   await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : { ok: false, reason: 'unknown' }) }); });
-  await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop') return r.abort(); boothAsked.push(act); return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
+  await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind') return r.abort(); boothAsked.push(act); if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
   return { c, p, errs };
@@ -791,6 +793,35 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   await a.c.close();
 }
 
+console.log('\nwhat is waiting, results so far, visit reminders');
+{
+  joinOn = true; formsDue = 2;
+  const h = await open('/portal/#/', { signedIn: true });
+  await until(() => h.p.locator('[data-testid="home-tiles"] a[href="#/my"]').count().then(n => n >= 2));
+  const tiles = await h.p.textContent('[data-testid="home-tiles"]');
+  chk('Home says how many of your forms are waiting', /2 forms are waiting for you/.test(tiles), tiles);
+  chk('...and has shortcuts to the test reports and to projects', await h.p.locator('[data-testid="home-tiles"] a[href="#/reports"]').count() === 1 && await h.p.locator('[data-testid="home-tiles"] a[href="#/work/projects"]').count() === 1);
+  await h.c.close(); formsDue = 0;
+
+  marks = [{ id: 'm1', enrolment_id: 'en1', visit: 0, instrument: 'itch_nrs', rater: 'patient', total: 7, scores: { itch: 7 }, done_on: '2026-12-01' },
+           { id: 'm2', enrolment_id: 'en1', visit: 14, instrument: 'itch_nrs', rater: 'patient', total: 4, scores: { itch: 4 }, done_on: '2026-12-15' }];
+  dueList = [{ enrolment_id: 'en1', ticket: 'FX-TEST-0001', study_title: 'Barrier repair study', visit: 14, due_on: '2026-12-10', email: 'patient@test.invalid' }];
+  boothAsked.length = 0;
+  const a = await open('/portal/#/admin/case-studies', { signedIn: true, init: () => { try { localStorage.setItem('fx.remind.day', new Date().toISOString().slice(0, 10)); } catch (e) {} } });
+  await until(() => a.p.locator('[data-testid="study-results"] [data-result="itch_nrs"]').count().then(n => n > 0));
+  const row = await a.p.textContent('[data-testid="study-results"] [data-result="itch_nrs"]');
+  chk('Results so far: the mean at each visit with how many it counts, and the change from the first', /7\.0\s*n=1/.test(row) && /4\.0\s*n=1/.test(row) && /-3\.0 \(Day 0 to Day 14\)/.test(row) && /no entry/.test(row), row);
+  chk('...with a small line for forms that have two visits, and a file to take away', await a.p.locator('[data-result="itch_nrs"] svg polyline').count() === 1 && await a.p.locator('[data-testid="study-results"] button:has-text("Forms CSV")').isEnabled());
+  chk('...and says plainly it is not a statistical analysis', /not a statistical analysis/.test(await a.p.textContent('[data-testid="study-results"]')));
+  const rem = await a.p.textContent('[data-testid="reminders"]');
+  chk('Visit reminders names who is due by ticket and visit, never by e-mail', /FX-TEST-0001 \(Day 14\)/.test(rem) && !/patient@test/.test(rem), rem);
+  await a.p.click('[data-testid="reminders"] button.btn');
+  await until(() => a.p.textContent('[data-testid="reminders"]').then(t => /1 reminder sent/.test(t)));
+  chk('Send reminders asks the booth script and says how many went', boothAsked.includes('study.remind') && /1 reminder sent/.test(await a.p.textContent('[data-testid="reminders"]')) && /Nobody is due/.test(await a.p.textContent('[data-testid="reminders"]')));
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close(); marks = []; joinOn = false;
+}
+
 console.log('\nthe test reports page, opened from the portal');
 {
   const r = await open('/portal/#/reports', { signedIn: true });
@@ -800,6 +831,11 @@ console.log('\nthe test reports page, opened from the portal');
   chk('...and it is on the menu', await r.p.locator('a[href="#/reports"]').count() >= 1);
   const fit = await r.p.evaluate(() => { const f = document.querySelector('[data-testid="reports-open"] iframe').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return { l: Math.round(f.left - m.left), r: Math.round(m.right - f.right), b: Math.round(innerHeight - f.bottom), page: document.documentElement.scrollHeight - innerHeight }; });
   chk('the reports fill the content area edge to edge, down to the bottom, with no second page scroll', fit.l === 0 && fit.r === 0 && Math.abs(fit.b) <= 1 && fit.page <= 1, fit);
+  await r.p.evaluate(() => { document.querySelector('[data-testid="reports-open"] iframe').dataset.kept = 'yes'; location.hash = '#/account'; });
+  await until(() => r.p.locator('[data-testid="avatar-card"]').count().then(n => n > 0));
+  const away = await r.p.evaluate(() => getComputedStyle(document.querySelector('[data-testid="reports-open"]').parentElement).display);
+  await r.p.evaluate(() => { location.hash = '#/reports'; }); await sleep(400);
+  chk('leaving the reports only hides them, and coming back is the same page with no second sign-in', away === 'none' && await r.p.evaluate(() => document.querySelector('[data-testid="reports-open"] iframe').dataset.kept) === 'yes' && vaultAsked.filter(q => q.action === 'portal').length === 1, { away, asked: vaultAsked.map(q => q.action) });
   chk('no errors', r.errs.length === 0, r.errs[0]);
   await r.c.close();
 

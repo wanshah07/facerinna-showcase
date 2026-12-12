@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
+import { remindOncePerDay } from '../lib/reminders';
 import { usePeople } from '../lib/people';
 import { AvatarGroup } from '../components/ui/avatar';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
@@ -47,6 +48,9 @@ export default function Overview() {
   const { isAdmin, can } = useAuth(); const people = usePeople();
   const [c, setC] = useState<Counts | null>(null);
   const [shown, setShown] = useState<Shown>(ALL_ON); const [cfg, setCfg] = useState<Shown | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  /* the visit reminders that are due go out once a day, when someone who manages case studies is here */
+  const studiesStaff = can('case_studies');
+  useEffect(() => { if (studiesStaff) remindOncePerDay(); }, [studiesStaff]);
   useEffect(() => {
     let alive = true;
     (async () => {
