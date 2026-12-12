@@ -43,6 +43,17 @@ export default function Reports() {
     return () => { live = false; };
   }, [allowed, round]);
   const title = ms ? 'Laporan ujian dan tuntutan' : 'Test reports and claims';
+  /* Open, the reports take the whole of the portal's content area, edge to edge: no page frame round them, no
+     second scrollbar beside the portal's own. Only a slim line stays above, to say they are confidential. */
+  if (state === 'open') return (
+    <div data-testid="reports-open" className="flex h-[calc(100dvh-3.5rem)] min-h-[420px] flex-col">
+      <p className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 border-b border-line bg-white/80 px-4 py-1.5 text-xs text-ink-soft">
+        <span>{ms ? 'Sulit: untuk kegunaan anda sahaja. Jangan kongsi atau siarkan.' : 'Confidential: for your own use. Do not share or publish.'}</span>
+        <a className="font-semibold text-brand-deep hover:underline" href={VAULT_PAGE}>{ms ? 'Buka halaman penuh' : 'Open the full page'}</a>
+      </p>
+      <iframe title={title} src={VAULT_PAGE} className="block min-h-0 w-full flex-1 border-0 bg-white" />
+    </div>
+  );
   return (
     <Page title={title}>
       {state === 'asking' && <Spinner label={ms ? 'Membuka laporan' : 'Opening the reports'} />}
@@ -52,12 +63,6 @@ export default function Reports() {
       {state === 'old' && <Note tone="warn">The reports script does not know the portal yet. Paste tools/vault-access.gs over it and deploy a new version.</Note>}
       {state === 'down' && <div><Note tone="error">{ms ? 'Laporan tidak dapat dibuka sekarang. Sila cuba lagi.' : 'The reports could not be opened just now. Please try again.'}</Note>
         <button type="button" className="btn-ghost mt-3" onClick={() => setRound(n => n + 1)}>{ms ? 'Cuba lagi' : 'Try again'}</button></div>}
-      {state === 'open' && (
-        <div data-testid="reports-open">
-          <p className="mb-3 text-sm text-ink-soft">{ms ? 'Sulit: untuk kegunaan anda sahaja. Jangan kongsi atau siarkan.' : 'Confidential: for your own use. Do not share or publish.'}{' '}
-            <a className="font-semibold text-brand-deep hover:underline" href={VAULT_PAGE}>{ms ? 'Buka halaman penuh' : 'Open the full page'}</a></p>
-          <iframe title={title} src={VAULT_PAGE} className="h-[calc(100vh-13rem)] min-h-[520px] w-full rounded-2xl border border-line bg-white" />
-        </div>)}
     </Page>
   );
 }
