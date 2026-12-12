@@ -16,6 +16,10 @@ const WIDGETS = [
   ['attention', 'What needs attention', 'Notes about staff requests, new tickets and missing set-up.'],
   ['work', 'Work figures', 'Open, overdue, on hold and done across the workspace.'],
   ['chart', 'Work by area', 'A bar for each area: open, done and stopped.'],
+  ['status', 'Status', 'A ring: how much of the work is open, late, stopped and done.'],
+  ['heat', 'Due dates calendar', 'A heatmap of the next sixteen weeks: the darker the day, the more is due.'],
+  ['months', 'Due by month', 'Bars for what falls due in each of the next six months.'],
+  ['workload', 'Workload', 'Open work per person.'],
   ['active', 'Active projects', 'The open projects due soonest, with the people on them.'],
   ['people', 'People', 'Admins, staff, public users and invites. Admins only.'],
   ['studies', 'Case studies', 'Studies and tickets, for those who manage them.'],
@@ -40,6 +44,36 @@ const tally = (rows: { k: string }[] | null) => (rows ?? []).reduce<Record<strin
 function Stat({ value, label, to }: { value: number | string; label: string; to?: string }) {
   const body = <><div className="font-display text-3xl font-semibold text-brand-deep">{value}</div><div className="text-sm text-ink-soft">{label}</div></>;
   return to ? <Link to={to} className="card block p-4 transition hover:border-brand">{body}</Link> : <div className="card p-4">{body}</div>;
+}
+
+/* A ring in four parts. Nothing to show is an empty grey ring, not a broken one. */
+function Ring({ parts }: { parts: { label: string; n: number; color: string }[] }) {
+  const total = parts.reduce((a, p) => a + p.n, 0), R = 42, C = 2 * Math.PI * R; let at = 0;
+  return (
+    <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label={`Status: ${parts.map(p => `${p.label} ${p.n}`).join(', ')}`} data-testid="status-ring">
+      <circle cx="60" cy="60" r={R} fill="none" stroke="#E2E8F0" strokeWidth="14" />
+      {total > 0 && parts.filter(p => p.n > 0).map(p => { const len = (p.n / total) * C, off = at; at += len;
+        return <circle key={p.label} cx="60" cy="60" r={R} fill="none" stroke={p.color} strokeWidth="14" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} transform="rotate(-90 60 60)" />; })}
+      <text x="60" y="58" textAnchor="middle" className="fill-current font-display text-[22px] font-semibold">{total}</text>
+      <text x="60" y="74" textAnchor="middle" className="fill-current text-[9px] opacity-60">items</text>
+    </svg>
+  );
+}
+
+/* Sixteen weeks, a column each, Monday at the top: the darker the day, the more open work is due on it. */
+function Heat({ due, from }: { due: Record<string, number>; from: string }) {
+  const start = new Date(from + 'T00:00:00Z'); start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+  const weeks = Array.from({ length: 16 }, (_, w) => Array.from({ length: 7 }, (_, d) => { const x = new Date(start); x.setUTCDate(start.getUTCDate() + w * 7 + d); return x.toISOString().slice(0, 10); }));
+  const most = Math.max(1, ...weeks.flat().map(d => due[d] ?? 0));
+  const shade = (n: number) => n === 0 ? 0 : n / most <= 0.25 ? 0.25 : n / most <= 0.5 ? 0.45 : n / most <= 0.75 ? 0.7 : 1;
+  return (
+    <div className="inline-grid grid-flow-col gap-1" style={{ gridTemplateRows: 'auto repeat(7, 1.05rem)' }} data-testid="due-heat">
+      {weeks.map((wk, i) => [
+        <span key={`m${i}`} className="h-4 text-[10px] leading-4 text-ink-mute">{i === 0 || wk[0].slice(8) <= '07' ? new Date(wk[0] + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) : ''}</span>,
+        ...wk.map(d => { const n = due[d] ?? 0; return <span key={d} data-day={d} data-n={n} title={`${fmtDate(d)}: ${n} due`} className={`h-[1.05rem] w-[1.05rem] rounded-[4px] ${d === from ? 'ring-1 ring-ink/50' : ''} ${n ? 'bg-brand' : 'bg-page'}`} style={n ? { opacity: shade(n) } : undefined} />; }),
+      ])}
+    </div>
+  );
 }
 
 /** The first thing staff see: what needs attention, and the way to every control. Each number is read
@@ -93,6 +127,19 @@ export default function Overview() {
       overdue: r.filter(x => !done.includes(x.status) && !stopped.includes(x.status) && x.ends_on && x.ends_on < day).length }; });
   const tot = (k: 'open' | 'done' | 'stopped' | 'overdue') => per.reduce((n, p) => n + p[k], 0);
   const most = Math.max(1, ...per.map(p => p.total));
+  /* the charts: all from the same rows, counted the same way as the figures above */
+  const isOpen = (x: WorkRow) => { const k = KINDS.find(q => q[0] === x.kind); return !k || (!k[3].includes(x.status) && !k[4].includes(x.status)); };
+  const openRows = work.filter(isOpen);
+  const late = openRows.filter(x => x.ends_on && x.ends_on < day).length;
+  const ring = [{ label: 'Open, on time', n: tot('open') - tot('overdue'), color: '#276AA5' }, { label: 'Past the due date', n: tot('overdue'), color: '#E11D48' },
+    { label: 'On hold or stopped', n: tot('stopped'), color: '#94A3B8' }, { label: 'Done', n: tot('done'), color: '#10B981' }];
+  const dueOn = openRows.reduce<Record<string, number>>((a, x) => { if (x.ends_on) a[x.ends_on] = (a[x.ends_on] ?? 0) + 1; return a; }, {});
+  const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + i, 1)); const key = d.toISOString().slice(0, 7);
+    return { key, label: d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }), n: openRows.filter(x => x.ends_on?.slice(0, 7) === key).length }; });
+  const monthMost = Math.max(1, ...months.map(m => m.n));
+  const loadMap = openRows.reduce<Record<string, { n: number; late: number }>>((a, x) => { (x.assignees ?? []).forEach(id => { const r = a[id] ?? (a[id] = { n: 0, late: 0 }); r.n++; if (x.ends_on && x.ends_on < day) r.late++; }); return a; }, {});
+  const load = Object.entries(loadMap).map(([id, v]) => ({ id, ...v })).sort((x, y) => y.n - x.n).slice(0, 8);
+  const loadMost = Math.max(1, ...load.map(l => l.n));
   const active = work.filter(x => x.kind === 'project' && !['Done', 'On hold', 'Cancelled'].includes(x.status))
     .sort((x, y) => (x.ends_on ?? '9999').localeCompare(y.ends_on ?? '9999')).slice(0, 6);
   async function saveCfg() {
@@ -138,6 +185,34 @@ export default function Overview() {
             </Link>))}
           <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />Open</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Done</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />On hold or stopped</span></p>
         </div></section>}
+
+      {(on('status') || on('heat')) && <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] [&>*]:min-w-0">
+        {on('status') && <section data-widget="status"><h2 className="mb-2 font-semibold">Status</h2>
+          <div className="card flex flex-wrap items-center gap-4 p-4">
+            <Ring parts={ring} />
+            <ul className="grid gap-1 text-sm">{ring.map(p => <li key={p.label} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /><span className="text-ink-soft">{p.label}</span><b className="tabular-nums">{p.n}</b></li>)}</ul>
+          </div></section>}
+        {on('heat') && <section data-widget="heat"><h2 className="mb-2 font-semibold">Due dates calendar</h2>
+          <div className="card overflow-x-auto p-4"><Heat due={dueOn} from={day} />
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft"><span>Open work due each day, for sixteen weeks from this one.</span>
+              <span className="inline-flex items-center gap-1">Fewer{[0.12, 0.35, 0.6, 0.9].map(o => <i key={o} className="h-2.5 w-2.5 rounded-[3px] bg-brand" style={{ opacity: o }} />)}More</span>
+              {late > 0 && <span className="font-semibold text-rose-700">{late} already past the due date</span>}</p></div></section>}
+      </div>}
+
+      {(on('months') || on('workload')) && <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        {on('months') && <section data-widget="months"><h2 className="mb-2 font-semibold">Due by month</h2>
+          <div className="card p-4"><div className="flex h-36 items-end gap-2" role="img" aria-label={`Open work due by month: ${months.map(m => `${m.label} ${m.n}`).join(', ')}`}>
+            {months.map(m => <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1"><span className="text-xs tabular-nums text-ink-soft">{m.n}</span>
+              <span className="flex w-full flex-1 items-end"><span data-bar={m.n} className="block w-full rounded-t-md bg-brand" style={{ height: `${Math.max(3, (m.n / monthMost) * 100)}%`, opacity: m.n ? 0.85 : 0.2 }} /></span><span className="truncate text-xs text-ink-soft">{m.label}</span></div>)}
+          </div></div></section>}
+        {on('workload') && <section data-widget="workload"><h2 className="mb-2 font-semibold">Workload</h2>
+          <div className="card grid gap-2 p-4">{load.length === 0 ? <p className="text-sm text-ink-soft">No open work is assigned to anyone yet.</p> : load.map(l => (
+            <div key={l.id} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm"><span className="truncate font-semibold">{people[l.id]?.name ?? 'Former staff'}</span>
+              <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden><span className="bg-brand" style={{ width: `${((l.n - l.late) / loadMost) * 100}%` }} /><span className="bg-rose-500" style={{ width: `${(l.late / loadMost) * 100}%` }} /></span>
+              <span className="tabular-nums text-ink-soft">{l.n}</span></div>))}
+            {load.length > 0 && <p className="flex flex-wrap gap-x-4 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />Open</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />Past the due date</span></p>}
+          </div></section>}
+      </div>}
 
       {on('active') && <section data-widget="active"><h2 className="mb-2 font-semibold">Active projects</h2>
         {active.length === 0 ? <p className="card p-4 text-sm text-ink-soft">No open projects.</p> : (

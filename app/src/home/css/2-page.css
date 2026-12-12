@@ -357,6 +357,9 @@ body.slides > header.nav{position:fixed;top:var(--rb,0px);left:0;right:0}
    horizontal deck that scaled an oversized slide down; vertically the section
    kept its full height and scrolled inside its own screen, so slide one's
    welcome marquee sat below the fold and read as belonging to slide two. */
+/* A section taken off the page stays off it here too: the display below would otherwise outrank its hidden
+   state and put it back on the TV. */
+body.slides > section[hidden],body.slides > footer[hidden]{display:none!important}
 body.slides > section,body.slides > footer{
   height:100vh;padding-top:var(--slide-top);padding-bottom:14px;
   overflow:hidden;scroll-snap-align:start;
