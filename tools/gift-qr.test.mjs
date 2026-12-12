@@ -100,6 +100,8 @@ async function clearGate(p){
 }
 
 const finish=(p,score)=>p.evaluate(n=>{
+  /* the gift is only offered on a Redeem gift run now: the run is begun that way, as the visitor's tap does */
+  if(window.__fxModes){ try{ window.__fxModes.start('gift'); }catch(e){} }
   const cfg=window.FX_GIFT||window.FX_RANK;
   const r=document.querySelector(cfg.result), s=document.querySelector(cfg.score);
   if(!r||!s) return false;
@@ -156,7 +158,6 @@ console.log('\na run that clears it');
   fs.writeFileSync(file, Buffer.from(png.split(',')[1],'base64'));
   const py=spawnSync('python3',['-c',`
 import cv2, sys
-import { ROOT, PAGE } from './paths.mjs';
 img=cv2.imread(sys.argv[1]); big=cv2.resize(img,None,fx=3,fy=3,interpolation=cv2.INTER_NEAREST)
 val,_,_=cv2.QRCodeDetector().detectAndDecode(big); print(val)`, file],{encoding:'utf8'});
   const read=(py.stdout||'').trim();
@@ -241,6 +242,7 @@ console.log('\nthe result screen showing is enough on its own');
 {
   const {c,p,errs}=await open_('match-lab.html','devauto001');
   const fired=await p.evaluate(async()=>{
+    if(window.__fxModes){ try{ window.__fxModes.start('gift'); }catch(e){} }   /* a Redeem gift run */
     const r=document.querySelector(window.FX_RANK.result);
     const s=document.querySelector(window.FX_RANK.score);
     if(!r||!s) return 'no result screen';

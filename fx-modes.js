@@ -49,7 +49,7 @@
     '.fxm-btn{font:inherit;font-weight:800;letter-spacing:.02em;border:0;border-radius:999px;padding:.85em 1.6em;min-height:50px;width:100%;cursor:pointer;' +
       'font-size:clamp(15px,2.1vmin,44px);line-height:1.15;text-align:center;touch-action:manipulation;color:#05243b;' +
       'transition:transform .15s cubic-bezier(.2,.9,.3,1.3),box-shadow .2s,opacity .2s}' +
-    '.fxm-btn small{display:block;font-weight:700;font-size:.62em;letter-spacing:.04em;opacity:.82;margin-top:.25em}' +
+    '.fxm-btn small{display:block;font-weight:700;font-size:max(.62em,11px);letter-spacing:.04em;opacity:.82;margin-top:.25em}' +
     '.fxm-btn.gift{background:linear-gradient(180deg,#ffe28a,#ffb12e);color:#3a2300;box-shadow:0 7px 0 #c47a08,0 16px 34px rgba(255,170,40,.38)}' +
     '.fxm-btn.play{background:linear-gradient(180deg,#6fd2ff,#2fa6e6);color:#031d33;box-shadow:0 7px 0 #1a77ad,0 16px 34px rgba(31,150,225,.38)}' +
     '.fxm-btn:active{transform:translateY(4px)}' +
@@ -60,6 +60,9 @@
       'font:700 clamp(15px,2vmin,40px)/1.35 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eef8ff;background:rgba(255,255,255,.1);border:1px solid rgba(160,215,255,.25)}' +
     '.fxm-banner b{display:block;font-size:1.25em;margin-bottom:.1em}' +
     '.fxm-banner.win{background:linear-gradient(180deg,rgba(255,201,74,.3),rgba(255,160,50,.16));border-color:rgba(255,201,74,.6);color:#ffe8b0}' +
+    /* a phone held sideways has no height for two stacked buttons: they sit side by side, the note under them */
+    '@media (orientation:landscape) and (max-height:480px){.fxm-box{flex-direction:row;flex-wrap:wrap;align-items:stretch;gap:10px;width:min(100%,620px)}' +
+      '.fxm-btn{flex:1 1 0;min-height:46px;padding:.5em .9em}.fxm-note{flex:1 0 100%}}' +
     '.fx-tour-on #goGift,.fx-tour-on #giftNote{display:none!important}';
   document.head.appendChild(css);
 

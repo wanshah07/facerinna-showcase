@@ -6,7 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 const {chromium}=pkg;
-const ROOT='/workspace/facerinna-showcase', PORT=8287, BASE='http://127.0.0.1:'+PORT;
+const ROOT=path.resolve(path.dirname(new URL(import.meta.url).pathname), '..'), PORT=8287, BASE='http://127.0.0.1:'+PORT;
 let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++; console.log((ok?'  PASS  ':'  FAIL  ')+l+(!ok&&x!==undefined?'  -> '+JSON.stringify(x).slice(0,300):'')); };
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.woff2':'font/woff2','.jpg':'image/jpeg'};
