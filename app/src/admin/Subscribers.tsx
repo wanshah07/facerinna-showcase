@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { Empty, Note, Spinner, fmtDate } from '../components/ui';
+import NewsBox from './News';
 
 interface Row { id: string; email: string; lang: string; source: string; agreed_at: string }
 
@@ -31,8 +32,9 @@ export default function Subscribers() {
   if (!rows) return <Spinner label="Loading subscribers" />;
   return (
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="subscribers">
-      <p className="text-sm text-ink-soft">People who left their e-mail in the Subscribe box on the main page and ticked the consent line. The box is switched on under Main page, Subscribe. Remove an address when its owner asks to stop.</p>
+      <p className="text-sm text-ink-soft">People who left their e-mail in the Subscribe box on the main page and ticked the consent line. The box is switched on under Main page, Subscribe. Each mail carries an unsubscribe link that takes the reader off the list; you can also remove an address here.</p>
       {err && <Note tone="error">{err}</Note>}
+      <NewsBox total={rows.length} />
       <div className="flex flex-wrap items-center gap-2">
         <input className="field !w-auto min-w-0 flex-1 !py-2" type="search" placeholder="Search e-mail" aria-label="Search subscribers" value={q} onChange={e => setQ(e.target.value)} />
         <span className="text-sm text-ink-soft">{shown.length} of {rows.length}</span>

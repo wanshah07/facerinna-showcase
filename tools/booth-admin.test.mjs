@@ -93,6 +93,8 @@ const UrlFetchApp = { fetch(url, opt) {
   const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
   if (!u) return reply(401, { msg: 'bad jwt' });
   if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: u.id, email: u.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
+  if (/rpc\/fx_news_due$/.test(url)) return u.news ? reply(200, u.news()) : reply(400, { message: 'Not found' });
+  if (/rpc\/fx_news_mark$/.test(url)) { (u.newsMarked = u.newsMarked || []).push(JSON.parse(opt.payload)); return reply(200, true); }
   if (/rpc\/fx_due_reminders$/.test(url)) return u.due ? reply(200, u.due()) : reply(400, { message: 'Not found' });
   if (/rpc\/fx_mark_reminded$/.test(url)) { (u.marked = u.marked || []).push(JSON.parse(opt.payload)); return reply(200, true); }
   if (/rpc\/fx_my_enrolments$/.test(url)) return reply(200, typeof u.enrol === 'function' ? u.enrol() : []);
@@ -549,6 +551,18 @@ console.log('\nsigning in from the portal');
     call({action:'study.stop', sb:'tok.public.x'});
     check('...asked again, nothing more is sent', mails.length===n0+1);
     check('...and someone not signed in to the portal sends nothing', call({action:'study.stop', sb:'tok.nobody.x'}).ok===false && mails.length===n0+1);
+  }
+  /* news to the subscribers */
+  {
+    const n0 = mails.length; const U = PORTAL['tok.admin.x'];
+    U.news = () => [{ subscriber_id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', email:'reader@fx-test.invalid', lang:'ms', unsub:'cccccccc-cccc-4ccc-8ccc-cccccccccccc', subject:'New serum\nlaunch', body:'Hello <b>all</b>\nSee you at the booth.' }];
+    const r1 = call({action:'news.send', sb:'tok.admin.x', news:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'});
+    const got = mails.slice(n0);
+    check('an admin sends the news: one mail per subscriber, the text kept as text, with their own unsubscribe link', r1.ok===true && r1.sent===1 && got.length===1 && got[0].to==='reader@fx-test.invalid' && got[0].subject==='New serum launch'
+      && /Hello &lt;b&gt;all&lt;\/b&gt;<br>See you/.test(got[0].htmlBody) && /unsubscribe\/\?k=cccccccc-cccc-4ccc-8ccc-cccccccccccc/.test(got[0].htmlBody) && /Berhenti melanggan/.test(got[0].htmlBody), got[0] && got[0].htmlBody);
+    check('...and the portal is told, so nobody gets it twice', (U.newsMarked||[]).length===1 && U.newsMarked[0].p_subscriber==='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+    check('someone who is not an admin sends nothing', call({action:'news.send', sb:'tok.public.x', news:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'}).ok===false && mails.length===n0+1);
+    check('a news id that is not one is refused before anything is asked', call({action:'news.send', sb:'tok.admin.x', news:'x'}).ok===false);
   }
   /* reminders of a visit that is due */
   {
