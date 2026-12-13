@@ -1,0 +1,63 @@
+import { supabase } from '../lib/supabase';
+import { INSTRUMENTS, visitName, visitDate } from '../lib/instruments';
+import type { Enrolment, Study } from '../lib/types';
+
+/* One participant's record on paper, for the study file or the sponsor: the visits with every form's total, the
+   list of photographs and results, and the participant's own feedback. Without their name and contact unless the
+   person printing ticks that in; the ticket number is what ties it back to them. It opens in a new tab ready to
+   print, where "Save as PDF" makes the file. Everything is written as text, never as markup. */
+export async function printPatient(e: Enrolment, study: Study | null, withName: boolean): Promise<void> {
+  const win = window.open('', '_blank');
+  if (!win) throw new Error('The browser blocked the new tab. Allow pop-ups for this site and try again.');
+  const [a, f, u] = await Promise.all([
+    supabase.from('fx_assessments').select('visit,instrument,rater,total,note,done_on').eq('enrolment_id', e.id),
+    supabase.from('fx_feedback').select('body,created_at').eq('enrolment_id', e.id).order('created_at'),
+    supabase.from('fx_uploads').select('kind,caption,note,created_at').eq('enrolment_id', e.id).order('created_at'),
+  ]);
+  const err = a.error || f.error || u.error; if (err) { win.close(); throw err; }
+  const marks = (a.data ?? []) as { visit: number; instrument: string; rater: string; total: number | null; note: string; done_on: string }[];
+  const notes = (f.data ?? []) as { body: string; created_at: string }[];
+  const files = (u.data ?? []) as { kind: string; caption: string; note: string; created_at: string }[];
+  const d = win.document; const day = (s: string | null | undefined) => s ? new Date(s.length === 10 ? s + 'T00:00:00' : s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, parent: HTMLElement = d.body) => { const n = d.createElement(tag); if (text !== undefined) n.textContent = text; parent.appendChild(n); return n; };
+  d.title = `${e.ticket} · ${study?.title ?? 'Case study'}`;
+  const st = d.createElement('style');
+  st.textContent = 'body{font:13px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0B2A55;margin:28px}h1{font-size:22px;margin:0}h2{font-size:15px;margin:22px 0 6px;border-bottom:1px solid #D6E2EE;padding-bottom:4px}' +
+    'table{border-collapse:collapse;width:100%}th,td{border:1px solid #D6E2EE;padding:5px 7px;text-align:left;vertical-align:top}th{background:#F4F8FC;font-size:12px}.m{color:#5A7391}.k{display:grid;grid-template-columns:150px 1fr;gap:2px 12px}' +
+    '@media print{body{margin:12mm}button{display:none}}';
+  d.head.appendChild(st);
+  el('p', 'FACERINNA case study record · confidential').className = 'm';
+  el('h1', e.ticket);
+  el('p', `${study?.title ?? ''}${study?.code ? ` (${study.code})` : ''}`);
+  const k = el('div'); k.className = 'k';
+  const pair = (a1: string, b: string) => { el('span', a1, k).className = 'm'; el('span', b || '-', k); };
+  if (withName) { pair('Name', e.full_name); pair('E-mail', e.email ?? ''); pair('Phone', e.phone ?? ''); }
+  pair('Status', e.status); pair('Joined', day(e.consented_at)); pair('Day 0', day(e.started_on ?? e.consented_at.slice(0, 10)));
+  pair('Born', String(e.birth_year ?? '')); pair('Gender', e.gender ?? ''); pair('Skin type', e.skin_type ?? ''); pair('Concerns', (e.concerns ?? []).join(', '));
+  pair('Show without name', e.consent_publish ? 'agreed' : 'not agreed');
+  if (e.withdrawn_at) pair('Withdrew', day(e.withdrawn_at));
+  if (study?.products) pair('Product', study.products);
+
+  el('h2', 'Visits and forms');
+  const visits = [...(study?.visits ?? [0])].sort((x, y) => x - y);
+  const forms = INSTRUMENTS.filter(i => (study?.instruments ?? []).includes(i.key));
+  const t = el('table'); const hr = el('tr', undefined, el('thead', undefined, t));
+  el('th', 'Form', hr); visits.forEach(v => el('th', `${visitName(v)}${visitDate(e.started_on ?? e.consented_at.slice(0, 10), v) ? ` (${day(visitDate(e.started_on ?? e.consented_at.slice(0, 10), v))})` : ''}`, hr));
+  const tb = el('tbody', undefined, t);
+  forms.forEach(fm => { const r = el('tr', undefined, tb); el('td', `${fm.title[0]} (${fm.rater === 'patient' ? 'participant' : 'assessor'})`, r);
+    visits.forEach(v => { const m = marks.find(x => x.instrument === fm.key && x.visit === v); el('td', m ? `${m.total ?? '-'}${m.note ? ` · ${m.note}` : ''}` : '', r); }); });
+  if (!forms.length) el('p', 'This study uses no graded forms.').className = 'm';
+
+  el('h2', 'Photographs and results');
+  if (!files.length) el('p', 'None added.').className = 'm';
+  else { const ul = el('ul'); files.forEach(x => el('li', `${day(x.created_at)} · ${x.kind}${x.caption ? ` · ${x.caption}` : ''}${x.note ? ` · ${x.note}` : ''}`, ul)); }
+  el('p', 'The photographs themselves are kept in the portal; this lists them.').className = 'm';
+
+  el('h2', 'Feedback from the participant');
+  if (!notes.length) el('p', 'None.').className = 'm';
+  else notes.forEach(n => { const p = el('p'); el('strong', day(n.created_at) + ': ', p); p.appendChild(d.createTextNode(n.body)); });
+
+  el('p', `Printed ${day(new Date().toISOString())} from the FACERINNA portal.`).className = 'm';
+  const b = el('button', 'Print or save as PDF'); b.addEventListener('click', () => win.print());
+  setTimeout(() => win.print(), 300);
+}

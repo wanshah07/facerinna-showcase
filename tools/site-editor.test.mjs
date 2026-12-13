@@ -47,7 +47,7 @@ let turnstileKey = '';
 let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
-const boothAsked = []; let formsDue = 0, dueList = [];
+const boothAsked = []; let formsDue = 0, dueList = []; let newsRows = [], newsSent = [];
 let asRole = 'admin', myVault = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
 let notJoined = false;
 let notes = [];
@@ -124,7 +124,9 @@ async function db(route) {
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
-  if (p === '/rest/v1/fx_items') return send(ITEMS);
+  if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); } return send(ITEMS); }
+  if (p === '/rest/v1/fx_news') { if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); newsRows.unshift({ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', created_at: '2026-12-13T00:00:00Z', ...b }); writes.push(['news', b]); return send(newsRows[0]); } return send(newsRows); }
+  if (p === '/rest/v1/fx_news_sent') return send(newsSent);
   if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin', avatar: 'preset:3' }]);
   if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: asRole, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z', vault: myVault };
     if (req.method() === 'PATCH') { writes.push(['member', JSON.parse(req.postData() || '{}')]); return send([]); }
@@ -159,7 +161,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
   await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : { ok: false, reason: 'unknown' }) }); });
-  await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind') return r.abort(); boothAsked.push(act); if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
+  await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
   return { c, p, errs };
@@ -837,6 +839,65 @@ console.log('\nwhat is waiting, results so far, visit reminders');
   chk('Send reminders asks the booth script and says how many went', boothAsked.includes('study.remind') && /1 reminder sent/.test(await a.p.textContent('[data-testid="reminders"]')) && /Nobody is due/.test(await a.p.textContent('[data-testid="reminders"]')));
   chk('no errors', a.errs.length === 0, a.errs[0]);
   await a.c.close(); marks = []; joinOn = false;
+}
+
+console.log('\ndue dates from the card, a participant on paper, news to subscribers, the staff side in BM');
+{
+  const w = await open('/portal/#/work/projects', { signedIn: true, init: () => { try { localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
+  await until(() => w.p.locator('[data-quick]').count().then(n => n > 0));
+  chk('each open project card has a due date box and nothing for a finished one', await w.p.locator('[data-quick]').count() === 2);
+  await w.p.fill('[data-quick] input[type="date"] >> nth=0', '2027-01-15');
+  await until(() => writes.some(x => x[0] === 'item' && x[2].ends_on === '2027-01-15'));
+  chk('...setting it there saves the due date without opening the form', writes.some(x => x[0] === 'item' && x[2].ends_on === '2027-01-15'));
+  chk('"No due date" lists the open work that has none', /No due date \(0\)/.test(await w.p.textContent('[data-testid="no-due"]')));
+  chk('"My work" is the filter for what is assigned to you', await w.p.locator('select[aria-label="Whose work"] option:has-text("My work")').count() === 1);
+  await w.c.close();
+
+  const bm = await open('/portal/#/work/projects', { signedIn: true, init: () => { try { localStorage.setItem('fx.portal.lang', 'ms'); localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
+  await until(() => bm.p.locator('[data-quick]').count().then(n => n > 0));
+  const page = await bm.p.textContent('main');
+  chk('in BM the project page speaks BM: title, filters, statuses, the card', /Projek/.test(page) && /Semua status/.test(page) && /Sedang berjalan/.test(page) && /Tarikh akhir/.test(page) && /Tiada tarikh akhir/.test(page), page.slice(0, 300));
+  chk('...and so does the menu', await bm.p.locator('nav a:has-text("Gambaran keseluruhan"), aside a:has-text("Gambaran keseluruhan")').count() >= 1);
+  await bm.p.evaluate(() => { location.hash = '#/admin/overview'; });
+  await until(() => bm.p.locator('[data-widget="heat"]').count().then(n => n > 0));
+  chk('...and the overview: its headings and figures', /Kalendar tarikh akhir/.test(await bm.p.textContent('[data-testid="overview"]')) && /Lewat tarikh akhir/.test(await bm.p.textContent('[data-testid="overview"]')));
+  await bm.c.close();
+
+  joinOn = true;
+  const a = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="patient-print"]').count().then(n => n > 0));
+  const [sheet] = await Promise.all([a.c.waitForEvent('page'), a.p.click('[data-testid="patient-print"] button')]);
+  await sheet.waitForLoadState().catch(() => {}); await until(() => sheet.evaluate(() => document.body.innerText.length > 50).catch(() => false));
+  const txt = await sheet.evaluate(() => document.body.innerText);
+  chk('Print or PDF opens the participant\'s record: ticket, visits with form totals, no name by default', /FX-TEST-0001/.test(txt) && /Visits and forms/.test(txt) && /Day 14/.test(txt) && !/Test Patient/.test(txt) && !/patient@test/.test(txt), txt.slice(0, 400));
+  await sheet.close();
+  await a.p.check('[data-testid="patient-print"] input[type="checkbox"]');
+  const [sheet2] = await Promise.all([a.c.waitForEvent('page'), a.p.click('[data-testid="patient-print"] button')]);
+  await until(() => sheet2.evaluate(() => document.body.innerText.length > 50).catch(() => false));
+  chk('...and with the name and contact only when that is ticked', /Test Patient/.test(await sheet2.evaluate(() => document.body.innerText)));
+  await sheet2.close(); await a.c.close(); joinOn = false;
+
+  boothAsked.length = 0;
+  const n = await open('/portal/#/admin/subscribers', { signedIn: true });
+  await until(() => n.p.locator('[data-testid="news"]').count().then(x => x > 0));
+  await n.p.fill('[data-testid="news"] input', 'Our new serum'); await n.p.fill('[data-testid="news"] textarea', 'Hello, the serum is here. See you at the booth.');
+  n.p.once('dialog', d => d.accept());
+  await n.p.click('[data-testid="news"] button.btn');
+  await until(() => n.p.textContent('[data-testid="news"]').then(t => /2 sent/.test(t)));
+  chk('Send news saves it and has the booth script send it, then says how many went', writes.some(x => x[0] === 'news' && x[1].subject === 'Our new serum') && boothAsked.includes('news.send') && /2 sent/.test(await n.p.textContent('[data-testid="news"]')));
+  chk('...and lists it with how many have had it', /sent to 2 of 2/.test(await n.p.textContent('[data-testid="news-sent"]')));
+  await n.c.close(); newsRows = []; newsSent = [];
+
+  const us = await open('/unsubscribe/?k=bad', {});
+  await sleep(400);
+  chk('the unsubscribe page refuses a link that is not complete, in both languages', await us.p.locator('#go').isDisabled() && /Pautan ini tidak lengkap/.test(await us.p.textContent('#said')));
+  let asked = null;
+  await us.c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/rest/v1/rpc/fx_unsubscribe', r => { asked = JSON.parse(r.request().postData() || '{}'); r.fulfill({ contentType: 'application/json', body: 'true' }); });
+  await us.p.goto(BASE + '/unsubscribe/?k=cccccccc-cccc-4ccc-8ccc-cccccccccccc'); await us.p.click('#go');
+  await until(() => us.p.textContent('#said').then(t => /Done/.test(t)));
+  chk('...and with a whole link, one press takes the address off the list', asked && asked.p_key === 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' && /Selesai/.test(await us.p.textContent('#said')), asked);
+  await us.c.close();
 }
 
 console.log('\nthe test reports page, opened from the portal');

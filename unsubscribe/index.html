@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="../icon-192.png">
+<title>FACERINNA · Unsubscribe</title>
+<style>
+  :root{--ink:#16293f;--ink2:#5b6b7f;--line:#e3e8ef;--bg:#f7f9fc;--card:#fff;--brand:#0A5480;--good:#16653c;--bad:#9f1239}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{background:var(--card);border-bottom:1px solid var(--line);padding:16px clamp(16px,4vw,40px)}
+  .brand{font-weight:900;letter-spacing:.26em;text-transform:uppercase;font-size:13px;color:var(--brand)}
+  main{max-width:34rem;margin:0 auto;padding:clamp(24px,6vw,56px) clamp(16px,4vw,32px)}
+  h1{font-size:clamp(24px,4vw,30px);line-height:1.25;margin:0 0 10px}
+  p{margin:0 0 12px}.ms{color:var(--ink2)}
+  .btn{display:inline-flex;border:0;cursor:pointer;background:var(--brand);color:#fff;font:700 15px/1 system-ui,sans-serif;padding:13px 22px;border-radius:999px;margin-top:6px}
+  .btn[disabled]{opacity:.5;cursor:default}
+  .said{margin-top:16px;font-weight:600;min-height:1.4em}.ok{color:var(--good)}.no{color:var(--bad)}
+  a{color:var(--brand)}
+</style>
+</head>
+<body>
+<header><div class="brand">FACERINNA</div></header>
+<main>
+  <h1>Stop FACERINNA news</h1>
+  <p>Press the button and this address is taken off our news list. You will get no more news from us.</p>
+  <p class="ms" lang="ms">Tekan butang ini dan alamat anda dikeluarkan daripada senarai berita kami. Anda tidak akan menerima berita lagi.</p>
+  <button type="button" class="btn" id="go">Unsubscribe · Berhenti melanggan</button>
+  <p class="said" id="said" role="status"></p>
+  <p><a href="../">my.facerinna.com</a></p>
+</main>
+<script>
+(function () {
+  var DB = 'https://hjnqcunyjfnpnunkiacw.supabase.co', KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';
+  var k = (new URLSearchParams(location.search).get('k') || '').toLowerCase();
+  var go = document.getElementById('go'), said = document.getElementById('said');
+  function say(t, ok) { said.textContent = t; said.className = 'said ' + (ok ? 'ok' : 'no'); }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(k)) {
+    go.disabled = true;
+    say('This link is not complete. Open the Unsubscribe link from the e-mail itself. / Pautan ini tidak lengkap.', false);
+    return;
+  }
+  go.addEventListener('click', function () {
+    go.disabled = true; say('One moment...', true);
+    fetch(DB + '/rest/v1/rpc/fx_unsubscribe', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_key: k }) })
+      .then(function (r) { if (!r.ok) throw new Error(String(r.status)); say('Done. This address will get no more FACERINNA news. / Selesai. Alamat ini tidak akan menerima berita FACERINNA lagi.', true); })
+      .catch(function () { go.disabled = false; say('That did not work. Check your connection and try again. / Tidak berjaya. Sila cuba lagi.', false); });
+  });
+})();
+</script>
+</body>
+</html>

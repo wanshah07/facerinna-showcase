@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
+import { useLang } from '../lib/i18n';
 import { remindOncePerDay } from '../lib/reminders';
 import { usePeople } from '../lib/people';
 import { AvatarGroup } from '../components/ui/avatar';
@@ -80,6 +81,7 @@ function Heat({ due, from }: { due: Record<string, number>; from: string }) {
     through the same rules as the screen behind it, so nobody is shown a count of something they cannot open. */
 export default function Overview() {
   const { isAdmin, can } = useAuth(); const people = usePeople();
+  const { lang } = useLang(); const tt = (en: string, ms: string) => lang === 'ms' ? ms : en;
   const [c, setC] = useState<Counts | null>(null);
   const [shown, setShown] = useState<Shown>(ALL_ON); const [cfg, setCfg] = useState<Shown | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here */
@@ -131,8 +133,8 @@ export default function Overview() {
   const isOpen = (x: WorkRow) => { const k = KINDS.find(q => q[0] === x.kind); return !k || (!k[3].includes(x.status) && !k[4].includes(x.status)); };
   const openRows = work.filter(isOpen);
   const late = openRows.filter(x => x.ends_on && x.ends_on < day).length;
-  const ring = [{ label: 'Open, on time', n: tot('open') - tot('overdue'), color: '#276AA5' }, { label: 'Past the due date', n: tot('overdue'), color: '#E11D48' },
-    { label: 'On hold or stopped', n: tot('stopped'), color: '#94A3B8' }, { label: 'Done', n: tot('done'), color: '#10B981' }];
+  const ring = [{ label: tt('Open, on time', 'Terbuka, tepat masa'), n: tot('open') - tot('overdue'), color: '#276AA5' }, { label: tt('Past the due date', 'Lewat tarikh akhir'), n: tot('overdue'), color: '#E11D48' },
+    { label: tt('On hold or stopped', 'Ditangguh atau dihentikan'), n: tot('stopped'), color: '#94A3B8' }, { label: tt('Done', 'Selesai'), n: tot('done'), color: '#10B981' }];
   const dueOn = openRows.reduce<Record<string, number>>((a, x) => { if (x.ends_on) a[x.ends_on] = (a[x.ends_on] ?? 0) + 1; return a; }, {});
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + i, 1)); const key = d.toISOString().slice(0, 7);
     return { key, label: d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }), n: openRows.filter(x => x.ends_on?.slice(0, 7) === key).length }; });
@@ -150,7 +152,7 @@ export default function Overview() {
   }
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0" data-testid="overview">
-      {isAdmin && <div className="flex justify-end"><button type="button" className="btn-ghost inline-flex items-center gap-1.5 !py-1.5 text-sm" onClick={() => { setErr(''); setCfg({ ...shown }); }} data-testid="dash-configure"><Settings2 className="h-4 w-4" aria-hidden />Configure dashboard</button></div>}
+      {isAdmin && <div className="flex justify-end"><button type="button" className="btn-ghost inline-flex items-center gap-1.5 !py-1.5 text-sm" onClick={() => { setErr(''); setCfg({ ...shown }); }} data-testid="dash-configure"><Settings2 className="h-4 w-4" aria-hidden />{tt('Configure dashboard', 'Tetapkan papan pemuka')}</button></div>}
       {cfg && <Dialog open onOpenChange={o => { if (!o) setCfg(null); }}><DialogContent>
         <DialogTitle className="text-lg font-semibold">Configure the dashboard</DialogTitle>
         <DialogDescription className="text-sm text-ink-soft">Tick what staff see on Overview. It applies to everyone. Nobody is shown a figure for something they cannot open.</DialogDescription>
@@ -167,55 +169,55 @@ export default function Overview() {
       {(c.stopping ?? 0) > 0 && <Note tone="warn"><span data-testid="stop-alert">{c.stopping} {c.stopping === 1 ? 'patient says they are' : 'patients say they are'} thinking of stopping a case study. Get in touch before they drop out.</span> <Link to="/admin/case-studies" className="font-semibold underline">Open Case studies</Link></Note>}
       </>}
 
-      {on('work') && <section data-widget="work"><h2 className="mb-2 font-semibold">Work</h2>
+      {on('work') && <section data-widget="work"><h2 className="mb-2 font-semibold">{tt('Work', 'Kerja')}</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={tot('open')} label="Open" to="/work/projects" /><Stat value={tot('overdue')} label="Past the due date" to="/work/projects" />
-          <Stat value={tot('stopped')} label="On hold or stopped" /><Stat value={tot('done')} label="Done" />
+          <Stat value={tot('open')} label={tt('Open', 'Terbuka')} to="/work/projects" /><Stat value={tot('overdue')} label={tt('Past the due date', 'Lewat tarikh akhir')} to="/work/projects" />
+          <Stat value={tot('stopped')} label={tt('On hold or stopped', 'Ditangguh atau dihentikan')} /><Stat value={tot('done')} label={tt('Done', 'Selesai')} />
         </div></section>}
 
-      {on('chart') && <section data-widget="chart"><h2 className="mb-2 font-semibold">Work by area</h2>
+      {on('chart') && <section data-widget="chart"><h2 className="mb-2 font-semibold">{tt('Work by area', 'Kerja mengikut bahagian')}</h2>
         <div className="card grid gap-3 p-4">
           {per.map(p => (
             <Link key={p.kind} to={p.to} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 rounded-lg text-sm hover:bg-page/60" aria-label={`${p.label}: ${p.open} open, ${p.done} done, ${p.stopped} stopped`}>
-              <span className="truncate font-semibold">{p.label}</span>
+              <span className="truncate font-semibold">{tt(p.label, ({ Projects: 'Projek', Events: 'Acara', Training: 'Latihan', 'Brand activation': 'Aktivasi jenama', Products: 'Produk' } as Record<string, string>)[p.label] ?? p.label)}</span>
               <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden>
                 <span className="bg-brand" style={{ width: `${(p.open / most) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(p.done / most) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(p.stopped / most) * 100}%` }} />
               </span>
               <span className="tabular-nums text-ink-soft">{p.total}</span>
             </Link>))}
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />Open</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />Done</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />On hold or stopped</span></p>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{tt('Open', 'Terbuka')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{tt('Done', 'Selesai')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />{tt('On hold or stopped', 'Ditangguh atau dihentikan')}</span></p>
         </div></section>}
 
       {(on('status') || on('heat')) && <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] [&>*]:min-w-0">
-        {on('status') && <section data-widget="status"><h2 className="mb-2 font-semibold">Status</h2>
+        {on('status') && <section data-widget="status"><h2 className="mb-2 font-semibold">{tt('Status', 'Status')}</h2>
           <div className="card flex flex-wrap items-center gap-4 p-4">
             <Ring parts={ring} />
-            <ul className="grid gap-1 text-sm">{ring.map(p => <li key={p.label} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /><span className="text-ink-soft">{p.label}</span><b className="tabular-nums">{p.n}</b></li>)}</ul>
+            <ul className="grid gap-1 text-sm">{ring.map(p => <li key={p.label} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /><span className="text-ink-soft">{tt(p.label, ({ Projects: 'Projek', Events: 'Acara', Training: 'Latihan', 'Brand activation': 'Aktivasi jenama', Products: 'Produk' } as Record<string, string>)[p.label] ?? p.label)}</span><b className="tabular-nums">{p.n}</b></li>)}</ul>
           </div></section>}
-        {on('heat') && <section data-widget="heat"><h2 className="mb-2 font-semibold">Due dates calendar</h2>
+        {on('heat') && <section data-widget="heat"><h2 className="mb-2 font-semibold">{tt('Due dates calendar', 'Kalendar tarikh akhir')}</h2>
           <div className="card overflow-x-auto p-4"><Heat due={dueOn} from={day} />
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft"><span>Open work due each day, for sixteen weeks from this one.</span>
-              <span className="inline-flex items-center gap-1">Fewer{[0.12, 0.35, 0.6, 0.9].map(o => <i key={o} className="h-2.5 w-2.5 rounded-[3px] bg-brand" style={{ opacity: o }} />)}More</span>
-              {late > 0 && <span className="font-semibold text-rose-700">{late} already past the due date</span>}</p></div></section>}
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft"><span>{tt('Open work due each day, for sixteen weeks from this one.', 'Kerja terbuka yang perlu disiapkan setiap hari, untuk enam belas minggu dari minggu ini.')}</span>
+              <span className="inline-flex items-center gap-1">{tt('Fewer', 'Kurang')}{[0.12, 0.35, 0.6, 0.9].map(o => <i key={o} className="h-2.5 w-2.5 rounded-[3px] bg-brand" style={{ opacity: o }} />)}{tt('More', 'Lebih')}</span>
+              {late > 0 && <span className="font-semibold text-rose-700">{late} {tt('already past the due date', 'sudah lewat tarikh akhir')}</span>}</p></div></section>}
       </div>}
 
       {(on('months') || on('workload')) && <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-        {on('months') && <section data-widget="months"><h2 className="mb-2 font-semibold">Due by month</h2>
+        {on('months') && <section data-widget="months"><h2 className="mb-2 font-semibold">{tt('Due by month', 'Tarikh akhir mengikut bulan')}</h2>
           <div className="card p-4"><div className="flex h-36 items-end gap-2" role="img" aria-label={`Open work due by month: ${months.map(m => `${m.label} ${m.n}`).join(', ')}`}>
             {months.map(m => <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1"><span className="text-xs tabular-nums text-ink-soft">{m.n}</span>
               <span className="flex w-full flex-1 items-end"><span data-bar={m.n} className="block w-full rounded-t-md bg-brand" style={{ height: `${Math.max(3, (m.n / monthMost) * 100)}%`, opacity: m.n ? 0.85 : 0.2 }} /></span><span className="truncate text-xs text-ink-soft">{m.label}</span></div>)}
           </div></div></section>}
-        {on('workload') && <section data-widget="workload"><h2 className="mb-2 font-semibold">Workload</h2>
-          <div className="card grid gap-2 p-4">{load.length === 0 ? <p className="text-sm text-ink-soft">No open work is assigned to anyone yet.</p> : load.map(l => (
+        {on('workload') && <section data-widget="workload"><h2 className="mb-2 font-semibold">{tt('Workload', 'Beban kerja')}</h2>
+          <div className="card grid gap-2 p-4">{load.length === 0 ? <p className="text-sm text-ink-soft">{tt('No open work is assigned to anyone yet.', 'Belum ada kerja terbuka yang diberikan kepada sesiapa.')}</p> : load.map(l => (
             <div key={l.id} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm"><span className="truncate font-semibold">{people[l.id]?.name ?? 'Former staff'}</span>
               <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden><span className="bg-brand" style={{ width: `${((l.n - l.late) / loadMost) * 100}%` }} /><span className="bg-rose-500" style={{ width: `${(l.late / loadMost) * 100}%` }} /></span>
               <span className="tabular-nums text-ink-soft">{l.n}</span></div>))}
-            {load.length > 0 && <p className="flex flex-wrap gap-x-4 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />Open</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />Past the due date</span></p>}
+            {load.length > 0 && <p className="flex flex-wrap gap-x-4 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{tt('Open', 'Terbuka')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />{tt('Past the due date', 'Lewat tarikh akhir')}</span></p>}
           </div></section>}
       </div>}
 
-      {on('active') && <section data-widget="active"><h2 className="mb-2 font-semibold">Active projects</h2>
-        {active.length === 0 ? <p className="card p-4 text-sm text-ink-soft">No open projects.</p> : (
+      {on('active') && <section data-widget="active"><h2 className="mb-2 font-semibold">{tt('Active projects', 'Projek aktif')}</h2>
+        {active.length === 0 ? <p className="card p-4 text-sm text-ink-soft">{tt('No open projects.', 'Tiada projek terbuka.')}</p> : (
           <ul className="card divide-y divide-line/70">{active.map(x => (
             <li key={x.id}><Link to="/work/projects" className="flex items-center gap-3 p-3 hover:bg-page/60">
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{x.title}</span>
@@ -224,28 +226,28 @@ export default function Overview() {
             </Link></li>))}</ul>)}
       </section>}
 
-      {on('people') && c.members && <section data-widget="people"><h2 className="mb-2 font-semibold">People</h2>
+      {on('people') && c.members && <section data-widget="people"><h2 className="mb-2 font-semibold">{tt('People', 'Orang')}</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={c.members.admin ?? 0} label="Admins" to="/admin/members" /><Stat value={c.members.staff ?? 0} label="FACERINNA staff" to="/admin/members" />
-          <Stat value={c.members.public ?? 0} label="Public users" to="/admin/members" /><Stat value={c.invites ?? 0} label="Invites waiting" to="/admin/members" />
+          <Stat value={c.members.admin ?? 0} label={tt('Admins', 'Admin')} to="/admin/members" /><Stat value={c.members.staff ?? 0} label={tt('FACERINNA staff', 'Kakitangan FACERINNA')} to="/admin/members" />
+          <Stat value={c.members.public ?? 0} label={tt('Public users', 'Pengguna awam')} to="/admin/members" /><Stat value={c.invites ?? 0} label={tt('Invites waiting', 'Jemputan menunggu')} to="/admin/members" />
         </div></section>}
 
-      {on('studies') && c.studies && c.tickets && <section data-widget="studies"><h2 className="mb-2 font-semibold">Case studies</h2>
+      {on('studies') && c.studies && c.tickets && <section data-widget="studies"><h2 className="mb-2 font-semibold">{tt('Case studies', 'Kajian kes')}</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={c.studies.open ?? 0} label="Open to patients" to="/admin/case-studies" /><Stat value={c.studies.draft ?? 0} label="Drafts" to="/admin/case-studies" />
-          <Stat value={sum(c.tickets)} label="Tickets issued" to="/admin/case-studies" /><Stat value={c.tickets.withdrawn ?? 0} label="Withdrawn" to="/admin/case-studies" />
+          <Stat value={c.studies.open ?? 0} label={tt('Open to patients', 'Dibuka kepada pesakit')} to="/admin/case-studies" /><Stat value={c.studies.draft ?? 0} label={tt('Drafts', 'Draf')} to="/admin/case-studies" />
+          <Stat value={sum(c.tickets)} label={tt('Tickets issued', 'Tiket dikeluarkan')} to="/admin/case-studies" /><Stat value={c.tickets.withdrawn ?? 0} label={tt('Withdrawn', 'Menarik diri')} to="/admin/case-studies" />
         </div>
         {sum(c.tickets) > 0 && <div className="card mt-3 flex flex-wrap gap-2 p-4">{ENROL_STATUSES.map(s => <span key={s} className="inline-flex items-center gap-1.5 text-sm"><Badge tone={STATUS_TONE[s]}>{s}</Badge><b>{c.tickets![s] ?? 0}</b></span>)}</div>}
       </section>}
 
-      {on('activity') && isAdmin && (c.acts ?? []).length > 0 && <section data-widget="activity"><h2 className="mb-2 font-semibold">Recent activity</h2>
+      {on('activity') && isAdmin && (c.acts ?? []).length > 0 && <section data-widget="activity"><h2 className="mb-2 font-semibold">{tt('Recent activity', 'Aktiviti terkini')}</h2>
         <ul className="card divide-y divide-line/70">{c.acts!.map(r => (
           <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 p-3 text-sm"><span>{ACT[r.action] ?? r.action}<span className="text-ink-soft">{r.actor && people[r.actor] ? ` · ${people[r.actor].name}` : ''}</span></span>
             <span className="text-xs text-ink-soft">{new Date(r.at).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></li>))}</ul>
         <Link to="/admin/activity" className="mt-2 inline-block text-sm font-semibold text-brand-deep hover:underline">All activity</Link>
       </section>}
 
-      {on('booth') && <section data-widget="booth"><h2 className="mb-2 font-semibold">Booth and site controls</h2>
+      {on('booth') && <section data-widget="booth"><h2 className="mb-2 font-semibold">{tt('Booth and site controls', 'Kawalan booth dan laman')}</h2>
         <Link to="/admin/booth" className="card flex items-start justify-between gap-3 p-4 transition hover:border-brand" data-testid="booth-link">
           <span><span className="block font-semibold">Booth controls</span><span className="block text-sm text-ink-soft">Games and gifts, sections of the main page, QR codes and posters, tournament, visitors. Opens here with your portal sign-in, no second log in.</span></span>
           <SlidersHorizontal className="mt-1 h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
