@@ -10,6 +10,7 @@ import Flowchart, { type FlowEdge, type FlowStep } from '@/components/ui/flowcha
 import { usePeople, useOnline } from '../lib/people';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
+import { useLang } from '../lib/i18n';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
 
 export type Kind = 'project' | 'event' | 'training' | 'activation' | 'product';
@@ -53,6 +54,22 @@ const CONFIG: Record<Kind, Config> = {
   product: { title: 'Products', one: 'product', intro: 'Each product range with its images and reference files.', statuses: ['Active', 'Coming', 'Discontinued'], done: [], stopped: ['Discontinued'], categoryLabel: 'Range', ownerLabel: 'Person in charge', dates: 'none', place: false },
 };
 const TONE: Record<string, Tone> = { Idea: 'slate', Planning: 'blue', 'In progress': 'amber', Review: 'purple', Done: 'green', 'On hold': 'slate', Cancelled: 'red', Planned: 'blue', Confirmed: 'purple', Ongoing: 'amber', Draft: 'slate', Final: 'green', Archived: 'slate', Active: 'green', Coming: 'blue', Discontinued: 'red' };
+
+/* Bahasa Malaysia for the staff pages. The statuses are kept in English in the records; only their names are shown in BM. */
+const MS: Record<string, string> = {
+  Projects: 'Projek', Events: 'Acara', 'Training and slides': 'Latihan dan slaid', 'Brand activation': 'Aktivasi jenama', Products: 'Produk',
+  project: 'projek', event: 'acara', entry: 'entri', product: 'produk',
+  Idea: 'Idea', Planning: 'Perancangan', 'In progress': 'Sedang berjalan', Review: 'Semakan', Done: 'Selesai', 'On hold': 'Ditangguh', Cancelled: 'Dibatalkan',
+  Planned: 'Dirancang', Confirmed: 'Disahkan', Ongoing: 'Sedang berlangsung', Draft: 'Draf', Final: 'Muktamad', Archived: 'Diarkib', Active: 'Aktif', Coming: 'Akan datang', Discontinued: 'Dihentikan',
+  Open: 'Terbuka', Overdue: 'Lewat', Pending: 'Belum selesai', All: 'Semua',
+  'In progress or not yet started': 'Sedang berjalan atau belum bermula', 'Past the due date': 'Lewat tarikh akhir', 'Waiting on something': 'Menunggu sesuatu', 'Completed projects': 'Projek selesai',
+  'Not yet held': 'Belum diadakan', 'Not marked done': 'Belum ditanda selesai', Completed: 'Selesai', 'Every entry': 'Setiap entri',
+  'Any staff member can add a project, move it along, attach files and discuss it here.': 'Mana-mana kakitangan boleh menambah projek, menggerakkannya, melampirkan fail dan membincangkannya di sini.',
+  'Every event, past and coming, with its files.': 'Setiap acara, yang lalu dan akan datang, bersama failnya.',
+  'Slides and training material in one place.': 'Slaid dan bahan latihan di satu tempat.',
+  'CME and public events, clinic activation and the other brand activation work.': 'Acara CME dan awam, aktivasi klinik dan kerja aktivasi jenama yang lain.',
+  'Each product range with its images and reference files.': 'Setiap rangkaian produk bersama imej dan fail rujukan.',
+};
 const today = () => new Date().toISOString().slice(0, 10);
 const day = (d: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const when = (i: Item) => [i.starts_on && i.ends_on && i.ends_on !== i.starts_on ? `${day(i.starts_on)} to ${day(i.ends_on)}` : day(i.starts_on) || day(i.ends_on), i.when_note].filter(Boolean).join(' · ');
@@ -60,10 +77,18 @@ const MAX_FILE = 20 * 1024 * 1024;
 
 export default function Work({ kind }: { kind: Kind }) {
   const cfg = CONFIG[kind]; const { isStaff, isAdmin, session } = useAuth();
+  const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : en; const tt = (en: string, bm: string) => ms ? bm : en;
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Item | null>(null); const [edit, setEdit] = useState<Item | 'new' | null>(null);
-  const dir = useDirectory(); const me = session?.user.id ?? ''; const [who, setWho] = useState<'' | 'to' | 'by'>('');
+  const dir = useDirectory(); const me = session?.user.id ?? ''; const [who, setWho] = useState<'' | 'to' | 'by'>(''); const [undated, setUndated] = useState(false);
+  const [quickErr, setQuickErr] = useState('');
+  /* a due date or a person, set from the card itself without opening the form */
+  async function quick(r: Item, patch: Partial<Item>) {
+    setQuickErr('');
+    const { error } = await supabase.from('fx_items').update(patch).eq('id', r.id);
+    if (error) setQuickErr(message(error)); else load();
+  }
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_items').select('*').eq('kind', kind).order('starts_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
@@ -82,7 +107,8 @@ export default function Work({ kind }: { kind: Kind }) {
   const cats = useMemo(() => [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
     && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
-    && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category, names(r.assignees, dir)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat, who, me, dir]);
+    && (!undated || (!r.ends_on && !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status)))
+    && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category, names(r.assignees, dir)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat, who, me, dir, undated, cfg]);
   if (!isStaff) return <Navigate to="/" replace />;
 
   const pending = (r: Item) => !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status);
@@ -95,13 +121,14 @@ export default function Work({ kind }: { kind: Kind }) {
       : null;
 
   return (
-    <Page title={cfg.title} eyebrow="Work" wide aside={<button type="button" className="btn !py-2" onClick={() => setEdit('new')}><Plus className="h-4 w-4" aria-hidden />Add {cfg.one}</button>}>
-      <p className="-mt-2 mb-4 text-sm text-ink-soft">{cfg.intro}</p>
+    <Page title={L(cfg.title)} eyebrow={tt('Work', 'Kerja')} wide aside={<button type="button" className="btn !py-2" onClick={() => setEdit('new')}><Plus className="h-4 w-4" aria-hidden />{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</button>}>
+      <p className="-mt-2 mb-4 text-sm text-ink-soft">{L(cfg.intro)}</p>
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
-      {!rows && !err && <Spinner label="Loading" />}
+      {quickErr && <div className="mb-3"><Note tone="error">{quickErr}</Note></div>}
+      {!rows && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
       {rows && <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {tiles && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {tiles.map(([label, n, note]) => <div key={label} className="card p-4" data-tile={label}><div className={`text-2xl font-bold ${label === 'Overdue' && n ? 'text-rose-600' : ''}`}>{n}</div><div className="text-sm font-semibold">{label}</div><div className="text-xs text-ink-mute">{note}</div></div>)}
+          {tiles.map(([label, n, note]) => <div key={label} className="card p-4" data-tile={label}><div className={`text-2xl font-bold ${label === 'Overdue' && n ? 'text-rose-600' : ''}`}>{n}</div><div className="text-sm font-semibold">{L(label)}</div><div className="text-xs text-ink-mute">{L(note)}</div></div>)}
         </div>}
         {cfg.flow && view !== 'flow' && <div className="card overflow-x-auto p-4" data-testid="flow">
           <h2 className="mb-3 text-sm font-semibold">The flow: where each project stands. Click a step to list its projects.</h2>
@@ -118,16 +145,17 @@ export default function Work({ kind }: { kind: Kind }) {
           </ol>
         </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[200px] flex-1"><span className="sr-only">Search</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
-          <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">Every status</option>{cfg.statuses.map(s => <option key={s}>{s}</option>)}</select>
-          {kind === 'project' && <select className="field !w-auto !py-2" aria-label="Whose work" value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">Everyone's</option><option value="to">Assigned to me</option><option value="by">Assigned by me</option></select>}
+          <label className="relative min-w-[200px] flex-1"><span className="sr-only">{tt('Search', 'Cari')}</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} /></label>
+          <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
+          {kind === 'project' && <select className="field !w-auto !py-2" aria-label="Whose work" value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
+          {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !r.ends_on).length})</button>}
           {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">Every {cfg.categoryLabel.toLowerCase()}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
-          <span className="text-sm text-ink-mute">{shown.length} of {all.length}</span>
+          <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {all.length}</span>
           <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label="Show as" data-testid="view-toggle">
             {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table'], ...(cfg.dates !== 'none' ? [['timeline', GanttChart, 'Timeline'] as const] : []), ...(cfg.flow ? [['flow', Workflow, 'Flow'] as const] : [])] as const).map(([v, Icon, label]) => (
               <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view={v}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}>
-                <Icon className="h-4 w-4" aria-hidden />{label}
+                <Icon className="h-4 w-4" aria-hidden />{({ Cards: tt('Cards', 'Kad'), Table: tt('Table', 'Jadual'), Timeline: tt('Timeline', 'Garis masa'), Flow: tt('Flow', 'Aliran') } as Record<string, string>)[label] ?? label}
               </button>
             ))}
           </div>
@@ -142,7 +170,7 @@ export default function Work({ kind }: { kind: Kind }) {
           const edges: FlowEdge[] = [...main.slice(1).map((x, i) => ({ from: main[i], to: x })), ...cfg.stopped.map((x, i) => ({ from: main[Math.min(main.length - 2, 1 + i)], to: x, label: x.toLowerCase() }))];
           return <div><p className="mb-2 text-sm text-ink-soft">The flow of a {cfg.one}. Press a step to list what stands there.</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
         })()}
-        {shown.length === 0 ? <Empty>{all.length ? 'Nothing matches.' : `Nothing here yet. Use "Add ${cfg.one}".`}</Empty> : view === 'timeline' ? (
+        {shown.length === 0 ? <Empty>{all.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`Nothing here yet. Use "Add ${cfg.one}".`, `Belum ada apa-apa. Gunakan "Tambah ${L(cfg.one)}".`)}</Empty> : view === 'timeline' ? (
           <ProjectTimeline today={today()} title={`${cfg.title} timeline`} description="From start to due date. A dashed bar has no due date yet. Press a bar to open it." onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
             items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
               return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, cfg), status: r.status, accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
@@ -157,17 +185,22 @@ export default function Work({ kind }: { kind: Kind }) {
                     className="card flex h-full w-full flex-col gap-2 p-4 text-left transition hover:border-brand focus:border-brand focus:outline-none">
                     <div className="flex items-start justify-between gap-2">
                       <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
-                      {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{r.status}</Badge>}
+                      {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge>}
                     </div>
                     {r.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{r.category}</span>}
                     {r.summary && <p className="line-clamp-3 text-sm text-ink-soft">{r.summary}</p>}
                     <dl className="mt-auto grid gap-1 text-sm">
-                      {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? 'Due' : 'Date'}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && ' (overdue)'}</dd></div>}
-                      {cfg.place && r.place && <div className="flex gap-2"><dt className="text-ink-mute">Place</dt><dd className="min-w-0 truncate text-ink-soft">{r.place}</dd></div>}
-                      {who && <div className="flex items-center gap-2"><dt className="text-ink-mute">{kind === 'project' ? 'Assigned to' : cfg.ownerLabel}</dt><dd className="flex min-w-0 items-center gap-1.5 text-ink-soft">{kind === 'project' && <Faces ids={r.assignees} size={22} />}<span className="min-w-0 truncate">{who}</span></dd></div>}
+                      {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && tt(' (overdue)', ' (lewat)')}</dd></div>}
+                      {cfg.place && r.place && <div className="flex gap-2"><dt className="text-ink-mute">{tt('Place', 'Tempat')}</dt><dd className="min-w-0 truncate text-ink-soft">{r.place}</dd></div>}
+                      {who && <div className="flex items-center gap-2"><dt className="text-ink-mute">{kind === 'project' ? tt('Assigned to', 'Diberikan kepada') : cfg.ownerLabel}</dt><dd className="flex min-w-0 items-center gap-1.5 text-ink-soft">{kind === 'project' && <Faces ids={r.assignees} size={22} />}<span className="min-w-0 truncate">{who}</span></dd></div>}
                       {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} link{r.links.length > 1 ? 's' : ''}</div>}
                     </dl>
                   </button>
+                  {cfg.dates !== 'none' && pending(r) && <div className="-mt-2 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-line bg-page/60 px-4 pb-2.5 pt-4 text-sm" data-quick={r.title}>
+                    <label className="inline-flex items-center gap-1.5 text-ink-soft">{cfg.dates === 'due' || kind === 'project' ? tt('Due', 'Tarikh akhir') : tt('Ends', 'Tamat')}
+                      <input type="date" className="field !w-auto !py-1 text-sm" value={r.ends_on ?? ''} aria-label={`Due date of ${r.title}`} onChange={ev => void quick(r, { ends_on: ev.target.value || null })} /></label>
+                    {kind === 'project' && !r.assignees.includes(me) && me && <button type="button" className="ml-auto font-semibold text-brand-deep hover:underline" onClick={() => void quick(r, { assignees: [...r.assignees, me] })}>{tt('Take it', 'Saya ambil')}</button>}
+                  </div>}
                 </li>
               );
             })}
@@ -189,7 +222,7 @@ export default function Work({ kind }: { kind: Kind }) {
                   {kind === 'project'
                     ? <><td className="max-w-[240px] px-3 py-2.5 text-ink-soft" data-assignees><span className="flex items-center gap-2"><Faces ids={r.assignees} /><span className="line-clamp-2 min-w-0">{r.assignees.length ? names(r.assignees, dir) : '-'}</span></span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir) : '-'}</td></>
                     : <td className="px-3 py-2.5 text-ink-soft">{r.owner_name || '-'}</td>}
-                  <td className="px-3 py-2.5">{r.status ? <Badge tone={TONE[r.status] ?? 'slate'}>{r.status}</Badge> : '-'}</td>
+                  <td className="px-3 py-2.5">{r.status ? <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge> : '-'}</td>
                 </tr>))}</tbody>
             </table>
           </div>)}

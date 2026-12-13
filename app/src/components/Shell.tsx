@@ -34,29 +34,29 @@ interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; gro
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
-  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy();
+  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms';
   return [
     { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
     /* a case study is by invitation: someone not invited to one is not shown the section at all */
     { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited },
     { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited },
     /* the test reports: staff and admins, and anyone an admin has allowed */
-    { to: '/reports', label: lang === 'ms' ? 'Laporan ujian' : 'Test reports', icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
-    { to: '/work/projects', label: 'Projects', icon: FolderKanban, group: 'work', show: isStaff },
-    { to: '/work/events', label: 'Events', icon: CalendarDays, group: 'work', show: isStaff },
-    { to: '/work/training', label: 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff },
-    { to: '/work/activation', label: 'Brand activation', icon: Megaphone, group: 'work', show: isStaff },
-    { to: '/work/products', label: 'Products', icon: Package, group: 'work', show: isStaff },
-    { to: '/admin/overview', label: 'Overview', icon: LayoutDashboard, group: 'admin', show: isStaff },
-    { to: '/admin/case-studies', label: 'Case studies', icon: ClipboardList, group: 'admin', show: can('case_studies') },
-    { to: '/admin/members', label: 'Members', icon: Users, group: 'admin', show: isAdmin },
-    { to: '/admin/content', label: 'Content', icon: FileText, group: 'admin', show: can('content') },
-    { to: '/admin/site', label: 'Main page', icon: PanelsTopLeft, group: 'admin', show: can('content') },
-    { to: '/admin/booth', label: 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff && hasBooth },
+    { to: '/reports', label: ms ? 'Laporan ujian' : 'Test reports', icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
+    { to: '/work/projects', label: ms ? 'Projek' : 'Projects', icon: FolderKanban, group: 'work', show: isStaff },
+    { to: '/work/events', label: ms ? 'Acara' : 'Events', icon: CalendarDays, group: 'work', show: isStaff },
+    { to: '/work/training', label: ms ? 'Latihan dan slaid' : 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff },
+    { to: '/work/activation', label: ms ? 'Aktivasi jenama' : 'Brand activation', icon: Megaphone, group: 'work', show: isStaff },
+    { to: '/work/products', label: ms ? 'Produk' : 'Products', icon: Package, group: 'work', show: isStaff },
+    { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : 'Overview', icon: LayoutDashboard, group: 'admin', show: isStaff },
+    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: 'admin', show: can('case_studies') },
+    { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin },
+    { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: 'admin', show: can('content') },
+    { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: 'admin', show: can('content') },
+    { to: '/admin/booth', label: ms ? 'Kawalan booth' : 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
     { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
-    { to: '/admin/subscribers', label: 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
-    { to: '/admin/activity', label: 'Activity', icon: Activity, group: 'admin', show: isAdmin },
+    { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
+    { to: '/admin/activity', label: ms ? 'Aktiviti' : 'Activity', icon: Activity, group: 'admin', show: isAdmin },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
