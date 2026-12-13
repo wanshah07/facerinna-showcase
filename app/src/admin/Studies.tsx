@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import StudyResults, { Reminders } from './StudyResults';
-import { Download, Plus, X } from 'lucide-react';
+import { printPatient } from './patientSheet';
+import { Download, Plus, X, Printer } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
@@ -74,6 +75,8 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
   const [status, setStatus] = useState<EnrolStatus>(e.status); const [note, setNote] = useState(e.staff_note);
   const [day0, setDay0] = useState(e.started_on ?? ''); const [stop, setStop] = useState(e.stop_intent_at);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
+  const [withName, setWithName] = useState(false);
+  async function print() { setErr(''); try { await printPatient(e, study, withName); } catch (x) { setErr(message(x)); } }
   async function save() {
     if (status === 'withdrawn' && e.status !== 'withdrawn' && !confirm('Record that this patient withdrew? It cannot be undone: they would have to join again themselves.')) return;
     setBusy(true); setErr('');
@@ -122,7 +125,9 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
         </div>
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">This patient withdrew their consent. Their data must not be used for the study any more.</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
-        <div className="mt-4 flex gap-2"><button type="button" className="btn" disabled={busy} onClick={save}>Save</button><button type="button" className="btn-ghost" onClick={onClose}>Close</button></div>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy} onClick={save}>Save</button><button type="button" className="btn-ghost" onClick={onClose}>Close</button>
+          <span className="ml-auto inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />Include name and contact</label>
+            <button type="button" className="btn-ghost" onClick={print}><Printer className="h-4 w-4" aria-hidden />Print or PDF</button></span></div>
       </div>
     </div>
   );

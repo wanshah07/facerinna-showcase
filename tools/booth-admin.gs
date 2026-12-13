@@ -690,6 +690,46 @@ function studyRemind_(b) {
   return json_({ ok: true, sent: sent, left: left });
 }
 
+/* Body: {action:'news.send', sb: <an admin's portal sign-in>, news: <id>}
+   Sends one piece of news, written by an admin in the portal, to the subscribers who have not had it yet. The
+   portal says who (fx_news_due, admins only) and is told of each mail sent (fx_news_mark), so pressing Send again
+   carries on where the day's mail allowance stopped and never sends anyone the same news twice. The text is the
+   admin's, sent as plain text; every mail carries its reader's own unsubscribe link.
+   Back: {ok:true, sent:n, left:true|false} */
+var UNSUB_URL = 'https://my.facerinna.com/unsubscribe/';
+function newsSend_(b) {
+  var sb = String((b && b.sb) || ''), news = String((b && b.news) || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  if (!/^[0-9a-f-]{36}$/.test(news)) return json_({ ok: false, error: 'no such news' });
+  var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
+  var ask = function (fn, body) {
+    return UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body || {}), headers: head, muteHttpExceptions: true });
+  };
+  var r = ask('fx_news_due', { p_news: news });
+  if (r.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
+  var rows; try { rows = JSON.parse(r.getContentText() || '[]'); } catch (e) { rows = []; }
+  if (!Array.isArray(rows)) rows = [];
+  var esc = function (t) { return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
+  var sent = 0, stopped = false;
+  for (var i = 0; i < rows.length; i++) {
+    var x = rows[i], to = email_(x && x.email), key = String((x && x.unsub) || '');
+    if (!to || !/^[0-9a-f-]{36}$/.test(key) || !/^[0-9a-f-]{36}$/.test(String(x.subscriber_id || ''))) continue;
+    var quota = 0; try { quota = MailApp.getRemainingDailyQuota(); } catch (e2) {}
+    if (quota < 10) { stopped = true; break; }
+    var ms = x.lang === 'ms';
+    var link = UNSUB_URL + '?k=' + key;
+    try {
+      MailApp.sendEmail({ to: to, name: 'FACERINNA Malaysia', subject: String(x.subject || '').replace(/[\r\n]+/g, ' ').slice(0, 150),
+        htmlBody: '<div style="font:15px/1.6 Arial,sans-serif;color:#0B2A55">' + esc(x.body).replace(/\r?\n/g, '<br>') + '</div>' +
+          '<p style="margin-top:28px;color:#667;font-size:12px">' + (ms ? 'Anda menerima e-mel ini kerana anda melanggan berita FACERINNA di my.facerinna.com. ' : 'You receive this because you subscribed to FACERINNA news at my.facerinna.com. ') +
+          '<a href="' + link + '">' + (ms ? 'Berhenti melanggan' : 'Unsubscribe') + '</a></p>' });
+    } catch (e3) { continue; }
+    ask('fx_news_mark', { p_news: news, p_subscriber: x.subscriber_id });
+    sent++;
+  }
+  return json_({ ok: true, sent: sent, left: stopped || rows.length >= 80 });
+}
+
 /* Ask for a link. The answer is the same whether or not the address is an
    admin -- otherwise this is a free way to list who is. */
 function login_(b) {
@@ -2568,6 +2608,7 @@ function doPost(e) {
     if (action === 'portal')  return portal_(b);
     if (action === 'study.stop') return studyStop_(b);
     if (action === 'study.remind') return studyRemind_(b);
+    if (action === 'news.send') return newsSend_(b);
     if (action === 'whoami')  return whoami_(b);
     if (action === 'logout')  return logout_(b);
     if (action === 'code')    return codeRequest_(b);
