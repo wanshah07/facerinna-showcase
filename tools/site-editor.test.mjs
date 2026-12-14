@@ -51,6 +51,8 @@ const boothAsked = []; let formsDue = 0, dueList = []; let newsRows = [], newsSe
 let asRole = 'admin', myVault = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
+/* brand activation records, for the segment pages: null until a test fills them */
+let segItems = null;
 function vaultEdit(q) {
   if (editSays) return editSays;
   if (q.sb !== SESSION.access_token) return { ok: false, reason: 'noaccess' };
@@ -136,7 +138,7 @@ async function db(route) {
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
-  if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); } return send(ITEMS); }
+  if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); } return send(segItems ? ITEMS.concat(segItems) : ITEMS); }
   if (p === '/rest/v1/fx_news') { if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); newsRows.unshift({ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', created_at: '2026-12-13T00:00:00Z', ...b }); writes.push(['news', b]); return send(newsRows[0]); } return send(newsRows); }
   if (p === '/rest/v1/fx_news_sent') return send(newsSent);
   if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin', avatar: 'preset:3' }]);
@@ -928,6 +930,27 @@ console.log('\nsegments, team, search, and what staff see');
   await until(() => g.p.locator('[data-testid="team"] li, [role="status"]').count().then(n => n > 0));
   chk('the menu has every segment, each with a picture', await g.p.locator('[data-testid="hover-nav"] a[href^="#/work/seg/"] img').count() === 6);
   await g.c.close();
+
+  segItems = ['Planned', 'Accepted', 'Done', 'Declined', ''].map((status, i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000a' + i, kind: 'activation', category: 'Clinic Activation', title: 'Test clinic ' + (i + 1), status, starts_on: null, ends_on: null }));
+  const f = await open('/portal/#/work/seg/clinic', { signedIn: true });
+  await until(() => f.p.locator('[data-testid="flow"] [data-step]').count().then(n => n > 0));
+  const strip = await f.p.$$eval('[data-testid="flow"] [data-step]', b => b.map(x => x.dataset.step + ':' + x.querySelector('.rounded-full').textContent));
+  chk('Clinic Activation has its own steps, from lead to done, and older records stand at the step they meant',
+    strip.join('|') === 'Lead:2|Contacted:0|Meeting arranged:0|Accepted:1|Agreement signed:0|Samples and materials sent:0|Done:1', strip);
+  await f.p.click('button:has-text("Flow")');
+  await until(() => f.p.locator('[data-testid="flowchart"] button').count().then(n => n >= 9));
+  const chart = await f.p.textContent('[data-testid="flowchart"]');
+  chk('the Flow view draws them with what each step means, and Declined as a way out', /Where the lead came from|where the lead came from/.test(chart) && /Agreement signed/.test(chart) && /Declined/.test(chart) && await f.p.locator('[data-testid="flowchart"] button').count() === 9, chart.slice(0, 200));
+  await f.p.click('button:has-text("Add entry")'); await until(() => f.p.locator('#w-status').count().then(n => n > 0));
+  const opts = await f.p.$$eval('#w-status option', o => o.map(x => x.textContent));
+  chk('a new clinic record is filed at one of those steps', opts[0] === 'Lead' && opts.includes('Samples and materials sent') && opts.includes('Declined') && !opts.includes('Ongoing'), opts);
+  await f.p.keyboard.press('Escape');
+  await f.p.evaluate(() => { location.hash = '#/work/seg/study'; });
+  chk('Study has its steps, through ethics approval to publication', await until(() => f.p.locator('[data-testid="flowchart"], [data-testid="flow"]').filter({ hasText: 'Ethics approval' }).count().then(n => n > 0)));
+  await f.p.evaluate(() => { location.hash = '#/work/seg/budget'; }); await sleep(600);
+  chk('a segment with no steps of its own keeps the plain statuses', await f.p.locator('[data-testid="flow"], [data-testid="flowchart"]').count() === 0);
+  chk('the segment flows: no errors', f.errs.length === 0, f.errs[0]);
+  await f.c.close(); segItems = null;
 
   asRole = 'staff';
   const st = await open('/portal/#/', { signedIn: true });
