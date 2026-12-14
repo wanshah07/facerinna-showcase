@@ -1,4 +1,4 @@
-import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { HashRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { FinishJoin, Forgot, Login, NewPassword, Signup } from './auth/AuthPages';
@@ -12,6 +12,8 @@ import Join from './pages/Join';
 import MyTickets from './pages/MyTickets';
 import Account from './pages/Account';
 import Reports from './pages/Reports';
+import Team from './pages/Team';
+import { segment } from './lib/segments';
 import Admin, { AdminIndex } from './admin/Admin';
 import Members from './admin/Members';
 import Studies from './admin/Studies';
@@ -31,6 +33,11 @@ import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
+function SegmentPage() {
+  const { key } = useParams(); const sg = segment(key);
+  return sg ? <Work key={sg.key} kind="activation" segment={sg} /> : <Navigate to="/" replace />;
+}
+
 function Private({ children }: { children: ReactNode }) {
   const { session, profile, profileError, refresh, loading } = useAuth(); const { t } = useLang(); const loc = useLocation();
   if (loading) return <Spinner label={t('loading')} />;
@@ -83,6 +90,8 @@ function Routed() {
         <Route path="work/training" element={<Private><SheetOr kind="training" book="training" title="Training and slides" /></Private>} />
         <Route path="work/activation" element={<Private><Activation /></Private>} />
         <Route path="work/products" element={<Private><Work kind="product" /></Private>} />
+        <Route path="work/seg/:key" element={<Private><SegmentPage /></Private>} />
+        <Route path="team" element={<Private><Team /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />

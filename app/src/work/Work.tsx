@@ -11,6 +11,9 @@ import { usePeople, useOnline } from '../lib/people';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
+import { AnimatePresence } from 'motion/react';
+import { AnimatedRow } from '@/components/ui/animated-table-rows';
+import type { Segment } from '../lib/segments';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
 
 export type Kind = 'project' | 'event' | 'training' | 'activation' | 'product';
@@ -75,8 +78,9 @@ const day = (d: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateStri
 const when = (i: Item) => [i.starts_on && i.ends_on && i.ends_on !== i.starts_on ? `${day(i.starts_on)} to ${day(i.ends_on)}` : day(i.starts_on) || day(i.ends_on), i.when_note].filter(Boolean).join(' · ');
 const MAX_FILE = 20 * 1024 * 1024;
 
-export default function Work({ kind }: { kind: Kind }) {
-  const cfg = CONFIG[kind]; const { isStaff, isAdmin, session } = useAuth();
+export default function Work({ kind, segment }: { kind: Kind; segment?: Segment }) {
+  /* a segment is a page of brand activation records of its own categories, under its own name */
+  const cfg = useMemo(() => segment ? { ...CONFIG[kind], title: segment.label, intro: segment.about, categoryLabel: segment.cats.length > 1 ? 'Group' : CONFIG[kind].categoryLabel } : CONFIG[kind], [kind, segment]); const { isStaff, isAdmin, session } = useAuth();
   const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : en; const tt = (en: string, bm: string) => ms ? bm : en;
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
@@ -93,8 +97,9 @@ export default function Work({ kind }: { kind: Kind }) {
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_items').select('*').eq('kind', kind).order('starts_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
     if (error) { setErr(message(error)); return; }
-    setRows(data as Item[]); setOpen(o => o ? (data as Item[]).find(x => x.id === o.id) ?? null : null);
-  }, [kind]);
+    const mine = segment ? (data as Item[]).filter(x => segment.cats.includes(x.category)) : data as Item[];
+    setRows(mine); setOpen(o => o ? mine.find(x => x.id === o.id) ?? null : null);
+  }, [kind, segment]);
   useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); load(); }, [load]);
 
   /* cards or a table, remembered per segment; a phone starts on cards */
@@ -104,7 +109,7 @@ export default function Work({ kind }: { kind: Kind }) {
     return matchMedia('(max-width: 640px)').matches ? 'cards' : 'table';
   });
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem(viewKey, v); } catch { /* ignore */ } };
-  const cats = useMemo(() => [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows]);
+  const cats = useMemo(() => segment ? (segment.cats.length > 1 ? segment.cats : []) : [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows, segment]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
     && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
     && (!undated || (!r.ends_on && !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status)))
@@ -213,8 +218,8 @@ export default function Work({ kind }: { kind: Kind }) {
                 {cfg.dates !== 'none' && <th className="px-3 py-2.5">{cfg.dates === 'due' ? 'Due' : 'Date'}</th>}
                 {cfg.place && <th className="px-3 py-2.5">Place</th>}{kind === 'project' ? <><th className="px-3 py-2.5">Assigned to</th><th className="px-3 py-2.5">Assigned by</th></> : <th className="px-3 py-2.5">{cfg.ownerLabel}</th>}<th className="px-3 py-2.5">Status</th>
               </tr></thead>
-              <tbody>{shown.map(r => (
-                <tr key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
+              <tbody><AnimatePresence initial={false}>{shown.map((r, i) => (
+                <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
                   <td className="max-w-[340px] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} link{r.links.length > 1 ? 's' : ''}</span>}</td>
                   <td className="px-3 py-2.5 text-ink-soft">{r.category || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && ' (overdue)'}</td>}
@@ -223,12 +228,12 @@ export default function Work({ kind }: { kind: Kind }) {
                     ? <><td className="max-w-[240px] px-3 py-2.5 text-ink-soft" data-assignees><span className="flex items-center gap-2"><Faces ids={r.assignees} /><span className="line-clamp-2 min-w-0">{r.assignees.length ? names(r.assignees, dir) : '-'}</span></span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir) : '-'}</td></>
                     : <td className="px-3 py-2.5 text-ink-soft">{r.owner_name || '-'}</td>}
                   <td className="px-3 py-2.5">{r.status ? <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge> : '-'}</td>
-                </tr>))}</tbody>
+                </AnimatedRow>))}</AnimatePresence></tbody>
             </table>
           </div>)}
       </div>}
       {open && !edit && <Detail dir={dir} item={open} cfg={cfg} canRemove={isAdmin || open.created_by === session?.user.id} isAdmin={isAdmin} me={session?.user.id ?? ''} onClose={() => setOpen(null)} onEdit={() => setEdit(open)} onGone={() => { setOpen(null); load(); }} />}
-      {edit && <Editor dir={dir} me={me} kind={kind} cfg={cfg} item={edit === 'new' ? null : edit} cats={cats} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
+      {edit && <Editor dir={dir} me={me} kind={kind} cfg={cfg} item={edit === 'new' ? null : edit} cats={segment ? segment.cats : cats} fixedCats={!!segment} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
     </Page>
   );
 }
@@ -244,8 +249,8 @@ function Shellbox({ label, onClose, children }: { label: string; onClose: () => 
   );
 }
 
-function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir; me: string; kind: Kind; cfg: Config; item: Item | null; cats: string[]; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ title: item?.title ?? '', category: item?.category ?? '', status: item?.status || cfg.statuses[0], starts_on: item?.starts_on ?? '', ends_on: item?.ends_on ?? '', when_note: item?.when_note ?? '', place: item?.place ?? '', owner_name: item?.owner_name ?? '', summary: item?.summary ?? '' });
+function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }: { dir: Dir; me: string; kind: Kind; cfg: Config; item: Item | null; cats: string[]; fixedCats?: boolean; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState({ title: item?.title ?? '', category: item?.category ?? (fixedCats ? cats[0] ?? '' : ''), status: item?.status || cfg.statuses[0], starts_on: item?.starts_on ?? '', ends_on: item?.ends_on ?? '', when_note: item?.when_note ?? '', place: item?.place ?? '', owner_name: item?.owner_name ?? '', summary: item?.summary ?? '' });
   const [by, setBy] = useState(item?.assigned_by ?? me); const [to, setTo] = useState<string[]>(item?.assignees ?? []); const [pick, setPick] = useState('');
   const [links, setLinks] = useState<LinkRow[]>(item?.links ?? []); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
@@ -270,7 +275,9 @@ function Editor({ dir, me, kind, cfg, item, cats, onClose, onSaved }: { dir: Dir
         {stepped && <div className="sm:col-span-2"><Steps labels={['The basics', kind === 'project' ? 'When and who' : 'When and where', 'Details and links']} current={step} /></div>}
         <div {...part(0)}>
         <div className="sm:col-span-2"><label className="label" htmlFor="w-title">Title</label><input id="w-title" className="field" required maxLength={300} placeholder={`e.g. ${kind === 'event' ? 'Clinic open day, Kuala Lumpur' : kind === 'training' ? 'Product training for clinic staff' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talkers for clinic counters'}`} value={f.title} onChange={set('title')} autoFocus /></div>
-        <div><label className="label" htmlFor="w-cat">{cfg.categoryLabel}</label><input id="w-cat" className="field" maxLength={120} placeholder="Type, or choose one used before" list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></div>
+        <div><label className="label" htmlFor="w-cat">{cfg.categoryLabel}</label>{fixedCats
+          ? <select id="w-cat" className="field" value={f.category} onChange={set('category')}>{cats.map(c => <option key={c}>{c}</option>)}</select>
+          : <><input id="w-cat" className="field" maxLength={120} placeholder="Type, or choose one used before" list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></>}</div>
         <div><label className="label" htmlFor="w-status">Status</label><select id="w-status" className="field" value={f.status} onChange={set('status')}>{cfg.statuses.map(s => <option key={s}>{s}</option>)}</select></div>
         </div>
         <div {...part(1)}>
