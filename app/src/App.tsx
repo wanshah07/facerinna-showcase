@@ -32,6 +32,7 @@ import ProjectFlows from './work/ProjectFlows';
 import Welcome from './components/Welcome';
 import { PresenceProvider } from './lib/people';
 import Work from './work/Work';
+import People from './work/People';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
@@ -39,6 +40,7 @@ import { DeepBlue, NotFound } from './components/Backdrop';
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function SegmentPage() {
   const { key } = useParams(); const sg = segment(key);
+  if (sg?.key === 'people') return <People />;
   return sg ? <Work key={sg.key} kind="activation" segment={sg} /> : <Navigate to="/" replace />;
 }
 
