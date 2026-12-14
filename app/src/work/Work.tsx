@@ -76,12 +76,13 @@ const MS: Record<string, string> = {
   'CME and public events, clinic activation and the other brand activation work.': 'Acara CME dan awam, aktivasi klinik dan kerja aktivasi jenama yang lain.',
   'Each product range with its images and reference files.': 'Setiap rangkaian produk bersama imej dan fail rujukan.',
 };
+const many = (one: string) => one === 'entry' ? 'entries' : one + 's';
 const today = () => new Date().toISOString().slice(0, 10);
 const day = (d: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const when = (i: Item) => [i.starts_on && i.ends_on && i.ends_on !== i.starts_on ? `${day(i.starts_on)} to ${day(i.ends_on)}` : day(i.starts_on) || day(i.ends_on), i.when_note].filter(Boolean).join(' · ');
 const MAX_FILE = 20 * 1024 * 1024;
 
-export default function Work({ kind, segment }: { kind: Kind; segment?: Segment }) {
+export default function Work({ kind, segment, startView }: { kind: Kind; segment?: Segment; startView?: View }) {
   /* a segment is a page of brand activation records of its own categories, under its own name */
   const cfg = useMemo(() => segment ? { ...CONFIG[kind], title: segment.label, intro: segment.about, categoryLabel: segment.cats.length > 1 ? 'Group' : CONFIG[kind].categoryLabel,
     /* a segment with steps of its own: they are its statuses, and it gets the flow */
@@ -110,9 +111,11 @@ export default function Work({ kind, segment }: { kind: Kind; segment?: Segment 
   useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); load(); }, [load]);
 
   /* cards or a table, remembered per segment; a phone starts on cards */
-  const viewKey = `fx.work.view.${kind}`;
+  /* each segment remembers its own view; a page that opens on the flow (Projects) keeps that apart too */
+  const viewKey = `fx.work.view.${kind}${segment ? '.' + segment.key : ''}${startView ? '.' + startView : ''}`;
   const [view, setViewState] = useState<View>(() => {
     try { const v = localStorage.getItem(viewKey); if (v === 'cards' || v === 'table' || (v === 'timeline' && cfg.dates !== 'none') || (v === 'flow' && cfg.flow)) return v; } catch { /* private window */ }
+    if (startView && (startView !== 'flow' || cfg.flow)) return startView;
     return matchMedia('(max-width: 640px)').matches ? 'cards' : 'table';
   });
   const setView = (v: View) => { setViewState(v); try { localStorage.setItem(viewKey, v); } catch { /* ignore */ } };
@@ -146,13 +149,13 @@ export default function Work({ kind, segment }: { kind: Kind; segment?: Segment 
           <h2 className="mb-3 text-sm font-semibold">{tt(`The flow: where each ${cfg.one} stands. Click a step to list what is there.`, `Aliran: kedudukan setiap ${L(cfg.one)}. Klik satu langkah untuk senaraikannya.`)}</h2>
           <ol className="flex min-w-max items-stretch gap-2">
             {cfg.statuses.filter(s => !cfg.stopped.includes(s)).map((s, i, a) => { const n = all.filter(r => r.status === s).length; return (
-              <li key={s} className="flex items-center gap-2">
+              <li key={s} className="flex items-stretch gap-2">
                 <button type="button" onClick={() => setStatus(v => v === s ? '' : s)} aria-pressed={status === s} data-step={s}
-                  title={what(s) || undefined} className={`w-36 rounded-xl border px-3 py-2.5 text-left transition ${status === s ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
+                  title={what(s) || undefined} className={`flex h-full w-40 flex-col justify-between rounded-xl border px-3 py-2.5 text-left transition ${status === s ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
                   <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-ink-mute">Step {i + 1}</span>
                   <span className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{s}</span><span className="rounded-full bg-page px-2 py-0.5 text-xs font-bold">{n}</span></span>
                 </button>
-                {i < a.length - 1 && <span className="h-px w-5 bg-line" aria-hidden />}
+                {i < a.length - 1 && <span className="h-px w-5 self-center bg-line" aria-hidden />}
               </li>); })}
           </ol>
         </div>}
@@ -176,11 +179,11 @@ export default function Work({ kind, segment }: { kind: Kind; segment?: Segment 
           const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const tones = ['violet', 'sky', 'amber', 'violet', 'emerald'] as const;
           const count = (x: string) => all.filter(r => r.status === x).length;
           const steps: FlowStep[] = [
-            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: segment?.flow ? 420 : 260, kind: `Step ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: x, caption: what(x) || `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
-            ...cfg.stopped.map((x, i) => ({ id: x, row: Math.min(main.length - 1, 2 + i), x: 0.8, w: 200, kind: 'Stopped', tone: 'rose' as const, icon: count(x), title: x, caption: `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
+            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: segment?.flow ? 420 : 260, kind: `Step ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: x, caption: what(x) || `${count(x)} ${count(x) === 1 ? cfg.one : many(cfg.one)}` })),
+            ...cfg.stopped.map((x, i) => ({ id: x, row: Math.min(main.length - 1, 2 + i), x: 0.8, w: 200, kind: 'Stopped', tone: 'rose' as const, icon: count(x), title: x, caption: `${count(x)} ${count(x) === 1 ? cfg.one : many(cfg.one)}` })),
           ];
           const edges: FlowEdge[] = [...main.slice(1).map((x, i) => ({ from: main[i], to: x })), ...cfg.stopped.map((x, i) => ({ from: main[Math.min(main.length - 2, 1 + i)], to: x, label: x.toLowerCase() }))];
-          return <div><p className="mb-2 text-sm text-ink-soft">The flow of a {cfg.one}. Press a step to list what stands there.</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
+          return <div><p className="mb-2 text-sm text-ink-soft">The flow of {/^[aeiou]/.test(cfg.one) ? 'an' : 'a'} {cfg.one}. Press a step to list what stands there.</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
         })()}
         {shown.length === 0 ? <Empty>{all.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`Nothing here yet. Use "Add ${cfg.one}".`, `Belum ada apa-apa. Gunakan "Tambah ${L(cfg.one)}".`)}</Empty> : view === 'timeline' ? (
           <ProjectTimeline today={today()} title={`${cfg.title} timeline`} description="From start to due date. A dashed bar has no due date yet. Press a bar to open it." onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
