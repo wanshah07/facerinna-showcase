@@ -494,6 +494,112 @@ function portalOpen_(b) {
   return json_({ ok: true, token: token, hours: PORTAL_HOURS });
 }
 
+/* ------------------------------------------------- editing from the portal
+   Body: {action:'edit', sb: <the portal sign-in>, tab: 'reports'|'series'|'skus',
+          op: 'add'|'update'|'remove', no: <the row's No.>, expect: <its first cell as the editor saw it>,
+          row: {field: text, ...}}
+   Back: {ok:true, no} or {ok:false, reason}
+   Only a portal ADMIN may change the reports book (the portal's fx_is_admin, asked with the person's own
+   sign-in). A row is found by its No.; `expect` is the row's first field as the editor last read it, so an
+   edit made against a list that has since changed is refused rather than landing on the wrong row. Cells
+   are written as plain text, never as a formula. Every change is noted in the "Vault edits" tab of the
+   admin workbook: when, who, what. */
+var EDIT_TABS = {
+  reports: { tab: REPORT_TABS.reports, keys: ['code', 'sku', 'reportNo', 'lab', 'date', 'subject', 'param',
+             'claimsInstrument', 'claimsPanel', 'claimsOther', 'genericClaims', 'disclaimer'] },
+  series:  { tab: REPORT_TABS.series,  keys: ['series', 'skus', 'genericClaims', 'disclaimer'] },
+  skus:    { tab: REPORT_TABS.skus,    keys: ['code', 'sku', 'series', 'aliases', 'reportCount'] }
+};
+var EDIT_MAX = 6000;   /* characters in one cell */
+var EDITS_TAB = 'Vault edits';
+
+function portalAdmin_(sb) {
+  sb = String(sb || '');
+  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return '';
+  var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
+  var u = UrlFetchApp.fetch(PORTAL_DB + '/auth/v1/user', { headers: head, muteHttpExceptions: true });
+  if (u.getResponseCode() !== 200) return '';
+  var user; try { user = JSON.parse(u.getContentText() || '{}'); } catch (e) { user = {}; }
+  var email = String(user.email || '').trim().toLowerCase();
+  if (!email || !user.email_confirmed_at) return '';
+  var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_is_admin', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
+  return (r.getResponseCode() === 200 && String(r.getContentText()).trim() === 'true') ? email : '';
+}
+
+function reportsSheet_(name) {
+  function open(id) {
+    var sh = SpreadsheetApp.openById(id).getSheetByName(name);
+    if (!sh) throw new Error('the reports book has no tab named "' + name + '"');
+    return sh;
+  }
+  try { return open(reportsBook_(false)); }
+  catch (first) {
+    PropertiesService.getScriptProperties().deleteProperty('reports-book');
+    return open(reportsBook_(true));
+  }
+}
+
+function vaultEdit_(b) {
+  var who = portalAdmin_(b && b.sb);
+  if (!who) return json_({ ok: false, reason: 'noaccess' });
+  var spec = EDIT_TABS[String(b.tab || '')];
+  var op = String(b.op || '');
+  if (!spec || (op !== 'add' && op !== 'update' && op !== 'remove')) return json_({ ok: false, reason: 'bad' });
+
+  var vals = null;
+  if (op !== 'remove') {
+    var row = (b.row && typeof b.row === 'object') ? b.row : {};
+    vals = spec.keys.map(function (k) {
+      return String(row[k] == null ? '' : row[k]).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim();
+    });
+    for (var c = 0; c < vals.length; c++) if (vals[c].length > EDIT_MAX) return json_({ ok: false, reason: 'toolong' });
+    if (!vals[0]) return json_({ ok: false, reason: 'empty' });
+  }
+
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(20000); } catch (busy) { return json_({ ok: false, reason: 'busy' }); }
+  try {
+    var sh = reportsSheet_(spec.tab);
+    var grid = sh.getLastRow() ? sh.getDataRange().getDisplayValues() : [];
+    var h = -1, i;
+    for (i = 0; i < grid.length; i++) if (String(grid[i][0] || '').trim() === 'No.') { h = i; break; }
+    if (h === -1) throw new Error('header row "No." not found in ' + spec.tab);
+    var isNo = function (v) { return /^\d+(\.\d+)?$/.test(String(v || '').trim()); };
+    var no, at = -1;
+
+    if (op === 'add') {
+      var top = 0, lastAt = h;
+      for (i = h + 1; i < grid.length; i++) if (isNo(grid[i][0])) { top = Math.max(top, Math.floor(parseFloat(grid[i][0]))); lastAt = i; }
+      no = top + 1;
+      sh.insertRowAfter(lastAt + 1);
+      at = lastAt + 1;                     /* 0-based index of the new row */
+    } else {
+      no = parseFloat(b.no);
+      if (!isFinite(no)) return json_({ ok: false, reason: 'bad' });
+      for (i = h + 1; i < grid.length; i++) if (isNo(grid[i][0]) && parseFloat(grid[i][0]) === no) { at = i; break; }
+      if (at === -1) return json_({ ok: false, reason: 'gone' });
+      if (clean_(grid[at][1]) !== clean_(b.expect)) return json_({ ok: false, reason: 'changed' });
+    }
+
+    var was = op === 'add' ? '' : String(clean_(grid[at][1]));
+    if (op === 'remove') sh.deleteRow(at + 1);
+    else {
+      /* text first, then the words: a cell already set to plain text keeps "=..." and dates as typed */
+      sh.getRange(at + 1, 2, 1, vals.length).setNumberFormat('@').setValues([vals]);
+      if (op === 'add') sh.getRange(at + 1, 1).setValue(no);
+    }
+    SpreadsheetApp.flush();
+    try {
+      var book = SpreadsheetApp.openById(SHEET_ID);
+      var log = book.getSheetByName(EDITS_TAB);
+      if (!log) { log = book.insertSheet(EDITS_TAB); log.appendRow(['when', 'who', 'tab', 'change', 'No.', 'row']); log.setFrozenRows(1); }
+      var what = op === 'remove' ? was : vals[0];
+      log.appendRow([new Date(), who, spec.tab, op, no, "'" + what.slice(0, 200)]);
+    } catch (noLog) { console.error('vault edit not logged: ' + (noLog && noLog.message || noLog)); }
+    return json_({ ok: true, no: no });
+  } finally { try { lock.releaseLock(); } catch (x) {} }
+}
+
 /* Where a visitor checks on a request that has not been decided yet, without
    needing a token they do not have. Says only whether it is pending, which is
    what they asked and nothing more. */
@@ -805,6 +911,7 @@ function doPost(e) {
       case 'code':    return codeRequest_(b);
       case 'redeem':  return codeRedeem_(b);
       case 'portal':  return portalOpen_(b);
+      case 'edit':    return vaultEdit_(b);
       default:        return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {

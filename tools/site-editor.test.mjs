@@ -49,6 +49,18 @@ let welcomeOn = false;
 let joinOn = false;
 const boothAsked = []; let formsDue = 0, dueList = []; let newsRows = [], newsSent = [];
 let asRole = 'admin', myVault = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
+/* the reports workbook, for the admin editor: null until a test fills it */
+let vaultRows = null, editSays = null;
+function vaultEdit(q) {
+  if (editSays) return editSays;
+  if (q.sb !== SESSION.access_token) return { ok: false, reason: 'noaccess' };
+  const list = vaultRows[q.tab]; if (!list) return { ok: false, reason: 'bad' };
+  if (q.op === 'add') { const no = Math.max(0, ...list.map(r => r.no)) + 1; list.push({ no, ...q.row }); return { ok: true, no }; }
+  const i = list.findIndex(r => r.no === q.no); if (i < 0) return { ok: false, reason: 'gone' };
+  if (String(Object.values(list[i])[1]) !== String(q.expect)) return { ok: false, reason: 'changed' };
+  if (q.op === 'remove') list.splice(i, 1); else list[i] = { no: q.no, ...q.row };
+  return { ok: true, no: q.no };
+}
 let notJoined = false;
 let notes = [];
 let askedFor = false;
@@ -160,7 +172,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -973,6 +985,98 @@ console.log('\nthe test reports page, opened from the portal');
   await until(() => writes.some(w => w[0] === 'member'));
   chk('...and saving sends it', (writes.find(w => w[0] === 'member') || [])[1]?.vault === true, writes.find(w => w[0] === 'member'));
   await m.c.close(); withGuest = false;
+}
+
+console.log('\nadmins add, edit and remove test reports');
+{
+  vaultRows = { reports: [{ no: 1, code: 'T001', sku: 'Test cream', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: 's', param: 'p', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: 'g', disclaimer: 'd' },
+    { no: 2, code: 'T002', sku: 'Test wash', reportNo: 'LAB/2', lab: 'Test lab', date: '2 May 2026', subject: 's', param: 'p', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }],
+    series: [{ no: 1, series: 'Test series', skus: 'T001; T002', genericClaims: '', disclaimer: '' }], skus: [{ no: 1, code: 'T001', sku: 'Test cream', series: 'Test series', aliases: '', reportCount: 1 }] };
+  vaultAsked.length = 0;
+  const r = await open('/portal/#/reports', { signedIn: true });
+  await until(() => r.p.locator('[data-testid="reports-edit-link"]').count().then(n => n > 0));
+  chk('an admin sees the way in to editing, above the reports', await r.p.locator('[data-testid="reports-edit-link"]').count() === 1);
+  await r.p.click('[data-testid="reports-edit-link"]');
+  await until(() => r.p.locator('[data-testid="reports-edit"] tr[data-row]').count().then(n => n === 2));
+  chk('the rows are read from the reports script with the admin\'s session', await r.p.locator('[data-testid="reports-edit"] tr[data-row]').count() === 2 && vaultAsked.some(q => q.action === 'data' && /^pv-/.test(q.token)));
+  await r.p.click('[data-testid="reports-add"]');
+  await r.p.fill('#re-code', 'T003'); await r.p.fill('#re-sku', 'Test serum'); await r.p.fill('#re-reportNo', 'LAB/3'); await r.p.fill('#re-subject', 'Thirty adults');
+  await r.p.click('[data-testid="reports-save"]');
+  await until(() => vaultRows.reports.length === 3);
+  const sent = vaultAsked.find(q => q.action === 'edit');
+  chk('adding a report sends it to the script with the portal sign-in', vaultRows.reports.length === 3 && sent && sent.op === 'add' && sent.tab === 'reports' && sent.sb === SESSION.access_token && sent.row.code === 'T003' && sent.row.subject === 'Thirty adults', sent && sent.op);
+  await until(() => r.p.locator('[data-testid="reports-edit"] tr[data-row="3"]').count().then(n => n === 1));
+  chk('...and the new row shows', await r.p.locator('[data-testid="reports-edit"] tr[data-row="3"]').count() === 1 && /Added as No\. 3/.test(await r.p.textContent('[data-testid="reports-edit"]')));
+  await r.p.click('tr[data-row="1"] button[aria-label="Edit No. 1"]');
+  chk('editing opens the row as it is', await r.p.inputValue('#re-lab') === 'Test lab' && await r.p.inputValue('#re-code') === 'T001');
+  await r.p.fill('#re-lab', 'Another lab'); await r.p.click('[data-testid="reports-save"]');
+  await until(() => vaultRows.reports[0].lab === 'Another lab');
+  const upd = vaultAsked.filter(q => q.action === 'edit').pop();
+  chk('saving sends the change with what the row was, so a stale edit can be refused', vaultRows.reports[0].lab === 'Another lab' && upd.op === 'update' && upd.no === 1 && upd.expect === 'T001');
+  r.p.once('dialog', d => d.accept());
+  await r.p.click('tr[data-row="2"] button[aria-label="Remove No. 2"]');
+  await until(() => vaultRows.reports.length === 2);
+  chk('removing asks first, then takes the row out', vaultRows.reports.length === 2 && !vaultRows.reports.some(x => x.no === 2) && await until(() => r.p.locator('tr[data-row="2"]').count().then(n => n === 0)));
+  editSays = { ok: false, reason: 'changed' };
+  await r.p.click('tr[data-row="1"] button[aria-label="Edit No. 1"]'); await r.p.fill('#re-lab', 'Late edit'); await r.p.click('[data-testid="reports-save"]');
+  await until(() => r.p.locator('[role="dialog"] [role="alert"], [role="dialog"] .text-rose-700, [role="dialog"]').filter({ hasText: 'Someone changed this row' }).count().then(n => n > 0));
+  chk('a refusal from the script is said in plain words and the form stays open', await r.p.locator('[role="dialog"]').filter({ hasText: 'Someone changed this row' }).count() === 1 && vaultRows.reports[0].lab === 'Another lab');
+  editSays = null; await r.p.keyboard.press('Escape');
+  await r.p.click('[data-tab="series"]');
+  chk('series and SKUs have their own lists', await until(() => r.p.locator('tr[data-row="1"]').filter({ hasText: 'Test series' }).count().then(n => n === 1)));
+  chk('the editor: no errors', r.errs.length === 0, r.errs[0]);
+  await r.c.close();
+  asRole = 'staff'; vaultAsked.length = 0;
+  const st = await open('/portal/#/reports/edit', { signedIn: true });
+  await until(() => st.p.locator('main').filter({ hasText: 'Only a portal admin' }).count().then(n => n > 0));
+  chk('staff who are not admins get no editor, and nothing is read for them', await st.p.locator('[data-testid="reports-edit"]').count() === 0 && !vaultAsked.some(q => q.action === 'data' || q.action === 'edit'));
+  await st.p.evaluate(() => { location.hash = '#/reports'; });
+  await until(() => st.p.locator('[data-testid="reports-open"]').count().then(n => n > 0));
+  chk('...and no way in to it above the reports', await st.p.locator('[data-testid="reports-edit-link"]').count() === 0);
+  await st.c.close(); asRole = 'admin'; vaultRows = null;
+}
+
+console.log('\nthe 360 view: turntable photos of a product');
+{
+  const e = await open('/portal/#/admin/site', { signedIn: true });
+  await until(() => e.p.locator('[data-key="range"]').count().then(n => n > 0));
+  await e.p.click('[data-key="range"]');
+  await e.p.click('[data-list="products"] li[data-row="0"] [data-title]');
+  const box = '[data-list="products"] [data-editing="0"] [data-field="spin"]';
+  chk('each product has a place for its turntable photos', await e.p.locator(box).count() === 1 && /No turntable photos yet/.test(await e.p.textContent(box)));
+  await e.p.setInputFiles(box + ' input[type=file]', [1, 2, 3].map(n => ({ name: `0${n}.png`, mimeType: 'image/png', buffer: Buffer.from('x') })));
+  chk('too few photos for a turn are refused before anything is uploaded', await until(() => e.p.locator(box + ' [role="alert"]').filter({ hasText: 'Between 8 and 72' }).count().then(n => n === 1)));
+  await e.c.close();
+
+  const h0 = await open('/'); await sleep(1500);
+  const first = await h0.p.evaluate(() => ({ name: PRODUCTS[0].name, cat: PRODUCTS[0].cat, active: PRODUCTS[0].active, img: PRODUCTS[0].img, second: PRODUCTS[1].name }));
+  chk('a product with no turntable photos has no 360 button and no badge', await h0.p.evaluate(n => { openClin(n); return !document.querySelector('.cimg-spin') && !document.querySelector('.tag-spin'); }, first.name));
+  await h0.c.close();
+  const frames = Array.from({ length: 12 }, (_, i) => `docs/booklet-${i + 1}.webp`);
+  site.set('range', { key: 'range', live: true, data: { products: [{ name: first.name, cat: first.cat, active: first.active, img: first.img, spin: frames },
+    { name: first.second, cat: first.cat, active: '', img: first.img, spin: ["docs/booklet-1.webp", "javascript:alert(1)"] }] }, updated_at: new Date().toISOString() });
+  const h = await open('/?site=1'); await sleep(2500);
+  chk('with photos saved, the product card carries a 360 badge', await h.p.evaluate(() => document.querySelectorAll('.thumb .tag-spin').length) >= 1);
+  await h.p.evaluate(n => openClin(n), first.name);
+  chk('...and its sheet a 360 button', await h.p.locator('.cimg-spin').count() === 1);
+  await h.p.click('.cimg-spin');
+  await until(() => h.p.locator('.pz.sp.sp-ready').count().then(n => n === 1));
+  chk('the 360 view opens once every photo is loaded', await h.p.locator('.pz.sp.sp-ready').count() === 1);
+  await sleep(2800);
+  const at0 = await h.p.evaluate(() => document.querySelector('.pz.sp').dataset.frame);
+  chk('it turns once by itself and comes to rest where it began', at0 === '0', at0);
+  const bb = await h.p.evaluate(() => { const r = document.querySelector('.pz.sp img').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; });
+  await h.p.mouse.move(bb.x, bb.y); await h.p.mouse.down(); await h.p.mouse.move(bb.x - Math.max(240, bb.w) / 4, bb.y, { steps: 6 }); await h.p.mouse.up();
+  const at1 = await h.p.evaluate(() => { const b = document.querySelector('.pz.sp'); return { f: b.dataset.frame, src: b.querySelector('img').getAttribute('src') }; });
+  chk('a drag across a quarter of the picture turns it a quarter round', at1.f === '3' && at1.src === "docs/booklet-4.webp", at1);
+  await h.p.keyboard.press('ArrowRight');
+  chk('the arrow keys step it', await h.p.evaluate(() => document.querySelector('.pz.sp').dataset.frame) === '4');
+  await h.p.keyboard.press('Escape');
+  chk('Escape closes the 360 view and leaves the sheet open', await h.p.locator('.pz.sp').count() === 0 && await h.p.evaluate(() => document.getElementById('cmodal').classList.contains('open')));
+  await h.p.evaluate(n => { closeClin(); openClin(n); }, first.second);
+  chk('too few photos, or something that is not a picture address, gives no 360 view', await h.p.locator('.cimg-spin').count() === 0);
+  chk('the main page with a 360 view: no errors', h.errs.length === 0, h.errs[0]);
+  await h.c.close(); site.delete('range');
 }
 
 console.log('\nthe hero banner turns by itself');
