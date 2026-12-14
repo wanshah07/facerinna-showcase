@@ -15,6 +15,7 @@ import Reports from './pages/Reports';
 import Team from './pages/Team';
 import ReportsEdit from './admin/ReportsEdit';
 import Products from './pages/Products';
+import Scripts from './admin/Scripts';
 import { segment } from './lib/segments';
 import Admin, { AdminIndex } from './admin/Admin';
 import Members from './admin/Members';
@@ -102,6 +103,7 @@ function Routed() {
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
           <Route path="activity" element={<Gate adminOnly><Activity /></Gate>} />
+          <Route path="scripts" element={<Gate adminOnly><Scripts /></Gate>} />
           <Route path="subscribers" element={<Gate adminOnly><Subscribers /></Gate>} />
           <Route path="booth" element={<Booth />} />
           <Route path="case-studies" element={<Gate area="case_studies"><Studies /></Gate>} />

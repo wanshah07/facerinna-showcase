@@ -7,9 +7,10 @@ import { Badge, Note, Page, STATUS_TONE } from '../components/ui';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Avatar, AvatarPicker } from '@/components/ui/avatar';
 import { forgetPeople } from '../lib/people';
+import { TwoStepCard } from '../components/TwoStep';
 
 export default function Account() {
-  const { profile, refresh } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms';
+  const { profile, refresh, isAdmin } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms';
   const [name, setName] = useState(profile?.full_name ?? ''); const [phone, setPhone] = useState(profile?.phone ?? '');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [avBusy, setAvBusy] = useState(false); const [avErr, setAvErr] = useState('');
@@ -50,6 +51,7 @@ export default function Account() {
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
       </div>
+      {isAdmin && <TwoStepCard />}
       <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
         <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />
           <div><h2 className="font-semibold">{ms ? 'Avatar anda' : 'Your avatar'}</h2><p className="text-sm text-ink-soft">{ms ? 'Pilih satu, atau muat naik gambar anda sendiri. Rakan sekerja melihatnya di sebelah nama anda.' : 'Choose one, or upload your own picture. Colleagues see it beside your name.'}</p></div></div>

@@ -37,6 +37,8 @@ const UID = '00000000-0000-4000-8000-00000000abcd';
 const USER = { id: UID, aud: 'authenticated', role: 'authenticated', email: 'editor@test.invalid', app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const JWT = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, role: 'authenticated', exp: 4102444800 }) + '.sig';
+const JWT2 = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, role: 'authenticated', aal: 'aal2', exp: 4102444800 }) + '.sig';
+let myFactors = [];
 const SESSION = { access_token: JWT, token_type: 'bearer', expires_in: 3600, expires_at: 4102444800, refresh_token: 'r', user: USER };
 const site = new Map();   // key -> row
 const writes = [];
@@ -59,6 +61,10 @@ function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = 
   return { ok: true, baseUrl: aiConf.baseUrl, model: aiConf.model, hasKey: !!aiConf.key, keyEnd: aiConf.key ? aiConf.key.slice(-4) : '' }; }
 /* the product list and what the registry answers, for the Products page */
 let prodItems = null, myraRows = null;
+/* the reports script's daily registry update, and the version it says when pinged */
+let dailyOn = false, pingVersion = '2026-12-14';
+function syncAnswer(q) { if (q.action === 'sync.enable') dailyOn = true; if (q.action === 'sync.off') dailyOn = false;
+  return { ok: true, on: dailyOn, hour: 3, last: dailyOn ? { at: '2026-12-14T03:00:00Z', ok: true, total: 52, added: 0, changed: 2, removed: 0 } : null }; }
 function vaultEdit(q) {
   if (editSays) return editSays;
   if (q.sb !== SESSION.access_token) return { ok: false, reason: 'noaccess' };
@@ -103,7 +109,12 @@ async function db(route) {
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(body) });
   if (m === 'OPTIONS') return send({});
-  if (p === '/auth/v1/user') return send(USER);
+  if (p === '/auth/v1/user') return send({ ...USER, factors: myFactors });
+  if (p === '/auth/v1/factors' && m === 'POST') { writes.push(['mfa-enroll']); return send({ id: 'f2', type: 'totp', friendly_name: 'x', totp: { qr_code: 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', secret: 'TESTSECRETBASE32', uri: 'otpauth://totp/x' } }); }
+  if (/^\/auth\/v1\/factors\/[^/]+\/challenge$/.test(p)) return send({ id: 'ch1', type: 'totp', expires_at: 4102444800 });
+  if (/^\/auth\/v1\/factors\/[^/]+\/verify$/.test(p)) { const code = JSON.parse(req.postData() || '{}').code; writes.push(['mfa-verify', code]);
+    return code === '123456' ? send({ ...SESSION, access_token: JWT2, user: { ...USER, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] } }) : send({ code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422); }
+  if (p === '/rest/v1/rpc/fx_products_apply') { const rows = JSON.parse(req.postData() || '{}').p_rows; writes.push(['apply', rows]); return send({ total: rows.length, added: 1, changed: 1, removed: 1 }); }
   if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }, { key: 'events.sheet_id', value: bookId }, { key: 'training.sheet_id', value: '' }]);
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('dashboard.widgets')) {
@@ -183,7 +194,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -1158,22 +1169,41 @@ console.log('\nthe 360 view: turntable photos of a product');
 console.log('\nthe product list: FACERINNA only, from the registry, changed by admins only');
 {
   const P = (n, title, status, key, summary) => ({ id: '00000000-0000-4000-8000-0000000000b' + n, kind: 'product', title, category: key ? 'MYRA registry' : 'Range', status, summary, source_key: key, updated_at: '2026-12-01T00:00:00Z', ends_on: null, assignees: [] });
-  prodItems = [P(1, 'FACERINNA TEST SERUM', 'Active', 'NOT111', 'SKU: T1\nNPRA notification: NOT111\nRegistry status: APPROVED\nNotification expiry: 01/01/2028'),
-    P(2, 'FACERINNA OLD TONER', 'Discontinued', 'NOT222', 'SKU: T2\nNPRA notification: NOT222\nRegistry status: DENOTIFIED'), P(3, 'Ceramide range', 'Active', null, '')];
+  prodItems = [P(1, 'FACERINNA TEST SERUM', 'Active', 'NOT111', 'SKU: T1\nNPRA notification: NOT111\nRegistry status: APPROVED\nNotification expiry: 01/01/2028\nReport codes: XTRA'),
+    P(2, 'FACERINNA OLD TONER', 'Discontinued', 'NOT222', 'SKU: T2\nNPRA notification: NOT222\nRegistry status: DENOTIFIED'), P(3, 'Ceramide range', 'Active', null, ''),
+    P(4, 'FACERINNA NEW GEL', 'Active', 'NOT444', 'SKU: T1\nNPRA notification: NOT444\nRegistry status: APPROVED\nHalal ID: D00410023031540425')];
+  vaultRows = { reports: [{ no: 1, code: 'T1C', sku: 'Test serum', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: 's', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' },
+    { no: 2, code: 'XTRA', sku: 'Something else', reportNo: 'LAB/2', lab: 'Test lab', date: '2 May 2026', subject: 's', param: 'p', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' },
+    { no: 3, code: 'OTHER', sku: 'Other', reportNo: 'LAB/3', lab: 'x', date: '', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }],
+    series: [], skus: [{ no: 1, code: 'T1C', sku: 'Test Serum', series: 'S', aliases: '', reportCount: 1 }] };
+  dailyOn = false;
   myraRows = [{ key: 'NOT111', sku: 'T1', name: 'FACERINNA TEST SERUM', status: 'APPROVED', productStatus: 'VALID', halalNo: '', notNo: 'NOT111', expiry: '01/01/2029' },
     { key: 'NOT333', sku: 'T3', name: 'FACERINNA NEW CREAM', status: 'IN-PROGRESS', productStatus: '', halalNo: '', notNo: 'NOT333', expiry: '' }];
   writes.length = 0; vaultAsked.length = 0;
-  const a = await open('/portal/#/products', { signedIn: true, init: () => { try { localStorage.setItem('fx.products.synced', String(Date.now())); } catch (e) {} } });
-  await until(() => a.p.locator('[data-testid="products"] tr[data-product]').count().then(n => n === 2));
+  const a = await open('/portal/#/products', { signedIn: true });
+  await until(() => a.p.locator('[data-testid="products"] tr[data-product]').count().then(n => n === 3));
   const txt = await a.p.textContent('[data-testid="products"]');
-  chk('the list is the registry\'s FACERINNA products, with notification and expiry, and not the ranges', await a.p.locator('tr[data-product]').count() === 2 && /NOT111/.test(txt) && /01\/01\/2028/.test(txt) && !/Ceramide range/.test(txt));
-  chk('it is on the menu, and nothing was asked of the registry on a recent visit', await a.p.locator('a[href="#/products"]').count() >= 1 && !vaultAsked.some(q => q.action === 'products'));
+  chk('the list is the registry\'s FACERINNA products, with notification and expiry, and not the ranges', await a.p.locator('tr[data-product]').count() === 3 && /NOT111/.test(txt) && /01\/01\/2028/.test(txt) && !/Ceramide range/.test(txt));
+  chk('it is on the menu, and opening it does not read the registry', await a.p.locator('a[href="#/products"]').count() >= 1 && !vaultAsked.some(q => q.action === 'products'));
+  await until(() => a.p.locator('tr[data-product="FACERINNA TEST SERUM"] [data-reports]').count().then(n => n === 1));
+  chk('each product shows the test reports behind it: by name through the reports book\'s SKUs, and by the codes an admin wrote on it', await a.p.getAttribute('tr[data-product="FACERINNA TEST SERUM"] [data-reports]', 'data-reports') === '2' && await a.p.getAttribute('tr[data-product="FACERINNA NEW GEL"] [data-reports]', 'data-reports') === '0');
+  await a.p.click('tr[data-product="FACERINNA TEST SERUM"] [data-reports] button');
+  const rep1 = await a.p.textContent('tr[data-reports-of="FACERINNA TEST SERUM"]');
+  chk('...and opens to list them, and never a report of another product', /LAB\/1/.test(rep1) && /\+20% hydration/.test(rep1) && /LAB\/2/.test(rep1) && !/LAB\/3/.test(rep1));
+  await a.p.check('[data-testid="no-report"]');
+  chk('"Active, with no test report" leaves the products nothing backs', await until(() => a.p.locator('tr[data-product]').count().then(n => n === 1)) && await a.p.locator('tr[data-product="FACERINNA NEW GEL"]').count() === 1);
+  await a.p.uncheck('[data-testid="no-report"]');
+  const ck = await a.p.textContent('[data-testid="registry-checks"]');
+  chk('registry checks list a SKU used for two products and a Halal ID not in its usual form', await a.p.locator('[data-check="sku-shared"]').count() === 1 && /T1: /.test(ck) && await a.p.locator('[data-check="halal"]').count() === 1 && /D00410023031540425/.test(ck));
+  await until(() => a.p.locator('[data-testid="products-daily"]').filter({ hasText: 'Off' }).count().then(n => n === 1));
+  await a.p.click('[data-testid="daily-on"]');
+  await until(() => a.p.locator('[data-testid="products-daily-last"]').count().then(n => n === 1));
+  chk('an admin switches the daily update on, and sees its last run', vaultAsked.some(q => q.action === 'sync.enable' && q.sb === SESSION.access_token) && /52 products \(0 new, 2 changed, 0 removed\)/.test(await a.p.textContent('[data-testid="products-daily"]')) && await a.p.locator('[data-testid="daily-off"]').count() === 1);
   await a.p.click('[data-testid="products-sync"]');
-  await until(() => writes.some(w => w[0] === 'item-del'));
-  const up = writes.find(w => w[0] === 'item-add'), del = writes.find(w => w[0] === 'item-del');
+  await until(() => writes.some(w => w[0] === 'apply'));
+  const up = writes.find(w => w[0] === 'apply');
   chk('Update from MYRA asks the script with the admin\'s sign-in', vaultAsked.some(q => q.action === 'products' && q.sb === SESSION.access_token));
-  chk('...files the new product and the changed one under their registry keys', up && up[2] === 'kind,source_key' && up[1].length === 2 && up[1].some(r => r.source_key === 'NOT333' && r.title === 'FACERINNA NEW CREAM' && r.status === 'Coming' && r.category === 'MYRA registry') && up[1].some(r => r.source_key === 'NOT111' && /01\/01\/2029/.test(r.summary)), up && up[1]);
-  chk('...and takes out the one no longer in the registry, and only that one', del && /b2\)?$/.test(del[1]) && !/b1|b3/.test(del[1]), del);
+  chk('...and hands the rows to the database to file (it adds, changes and takes out there)', up && up[1].length === 2 && up[1][1].key === 'NOT333', up && up[1]);
   chk('...and says what changed', await until(() => a.p.locator('[data-testid="products"]').filter({ hasText: '1 new, 1 changed, 1 removed' }).count().then(n => n === 1)));
   writes.length = 0;
   await a.p.click('[data-testid="products-add"]'); await a.p.fill('#pr-title', 'FACERINNA HAND CREAM'); await a.p.fill('#pr-not', 'NOT999'); await a.p.click('[data-testid="products-save"]');
@@ -1183,10 +1213,11 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   writes.length = 0;
   await a.p.click('button[aria-label="Edit FACERINNA TEST SERUM"]');
   chk('editing opens the product as it is, and says a registry product is changed for good in MYRA', await a.p.inputValue('#pr-not') === 'NOT111' && /comes from MYRA/.test(await a.p.textContent('[role="dialog"]')));
-  await a.p.fill('#pr-sku', 'T1-B'); await a.p.click('[data-testid="products-save"]');
+  chk('...with the report codes written on it', await a.p.inputValue('#pr-codes') === 'XTRA');
+  await a.p.fill('#pr-sku', 'T1-B'); await a.p.fill('#pr-codes', 'XTRA, T9'); await a.p.click('[data-testid="products-save"]');
   await until(() => writes.some(w => w[0] === 'item'));
   const ed = writes.find(w => w[0] === 'item');
-  chk('saving keeps the rest of its notes', ed && /SKU: T1-B/.test(ed[2].summary) && /Registry status: APPROVED/.test(ed[2].summary) && /NPRA notification: NOT111/.test(ed[2].summary), ed && ed[2]);
+  chk('saving keeps the rest of its notes', ed && /SKU: T1-B/.test(ed[2].summary) && /Registry status: APPROVED/.test(ed[2].summary) && /NPRA notification: NOT111/.test(ed[2].summary) && /Report codes: XTRA, T9/.test(ed[2].summary), ed && ed[2]);
   writes.length = 0; a.p.once('dialog', d => d.accept());
   await a.p.click('button[aria-label="Remove FACERINNA OLD TONER"]');
   chk('an admin removes a product', await until(() => writes.some(w => w[0] === 'item-del' && /b2/.test(w[1]))));
@@ -1195,7 +1226,7 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
 
   asRole = 'staff'; writes.length = 0; vaultAsked.length = 0;
   const st = await open('/portal/#/products', { signedIn: true });
-  await until(() => st.p.locator('tr[data-product]').count().then(n => n === 2));
+  await until(() => st.p.locator('tr[data-product]').count().then(n => n === 3));
   chk('staff read the list but get no way to change or update it, and their portal asks the registry nothing', await st.p.locator('[data-testid="products-sync"], [data-testid="products-add"], button[aria-label^="Edit "], button[aria-label^="Remove "]').count() === 0 && !vaultAsked.some(q => q.action === 'products'));
   await st.c.close();
   asRole = 'public';
@@ -1205,8 +1236,8 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   await g.c.close();
   myProducts = true;
   const al = await open('/portal/#/products', { signedIn: true });
-  chk('a guest an admin has allowed reads it', await until(() => al.p.locator('tr[data-product]').count().then(n => n === 2)) && await al.p.locator('a[href="#/products"]').count() >= 1 && await al.p.locator('[data-testid="products-add"]').count() === 0);
-  await al.c.close(); myProducts = false; asRole = 'admin'; prodItems = null; myraRows = null;
+  chk('a guest an admin has allowed reads it, without the test reports they may not open', await until(() => al.p.locator('tr[data-product]').count().then(n => n === 3)) && await al.p.locator('[data-reports]').count() === 0 && await al.p.locator('a[href="#/products"]').count() >= 1 && await al.p.locator('[data-testid="products-add"]').count() === 0);
+  await al.c.close(); myProducts = false; asRole = 'admin'; prodItems = null; myraRows = null; vaultRows = null;
 
   withGuest = true; writes.length = 0;
   const m = await open('/portal/#/admin/members', { signedIn: true });
@@ -1216,6 +1247,52 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   await until(() => writes.some(w => w[0] === 'member'));
   chk('Members: an admin allows a guest to open the Product list', (writes.find(w => w[0] === 'member') || [])[1]?.products === true, writes.find(w => w[0] === 'member'));
   await m.c.close(); withGuest = false;
+}
+
+console.log('\ntwo-step login for admins, and the Scripts page');
+{
+  writes.length = 0;
+  const ac = await open('/portal/#/account', { signedIn: true });
+  await until(() => ac.p.locator('[data-testid="two-step-card"]').count().then(n => n === 1));
+  chk('an admin is offered two-step login on Account', await until(() => ac.p.locator('[data-testid="two-step-start"]').count().then(n => n === 1)) && /off/.test(await ac.p.textContent('[data-testid="two-step-card"]')));
+  await ac.p.click('[data-testid="two-step-start"]');
+  await until(() => ac.p.locator('[data-testid="two-step-secret"]').count().then(n => n === 1));
+  chk('setting it up shows the code to scan and its key', writes.some(w => w[0] === 'mfa-enroll') && /TESTSECRETBASE32/.test(await ac.p.textContent('[data-testid="two-step-secret"]')));
+  await ac.p.fill('[data-testid="two-step-confirm-code"]', '123456'); await ac.p.click('[data-testid="two-step-card"] button:has-text("Switch on")');
+  chk('...and a right code switches it on', await until(() => ac.p.locator('[data-testid="two-step-card"]').filter({ hasText: 'Two-step login is on' }).count().then(n => n === 1)) && writes.some(w => w[0] === 'mfa-verify' && w[1] === '123456'));
+  await ac.c.close();
+  const h = await open('/portal/#/', { signedIn: true });
+  chk('Home reminds an admin who has not set it up', await until(() => h.p.locator('[data-testid="two-step-nudge"] a[href="#/account"]').count().then(n => n === 1)));
+  await h.c.close();
+  asRole = 'staff';
+  const sa = await open('/portal/#/account', { signedIn: true }); await sleep(1500);
+  chk('staff are not shown it', await sa.p.locator('[data-testid="two-step-card"]').count() === 0);
+  await sa.c.close(); asRole = 'admin';
+
+  myFactors = [{ id: 'f1', factor_type: 'totp', status: 'verified', friendly_name: 'phone' }]; writes.length = 0;
+  const withFactor = JSON.stringify({ ...SESSION, user: { ...USER, factors: myFactors } });
+  const g = await open('/portal/#/admin/members', { signedIn: true });
+  await g.c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, withFactor);
+  await g.p.reload({ waitUntil: 'load' });
+  await until(() => g.p.locator('[data-testid="two-step-gate"]').count().then(n => n === 1));
+  chk('with it on, the portal asks for the code after sign-in, before anything else', await g.p.locator('[data-testid="two-step-gate"]').count() === 1 && await g.p.locator('[data-member]').count() === 0);
+  await g.p.fill('[data-testid="two-step-code"]', '000000'); await g.p.click('[data-testid="two-step-gate"] button:has-text("Continue")');
+  chk('a wrong code is refused and the portal stays covered', await until(() => g.p.locator('[data-testid="two-step-gate"]').filter({ hasText: 'did not work' }).count().then(n => n === 1)));
+  await g.p.fill('[data-testid="two-step-code"]', '123456'); await g.p.click('[data-testid="two-step-gate"] button:has-text("Continue")');
+  chk('the right code opens the portal', await until(() => g.p.locator('[data-testid="two-step-gate"]').count().then(n => n === 0)));
+  chk('two-step pages: no errors', g.errs.length === 0, g.errs[0]);
+  await g.c.close(); myFactors = [];
+
+  const want = JSON.parse(fs.readFileSync(ROOT + 'app/src/lib/scripts.ts', 'utf8').match(/SCRIPT_VERSIONS = (\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":').replace(/'/g, '"'));
+  const have = Object.fromEntries([['vault', 'vault-access'], ['booth', 'booth-admin'], ['sheet', 'activation-sheet']].map(([k, f]) => [k, fs.readFileSync(ROOT + 'tools/' + f + '.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/)[1]]));
+  chk('the versions the portal expects are the versions in the script files', JSON.stringify(want) === JSON.stringify(have), { want, have });
+  pingVersion = '2026-01-01';
+  const sc = await open('/portal/#/admin/scripts', { signedIn: true });
+  await until(() => sc.p.locator('[data-script="vault"][data-state="old"]').count().then(n => n === 1));
+  chk('the Scripts page says a script left on an older version, and which file to paste', await sc.p.locator('[data-script="vault"][data-state="old"]').count() === 1 && /tools\/vault-access\.gs/.test(await sc.p.textContent('[data-script="vault"]')));
+  chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
+  chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
+  await sc.c.close(); pingVersion = '2026-12-14';
 }
 
 console.log('\nthe hero banner turns by itself');

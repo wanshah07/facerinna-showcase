@@ -40,6 +40,8 @@ var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the pu
 var TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var LOG = 'Portal log';
+/* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
+var SCRIPT_VERSION = '2026-12-14';
 var MAX_ROWS = 600, MAX_COLS = 45, MAX_TEXT = 2000;
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
@@ -50,6 +52,7 @@ function doPost(e) {
   try {
     var b;
     try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (bad) { return fail_('bad json'); }
+    if (b.action === 'ping') return json_({ ok: true, script: 'sheet', version: SCRIPT_VERSION });
     var token = String(b.token || '');
     if (!TOKEN.test(token) || token.length > 4000) return fail_('signed out');
     var who = who_(token);
