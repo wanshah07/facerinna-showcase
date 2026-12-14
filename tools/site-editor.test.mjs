@@ -90,6 +90,13 @@ const GRID = { ok: true, tab: 'Clinic Activation', rows: 4, cols: 4, frozenRows:
   bg: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? '#4285f4' : '#ffffff')), fg: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? '#ffffff' : '#000000')),
   bold: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? 1 : 0)), align: Array.from({ length: 4 }, () => Array(4).fill('general-left')),
   merges: [[0, 1, 1, 3]], widths: [60, 220, 120, 100] };
+/* the listing tabs People reads: one heading row, then people (a consent statement in the wrong column must not show) */
+const PGRID = tab => ({ ok: true, tab, rows: 3, cols: 6, frozenRows: 1, frozenCols: 0, cut: false,
+  values: [['No.', 'Name', 'Tel.', 'Hospital / Clinic Name', 'Address', 'State'],
+    ['1', tab === 'Pharmacy list' ? 'Book Pharmacist' : 'Dr Book One', '60123456789', 'Book Hospital', '1, Jalan Test,\n47100 Puchong', 'Selangor'],
+    ['2', 'Dr Book Two', 'I have read the Personal Data Protection Notice', 'I have read the Personal Data Protection Notice', '', '']],
+  kinds: [], lists: [], bg: [], fg: [], bold: [], align: [], merges: [], widths: [] });
+const PTABS = ['Consultant Dermatologist Listing', 'Pharmacy list', 'Note'];
 async function sheet(route) {
   const b = JSON.parse(route.request().postData() || '{}'); sheetCalls.push(b);
   const send = o => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) });
@@ -99,7 +106,9 @@ async function sheet(route) {
   if (b.action === 'open') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS, grid: b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false, stamp: STAMP } : (b.have === STAMP && !b.force ? { ok: true, same: true, tab: GRID.tab, stamp: STAMP } : { ...GRID, stamp: STAMP }) });
   if (b.action === 'read' && b.have === STAMP && !b.force) return send({ ok: true, same: true, tab: b.tab, stamp: STAMP });
   if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS });
+  if (b.action === 'read' && peopleTabs && PTABS.includes(b.tab)) return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : PGRID(b.tab));
   if (b.action === 'read') return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID);
+  if (b.action === 'write' && peopleTabs && PTABS.includes(b.tab)) return send({ ok: true, now: String(b.value) });
   if (b.action === 'write') { GRID.values[b.row - 1][b.col - 1] = b.value === true ? 'TRUE' : b.value === false ? 'FALSE' : String(b.value); return send({ ok: true, now: GRID.values[b.row - 1][b.col - 1] }); }
   if (b.action === 'append') return send({ ok: true, row: 5 });
   return send({ ok: false, error: 'unknown action' });
@@ -1339,17 +1348,24 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sc.c.close(); pingVersion = '2026-12-14';
 }
 
-console.log('\npeople: the workbook\'s own listing tabs, by kind');
+console.log('\npeople: the workbook listing and the event sign-ups in one list, by kind');
 {
   const keep = sheetUrl; sheetUrl = SHEET; peopleTabs = true; writes.length = 0; sheetCalls.length = 0;
+  people.length = 0; people.push({ id: 'pp-s1', kind: 'Consultant Dermatologist', name: 'Dr Signed Up', contact: '0198765432', organisation: 'I have read the Personal Data Protection Notice', designation: 'Dermatologist', source: 'Test booth', met_on: '2026-10-28', contact_ok: null, source_key: 'p:s1' });
   const pp = await open('/portal/#/work/seg/people', { signedIn: true });
   await until(() => pp.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
-  await until(() => pp.p.locator('[data-testid="sheet-tabs"] button').count().then(n => n > 0));
-  const shown = await pp.p.$$eval('[data-testid="sheet-tabs"] button', b => b.map(x => x.textContent));
-  chk('People opens on the consultant dermatologists: the workbook\'s own listing tab, and no other tab of the workbook', shown.join('|') === 'Consultant Dermatologist Listing', shown);
-  chk('...shown as the sheet itself, a table to read and edit', await until(() => pp.p.locator('table').count().then(n => n > 0)) && sheetCalls.some(c => c.tab === 'Consultant Dermatologist Listing'));
+  await until(() => pp.p.locator('[data-testid="people-signups"] tr[data-person]').count().then(n => n === 3));
+  const t = (await pp.p.textContent('[data-testid="people-signups"] table')).replace(/\s+/g, ' ');
+  chk('People shows one table per kind: the workbook\'s listing tab and the event sign-ups together', /Dr Book One/.test(t) && /Dr Book Two/.test(t) && /Dr Signed Up/.test(t) && await pp.p.locator('[data-testid="sheet-tabs"]').count() === 0, t);
+  chk('...read from the listing tab chosen for the kind, and no other tab of the workbook', sheetCalls.some(c => c.action === 'read' && c.tab === 'Consultant Dermatologist Listing') && !sheetCalls.some(c => c.action === 'read' && c.tab === 'Clinic Activation'));
+  chk('...phone numbers in the usual format, and text that is not a contact or an answer left blank', /011-2345 6789|012-345 6789/.test(t) && /019-876 5432/.test(t) && !/Personal Data Protection/.test(t), t);
+  chk('...with the address and state under the hospital', /Book Hospital/.test(t) && /Puchong/.test(t) && /Selangor/.test(t));
+  await pp.p.locator('tr[data-person]', { hasText: 'Dr Book One' }).locator('[data-edit]').click();
+  await until(() => pp.p.locator('[data-testid="people-edit"]').count().then(n => n === 1));
+  await pp.p.fill('#pe-tel', '0171112222'); await pp.p.click('[data-testid="people-edit-save"]');
+  chk('editing a workbook person writes the changed cell back to the sheet, in the phone format', await until(() => sheetCalls.some(c => c.action === 'write' && c.tab === 'Consultant Dermatologist Listing' && c.row === 2 && c.col === 3 && c.value === '017-111 2222' && c.was === '60123456789')), sheetCalls.filter(c => c.action === 'write'));
   await pp.p.click('[data-group="Pharmacist"]');
-  chk('each kind has its own tabs: a tab whose name says the kind is placed there', await until(() => pp.p.$$eval('[data-testid="sheet-tabs"] button', b => b.map(x => x.textContent).join('|')).then(t => t === 'Pharmacy list')));
+  chk('each kind has its own tabs: a tab whose name says the kind is placed there', await until(() => pp.p.locator('tr[data-person]', { hasText: 'Book Pharmacist' }).count().then(n => n === 1)));
   await pp.p.click('[data-group="GP"]');
   chk('a kind with no tab says so', await until(() => pp.p.locator('[data-testid="people"]').filter({ hasText: 'No tab of the workbook is set as a list of GP' }).count().then(n => n === 1)));
   await pp.p.click('[data-testid="people-choose"]');
@@ -1363,8 +1379,10 @@ console.log('\npeople: the workbook\'s own listing tabs, by kind');
   asRole = 'staff';
   const ps = await open('/portal/#/work/seg/people', { signedIn: true });
   await until(() => ps.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
-  chk('staff read the directory but do not choose its tabs', await ps.p.locator('[data-testid="people-choose"]').count() === 0);
-  await ps.c.close(); asRole = 'admin'; sheetUrl = keep; peopleTabs = false;
+  await until(() => ps.p.locator('tr[data-person]').count().then(n => n === 3));
+  chk('staff read the directory and edit workbook people, but do not choose its tabs or edit sign-ups', await ps.p.locator('[data-testid="people-choose"]').count() === 0
+    && await ps.p.locator('tr[data-person][data-from="book"] [data-edit]').count() === 2 && await ps.p.locator('tr[data-person][data-from="signup"] [data-edit]').count() === 0);
+  await ps.c.close(); asRole = 'admin'; sheetUrl = keep; peopleTabs = false; people.length = 0;
 }
 
 console.log('\npeople who signed up at events: an admin imports the form\'s responses');
@@ -1380,8 +1398,6 @@ console.log('\npeople who signed up at events: an admin imports the form\'s resp
     '2026/10/31 9:07:00 AM GMT+8,I have read,Test Six,0120000006,,Dry,,,',
     '2026/10/31 9:08:00 AM GMT+8,I have read,,0120000007,Public,Dry,,,'].join('\n');
   const pp = await open('/portal/#/work/seg/people', { signedIn: true });
-  await until(() => pp.p.locator('[data-mode="signups"]').count().then(n => n === 1));
-  await pp.p.click('[data-mode="signups"]');
   await until(() => pp.p.locator('[data-testid="people-import"]').count().then(n => n === 1));
   await pp.p.setInputFiles('[data-testid="people-import"] input', { name: 'TEST_BOOTH_RESPONSE.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await until(() => pp.p.locator('[data-testid="import-tally"]').count().then(n => n === 1));
@@ -1404,7 +1420,7 @@ console.log('\npeople who signed up at events: an admin imports the form\'s resp
   chk('people sign-ups: no errors', pp.errs.length === 0, pp.errs[0]);
   await pp.c.close();
   asRole = 'staff';
-  const ps = await open('/portal/#/work/seg/people', { signedIn: true, init: () => { try { sessionStorage.setItem('fx.people.mode', 'signups'); } catch (e) {} } });
+  const ps = await open('/portal/#/work/seg/people', { signedIn: true });
   await until(() => ps.p.locator('[data-testid="people-signups"]').count().then(n => n === 1));
   chk('staff read the sign-ups but cannot import or remove', await until(() => ps.p.locator('tr[data-person]').count().then(n => n >= 1)) && await ps.p.locator('[data-testid="people-import"], button[aria-label^="Remove "]').count() === 0);
   await ps.c.close(); asRole = 'admin'; people.length = 0;
