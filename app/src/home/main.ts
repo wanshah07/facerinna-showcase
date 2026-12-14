@@ -5,6 +5,7 @@
 /* Sections an editor switched on in the portal (src/home/site.ts): the lists below are swapped for theirs. */
 import { site, siteList } from './site';
 import { zoomImage } from './zoom';
+import { openSpin, spinFrames } from './spin';
 /* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
 export default function run() {
 /* Document pictures are ordinary files next to this page. A build that has
@@ -276,7 +277,7 @@ const SERIES = [
 siteList(SERIES, 'range', 'series', x => (x.key ? { ...x, accent: x.accent || '#4898D8' } : null));
 function thumbHTML(p, accent){
   return `<div class="thumb" tabindex="0" role="button" aria-label="${p.name} — view clinical data" data-name="${p.name}" style="--accent:${accent}">
-    ${p.best?'<span class="tag-best">BEST-SELLER</span>':''}
+    ${p.best?'<span class="tag-best">BEST-SELLER</span>':''}${spinFrames(p.spin).length?'<span class="tag-spin" aria-hidden="true">360°</span>':''}
     <div class="art"><img src="${p.img}" alt="${p.name}" loading="lazy"></div>
     <h3>${p.name}</h3>
     <div class="active">${p.active}</div>
@@ -2591,6 +2592,8 @@ function openClin(name){
   if(!p) return;
   const data=CLIN[name];
   const img=p.img;
+  /* the turntable photographs, if this product has them: they belong to the product in the range list */
+  const spin=spinFrames((PRODUCTS.find(x=>x.name===name)||p).spin);
   const cat=p.cat||p.tag||'';
   const active=p.active||(p.chips?p.chips.join(' · '):'');
   const ing=INCI[name];
@@ -2608,7 +2611,7 @@ function openClin(name){
   document.getElementById('cpanel').innerHTML=`
     <button class="cclose" id="cmClose" aria-label="Close">✕</button>
     <div class="chead">
-      <div class="cimg"><button type="button" class="cimg-zoom" aria-label="Look closer at ${name}"><img src="${img}" alt="${name}"></button></div>
+      <div class="cimg"><button type="button" class="cimg-zoom" aria-label="Look closer at ${name}"><img src="${img}" alt="${name}"></button>${spin.length?'<button type="button" class="cimg-spin" aria-label="Turn '+name+' round: 360 view">360° view</button>':''}</div>
       <div><div class="cat">${cat}</div><h3>${name}</h3><div class="active">${active}</div></div>
     </div>
     ${ingHTML}
@@ -2620,6 +2623,8 @@ function openClin(name){
   /* the product picture opens full screen, to zoom into the pack */
   const zb=m.querySelector('.cimg-zoom');
   if(zb) zb.addEventListener('click',()=>{ const i=zb.querySelector('img'); zoomImage(i.currentSrc||i.src, name); });
+  const sb=m.querySelector('.cimg-spin');
+  if(sb) sb.addEventListener('click',()=>openSpin(spin, name));
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     m.querySelectorAll('.mfill-anim').forEach(f=>f.style.width=f.dataset.w+'%');
   }));

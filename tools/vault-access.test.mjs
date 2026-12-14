@@ -40,6 +40,8 @@ const mkSheet = o => ({
   getLastRow: () => (o.rows ? o.rows.length : o.grid.length),
   appendRow: r => o.rows.push(r),
   setFrozenRows(){}, setColumnWidth(){}, hideColumns(){},
+  insertRowAfter: n => { (o.rows || o.grid).splice(n, 0, []); },
+  deleteRow: n => { (o.rows || o.grid).splice(n - 1, 1); },
   getSheetId: () => o.gid,
   getDataRange: () => ({ getDisplayValues: () => o.grid }),
   getRange: (r,c,nr,nc) => {
@@ -47,11 +49,14 @@ const mkSheet = o => ({
        start at rows[1]. Slicing from r-2 started at the header and dropped the
        last data row -- which is how a stub quietly tests something other than
        the code. */
-    const put = (ri,ci,v) => { while(o.rows.length<=ri) o.rows.push([]);
-                               while(o.rows[ri].length<=ci) o.rows[ri].push('');
-                               o.rows[ri][ci]=v; };
+    const R = o.rows || o.grid;
+    const put = (ri,ci,v) => { while(R.length<=ri) R.push([]);
+                               while(R[ri].length<=ci) R[ri].push('');
+                               R[ri][ci]=v; };
     const range = {
-      getValues: () => o.rows.slice(r-1, r-1+(nr||1)).map(x => x.slice(c-1, c-1+(nc||1))),
+      getValues: () => R.slice(r-1, r-1+(nr||1)).map(x => x.slice(c-1, c-1+(nc||1))),
+      /* a cell set to plain text keeps what is typed; one that is not would turn "=..." into a formula */
+      setNumberFormat: f => { o.fmt = o.fmt || {}; for(let i=r;i<r+(nr||1);i++) for(let j=c;j<c+(nc||1);j++) o.fmt[i+':'+j]=f; return range; },
       setValue: v => { for(let i=r-1;i<r-1+(nr||1);i++) put(i,c-1,v); return range; },
       setValues: vals => { vals.forEach((row,i) => row.forEach((v,j) => put(r-1+i, c-1+j, v)));
                            return range; },
@@ -62,7 +67,7 @@ const mkSheet = o => ({
 });
 /* A book listed here refuses openById, the way an uploaded .xlsx does. */
 const REFUSE_OPEN = new Set();
-const SpreadsheetApp = { openById: id => {
+const SpreadsheetApp = { flush(){}, openById: id => {
   if (REFUSE_OPEN.has(id)) throw new Error('Unexpected error while getting the method or property openById');
   const b = books[id]; if(!b) throw new Error('no book '+id);
   return {
@@ -112,7 +117,8 @@ let EXPORT_CODE = 200; const FETCHED = [];
 const toCsv = grid => grid.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"'+String(v).replace(/"/g,'""')+'"' : String(v)).join(',')).join('\n');
 /* The portal, for sign-in from the portal: who each sign-in is, and whether the portal lets them read the reports. */
 const PORTAL_PEOPLE = { 'tok.staff.x': { email:'staff@fx-test.invalid', can:true }, 'tok.guest.x': { email:'guest@fx-test.invalid', can:false },
-                        'tok.allowed.x': { email:'allowed@fx-test.invalid', can:true } };
+                        'tok.allowed.x': { email:'allowed@fx-test.invalid', can:true },
+                        'tok.admin.x': { email:'admin@fx-test.invalid', can:true, admin:true } };
 const CACHE = {}; let CACHE_GONE = false;
 const CacheService = { getScriptCache: () => ({ get: k => CACHE_GONE ? null : (CACHE[k] || null), put: (k, v) => { CACHE[k] = v; } }) };
 const UrlFetchApp = { fetch: (url, opt) => {
@@ -122,6 +128,7 @@ const UrlFetchApp = { fetch: (url, opt) => {
     if (!who) return reply(401, { msg: 'bad jwt' });
     if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: 'x', email: who.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
     if (/rpc\/fx_can_vault$/.test(url)) return reply(200, who.can);
+    if (/rpc\/fx_is_admin$/.test(url)) return reply(200, who.admin === true);
     return reply(404, {});
   }
   FETCHED.push({ url, auth: opt && opt.headers && opt.headers.Authorization });
@@ -614,6 +621,41 @@ console.log('\nwhat a failure tells the caller');
   const e = call({action:'status', email:'someone@fx-test.invalid'});
   check('a script failure names no workbook and repeats nothing Google said', e.ok === false && e.error === 'script error', e);
   REFUSE_OPEN.delete(BOOK_ID);
+}
+console.log('\nan admin edits the reports from the portal');
+{
+  const tok = call({action:'portal', sb:'tok.admin.x'}).token;
+  const read = () => call({action:'data', token:tok});
+  const before = read();
+  const row = { code:'FNEW9', sku:'New serum', reportNo:'=HYPERLINK("x")', lab:'Lab', date:'3 May 2026', subject:'s', param:'p',
+                claimsInstrument:'', claimsPanel:'', claimsOther:'', genericClaims:'g', disclaimer:'d' };
+  check('staff who are not admins cannot change anything', call({action:'edit', sb:'tok.staff.x', tab:'reports', op:'add', row}).reason === 'noaccess' && read().reports.length === before.reports.length);
+  check('nor can someone who is not signed in', call({action:'edit', sb:'tok.nobody.x', tab:'reports', op:'add', row}).reason === 'noaccess');
+  check('nor a reports session used in place of a sign-in', call({action:'edit', sb:tok, tab:'reports', op:'add', row}).reason === 'noaccess');
+  check('a tab that is not one of the three is refused', call({action:'edit', sb:'tok.admin.x', tab:'Vault requests', op:'add', row}).reason === 'bad');
+  check('a row with nothing in its first field is refused', call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'add', row:{...row, code:' '}}).reason === 'empty');
+  check('a cell too long is refused', call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'add', row:{...row, subject:'x'.repeat(6001)}}).reason === 'toolong');
+  const add = call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'add', row});
+  const after = read(); const made = after.reports.find(r => r.no === add.no);
+  check('an admin adds a report: it gets the next number and reads back', add.ok === true && after.reports.length === before.reports.length + 1 &&
+        add.no === Math.max(...before.reports.map(r => r.no)) + 1 && made && made.code === 'FNEW9' && made.sku === 'New serum', add);
+  const bk = books[PROPS['reports-book']].byName.Reports;
+  const at = bk.grid.findIndex(r => String(r[0]) === String(add.no));
+  check('...written as plain text, so "=..." stays words and is no formula', made.reportNo === '=HYPERLINK("x")' && bk.fmt && bk.fmt[(at+1)+':4'] === '@');
+  const up = call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'update', no:add.no, expect:'FNEW9', row:{...row, lab:'Other lab'}});
+  check('an admin changes it', up.ok === true && read().reports.find(r => r.no === add.no).lab === 'Other lab', up);
+  check('an edit against a row that has since changed is refused, and changes nothing',
+        call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'update', no:add.no, expect:'SOMETHING ELSE', row:{...row, lab:'Wrong'}}).reason === 'changed' &&
+        read().reports.find(r => r.no === add.no).lab === 'Other lab');
+  check('a row that is not there is "gone"', call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'remove', no:9999, expect:'x'}).reason === 'gone');
+  const rm = call({action:'edit', sb:'tok.admin.x', tab:'reports', op:'remove', no:add.no, expect:'FNEW9'});
+  check('an admin removes it, and only it', rm.ok === true && JSON.stringify(read().reports) === JSON.stringify(before.reports), rm);
+  const s1 = call({action:'edit', sb:'tok.admin.x', tab:'series', op:'add', row:{series:'New series', skus:'a', genericClaims:'', disclaimer:''}});
+  check('series and SKUs are edited the same way', s1.ok === true && read().series.some(x => x.series === 'New series') &&
+        call({action:'edit', sb:'tok.admin.x', tab:'skus', op:'add', row:{code:'Z1', sku:'Z', series:'New series', aliases:'', reportCount:'0'}}).ok === true);
+  const log = books[BOOK_ID].byName['Vault edits'];
+  check('every change is noted with who made it', log && log.rows.length === 1 + 5 && log.rows.slice(1).every(r => r[1] === 'admin@fx-test.invalid'), log && log.rows.length);
+  check('an answer never names a workbook', !/REPORTS-BOOK|spreadsheets\/d\//.test(JSON.stringify([add, up, rm, s1])));
 }
 console.log(ok ? '\nall good' : '\nSOMETHING IS WRONG');
 process.exit(ok ? 0 : 1);
