@@ -37,7 +37,7 @@ interface WorkRow { id: string; kind: string; title: string; status: string; cat
 interface Act { id: number; at: string; actor: string | null; action: string }
 const KINDS: [string, string, string, string[], string[]][] = [  // kind, label, page, done, stopped
   ['project', 'Projects', '/work/projects', ['Done'], ['On hold', 'Cancelled']], ['event', 'Events', '/work/events', ['Done'], ['Cancelled']],
-  ['training', 'Training', '/work/training', ['Final'], ['Archived']], ['activation', 'Brand activation', '/work/activation', ['Done'], ['On hold', 'Cancelled']],
+  ['training', 'Training', '/work/training', ['Final'], ['Archived']], ['activation', 'Brand activation', '/work/activation', ['Done'], ['On hold', 'Cancelled', 'Declined']],
   ['product', 'Products', '/work/products', [], ['Discontinued']]];
 const ACT: Record<string, string> = { 'member.access': 'A member\'s access changed', 'member.invited_join': 'An invited person joined', 'content.save': 'Content saved',
   'study.status': 'A case study changed status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'A ticket changed status' };
@@ -147,7 +147,7 @@ export default function Overview() {
   const loadMost = Math.max(1, ...load.map(l => l.n));
   /* each segment, and each group inside it: how many records, how many done, how many planned */
   const segs = SEGMENTS.map(sg => { const rows = work.filter(x => x.kind === 'activation' && sg.cats.includes(x.category));
-    const part = (r: WorkRow[]) => ({ total: r.length, done: r.filter(x => x.status === 'Done').length, stopped: r.filter(x => ['On hold', 'Cancelled'].includes(x.status)).length });
+    const part = (r: WorkRow[]) => ({ total: r.length, done: r.filter(x => x.status === 'Done').length, stopped: r.filter(x => ['On hold', 'Cancelled', 'Declined'].includes(x.status)).length });
     return { sg, ...part(rows), groups: sg.cats.length > 1 ? sg.cats.map(c => ({ c, ...part(rows.filter(x => x.category === c)) })) : [] }; });
   const segMost = Math.max(1, ...segs.map(x => x.total));
   const products = work.filter(x => x.kind === 'product').sort((x, y) => x.title.localeCompare(y.title));
