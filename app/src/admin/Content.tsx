@@ -3,12 +3,14 @@ import { supabase, message } from '../lib/supabase';
 import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
+import { useLang } from '../lib/i18n';
 
 type W = { line1: string; line2: string; body: string };
 
 /** What an admin (or staff with the Content area) can change without touching code. */
 export default function Content() {
-  const { isAdmin } = useAuth();
+  const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
+  const tt = (en: string, my: string) => (ms ? my : en);
   const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; sheet: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   useEffect(() => {
@@ -18,7 +20,7 @@ export default function Content() {
       en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), sheet: String(v['activation.sheet_url'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
     })).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
-  if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label="Loading content" />;
+  if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label={tt('Loading content', 'Memuatkan kandungan')} />;
   const ctl = (k: keyof Controller) => (e: { target: { value: string } }) => setC(v => v && ({ ...v, controller: { ...v.controller, [k]: e.target.value } }));
   const ready = c.controller.name.trim() && c.controller.address.trim() && c.controller.contact.trim();
   async function save(e: FormEvent) {
@@ -32,44 +34,44 @@ export default function Content() {
     ];
     const { error } = await supabase.from('fx_content').upsert(rows);
     setBusy(false);
-    setMsg(error ? { ok: false, text: message(error) } : { ok: true, text: 'Saved. Patients who join from now on sign this version.' });
+    setMsg(error ? { ok: false, text: message(error) } : { ok: true, text: tt('Saved. Patients who join from now on sign this version.', 'Disimpan. Pesakit yang menyertai mulai sekarang menandatangani versi ini.') });
   }
   return (
     <form onSubmit={save} className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">Welcome line</h2>
-        <input className="field" maxLength={300} aria-label="Welcome line" value={c.welcome} onChange={e => setC(v => v && ({ ...v, welcome: e.target.value }))} />
+        <h2 className="font-semibold">{tt('Welcome line', 'Baris alu-aluan')}</h2>
+        <input className="field" maxLength={300} aria-label={tt('Welcome line', 'Baris alu-aluan')} value={c.welcome} onChange={e => setC(v => v && ({ ...v, welcome: e.target.value }))} />
       </section>
       <section className="card grid gap-3 p-4" data-testid="welcome-edit">
-        <h2 className="font-semibold">Welcome screen after log in</h2>
-        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={c.welcome_on} onChange={e => setC(v => v && ({ ...v, welcome_on: e.target.checked }))} />Show the welcome screen</label>
-        <p className="text-sm text-ink-soft">Shown once each time someone logs in. Write {'{name}'} where their first name should go. The Bahasa Malaysia wording is shown to people who use the portal in BM; left empty, they see the English.</p>
+        <h2 className="font-semibold">{tt('Welcome screen after log in', 'Skrin alu-aluan selepas log masuk')}</h2>
+        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={c.welcome_on} onChange={e => setC(v => v && ({ ...v, welcome_on: e.target.checked }))} />{tt('Show the welcome screen', 'Tunjukkan skrin alu-aluan')}</label>
+        <p className="text-sm text-ink-soft">{ms ? <>Ditunjukkan sekali setiap kali seseorang log masuk. Tulis {'{name}'} di tempat nama pertama mereka. Teks Bahasa Malaysia ditunjukkan kepada orang yang menggunakan portal dalam BM; jika dibiarkan kosong, mereka melihat teks Inggeris.</> : <>Shown once each time someone logs in. Write {'{name}'} where their first name should go. The Bahasa Malaysia wording is shown to people who use the portal in BM; left empty, they see the English.</>}</p>
         {(['ws', 'wsm', 'wg', 'wgm'] as const).map(k => (
           <fieldset key={k} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-2">
-            <legend className="px-1 text-sm font-semibold">{k === 'ws' ? 'For staff and admins' : k === 'wsm' ? 'For staff and admins (Bahasa Malaysia)' : k === 'wg' ? 'For guests' : 'For guests (Bahasa Malaysia)'}</legend>
+            <legend className="px-1 text-sm font-semibold">{k === 'ws' ? tt('For staff and admins', 'Untuk kakitangan dan admin') : k === 'wsm' ? tt('For staff and admins (Bahasa Malaysia)', 'Untuk kakitangan dan admin (Bahasa Malaysia)') : k === 'wg' ? tt('For guests', 'Untuk tetamu') : tt('For guests (Bahasa Malaysia)', 'Untuk tetamu (Bahasa Malaysia)')}</legend>
             {(['line1', 'line2', 'body'] as const).map(f => (
-              <div key={f} className={f === 'body' ? 'sm:col-span-2' : ''}><label className="label" htmlFor={`w-${k}-${f}`}>{f === 'line1' ? 'Big line' : f === 'line2' ? 'Second line' : 'Small line'}</label>
+              <div key={f} className={f === 'body' ? 'sm:col-span-2' : ''}><label className="label" htmlFor={`w-${k}-${f}`}>{f === 'line1' ? tt('Big line', 'Baris besar') : f === 'line2' ? tt('Second line', 'Baris kedua') : tt('Small line', 'Baris kecil')}</label>
                 <input id={`w-${k}-${f}`} className="field" maxLength={f === 'body' ? 200 : 80} value={c[k][f]} onChange={e => setC(v => v && ({ ...v, [k]: { ...v[k], [f]: e.target.value } }))} /></div>))}
           </fieldset>))}
       </section>
       <section className="card grid gap-3 p-4 sm:grid-cols-2">
-        <div className="sm:col-span-2"><h2 className="font-semibold">Who is responsible for patients' data (PDPA)</h2>
-          <p className="text-sm text-ink-soft">These three go into the notice where it says {'{name}'}, {'{address}'} and {'{contact}'}. A case study cannot be opened to patients while any of them is empty.</p></div>
-        <div><label className="label" htmlFor="ct-name">Company name (the legal entity)</label><input id="ct-name" className="field" maxLength={200} value={c.controller.name} onChange={ctl('name')} /></div>
-        <div><label className="label" htmlFor="ct-contact">Contact for data requests (e-mail or phone)</label><input id="ct-contact" className="field" maxLength={200} value={c.controller.contact} onChange={ctl('contact')} /></div>
-        <div className="sm:col-span-2"><label className="label" htmlFor="ct-addr">Address</label><input id="ct-addr" className="field" maxLength={300} value={c.controller.address} onChange={ctl('address')} /></div>
-        <div className="sm:col-span-2"><label className="label" htmlFor="ct-keep">How long the data is kept</label><input id="ct-keep" className="field" maxLength={200} placeholder="e.g. 24 months after the event" value={c.keep} onChange={e => setC(v => v && ({ ...v, keep: e.target.value }))} />
-          <p className="mt-1 text-xs text-ink-mute">These four also fill in the public privacy page (privacy.html). They used to be set in the booth controls.</p></div>
-        {!ready && <div className="sm:col-span-2"><Note tone="warn">Not complete yet: case studies stay closed to patients.</Note></div>}
+        <div className="sm:col-span-2"><h2 className="font-semibold">{tt('Who is responsible for patients\' data (PDPA)', 'Siapa yang bertanggungjawab atas data pesakit (PDPA)')}</h2>
+          <p className="text-sm text-ink-soft">{ms ? <>Ketiga-tiga ini dimasukkan ke dalam notis di tempat {'{name}'}, {'{address}'} dan {'{contact}'}. Kajian kes tidak boleh dibuka kepada pesakit selagi mana-mana daripadanya kosong.</> : <>These three go into the notice where it says {'{name}'}, {'{address}'} and {'{contact}'}. A case study cannot be opened to patients while any of them is empty.</>}</p></div>
+        <div><label className="label" htmlFor="ct-name">{tt('Company name (the legal entity)', 'Nama syarikat (entiti undang-undang)')}</label><input id="ct-name" className="field" maxLength={200} value={c.controller.name} onChange={ctl('name')} /></div>
+        <div><label className="label" htmlFor="ct-contact">{tt('Contact for data requests (e-mail or phone)', 'Hubungan untuk permintaan data (e-mel atau telefon)')}</label><input id="ct-contact" className="field" maxLength={200} value={c.controller.contact} onChange={ctl('contact')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="ct-addr">{tt('Address', 'Alamat')}</label><input id="ct-addr" className="field" maxLength={300} value={c.controller.address} onChange={ctl('address')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="ct-keep">{tt('How long the data is kept', 'Tempoh data disimpan')}</label><input id="ct-keep" className="field" maxLength={200} placeholder={tt('e.g. 24 months after the event', 'cth. 24 bulan selepas acara')} value={c.keep} onChange={e => setC(v => v && ({ ...v, keep: e.target.value }))} />
+          <p className="mt-1 text-xs text-ink-mute">{tt('These four also fill in the public privacy page (privacy.html). They used to be set in the booth controls.', 'Keempat-empat ini juga mengisi halaman privasi awam (privacy.html). Dahulu ia ditetapkan dalam kawalan booth.')}</p></div>
+        {!ready && <div className="sm:col-span-2"><Note tone="warn">{tt('Not complete yet: case studies stay closed to patients.', 'Belum lengkap: kajian kes kekal tertutup kepada pesakit.')}</Note></div>}
       </section>
       <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">PDPA notice the patient signs</h2>
-        <Note>When you change the wording, change the version too: each patient's record keeps the exact text and version they signed.</Note>
-        <div className="max-w-xs"><label className="label" htmlFor="ct-ver">Version</label><input id="ct-ver" className="field" required maxLength={60} value={c.version} onChange={e => setC(v => v && ({ ...v, version: e.target.value }))} /></div>
+        <h2 className="font-semibold">{tt('PDPA notice the patient signs', 'Notis PDPA yang ditandatangani pesakit')}</h2>
+        <Note>{tt('When you change the wording, change the version too: each patient\'s record keeps the exact text and version they signed.', 'Apabila anda mengubah teks, ubah juga versinya: rekod setiap pesakit menyimpan teks dan versi tepat yang mereka tandatangani.')}</Note>
+        <div className="max-w-xs"><label className="label" htmlFor="ct-ver">{tt('Version', 'Versi')}</label><input id="ct-ver" className="field" required maxLength={60} value={c.version} onChange={e => setC(v => v && ({ ...v, version: e.target.value }))} /></div>
         {(['en', 'ms'] as const).map(l => (
           <div key={l}>
-            <div className="flex items-center justify-between"><label className="label" htmlFor={`ct-${l}`}>{l === 'en' ? 'English' : 'Bahasa Malaysia'}</label>
-              <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" onClick={() => setPreview(p => p === l ? null : l)}>{preview === l ? 'Edit' : 'Preview as the patient sees it'}</button></div>
+            <div className="flex items-center justify-between"><label className="label" htmlFor={`ct-${l}`}>{l === 'en' ? tt('English', 'Bahasa Inggeris') : 'Bahasa Malaysia'}</label>
+              <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" onClick={() => setPreview(p => p === l ? null : l)}>{preview === l ? tt('Edit', 'Sunting') : tt('Preview as the patient sees it', 'Pratonton seperti yang dilihat pesakit')}</button></div>
             {preview === l
               ? <div className="max-h-96 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed">{fillNotice(c[l], c.controller)}</div>
               : <textarea id={`ct-${l}`} className="field font-mono !text-sm" rows={14} required value={c[l]} onChange={e => setC(v => v && ({ ...v, [l]: e.target.value }))} />}
@@ -77,22 +79,22 @@ export default function Content() {
         ))}
       </section>
       {isAdmin && <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">Where photographs are kept</h2>
-        <p className="text-sm text-ink-soft">Empty: in the portal's own private storage. To keep them in Google Drive, deploy the script <span className="font-mono">tools/case-photos.gs</span> and paste its web app address here (it ends in /exec). The Drive folder must be Restricted, not shared by link; the script refuses to work otherwise. If you change this, say where photographs are stored in the notice above and change its version.</p>
-        <div><label className="label" htmlFor="ct-drive">Google Drive script address</label><input id="ct-drive" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.drive} onChange={e => setC(v => v && ({ ...v, drive: e.target.value }))} /></div>
+        <h2 className="font-semibold">{tt('Where photographs are kept', 'Tempat gambar disimpan')}</h2>
+        <p className="text-sm text-ink-soft">{ms ? <>Kosong: dalam storan peribadi portal sendiri. Untuk menyimpannya dalam Google Drive, deploy skrip <span className="font-mono">tools/case-photos.gs</span> dan tampal alamat web app skrip itu di sini (ia berakhir dengan /exec). Folder Drive mesti Restricted, bukan dikongsi melalui pautan; jika tidak, skrip enggan berfungsi. Jika anda mengubah ini, nyatakan tempat gambar disimpan dalam notis di atas dan ubah versinya.</> : <>Empty: in the portal's own private storage. To keep them in Google Drive, deploy the script <span className="font-mono">tools/case-photos.gs</span> and paste its web app address here (it ends in /exec). The Drive folder must be Restricted, not shared by link; the script refuses to work otherwise. If you change this, say where photographs are stored in the notice above and change its version.</>}</p>
+        <div><label className="label" htmlFor="ct-drive">{tt('Google Drive script address', 'Alamat skrip Google Drive')}</label><input id="ct-drive" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.drive} onChange={e => setC(v => v && ({ ...v, drive: e.target.value }))} /></div>
       </section>}
       {isAdmin && <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">Person check on log in and sign up (Cloudflare Turnstile)</h2>
-        <p className="text-sm text-ink-soft">Paste the widget's <b>site key</b> here (it starts with 0x and is public). Then, and only then, switch on CAPTCHA protection in Supabase (Authentication, Attack protection, provider Turnstile) with the widget's <b>secret key</b>. The secret key never goes here. Empty: no check is shown.</p>
-        <div><label className="label" htmlFor="ct-ts">Turnstile site key</label><input id="ct-ts" className="field font-mono !text-sm" maxLength={90} placeholder="0x4AAAAAAA…" value={c.turnstile} onChange={e => setC(v => v && ({ ...v, turnstile: e.target.value }))} /></div>
+        <h2 className="font-semibold">{tt('Person check on log in and sign up (Cloudflare Turnstile)', 'Semakan manusia semasa log masuk dan daftar (Cloudflare Turnstile)')}</h2>
+        <p className="text-sm text-ink-soft">{ms ? <>Tampal <b>site key</b> widget di sini (ia bermula dengan 0x dan bersifat awam). Selepas itu sahaja, hidupkan perlindungan CAPTCHA dalam Supabase (Authentication, Attack protection, provider Turnstile) dengan <b>secret key</b> widget. Secret key tidak sekali-kali dimasukkan di sini. Kosong: tiada semakan ditunjukkan.</> : <>Paste the widget's <b>site key</b> here (it starts with 0x and is public). Then, and only then, switch on CAPTCHA protection in Supabase (Authentication, Attack protection, provider Turnstile) with the widget's <b>secret key</b>. The secret key never goes here. Empty: no check is shown.</>}</p>
+        <div><label className="label" htmlFor="ct-ts">{tt('Turnstile site key', 'Site key Turnstile')}</label><input id="ct-ts" className="field font-mono !text-sm" maxLength={90} placeholder="0x4AAAAAAA…" value={c.turnstile} onChange={e => setC(v => v && ({ ...v, turnstile: e.target.value }))} /></div>
       </section>}
       {isAdmin && <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">Brand activation sheet</h2>
-        <p className="text-sm text-ink-soft">To show and edit the Brand Activation workbook in the portal (every tab, both ways), deploy the script <span className="font-mono">tools/activation-sheet.gs</span> and paste its web app address here (it ends in /exec). Empty: the Brand activation page shows the portal's own list.</p>
-        <div><label className="label" htmlFor="ct-sheet">Brand activation script address</label><input id="ct-sheet" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.sheet} onChange={e => setC(v => v && ({ ...v, sheet: e.target.value }))} /></div>
+        <h2 className="font-semibold">{tt('Brand activation sheet', 'Helaian aktivasi jenama')}</h2>
+        <p className="text-sm text-ink-soft">{ms ? <>Untuk menunjukkan dan menyunting buku kerja Brand Activation dalam portal (setiap tab, kedua-dua arah), deploy skrip <span className="font-mono">tools/activation-sheet.gs</span> dan tampal alamat web app skrip itu di sini (ia berakhir dengan /exec). Kosong: halaman Aktivasi jenama menunjukkan senarai portal sendiri.</> : <>To show and edit the Brand Activation workbook in the portal (every tab, both ways), deploy the script <span className="font-mono">tools/activation-sheet.gs</span> and paste its web app address here (it ends in /exec). Empty: the Brand activation page shows the portal's own list.</>}</p>
+        <div><label className="label" htmlFor="ct-sheet">{tt('Brand activation script address', 'Alamat skrip aktivasi jenama')}</label><input id="ct-sheet" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.sheet} onChange={e => setC(v => v && ({ ...v, sheet: e.target.value }))} /></div>
       </section>}
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
-      <div><button className="btn" disabled={busy}>Save content</button></div>
+      <div><button className="btn" disabled={busy}>{tt('Save content', 'Simpan kandungan')}</button></div>
     </form>
   );
 }
