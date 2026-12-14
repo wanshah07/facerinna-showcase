@@ -53,6 +53,10 @@ let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; co
 let vaultRows = null, editSays = null;
 /* brand activation records, for the segment pages: null until a test fills them */
 let segItems = null;
+/* the AI reader's settings as the reports script keeps them, and what was sent to be read */
+let aiConf = null, aiSays = null; const aiReads = [];
+function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = q.set.baseUrl; if (q.set.model != null) aiConf.model = q.set.model; if (q.set.key) aiConf.key = q.set.key; }
+  return { ok: true, baseUrl: aiConf.baseUrl, model: aiConf.model, hasKey: !!aiConf.key, keyEnd: aiConf.key ? aiConf.key.slice(-4) : '' }; }
 /* the product list and what the registry answers, for the Products page */
 let prodItems = null, myraRows = null;
 function vaultEdit(q) {
@@ -179,7 +183,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -1068,6 +1072,44 @@ console.log('\nadmins add, edit and remove test reports');
   await until(() => st.p.locator('[data-testid="reports-open"]').count().then(n => n > 0));
   chk('...and no way in to it above the reports', await st.p.locator('[data-testid="reports-edit-link"]').count() === 0);
   await st.c.close(); asRole = 'admin'; vaultRows = null;
+}
+
+console.log('\nan admin reads a test report with an AI');
+{
+  vaultRows = { reports: [{ no: 1, code: 'T001', sku: 'Test cream', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: 's', param: 'p', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }], series: [], skus: [] };
+  aiConf = { baseUrl: '', model: '', key: '' }; vaultAsked.length = 0;
+  const r = await open('/portal/#/reports/edit', { signedIn: true });
+  await until(() => r.p.locator('[data-testid="report-ai"]').count().then(n => n === 1));
+  chk('the AI reader says it is not set up, and will not take a file yet', /Not set up yet/.test(await r.p.textContent('[data-testid="report-ai"]')) && await r.p.locator('[data-testid="ai-upload"] input').isDisabled());
+  await r.p.click('[data-testid="ai-settings"]');
+  await r.p.fill('#ai-base', 'https://ai.fx-test.invalid/v1'); await r.p.fill('#ai-model', 'test-model'); await r.p.fill('#ai-key', 'sk-test-SECRET-123456');
+  await r.p.click('[data-testid="ai-save"]');
+  await until(() => aiConf.key === 'sk-test-SECRET-123456');
+  chk('an admin sets the base URL, the model and the key, sent with their sign-in', aiConf.baseUrl === 'https://ai.fx-test.invalid/v1' && aiConf.model === 'test-model' && vaultAsked.some(q => q.action === 'ai.config' && q.set && q.sb === SESSION.access_token));
+  await r.p.click('[data-testid="ai-settings"]');
+  const shownKey = await r.p.inputValue('#ai-key'), hint = await r.p.getAttribute('#ai-key', 'placeholder');
+  chk('the key is never shown again: only its last four', shownKey === '' && /3456/.test(hint) && !(await r.p.content()).includes('sk-test-SECRET'), hint);
+  await r.p.click('[data-testid="ai-settings"]');
+  const maker = await b.newPage(); await maker.setContent('<h1>Test report LAB/9</h1><p>Thirty adults used the serum for 28 days. Skin hydration rose by 20 percent as measured by corneometer. ' + 'More words about the method. '.repeat(20) + '</p>');
+  const pdf = await maker.pdf({ format: 'A4' }); await maker.close();
+  await r.p.setInputFiles('[data-testid="ai-upload"] input', { name: 'report-9.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await until(() => aiReads.length === 1, 20000);
+  chk('a PDF report is read in the browser and its text sent through the script', aiReads.length === 1 && /Thirty adults/.test(aiReads[0].text) && aiReads[0].images.length === 0 && aiReads[0].name === 'report-9.pdf' && aiReads[0].sb === SESSION.access_token, aiReads[0] && aiReads[0].text.slice(0, 80));
+  await until(() => r.p.locator('[data-testid="ai-proposed"]').count().then(n => n === 1));
+  chk('what comes back fills the Add form, marked as proposed by AI and to be checked', await r.p.inputValue('#re-reportNo') === 'LAB/9' && await r.p.inputValue('#re-claimsInstrument') === '+20% hydration' && /Check every field/.test(await r.p.textContent('[data-testid="ai-proposed"]')));
+  chk('nothing is saved until the admin presses Save', vaultRows.reports.length === 1 && !vaultAsked.some(q => q.action === 'edit'));
+  await r.p.click('[data-testid="reports-save"]');
+  chk('...and then it is added like any other row', await until(() => vaultRows.reports.length === 2 && vaultRows.reports[1].reportNo === 'LAB/9'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await r.p.setInputFiles('[data-testid="ai-upload"] input', { name: 'scan.png', mimeType: 'image/png', buffer: png });
+  await until(() => aiReads.length === 2, 15000);
+  chk('a picture of a report goes as a picture', aiReads.length === 2 && aiReads[1].images.length === 1 && aiReads[1].text === '' && /^\/9j\//.test(aiReads[1].images[0]));
+  await r.p.keyboard.press('Escape');
+  aiSays = { ok: false, reason: 'refused', status: 401, detail: 'Incorrect API key provided' };
+  await r.p.setInputFiles('[data-testid="ai-upload"] input', { name: 'scan.png', mimeType: 'image/png', buffer: png });
+  chk('a refusal from the AI service is said with what it answered', await until(() => r.p.locator('[data-testid="report-ai"]').filter({ hasText: '401: Incorrect API key provided' }).count().then(n => n === 1)));
+  chk('the AI reader: no errors', r.errs.length === 0, r.errs[0]);
+  await r.c.close(); aiConf = null; aiSays = null; vaultRows = null;
 }
 
 console.log('\nthe 360 view: turntable photos of a product');

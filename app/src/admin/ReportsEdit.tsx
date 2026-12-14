@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
 import { Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
+import ReportAI from './ReportAI';
 import { AnimatedRow, Table, TableBody, TableCell, TableHead, TableHeader } from '../components/ui/animated-table-rows';
 
 /* Admins add, change and remove the rows behind the test reports page: the reports, the series and the SKUs.
@@ -53,7 +54,7 @@ export default function ReportsEdit() {
   const uid = profile?.id ?? '';
   const [data, setData] = useState<Data | null>(null); const [state, setState] = useState<'loading' | 'ready' | 'down' | 'noaccess'>('loading');
   const [tab, setTab] = useState<TabKey>('reports'); const [q, setQ] = useState('');
-  const [edit, setEdit] = useState<{ row: Row | null; f: Record<string, string> } | null>(null);
+  const [edit, setEdit] = useState<{ row: Row | null; f: Record<string, string>; ai?: string } | null>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(async (fresh = false) => {
@@ -110,6 +111,7 @@ export default function ReportsEdit() {
           <input className="field min-w-0 max-w-xs flex-1 !py-2" type="search" placeholder={tt('Search', 'Cari')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
           <button type="button" className="btn ml-auto !py-2" disabled={state !== 'ready' || busy} onClick={() => open(null)} data-testid="reports-add"><Plus className="h-4 w-4" aria-hidden />{tt(`Add a ${spec.one}`, `Tambah ${spec.oneMs}`)}</button>
         </div>
+        {state === 'ready' && <ReportAI onRow={(row, file) => { setTab('reports'); setQ(''); setMsg(null); setEdit({ row: null, ai: file, f: Object.fromEntries(TABS.reports.fields.map(x => [x.k, String(row[x.k] ?? '')])) }); }} />}
         {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
         {state === 'loading' && <Spinner label={tt('Reading the reports', 'Membaca laporan')} />}
         {state === 'down' && <div><Note tone="error">{tt('The reports could not be read just now.', 'Laporan tidak dapat dibaca sekarang.')}</Note>
@@ -135,6 +137,7 @@ export default function ReportsEdit() {
         {edit && <DialogContent>
           <DialogTitle className="pr-8 text-lg font-semibold">{edit.row ? tt(`Edit No. ${edit.row.no}`, `Sunting No. ${edit.row.no}`) : tt(`Add a ${spec.one}`, `Tambah ${spec.oneMs}`)}</DialogTitle>
           <DialogDescription className="mt-1 text-sm text-ink-soft">{tt('Type each field as it should read on the reports page. Only what the report itself supports.', 'Taip setiap medan seperti yang patut dibaca di halaman laporan. Hanya apa yang disokong oleh laporan itu sendiri.')}</DialogDescription>
+          {edit.ai && <div className="mt-3" data-testid="ai-proposed"><Note tone="warn">{tt(`Proposed by AI from "${edit.ai}". Check every field against the report itself before saving: the AI can misread a figure or leave one out.`, `Dicadangkan oleh AI daripada "${edit.ai}". Semak setiap medan dengan laporan itu sendiri sebelum menyimpan: AI boleh tersalah baca angka atau tertinggal.`)}</Note></div>}
           <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); void send(edit.row ? 'update' : 'add', edit.row, edit.f); }}>
             {spec.fields.map((f, i) => (
               <div key={f.k} className={f.long ? 'sm:col-span-2' : ''}>
