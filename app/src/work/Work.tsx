@@ -13,7 +13,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { AnimatePresence } from 'motion/react';
 import { AnimatedRow } from '@/components/ui/animated-table-rows';
-import type { Segment } from '../lib/segments';
+import { SEGMENTS, stepOf, type Segment } from '../lib/segments';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
 
 export type Kind = 'project' | 'event' | 'training' | 'activation' | 'product';
@@ -56,7 +56,9 @@ const CONFIG: Record<Kind, Config> = {
   activation: { title: 'Brand activation', one: 'entry', intro: 'CME and public events, clinic activation and the other brand activation work.', statuses: ['Planned', 'Ongoing', 'Done', 'On hold', 'Cancelled'], done: ['Done'], stopped: ['On hold', 'Cancelled'], categoryLabel: 'Sheet', ownerLabel: 'Person in charge', dates: 'range', place: true },
   product: { title: 'Products', one: 'product', intro: 'Each product range with its images and reference files.', statuses: ['Active', 'Coming', 'Discontinued'], done: [], stopped: ['Discontinued'], categoryLabel: 'Range', ownerLabel: 'Person in charge', dates: 'none', place: false },
 };
-const TONE: Record<string, Tone> = { Idea: 'slate', Planning: 'blue', 'In progress': 'amber', Review: 'purple', Done: 'green', 'On hold': 'slate', Cancelled: 'red', Planned: 'blue', Confirmed: 'purple', Ongoing: 'amber', Draft: 'slate', Final: 'green', Archived: 'slate', Active: 'green', Coming: 'blue', Discontinued: 'red' };
+const TONE: Record<string, Tone> = { Idea: 'slate', Planning: 'blue', 'In progress': 'amber', Review: 'purple', Done: 'green', 'On hold': 'slate', Cancelled: 'red', Planned: 'blue', Confirmed: 'purple', Ongoing: 'amber', Draft: 'slate', Final: 'green', Archived: 'slate', Active: 'green', Coming: 'blue', Discontinued: 'red',
+  Proposed: 'slate', 'Speaker and materials': 'blue', 'Checks and approval': 'purple', 'Logistics and payment': 'amber', 'Event held': 'amber', Lead: 'slate', Contacted: 'blue', 'Meeting arranged': 'blue', Accepted: 'purple', 'Agreement signed': 'purple', 'Samples and materials sent': 'amber', Declined: 'red',
+  'Protocol and costing': 'slate', 'Internal approval': 'blue', 'Ethics approval': 'purple', Recruitment: 'amber', 'Study visits': 'amber', 'Analysis and report': 'amber', Publication: 'purple' };
 
 /* Bahasa Malaysia for the staff pages. The statuses are kept in English in the records; only their names are shown in BM. */
 const MS: Record<string, string> = {
@@ -64,6 +66,7 @@ const MS: Record<string, string> = {
   project: 'projek', event: 'acara', entry: 'entri', product: 'produk',
   Idea: 'Idea', Planning: 'Perancangan', 'In progress': 'Sedang berjalan', Review: 'Semakan', Done: 'Selesai', 'On hold': 'Ditangguh', Cancelled: 'Dibatalkan',
   Planned: 'Dirancang', Confirmed: 'Disahkan', Ongoing: 'Sedang berlangsung', Draft: 'Draf', Final: 'Muktamad', Archived: 'Diarkib', Active: 'Aktif', Coming: 'Akan datang', Discontinued: 'Dihentikan',
+  ...Object.fromEntries(SEGMENTS.flatMap(g => g.flow?.steps ?? []).map(x => [x[0], x[2]])), Declined: 'Ditolak',
   Open: 'Terbuka', Overdue: 'Lewat', Pending: 'Belum selesai', All: 'Semua',
   'In progress or not yet started': 'Sedang berjalan atau belum bermula', 'Past the due date': 'Lewat tarikh akhir', 'Waiting on something': 'Menunggu sesuatu', 'Completed projects': 'Projek selesai',
   'Not yet held': 'Belum diadakan', 'Not marked done': 'Belum ditanda selesai', Completed: 'Selesai', 'Every entry': 'Setiap entri',
@@ -80,7 +83,10 @@ const MAX_FILE = 20 * 1024 * 1024;
 
 export default function Work({ kind, segment }: { kind: Kind; segment?: Segment }) {
   /* a segment is a page of brand activation records of its own categories, under its own name */
-  const cfg = useMemo(() => segment ? { ...CONFIG[kind], title: segment.label, intro: segment.about, categoryLabel: segment.cats.length > 1 ? 'Group' : CONFIG[kind].categoryLabel } : CONFIG[kind], [kind, segment]); const { isStaff, isAdmin, session } = useAuth();
+  const cfg = useMemo(() => segment ? { ...CONFIG[kind], title: segment.label, intro: segment.about, categoryLabel: segment.cats.length > 1 ? 'Group' : CONFIG[kind].categoryLabel,
+    /* a segment with steps of its own: they are its statuses, and it gets the flow */
+    ...(segment.flow ? { statuses: [...segment.flow.steps.map(x => x[0]), ...segment.flow.stopped], done: ['Done'], stopped: segment.flow.stopped, flow: true } : {}) } : CONFIG[kind], [kind, segment]);
+  const what = (step: string) => segment?.flow?.steps.find(x => x[0] === step)?.[1] ?? ''; const { isStaff, isAdmin, session } = useAuth();
   const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : en; const tt = (en: string, bm: string) => ms ? bm : en;
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
@@ -97,7 +103,8 @@ export default function Work({ kind, segment }: { kind: Kind; segment?: Segment 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_items').select('*').eq('kind', kind).order('starts_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
     if (error) { setErr(message(error)); return; }
-    const mine = segment ? (data as Item[]).filter(x => segment.cats.includes(x.category)) : data as Item[];
+    const flow = segment?.flow;
+    const mine = segment ? (data as Item[]).filter(x => segment.cats.includes(x.category)).map(x => flow ? { ...x, status: stepOf(flow, x.status) } : x) : data as Item[];
     setRows(mine); setOpen(o => o ? mine.find(x => x.id === o.id) ?? null : null);
   }, [kind, segment]);
   useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); load(); }, [load]);
@@ -136,12 +143,12 @@ export default function Work({ kind, segment }: { kind: Kind; segment?: Segment 
           {tiles.map(([label, n, note]) => <div key={label} className="card p-4" data-tile={label}><div className={`text-2xl font-bold ${label === 'Overdue' && n ? 'text-rose-600' : ''}`}>{n}</div><div className="text-sm font-semibold">{L(label)}</div><div className="text-xs text-ink-mute">{L(note)}</div></div>)}
         </div>}
         {cfg.flow && view !== 'flow' && <div className="card overflow-x-auto p-4" data-testid="flow">
-          <h2 className="mb-3 text-sm font-semibold">The flow: where each project stands. Click a step to list its projects.</h2>
+          <h2 className="mb-3 text-sm font-semibold">{tt(`The flow: where each ${cfg.one} stands. Click a step to list what is there.`, `Aliran: kedudukan setiap ${L(cfg.one)}. Klik satu langkah untuk senaraikannya.`)}</h2>
           <ol className="flex min-w-max items-stretch gap-2">
             {cfg.statuses.filter(s => !cfg.stopped.includes(s)).map((s, i, a) => { const n = all.filter(r => r.status === s).length; return (
               <li key={s} className="flex items-center gap-2">
                 <button type="button" onClick={() => setStatus(v => v === s ? '' : s)} aria-pressed={status === s} data-step={s}
-                  className={`w-36 rounded-xl border px-3 py-2.5 text-left transition ${status === s ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
+                  title={what(s) || undefined} className={`w-36 rounded-xl border px-3 py-2.5 text-left transition ${status === s ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
                   <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-ink-mute">Step {i + 1}</span>
                   <span className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{s}</span><span className="rounded-full bg-page px-2 py-0.5 text-xs font-bold">{n}</span></span>
                 </button>
@@ -169,7 +176,7 @@ export default function Work({ kind, segment }: { kind: Kind; segment?: Segment 
           const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const tones = ['violet', 'sky', 'amber', 'violet', 'emerald'] as const;
           const count = (x: string) => all.filter(r => r.status === x).length;
           const steps: FlowStep[] = [
-            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: 260, kind: `Step ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: x, caption: `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
+            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: segment?.flow ? 420 : 260, kind: `Step ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: x, caption: what(x) || `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
             ...cfg.stopped.map((x, i) => ({ id: x, row: Math.min(main.length - 1, 2 + i), x: 0.8, w: 200, kind: 'Stopped', tone: 'rose' as const, icon: count(x), title: x, caption: `${count(x)} ${count(x) === 1 ? cfg.one : cfg.one + 's'}` })),
           ];
           const edges: FlowEdge[] = [...main.slice(1).map((x, i) => ({ from: main[i], to: x })), ...cfg.stopped.map((x, i) => ({ from: main[Math.min(main.length - 2, 1 + i)], to: x, label: x.toLowerCase() }))];
