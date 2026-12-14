@@ -103,7 +103,7 @@ function PortalSearch() {
   const items = useItems(); const { isStaff } = useAuth(); const { lang } = useLang(); const go = useNavigate();
   const [work, setWork] = useState<{ id: string; kind: string; title: string; category: string; status: string }[] | null>(null);
   const load = () => { if (isStaff && !work) supabase.from('fx_items').select('id,kind,title,category,status').order('updated_at', { ascending: false }).limit(400).then(({ data }) => setWork((data ?? []) as never)); };
-  const PAGE: Record<string, string> = { project: '/work/projects', event: '/work/events', training: '/work/training', product: '/work/products' };
+  const PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/work/products' };
   const actions: Action[] = [
     ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : 'Page' })),
     ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: w.category, end: w.status })),

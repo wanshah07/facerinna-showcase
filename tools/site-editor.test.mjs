@@ -410,7 +410,7 @@ console.log('\nbrand activation: the workbook, every tab, both ways');
 
 console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, workbook set-up');
 {
-  const w = await open('/portal/#/work/projects', { signedIn: true }); await sleep(1500);
+  const w = await open('/portal/#/work/projects/list', { signedIn: true }); await sleep(1500);
   await w.p.click('[data-view="table"]'); await w.p.click('tr[data-item]');
   await until(() => w.p.locator('[role="dialog"] [data-testid="tracker"]').count().then(n => n > 0));
   if (process.env.SHOTS) await w.p.screenshot({ path: process.env.SHOTS + 'tracker.png' });
@@ -654,7 +654,7 @@ console.log('\nsheets: quicker to open, Events and Training both ways, Projects 
   await e1.c.close(); bookId = ''; GRID.values[3][2] = 'TBC';
 
   sheetCalls.length = 0;
-  const p = await open('/portal/#/work/projects', { signedIn: true });
+  const p = await open('/portal/#/work/projects/list', { signedIn: true });
   await until(() => p.p.locator('[data-testid="sheet-cards"] button').count().then(n => n === 2));
   const cards = await p.p.$$eval('[data-testid="sheet-cards"] button', bs => bs.map(b => b.textContent));
   chk('Projects shows each row of the workbook as a card, not a grid', cards.length === 2 && /Test Clinic A/.test(cards[0]) && /Yes/.test(cards[0]) && await p.p.locator('[data-testid="sheet-grid"]').count() === 0, cards);
@@ -678,7 +678,7 @@ console.log('\nsheets: quicker to open, Events and Training both ways, Projects 
 
 console.log('\nadding a project, one step at a time');
 {
-  const w = await open('/portal/#/work/projects', { signedIn: true }); await sleep(1500);
+  const w = await open('/portal/#/work/projects/list', { signedIn: true }); await sleep(1500);
   await w.p.click('button:has-text("Add project")');
   await until(() => w.p.locator('[role="dialog"] [data-testid="steps"]').count().then(n => n > 0));
   const seen = () => w.p.evaluate(() => ['w-title', 'w-end', 'w-sum'].map(i => !!document.getElementById(i)?.offsetParent).join());
@@ -857,7 +857,7 @@ console.log('\nwhat is waiting, results so far, visit reminders');
 
 console.log('\ndue dates from the card, a participant on paper, news to subscribers, the staff side in BM');
 {
-  const w = await open('/portal/#/work/projects', { signedIn: true, init: () => { try { localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
+  const w = await open('/portal/#/work/projects/list', { signedIn: true, init: () => { try { localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
   await until(() => w.p.locator('[data-quick]').count().then(n => n > 0));
   chk('each open project card has a due date box and nothing for a finished one', await w.p.locator('[data-quick]').count() === 2);
   await w.p.fill('[data-quick] input[type="date"] >> nth=0', '2027-01-15');
@@ -867,7 +867,7 @@ console.log('\ndue dates from the card, a participant on paper, news to subscrib
   chk('"My work" is the filter for what is assigned to you', await w.p.locator('select[aria-label="Whose work"] option:has-text("My work")').count() === 1);
   await w.c.close();
 
-  const bm = await open('/portal/#/work/projects', { signedIn: true, init: () => { try { localStorage.setItem('fx.portal.lang', 'ms'); localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
+  const bm = await open('/portal/#/work/projects/list', { signedIn: true, init: () => { try { localStorage.setItem('fx.portal.lang', 'ms'); localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
   await until(() => bm.p.locator('[data-quick]').count().then(n => n > 0));
   const page = await bm.p.textContent('main');
   chk('in BM the project page speaks BM: title, filters, statuses, the card', /Projek/.test(page) && /Semua status/.test(page) && /Sedang berjalan/.test(page) && /Tarikh akhir/.test(page) && /Tiada tarikh akhir/.test(page), page.slice(0, 300));
@@ -949,6 +949,12 @@ console.log('\nsegments, team, search, and what staff see');
   chk('Study has its steps, through ethics approval to publication', await until(() => f.p.locator('[data-testid="flowchart"], [data-testid="flow"]').filter({ hasText: 'Ethics approval' }).count().then(n => n > 0)));
   await f.p.evaluate(() => { location.hash = '#/work/seg/budget'; }); await sleep(600);
   chk('a segment with no steps of its own keeps the plain statuses', await f.p.locator('[data-testid="flow"], [data-testid="flowchart"]').count() === 0);
+  await f.p.evaluate(() => { location.hash = '#/work/projects'; });
+  await until(() => f.p.locator('[data-testid="project-flows"] [data-seg-tab]').count().then(n => n === 3));
+  chk('Projects opens as the flow of each segment that has steps, starting on the flow itself', await f.p.locator('[data-testid="project-flows"] [data-seg-tab]').count() === 3 && await until(() => f.p.locator('[data-testid="flowchart"]').filter({ hasText: 'Proposed' }).count().then(n => n === 1)));
+  await f.p.click('[data-seg-tab="clinic"]');
+  chk('...and switching segment switches the flow', await until(() => f.p.locator('[data-testid="flowchart"]').filter({ hasText: 'Meeting arranged' }).count().then(n => n === 1)) && /0 entries|entries|entry/.test(await f.p.textContent('[data-testid="flowchart"]')) && !/entrys/.test(await f.p.textContent('main')));
+  chk('the earlier project list is one link away', await f.p.locator('[data-testid="project-flows"] a[href="#/work/projects/list"]').count() === 1);
   chk('the segment flows: no errors', f.errs.length === 0, f.errs[0]);
   await f.c.close(); segItems = null;
 
@@ -1150,7 +1156,7 @@ console.log('\nhide and unhide; series buttons on the runway');
 console.log('\navatars and the welcome screen');
 {
   welcomeOn = true;
-  const wv = await open('/portal/#/work/projects', { signedIn: true });
+  const wv = await open('/portal/#/work/projects/list', { signedIn: true });
   await until(() => wv.p.locator('[data-testid="welcome"]').count().then(n => n > 0));
   chk('staff are welcomed as Facerinarians, by first name', (await wv.p.textContent('[data-testid="welcome"]')).includes('Welcome, Facerinarian.') && (await wv.p.textContent('[data-testid="welcome"]')).includes('Hello Test.'));
   await wv.p.click('[data-testid="welcome"] .cw-go');
@@ -1174,7 +1180,7 @@ console.log('\navatars and the welcome screen');
 
 console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');
 for (const [tag, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 1440, 900], ['tv', 1920, 1080]]) {
-  for (const [page, signedIn] of [['/portal/#/login', false], ['/portal/#/signup', false], ['/portal/#/admin/site', true], ['/portal/#/work/projects', true], ['/portal/#/account', true], ['/portal/#/admin/content', true]]) {
+  for (const [page, signedIn] of [['/portal/#/login', false], ['/portal/#/signup', false], ['/portal/#/admin/site', true], ['/portal/#/work/projects/list', true], ['/portal/#/account', true], ['/portal/#/admin/content', true]]) {
     const v = await open(page, { signedIn });
     await v.p.setViewportSize({ width: w, height: h });
     await sleep(1300);
