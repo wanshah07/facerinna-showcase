@@ -35,17 +35,17 @@ export default function Home() {
   const ms = lang === 'ms';
   useEffect(() => { getContent(['portal.welcome']).then(c => setWelcome(String(c['portal.welcome'] ?? ''))).catch(() => undefined); }, []);
   return (
-    <div className={`mx-auto w-full px-4 py-8 sm:py-10 ${isStaff ? 'max-w-6xl' : 'max-w-5xl'}`}>
+    <div className="w-full px-4 py-6 sm:px-6 sm:py-8 2xl:px-10">
       <div className="eyebrow mb-2">FACERINNA</div>
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
       {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4 max-w-2xl"><Note>{t('staffWait')}</Note></div>}
-      <div className="mt-6 grid gap-3 sm:grid-cols-2" data-testid="home-tiles">
+      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="home-tiles">
         {due > 0 && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${due} borang menunggu anda` : `${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`} note={ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : 'Your visit day has come. Fill them in under your ticket.'} />}
         {stopping > 0 && <Tile to="/admin/case-studies" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`} note="They have told us so in the portal. Open their record and get in touch." />}
-        {session && invited && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
+        {session && invited && !isStaff && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
         {session
-          ? invited && <Tile to="/my" icon={<Ticket className="h-5 w-5" aria-hidden />} title={t('myTickets')} note={lang === 'ms' ? 'Tiket dan status anda' : 'Your tickets and where they stand'} />
+          ? invited && !isStaff && <Tile to="/my" icon={<Ticket className="h-5 w-5" aria-hidden />} title={t('myTickets')} note={lang === 'ms' ? 'Tiket dan status anda' : 'Your tickets and where they stand'} />
           : <><Tile to="/login" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('login')} note="FACERINNA" /><Tile to="/signup" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('signup')} note="FACERINNA" /></>}
         {(isStaff || profile?.vault === true) && <Tile to="/reports" icon={<FileSearch className="h-5 w-5" aria-hidden />} title={ms ? 'Laporan ujian dan tuntutan' : 'Test reports and claims'} note={ms ? 'Laporan makmal dan tuntutan setiap produk' : 'Lab reports and the claims each one supports, product by product'} />}
         {isStaff && <Tile to="/work/projects" icon={<FolderKanban className="h-5 w-5" aria-hidden />} title={ms ? 'Projek' : 'Projects'} note={ms ? 'Apa yang terbuka, siapa yang terlibat dan tarikh akhirnya' : 'What is open, who is on it and what is due'} />}
