@@ -2593,6 +2593,9 @@ function visitorsCsv_(b) {
   return json_({ ok: true, csv: r.text });
 }
 
+/* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
+var SCRIPT_VERSION = '2026-12-14';
+
 function doPost(e) {
   try {
     var b = {};
@@ -2601,6 +2604,7 @@ function doPost(e) {
 
     var action = String(b.action || '');
     /* the public ones */
+    if (action === 'ping')    return json_({ ok: true, script: 'booth', version: SCRIPT_VERSION });
     if (action === 'config')  return config_();
     if (action === 'unlock')  return unlock_(b);
     if (action === 'login')   return login_(b);

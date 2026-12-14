@@ -102,6 +102,7 @@ const ScriptApp = {
                 onEdit(){ return b; },
                 timeBased(){ t.kind="timer"; return b; },
                 everyMinutes(n){ t.mins=n; return b; },
+                everyDays(n){ t.kind='daily'; t.days=n; return b; }, atHour(h){ t.hour=h; return b; },
                 create(){ TRIGGERS.push(t); return t; } };
     return b; },
   getProjectTriggers: () => TRIGGERS.map(t => ({
@@ -121,7 +122,7 @@ const PORTAL_PEOPLE = { 'tok.staff.x': { email:'staff@fx-test.invalid', can:true
                         'tok.admin.x': { email:'admin@fx-test.invalid', can:true, admin:true } };
 const CACHE = {}; let CACHE_GONE = false;
 const CacheService = { getScriptCache: () => ({ get: k => CACHE_GONE ? null : (CACHE[k] || null), put: (k, v) => { CACHE[k] = v; } }) };
-const AI_CALLS = []; let AI_SAYS = null;
+const AI_CALLS = []; let AI_SAYS = null; const SYNC = { hash: null, calls: [] };
 const UrlFetchApp = { fetch: (url, opt) => {
   if (/ai\.fx-test\.invalid/.test(url)) { AI_CALLS.push({ url, auth: opt.headers.Authorization, body: JSON.parse(opt.payload) });
     const say = AI_SAYS || { code: 200, body: { choices: [{ message: { content: '```json\n{"code":"T9","sku":"Test serum","reportNo":"LAB/9","lab":"Test lab","date":"1 May 2026","subject":"30 adults","param":"hydration","claimsInstrument":"+20% hydration","claimsPanel":"","claimsOther":"","genericClaims":"","disclaimer":"","extra":"dropped","lab2":{"x":1}}\n```' } }] } };
@@ -129,10 +130,14 @@ const UrlFetchApp = { fetch: (url, opt) => {
   if (/supabase\.co\//.test(url)) {
     const who = PORTAL_PEOPLE[String(opt.headers.Authorization).replace('Bearer ', '')];
     const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
+    if (/rpc\/fx_products_sync$/.test(url)) { const q = JSON.parse(opt.payload); SYNC.calls.push(q);
+      if (!SYNC.hash || q.p_secret == null || SYNC.hashOf(q.p_secret) !== SYNC.hash) return reply(400, { message: 'Not allowed.' });
+      return reply(200, { total: q.p_rows.length, added: q.p_rows.length, changed: 0, removed: 0 }); }
     if (!who) return reply(401, { msg: 'bad jwt' });
     if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: 'x', email: who.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
     if (/rpc\/fx_can_vault$/.test(url)) return reply(200, who.can);
     if (/rpc\/fx_is_admin$/.test(url)) return reply(200, who.admin === true);
+    if (/rpc\/fx_sync_register$/.test(url)) { if (!who.admin) return reply(400, { message: 'Only an admin' }); SYNC.hash = JSON.parse(opt.payload).p_hash; return reply(204, null); }
     return reply(404, {});
   }
   FETCHED.push({ url, auth: opt && opt.headers && opt.headers.Authorization });
@@ -168,7 +173,7 @@ let SLEPT = [];
 const Utilities = { getUuid: () => '00000000-0000-4000-8000-' + String(++uuid).padStart(12,'0'),
                     formatDate: d => d.toISOString().slice(0,10),
                     sleep: ms => SLEPT.push(ms),
-                    DigestAlgorithm: { SHA_256: 'sha256' },
+                    DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
                     /* not a real digest, but a real one-way-ish mapping: what
                        the tests need is that the stored value is NOT the code
                        and that the same input maps to the same output. */
@@ -198,7 +203,7 @@ const m = eval(`(() => { ${src}
   return { doPost, doGet, setUp: setUp_, sendApprovals: sendApprovals_, preview: preview_,
            checkWorkbooks: checkWorkbooks_, readVault_,
            onSheetEdit: onSheetEdit_, installTriggers: installTriggers_,
-           removeTriggers: removeTriggers_, decideFromPage }; })()`);
+           removeTriggers: removeTriggers_, decideFromPage, myraDaily_, sha256Hex_ }; })()`);
 
 const call = o => JSON.parse(m.doPost({ postData:{ contents: JSON.stringify(o), type:'text/plain' } }));
 const codeOf = () => {
@@ -706,6 +711,36 @@ console.log('\nreading a test report with an AI');
   AI_SAYS = null;
   const off = call({action:'ai.config', sb:'tok.admin.x', set:{key:'-'}});
   check('the key can be taken out', off.hasKey === false && !PROPS['ai-key']);
+}
+console.log('\nthe daily registry update, and the ping');
+{
+  SYNC.hashOf = m.sha256Hex_;
+  check('ping says which script and which version', (() => { const p = call({action:'ping'}); return p.ok === true && p.script === 'vault' && /^\d{4}-\d{2}-\d{2}/.test(p.version); })());
+  books['MYRA-BOOK'] = books['MYRA-BOOK'] || { byGid: { 951171758: [Array(34).fill('head')] } };
+  const r = Array(34).fill(''); r[3] = 'S1'; r[4] = 'Serum A'; r[5] = 'FACERINNA'; r[6] = 'APPROVED'; r[14] = 'NOT1';
+  books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), r];
+  if (!DRIVE_FILES.some(f => f.id === 'MYRA-BOOK')) DRIVE_FILES.push({ id:'MYRA-BOOK', name:'Product Registration Tracker 2.0', mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-12-01') });
+  check('staff cannot switch it on', call({action:'sync.enable', sb:'tok.staff.x'}).reason === 'noaccess' && !PROPS['myra-secret'] && !SYNC.hash);
+  const on = call({action:'sync.enable', sb:'tok.admin.x'});
+  const t = TRIGGERS.filter(x => x.fn === 'myraDaily_');
+  check('an admin switches it on: a secret only the script holds, its hash registered, one daily timer', on.ok === true && on.on === true && !!PROPS['myra-secret'] && SYNC.hash && SYNC.hash !== PROPS['myra-secret'] && t.length === 1 && t[0].kind === 'daily' && t[0].hour === 3, on);
+
+  check('...and it runs at once, handing FACERINNA\'s rows over with the secret', on.last && on.last.ok === true && on.last.total === 1 && SYNC.calls.length === 1 && SYNC.calls[0].p_rows[0].name === 'Serum A' && SYNC.calls[0].p_secret === PROPS['myra-secret']);
+  check('the answer never carries the secret', !JSON.stringify(on).includes(PROPS['myra-secret']));
+  call({action:'sync.enable', sb:'tok.admin.x'});
+  check('switching on again keeps one timer, not two', TRIGGERS.filter(x => x.fn === 'myraDaily_').length === 1);
+  const day = m.myraDaily_();
+  check('the timer\'s run files the rows and keeps what happened for the portal', day.ok === true && call({action:'sync.status', sb:'tok.admin.x'}).last.at === day.at);
+  books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head')];
+  const none = m.myraDaily_();
+  check('a reading with no FACERINNA rows is not handed over: nothing would be taken out', none.ok === false && none.reason === 'empty' && SYNC.calls.length === 3);
+  books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), r];
+  SYNC.hash = 'f'.repeat(64);
+  const refused = m.myraDaily_();
+  check('if the portal refuses the secret, that is kept as the last run', refused.ok === false && refused.reason === 'refused' && /Not allowed/.test(refused.detail));
+  const off = call({action:'sync.off', sb:'tok.admin.x'});
+  check('an admin switches it off: timer and secret gone', off.on === false && !PROPS['myra-secret'] && TRIGGERS.filter(x => x.fn === 'myraDaily_').length === 0);
+  check('a run with it off does nothing', m.myraDaily_().reason === 'off');
 }
 console.log(ok ? '\nall good' : '\nSOMETHING IS WRONG');
 process.exit(ok ? 0 : 1);

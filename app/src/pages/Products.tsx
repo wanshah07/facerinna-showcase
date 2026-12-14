@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Fragment } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
-import { LABELS, REGISTRY, autoSync, fact, lastSync, syncProducts, type Product, type SyncResult } from '../lib/products';
+import { LABELS, REGISTRY, daily, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
+import { REPORT_CODES, linkReports, type Report, type SkuRow } from '../lib/reportLinks';
+import { registryChecks } from '../lib/registryChecks';
+import { vaultOpen, vaultPost } from '../lib/vault';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { AnimatedRow, Table, TableBody, TableCell, TableHead, TableHeader } from '../components/ui/animated-table-rows';
 
 /* The FACERINNA product list. Staff and admins may always read it; anyone else only when an admin has allowed it
    for them under Members (the database decides, not this page). Only an admin adds, changes or removes a
-   product, and only an admin's portal brings the list in from the regulatory registry: by itself every six
-   hours while an admin has the portal open, or at once with the button. */
+   product. The list follows the regulatory registry: the reports script updates it by itself once a day when an
+   admin has switched that on, and an admin can update it at once. Anyone who may also open the test reports sees
+   which reports back each product. */
 const STATUSES = ['Active', 'Coming', 'Discontinued'] as const;
 const STATUS_MS: Record<string, string> = { Active: 'Aktif', Coming: 'Akan datang', Discontinued: 'Dihentikan' };
 const WHY: Record<string, [string, string]> = {
@@ -23,7 +28,7 @@ const WHY: Record<string, [string, string]> = {
   down: ['The reports script did not answer. Please try again.', 'Skrip laporan tidak menjawab. Sila cuba lagi.'],
   save: ['The list was read but could not be saved.', 'Senarai telah dibaca tetapi tidak dapat disimpan.'],
 };
-type Form = { title: string; status: string; sku: string; not: string; exp: string; halal: string };
+type Form = { title: string; status: string; sku: string; not: string; exp: string; halal: string; codes: string };
 
 export default function Products() {
   const { isAdmin, isStaff, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
@@ -33,6 +38,10 @@ export default function Products() {
   const [q, setQ] = useState(''); const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [edit, setEdit] = useState<{ row: Product | null; f: Form } | null>(null);
+  const [day, setDay] = useState<Daily | null>(null); const [dayWhy, setDayWhy] = useState('');
+  /* the test reports, for those who may open them: which back each product */
+  const canReports = isStaff || profile?.vault === true;
+  const [vault, setVault] = useState<{ reports: Report[]; skus: SkuRow[] } | null>(null); const [openId, setOpenId] = useState(''); const [noReport, setNoReport] = useState(false);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_items').select('id,title,category,status,summary,source_key,updated_at').eq('kind', 'product').order('title');
@@ -46,16 +55,28 @@ export default function Products() {
     else if (!quiet || r.why !== 'down') setMsg({ ok: false, text: tt(WHY[r.why][0], WHY[r.why][1]) + (r.detail ? ` (${r.detail})` : '') });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, ms]);
-  useEffect(() => { if (allowed) { void load(); autoSync(isAdmin, r => say(r, true)); } }, [allowed, isAdmin, load, say]);
+  useEffect(() => { if (allowed) void load(); }, [allowed, load]);
+  const dayLoad = useCallback(async (what: 'status' | 'enable' | 'off' | 'now' = 'status') => {
+    const d = await daily(what); if ('why' in d) { setDayWhy(d.why); return; } setDayWhy(''); setDay(d); if (what !== 'status') void load();
+  }, [load]);
+  useEffect(() => { if (isAdmin) void dayLoad(); }, [isAdmin, dayLoad]);
+  useEffect(() => {
+    if (!allowed || !canReports || !profile?.id) return; let live = true;
+    (async () => { const v = await vaultOpen(profile.id); if (v.state !== 'open') return;
+      try { const j = await vaultPost<{ ok?: boolean; reports?: Report[]; skus?: SkuRow[] }>({ action: 'data', token: v.token }); if (live && j.ok === true) setVault({ reports: j.reports ?? [], skus: j.skus ?? [] }); } catch { /* the column stays away */ } })();
+    return () => { live = false; };
+  }, [allowed, canReports, profile?.id]);
+  const links = useMemo(() => vault && rows ? linkReports(rows, vault.reports, vault.skus) : null, [vault, rows]);
+  const checks = useMemo(() => isAdmin && rows ? registryChecks(rows) : [], [isAdmin, rows]);
 
-  const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!q.trim() || (r.title + ' ' + r.summary).toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!noReport || (links && r.status === 'Active' && !(links.get(r.id)?.length))) && (!q.trim() || (r.title + ' ' + r.summary).toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, noReport, links]);
   async function update() { setBusy('sync'); setMsg(null); say(await syncProducts()); setBusy(''); }
-  const open = (row: Product | null) => { setMsg(null); setEdit({ row, f: { title: row?.title ?? '', status: row?.status || 'Active', sku: row ? fact(row, LABELS.sku) : '', not: row ? fact(row, LABELS.not) : '', exp: row ? fact(row, LABELS.exp) : '', halal: row ? fact(row, LABELS.halal) : '' } }); };
+  const open = (row: Product | null) => { setMsg(null); setEdit({ row, f: { title: row?.title ?? '', status: row?.status || 'Active', sku: row ? fact(row, LABELS.sku) : '', not: row ? fact(row, LABELS.not) : '', exp: row ? fact(row, LABELS.exp) : '', halal: row ? fact(row, LABELS.halal) : '', codes: row ? fact(row, REPORT_CODES) : '' } }); };
   async function save() {
     if (!edit) return; setBusy('save'); setMsg(null);
-    const f = edit.f; const keep = edit.row ? edit.row.summary.split('\n').filter(l => ![LABELS.sku, LABELS.not, LABELS.exp, LABELS.halal].some(k => l.startsWith(k + ': '))) : [];
+    const f = edit.f; const keep = edit.row ? edit.row.summary.split('\n').filter(l => ![LABELS.sku, LABELS.not, LABELS.exp, LABELS.halal, REPORT_CODES].some(k => l.startsWith(k + ': '))) : [];
     const one = (v: string) => v.replace(/\s+/g, ' ').trim();
-    const summary = [one(f.sku) && `${LABELS.sku}: ${one(f.sku)}`, one(f.not) && `${LABELS.not}: ${one(f.not)}`, ...keep, one(f.exp) && `${LABELS.exp}: ${one(f.exp)}`, one(f.halal) && `${LABELS.halal}: ${one(f.halal)}`].filter(Boolean).join('\n');
+    const summary = [one(f.sku) && `${LABELS.sku}: ${one(f.sku)}`, one(f.not) && `${LABELS.not}: ${one(f.not)}`, ...keep, one(f.exp) && `${LABELS.exp}: ${one(f.exp)}`, one(f.halal) && `${LABELS.halal}: ${one(f.halal)}`, one(f.codes) && `${REPORT_CODES}: ${one(f.codes)}`].filter(Boolean).join('\n');
     const { error } = edit.row
       ? await supabase.from('fx_items').update({ title: f.title.trim(), status: f.status, summary }).eq('id', edit.row.id)
       : await supabase.from('fx_items').insert({ kind: 'product', title: f.title.trim(), category: 'Added by hand', status: f.status, summary });
@@ -71,18 +92,35 @@ export default function Products() {
 
   const title = tt('Products', 'Produk');
   if (!allowed) return <Page title={title}><div data-testid="products-locked"><Note tone="warn">{tt('The product list is open to FACERINNA staff, and to anyone else only when an admin allows it. Please ask a FACERINNA admin to give you access.', 'Senarai produk dibuka untuk staf FACERINNA, dan untuk orang lain hanya dengan kebenaran admin. Sila minta admin FACERINNA memberi anda akses.')}</Note></div></Page>;
-  const when = lastSync();
   return (
     <Page title={title} eyebrow={tt('FACERINNA only', 'FACERINNA sahaja')} wide
       aside={isAdmin ? <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-ghost !py-2" disabled={!!busy} onClick={update} data-testid="products-sync"><RefreshCw className={`h-4 w-4 ${busy === 'sync' ? 'animate-spin' : ''}`} aria-hidden />{busy === 'sync' ? tt('Updating…', 'Mengemas kini…') : tt('Update from MYRA', 'Kemas kini daripada MYRA')}</button>
         <button type="button" className="btn !py-2" disabled={!!busy} onClick={() => open(null)} data-testid="products-add"><Plus className="h-4 w-4" aria-hidden />{tt('Add a product', 'Tambah produk')}</button></div> : undefined}>
       <div className="grid gap-4" data-testid="products">
-        <p className="-mt-2 text-sm text-ink-soft">{tt('FACERINNA\'s products as the regulatory registry (MYRA) lists them, with each notification and its expiry.', 'Produk FACERINNA seperti yang disenaraikan dalam daftar kawal selia (MYRA), bersama setiap notifikasi dan tarikh luputnya.')}
-          {isAdmin && <> {tt('It updates by itself once every 24 hours, when an admin has the portal open.', 'Ia dikemas kini sendiri sekali setiap 24 jam, apabila admin membuka portal.')}{when > 0 && <> {tt('Last checked from this browser:', 'Semakan terakhir dari pelayar ini:')} {new Date(when).toLocaleString(ms ? 'ms-MY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.</>}</>}</p>
+        <p className="-mt-2 text-sm text-ink-soft">{tt('FACERINNA\'s products as the regulatory registry (MYRA) lists them, with each notification and its expiry.', 'Produk FACERINNA seperti yang disenaraikan dalam daftar kawal selia (MYRA), bersama setiap notifikasi dan tarikh luputnya.')}</p>
+        {isAdmin && <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-3 text-sm" data-testid="products-daily">
+          <span className="font-semibold">{tt('Daily update from MYRA', 'Kemas kini harian daripada MYRA')}</span>
+          {dayWhy ? <span className="text-rose-700">{dayWhy === 'old' ? tt(WHY.old[0], WHY.old[1]) : dayWhy === 'noaccess' ? tt('Only a portal admin can see this.', 'Hanya admin portal boleh melihat ini.') : tt('The reports script did not answer.', 'Skrip laporan tidak menjawab.')}</span>
+            : !day ? <span className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</span>
+            : <><Badge tone={day.on ? 'green' : 'slate'}>{day.on ? tt('On', 'Hidup') : tt('Off', 'Mati')}</Badge>
+              <span className="text-ink-soft">{day.on ? tt(`Runs by itself once a day, about ${day.hour}:00 (the script's time zone), even when nobody is signed in.`, `Berjalan sendiri sekali sehari, kira-kira ${day.hour}:00 (zon waktu skrip), walaupun tiada sesiapa log masuk.`) : tt('Switch it on and the list follows MYRA by itself every day.', 'Hidupkan dan senarai akan mengikut MYRA dengan sendirinya setiap hari.')}</span>
+              {day.last && <span className="text-ink-mute" data-testid="products-daily-last">{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok
+                ? tt(`${day.last.total} products (${day.last.added} new, ${day.last.changed} changed, ${day.last.removed} removed)`, `${day.last.total} produk (${day.last.added} baharu, ${day.last.changed} berubah, ${day.last.removed} dibuang)`)
+                : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason}{day.last.detail ? ': ' + day.last.detail : ''})</span>}</span>}
+              <span className="ml-auto flex gap-2">{day.on
+                ? <button type="button" className="btn-ghost !py-1.5 text-sm" disabled={!!busy} onClick={async () => { setBusy('day'); await dayLoad('off'); setBusy(''); }} data-testid="daily-off">{tt('Switch off', 'Matikan')}</button>
+                : <button type="button" className="btn !py-1.5 text-sm" disabled={!!busy} onClick={async () => { setBusy('day'); await dayLoad('enable'); setBusy(''); }} data-testid="daily-on">{busy === 'day' ? tt('Switching on…', 'Menghidupkan…') : tt('Switch on', 'Hidupkan')}</button>}</span></>}
+        </div>}
+        {checks.length > 0 && <details className="card p-3 text-sm" data-testid="registry-checks">
+          <summary className="cursor-pointer font-semibold">{tt(`Registry checks: ${checks.reduce((n, c) => n + c.items.length, 0)} things to look at in MYRA`, `Semakan daftar: ${checks.reduce((n, c) => n + c.items.length, 0)} perkara untuk disemak dalam MYRA`)}</summary>
+          <p className="mt-1 text-ink-soft">{tt('Put these right in the registry itself; the next update brings the fix in.', 'Betulkan dalam daftar itu sendiri; kemas kini seterusnya akan membawa pembetulan masuk.')}</p>
+          <ul className="mt-2 grid gap-2">{checks.map(c => <li key={c.key} data-check={c.key}><b>{ms ? c.ms : c.en}</b> ({c.items.length})<ul className="ml-4 list-disc text-ink-soft">{c.items.map(x => <li key={x}>{x}</li>)}</ul></li>)}</ul>
+        </details>}
         <div className="flex flex-wrap items-center gap-2">
           <input className="field min-w-0 max-w-sm flex-1 !py-2" type="search" placeholder={tt('Search name, SKU or notification', 'Cari nama, SKU atau notifikasi')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
           <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : s}</option>)}</select>
+          {links && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={noReport} onChange={e => setNoReport(e.target.checked)} data-testid="no-report" />{tt('Active, with no test report', 'Aktif, tanpa laporan ujian')}</label>}
           {rows && <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {rows.length}</span>}
         </div>
         {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
@@ -91,20 +129,29 @@ export default function Products() {
         {rows && (shown.length === 0 ? <Empty>{rows.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</Empty> : (
           <div className="card overflow-x-auto">
             <Table>
-              <TableHeader><tr><TableHead>{tt('Product', 'Produk')}</TableHead><TableHead>SKU</TableHead><TableHead>{tt('NPRA notification', 'Notifikasi NPRA')}</TableHead><TableHead>{tt('Expiry', 'Luput')}</TableHead><TableHead>Halal ID</TableHead><TableHead>Status</TableHead>{isAdmin && <TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead>}</tr></TableHeader>
+              <TableHeader><tr><TableHead>{tt('Product', 'Produk')}</TableHead><TableHead>SKU</TableHead><TableHead>{tt('NPRA notification', 'Notifikasi NPRA')}</TableHead><TableHead>{tt('Expiry', 'Luput')}</TableHead><TableHead>Halal ID</TableHead><TableHead>Status</TableHead>{links && <TableHead>{tt('Test reports', 'Laporan ujian')}</TableHead>}{isAdmin && <TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead>}</tr></TableHeader>
               <TableBody><AnimatePresence initial={false}>{shown.map((r, i) => (
-                <AnimatedRow key={r.id} index={Math.min(i, 12)} data-product={r.title}>
+                <Fragment key={r.id}><AnimatedRow index={Math.min(i, 12)} data-product={r.title}>
                   <TableCell className="min-w-[14rem] font-semibold">{r.title}{!r.source_key && r.category === 'Added by hand' && <span className="ml-2 text-xs font-normal text-ink-mute">{tt('added by hand', 'ditambah sendiri')}</span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.sku)}</TableCell>
                   <TableCell className="whitespace-nowrap">{fact(r, LABELS.not) || <span className="text-ink-mute">{tt('not yet notified', 'belum dinotifikasi')}</span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.exp)}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.halal)}</TableCell>
                   <TableCell><Badge tone={r.status === 'Active' ? 'green' : r.status === 'Coming' ? 'blue' : 'slate'}>{ms ? STATUS_MS[r.status] ?? r.status : r.status}</Badge>{fact(r, LABELS.reg) && <span className="ml-2 text-xs text-ink-mute">{fact(r, LABELS.reg)}</span>}</TableCell>
+                  {links && <TableCell className="whitespace-nowrap" data-reports={links.get(r.id)?.length ?? 0}>{(links.get(r.id)?.length ?? 0) > 0
+                    ? <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-deep hover:underline" aria-expanded={openId === r.id} onClick={() => setOpenId(o => o === r.id ? '' : r.id)}>{links.get(r.id)!.length}<ChevronDown className={`h-4 w-4 transition ${openId === r.id ? 'rotate-180' : ''}`} aria-hidden /></button>
+                    : <span className={r.status === 'Active' ? 'font-semibold text-amber-700' : 'text-ink-mute'}>{tt('none', 'tiada')}</span>}</TableCell>}
                   {isAdmin && <TableCell className="whitespace-nowrap text-right">
                     <button type="button" className="rounded-lg p-1.5 hover:bg-page" disabled={!!busy} aria-label={tt(`Edit ${r.title}`, `Sunting ${r.title}`)} onClick={() => open(r)}><Pencil className="h-4 w-4" /></button>
                     <button type="button" className="rounded-lg p-1.5 text-rose-700 hover:bg-rose-50" disabled={!!busy} aria-label={tt(`Remove ${r.title}`, `Buang ${r.title}`)} onClick={() => void remove(r)}><Trash2 className="h-4 w-4" /></button>
                   </TableCell>}
-                </AnimatedRow>))}</AnimatePresence></TableBody>
+                </AnimatedRow>
+                {links && openId === r.id && <tr data-reports-of={r.title}><td colSpan={9} className="bg-page/50 px-4 py-3"><ul className="grid gap-2 text-sm">{(links.get(r.id) ?? []).map(x => (
+                  <li key={x.no}><b>{x.reportNo || tt('(no report number)', '(tiada nombor laporan)')}</b> <span className="text-ink-soft">{[x.lab, x.date].filter(Boolean).join(' · ')}</span>
+                    {x.param && <span className="block text-ink-soft">{x.param}</span>}
+                    {[x.claimsInstrument, x.claimsPanel, x.claimsOther].filter(Boolean).map((c, k) => <span key={k} className="block">{c}</span>)}</li>))}</ul>
+                  <p className="mt-2 text-xs text-ink-mute">{tt('Confidential: for your own use. Do not share or publish.', 'Sulit: untuk kegunaan anda sahaja. Jangan kongsi atau siarkan.')}</p></td></tr>}
+                </Fragment>))}</AnimatePresence></TableBody>
             </Table>
           </div>))}
       </div>
@@ -120,6 +167,8 @@ export default function Products() {
             <div><label className="label" htmlFor="pr-status">Status</label><select id="pr-status" className="field" value={edit.f.status} onChange={e => setEdit({ ...edit, f: { ...edit.f, status: e.target.value } })}>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : s}</option>)}</select></div>
             <div><label className="label" htmlFor="pr-not">{tt('NPRA notification number', 'Nombor notifikasi NPRA')}</label><input id="pr-not" className="field" maxLength={60} value={edit.f.not} onChange={e => setEdit({ ...edit, f: { ...edit.f, not: e.target.value } })} /></div>
             <div><label className="label" htmlFor="pr-exp">{tt('Notification expiry', 'Tarikh luput notifikasi')}</label><input id="pr-exp" className="field" maxLength={40} placeholder="DD/MM/YYYY" value={edit.f.exp} onChange={e => setEdit({ ...edit, f: { ...edit.f, exp: e.target.value } })} /></div>
+            <div className="sm:col-span-2"><label className="label" htmlFor="pr-codes">{tt('Report codes (to link test reports)', 'Kod laporan (untuk memautkan laporan ujian)')}</label><input id="pr-codes" className="field" maxLength={200} placeholder={tt('SKU codes as the reports book has them, comma between', 'Kod SKU seperti dalam buku laporan, dipisahkan koma')} value={edit.f.codes} onChange={e => setEdit({ ...edit, f: { ...edit.f, codes: e.target.value } })} />
+              <p className="mt-1 text-xs text-ink-mute">{tt('Only needed when the product\'s name differs from the reports book. Kept through updates from MYRA.', 'Hanya perlu apabila nama produk berbeza daripada buku laporan. Dikekalkan semasa kemas kini daripada MYRA.')}</p></div>
             <div className="sm:col-span-2"><label className="label" htmlFor="pr-halal">Halal ID</label><input id="pr-halal" className="field" maxLength={60} value={edit.f.halal} onChange={e => setEdit({ ...edit, f: { ...edit.f, halal: e.target.value } })} /></div>
             {msg && !msg.ok && <div className="sm:col-span-2"><Note tone="error">{msg.text}</Note></div>}
             <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="btn-ghost" disabled={!!busy} onClick={() => setEdit(null)}>{tt('Cancel', 'Batal')}</button>
