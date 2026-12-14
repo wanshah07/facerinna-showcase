@@ -4,6 +4,7 @@ import { Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { SEGMENTS } from '../lib/segments';
+import { REGISTRY, autoSync } from '../lib/products';
 import { remindOncePerDay } from '../lib/reminders';
 import { usePeople } from '../lib/people';
 import { AvatarGroup } from '../components/ui/avatar';
@@ -38,7 +39,7 @@ interface Act { id: number; at: string; actor: string | null; action: string }
 const KINDS: [string, string, string, string[], string[]][] = [  // kind, label, page, done, stopped
   ['project', 'Projects', '/work/projects/list', ['Done'], ['On hold', 'Cancelled']], ['event', 'Events', '/work/events', ['Done'], ['Cancelled']],
   ['training', 'Training', '/work/training', ['Final'], ['Archived']], ['activation', 'Brand activation', '/work/activation', ['Done'], ['On hold', 'Cancelled', 'Declined']],
-  ['product', 'Products', '/work/products', [], ['Discontinued']]];
+  ['product', 'Products', '/products', [], ['Discontinued']]];
 const ACT: Record<string, string> = { 'member.access': 'A member\'s access changed', 'member.invited_join': 'An invited person joined', 'content.save': 'Content saved',
   'study.status': 'A case study changed status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'A ticket changed status' };
 
@@ -90,6 +91,8 @@ export default function Overview() {
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here */
   const studiesStaff = can('case_studies');
   useEffect(() => { if (studiesStaff) remindOncePerDay(); }, [studiesStaff]);
+  /* an admin's portal keeps the product list in step with the registry, quietly */
+  useEffect(() => { autoSync(isAdmin); }, [isAdmin]);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -151,7 +154,7 @@ export default function Overview() {
     return { sg, ...part(rows), groups: sg.cats.length > 1 ? sg.cats.map(c => ({ c, ...part(rows.filter(x => x.category === c)) })) : [] }; });
   const segMost = Math.max(1, ...segs.map(x => x.total));
   /* the FACERINNA products as the regulatory registry (MYRA) lists them, once they have been brought in; until then, the ranges */
-  const allProducts = work.filter(x => x.kind === 'product'); const fromRegistry = allProducts.filter(x => x.category === 'MYRA registry');
+  const allProducts = work.filter(x => x.kind === 'product'); const fromRegistry = allProducts.filter(x => x.category === REGISTRY);
   const products = (fromRegistry.length ? fromRegistry : allProducts).sort((x, y) => x.title.localeCompare(y.title));
   const active = work.filter(x => x.kind === 'project' && !['Done', 'On hold', 'Cancelled'].includes(x.status))
     .sort((x, y) => (x.ends_on ?? '9999').localeCompare(y.ends_on ?? '9999')).slice(0, 6);
@@ -244,7 +247,7 @@ export default function Overview() {
         {on('products') && <section data-widget="products"><h2 className="mb-2 font-semibold">{tt('Product list', 'Senarai produk')}{fromRegistry.length > 0 && <span className="ml-2 text-xs font-normal text-ink-mute">{tt(`FACERINNA only, from the MYRA registry: ${products.length}`, `FACERINNA sahaja, daripada daftar MYRA: ${products.length}`)}</span>}</h2>
           {products.length === 0 ? <p className="card p-4 text-sm text-ink-soft">{tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</p> : (
             <ul className="card max-h-80 divide-y divide-line/70 overflow-y-auto">{products.map(x => (
-              <li key={x.id}><Link to="/work/products" className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-page/60"><span className="min-w-0 truncate font-semibold">{x.title}</span>
+              <li key={x.id}><Link to="/products" className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-page/60"><span className="min-w-0 truncate font-semibold">{x.title}</span>
                 {x.status && <Badge tone={x.status === 'Active' ? 'green' : x.status === 'Coming' ? 'blue' : 'slate'}>{x.status}</Badge>}</Link></li>))}</ul>)}
         </section>}
       </div>}

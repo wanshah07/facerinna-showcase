@@ -17,6 +17,8 @@ export interface Profile {
   areas: Area[]; created_at: string; prefs?: Record<string, unknown>; avatar?: string | null;
   /** may open the test reports page (staff and admins always may); only an admin can set it */
   vault?: boolean;
+  /** may read the product list although not staff: only an admin sets it */
+  products?: boolean;
 }
 export interface Study {
   id: string; code: string; title: string; summary: string; details: string;
