@@ -7,7 +7,7 @@ import { vaultPost } from './vault';
    the key it has in the registry, so a second reading updates the same records. A product no longer in the
    registry is taken out; a product an admin added by hand has no key and is never touched. */
 export const REGISTRY = 'MYRA registry';
-const EVERY_MS = 6 * 3600000;
+const EVERY_MS = 24 * 3600000;
 const STATUS: Record<string, string> = { APPROVED: 'Active', RENEWED: 'Active', DENOTIFIED: 'Discontinued', CANCELLED: 'Discontinued' };
 
 export interface Product { id: string; title: string; category: string; status: string; summary: string; source_key: string | null; updated_at: string }
@@ -48,7 +48,7 @@ export async function syncProducts(): Promise<SyncResult> {
 
 /** When this browser last brought the registry in. */
 export const lastSync = () => { try { return Number(localStorage.getItem('fx.products.synced')) || 0; } catch { return 0; } };
-/** Brings the registry in by itself, at most every six hours, whenever an admin has the portal open. Quiet: a failure is left for the Products page to say. */
+/** Brings the registry in by itself, at most once every 24 hours, whenever an admin has the portal open. Quiet: a failure is left for the Products page to say. */
 export function autoSync(isAdmin: boolean, done?: (r: SyncResult) => void) {
   if (!isAdmin || Date.now() - lastSync() < EVERY_MS) return;
   try { localStorage.setItem('fx.products.synced', String(Date.now() - EVERY_MS + 15 * 60000)); } catch { /* private window */ }   // not again for a quarter of an hour, whatever happens
