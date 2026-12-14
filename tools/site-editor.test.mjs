@@ -54,7 +54,7 @@ let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; co
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
 /* brand activation records, for the segment pages: null until a test fills them */
-let segItems = null;
+let segItems = null, peopleTabs = false;
 /* the AI reader's settings as the reports script keeps them, and what was sent to be read */
 let aiConf = null, aiSays = null; const aiReads = [];
 function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = q.set.baseUrl; if (q.set.model != null) aiConf.model = q.set.model; if (q.set.key) aiConf.key = q.set.key; }
@@ -95,10 +95,10 @@ async function sheet(route) {
   const send = o => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) });
   if (b.token !== JWT) return send({ ok: false, error: 'signed out' });
   if (sheetDelay) await sleep(sheetDelay);
-  const TABS = [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }];
+  const TABS = [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }, ...(peopleTabs ? [{ name: 'Consultant Dermatologist Listing', rows: 4, cols: 4 }, { name: 'Pharmacy list', rows: 4, cols: 4 }] : [])];
   if (b.action === 'open') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS, grid: b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false, stamp: STAMP } : (b.have === STAMP && !b.force ? { ok: true, same: true, tab: GRID.tab, stamp: STAMP } : { ...GRID, stamp: STAMP }) });
   if (b.action === 'read' && b.have === STAMP && !b.force) return send({ ok: true, same: true, tab: b.tab, stamp: STAMP });
-  if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }] });
+  if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS });
   if (b.action === 'read') return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID);
   if (b.action === 'write') { GRID.values[b.row - 1][b.col - 1] = b.value === true ? 'TRUE' : b.value === false ? 'FALSE' : String(b.value); return send({ ok: true, now: GRID.values[b.row - 1][b.col - 1] }); }
   if (b.action === 'append') return send({ ok: true, row: 5 });
@@ -153,6 +153,7 @@ async function db(route) {
     skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
     consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01' }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
+  if (p === '/rest/v1/fx_content' && m === 'PATCH' && u.searchParams.get('key') === 'eq.people.tabs') { writes.push(['people-tabs', JSON.parse(req.postData() || '{}').value]); return send([]); }
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); }
@@ -1127,7 +1128,7 @@ console.log('\nan admin reads a test report with an AI');
   aiConf = { baseUrl: '', model: '', key: '' }; vaultAsked.length = 0;
   const r = await open('/portal/#/reports/edit', { signedIn: true });
   await until(() => r.p.locator('[data-testid="report-ai"]').count().then(n => n === 1));
-  chk('the AI reader says it is not set up, and will not take a file yet', /Not set up yet/.test(await r.p.textContent('[data-testid="report-ai"]')) && await r.p.locator('[data-testid="ai-upload"] input').isDisabled());
+  chk('the AI reader says it is not set up, and will not take a file yet', await until(() => r.p.locator('[data-testid="report-ai"]').filter({ hasText: 'Not set up yet' }).count().then(n => n === 1)) && await r.p.locator('[data-testid="ai-upload"] input').isDisabled());
   await r.p.click('[data-testid="ai-settings"]');
   await r.p.fill('#ai-base', 'https://ai.fx-test.invalid/v1'); await r.p.fill('#ai-model', 'test-model'); await r.p.fill('#ai-key', 'sk-test-SECRET-123456');
   await r.p.click('[data-testid="ai-save"]');
@@ -1329,6 +1330,34 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
   chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
   await sc.c.close(); pingVersion = '2026-12-14';
+}
+
+console.log('\npeople: the workbook\'s own listing tabs, by kind');
+{
+  const keep = sheetUrl; sheetUrl = SHEET; peopleTabs = true; writes.length = 0; sheetCalls.length = 0;
+  const pp = await open('/portal/#/work/seg/people', { signedIn: true });
+  await until(() => pp.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
+  await until(() => pp.p.locator('[data-testid="sheet-tabs"] button').count().then(n => n > 0));
+  const shown = await pp.p.$$eval('[data-testid="sheet-tabs"] button', b => b.map(x => x.textContent));
+  chk('People opens on the consultant dermatologists: the workbook\'s own listing tab, and no other tab of the workbook', shown.join('|') === 'Consultant Dermatologist Listing', shown);
+  chk('...shown as the sheet itself, a table to read and edit', await until(() => pp.p.locator('table').count().then(n => n > 0)) && sheetCalls.some(c => c.tab === 'Consultant Dermatologist Listing'));
+  await pp.p.click('[data-group="Pharmacist"]');
+  chk('each kind has its own tabs: a tab whose name says the kind is placed there', await until(() => pp.p.$$eval('[data-testid="sheet-tabs"] button', b => b.map(x => x.textContent).join('|')).then(t => t === 'Pharmacy list')));
+  await pp.p.click('[data-group="GP"]');
+  chk('a kind with no tab says so', await until(() => pp.p.locator('[data-testid="people"]').filter({ hasText: 'No tab of the workbook is set as a list of GP' }).count().then(n => n === 1)));
+  await pp.p.click('[data-testid="people-choose"]');
+  await pp.p.selectOption('[data-testid="people-map"] select[data-tab="Note"]', 'GP');
+  await pp.p.click('[data-testid="people-save"]');
+  await until(() => writes.some(w => w[0] === 'people-tabs'));
+  const saved = (writes.find(w => w[0] === 'people-tabs') || [])[1];
+  chk('an admin chooses which tab lists which kind, and it is saved', saved && saved.GP.join() === 'Note' && saved['Consultant Dermatologist'].join() === 'Consultant Dermatologist Listing', saved);
+  chk('people: no errors', pp.errs.length === 0, pp.errs[0]);
+  await pp.c.close();
+  asRole = 'staff';
+  const ps = await open('/portal/#/work/seg/people', { signedIn: true });
+  await until(() => ps.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
+  chk('staff read the directory but do not choose its tabs', await ps.p.locator('[data-testid="people-choose"]').count() === 0);
+  await ps.c.close(); asRole = 'admin'; sheetUrl = keep; peopleTabs = false;
 }
 
 console.log('\nthe hero banner turns by itself');
