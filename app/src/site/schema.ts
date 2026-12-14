@@ -14,6 +14,8 @@ export type Field =
   | (Base & { type: 'number'; min?: number; max?: number })
   | (Base & { type: 'select'; options: readonly Opt[] })
   | (Base & { type: 'tags'; max?: number })
+  /** several pictures in order, e.g. the frames of a product turning once round */
+  | (Base & { type: 'images'; min?: number; max?: number })
   | (Base & { type: 'list'; item: Field[]; title: string; max?: number });
 
 export type Section = {
@@ -82,6 +84,8 @@ export const SECTIONS: Section[] = [
         { k: 'cat', label: 'Series (one of the series names above)', type: 'text', max: 40 },
         { k: 'active', label: 'Key actives line', type: 'text', max: 120 },
         { k: 'img', label: 'Picture (a pack shot on a plain or clear background)', type: 'image' },
+        { k: 'spin', label: 'Turntable photos (the pack turning once round, for the 360 view)', type: 'images', min: 8, max: 72,
+          hint: 'Photograph the pack on a turntable from one fixed camera, the same step each time: 24 or 36 shots for one full turn. Name the files in order (01, 02, 03 ...) and choose them all at once.' },
         { k: 'best', label: 'Best-seller badge', type: 'bool' },
       ] },
     ],
@@ -199,6 +203,7 @@ function cleanField(f: Field, v: unknown): unknown {
     case 'bool': return v === true;
     case 'number': { const n = Number(v); if (!Number.isFinite(n)) return undefined; return Math.min(f.max ?? 1e6, Math.max(f.min ?? -1e6, n)); }
     case 'select': return f.options.some(o => o[0] === v) ? v : f.options[0][0];
+    case 'images': return (Array.isArray(v) ? v : []).map(safeUrl).filter(Boolean).slice(0, f.max ?? 72);
     case 'tags': return (Array.isArray(v) ? v : []).map(x => str(x, 120)).filter(Boolean).slice(0, f.max ?? 12);
     case 'list': return (Array.isArray(v) ? v : []).slice(0, f.max ?? 50).map(row => {
       const o: Record<string, unknown> = {};

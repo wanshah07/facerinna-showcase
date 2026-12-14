@@ -13,6 +13,7 @@ import MyTickets from './pages/MyTickets';
 import Account from './pages/Account';
 import Reports from './pages/Reports';
 import Team from './pages/Team';
+import ReportsEdit from './admin/ReportsEdit';
 import { segment } from './lib/segments';
 import Admin, { AdminIndex } from './admin/Admin';
 import Members from './admin/Members';
@@ -84,6 +85,7 @@ function Routed() {
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
         <Route path="reports" element={<Private><Reports /></Private>} />
+        <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
         <Route path="work/projects" element={<Private><Projects /></Private>} />
         <Route path="work/events" element={<Private><SheetOr kind="event" book="events" title="Events" /></Private>} />

@@ -198,6 +198,8 @@ function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onCh
     }
     case 'image': case 'file':
       return <Upload_ id={id} f={f} value={str} onChange={onChange} sec={sec} label={label} />;
+    case 'images':
+      return <Spin_ f={f} value={Array.isArray(value) ? (value as unknown[]).filter((x): x is string => typeof x === 'string') : []} onChange={onChange} sec={sec} label={label} />;
     case 'list':
       return <ListEdit f={f} value={Array.isArray(value) ? (value as SiteData[]) : []} onChange={onChange} sec={sec} />;
   }
@@ -235,6 +237,47 @@ function Upload_({ id, f, value, onChange, sec, label }: { id: string; f: Field;
   );
 }
 
+/* The frames of a turntable: many pictures chosen at once, kept in the order of their file names. */
+function Spin_({ f, value, onChange, sec, label }: { f: Extract<Field, { type: 'images' }>; value: string[]; onChange: (v: unknown) => void; sec: string; label: ReactNode }) {
+  const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [at, setAt] = useState(0);
+  const min = f.min ?? 2, max = f.max ?? 72;
+  async function upload(files: File[]) {
+    setErr('');
+    const list = files.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    if (list.length < min || list.length > max) { setErr(`Between ${min} and ${max} pictures for one full turn, please: ${list.length} chosen.`); return; }
+    if (list.some(x => !/^image\/(jpeg|png|webp)$/.test(x.type))) { setErr('JPEG, PNG or WebP pictures only, please.'); return; }
+    if (list.some(x => x.size > 2 * 1024 * 1024)) { setErr('Each picture up to 2 MB, please: a turn is many pictures, so keep them light (about 1200 pixels tall is plenty).'); return; }
+    const stamp = Date.now().toString(36); const out: string[] = [];
+    for (let i = 0; i < list.length; i++) {
+      setBusy(`Uploading ${i + 1} of ${list.length}…`);
+      const ext = list[i].type === 'image/png' ? 'png' : list[i].type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `${sec}/spin-${stamp}/${String(i + 1).padStart(3, '0')}.${ext}`;
+      const { error } = await supabase.storage.from(BUCKET).upload(path, list[i], { contentType: list[i].type, upsert: false });
+      if (error) { setBusy(''); setErr(`${message(error)} Nothing was changed: please try again.`); return; }
+      out.push(supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
+    }
+    setBusy(''); setAt(0); onChange(out);
+  }
+  const n = value.length; const shown = n ? value[Math.min(at, n - 1)] : '';
+  return (
+    <div data-field={f.k}>{label}
+      <div className="flex flex-wrap items-center gap-3">
+        {n > 0 && <img src={abs(shown)} alt="" className="h-20 w-20 rounded-lg border border-line bg-page object-contain" />}
+        {n > 1 && <input type="range" min={0} max={n - 1} value={Math.min(at, n - 1)} onChange={e => setAt(Number(e.target.value))} className="w-40" aria-label="Turn the pack to check the order" />}
+        <span className="text-sm text-ink-soft" data-spin-count>{n ? `${n} pictures` : 'No turntable photos yet'}</span>
+        <label className={`btn-ghost cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+          <Upload size={16} aria-hidden /> {busy || (n ? 'Replace them all' : 'Upload the photos')}
+          <input type="file" multiple className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={e => { const x = Array.from(e.target.files ?? []); e.target.value = ''; if (x.length) void upload(x); }} />
+        </label>
+        {n > 0 && !busy && <button type="button" className="btn-ghost text-rose-700" onClick={() => { if (confirm('Take the turntable photos off this product?')) onChange([]); }}>Remove</button>}
+      </div>
+      {f.hint && <p className="mt-1 text-xs text-ink-mute">{f.hint}</p>}
+      <p className="mt-1 text-xs text-ink-mute">Slide to check the pack turns smoothly and the right way. Everything uploaded here is public.</p>
+      {err && <p className="mt-1 text-sm text-rose-700" role="alert">{err}</p>}
+    </div>
+  );
+}
+
 function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list' }>; value: SiteData[]; onChange: (v: unknown) => void; sec: string }) {
   const [open, setOpen] = useState<number | null>(null);
   /* cards or a table, remembered for every list */
@@ -244,7 +287,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
   const remove = (i: number) => { const row = value[i]; const name = String(row?.[f.title] || 'this one'); if (!confirm(`Remove "${name}"?`)) return; onChange(value.filter((_, k) => k !== i)); setOpen(null); };
   const add = () => {
     const blank: SiteData = {};
-    for (const g of f.item) blank[g.k] = g.type === 'tags' ? [] : g.type === 'bool' ? false : g.type === 'select' ? g.options[0][0] : '';
+    for (const g of f.item) blank[g.k] = g.type === 'tags' || g.type === 'images' ? [] : g.type === 'bool' ? false : g.type === 'select' ? g.options[0][0] : '';
     onChange([...value, blank]); setOpen(value.length);
   };
   const full = f.max != null && value.length >= f.max;
