@@ -48,11 +48,13 @@ let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
 const boothAsked = []; let formsDue = 0, dueList = []; let newsRows = [], newsSent = [];
-let asRole = 'admin', myVault = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
+let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
 /* brand activation records, for the segment pages: null until a test fills them */
 let segItems = null;
+/* the product list and what the registry answers, for the Products page */
+let prodItems = null, myraRows = null;
 function vaultEdit(q) {
   if (editSays) return editSays;
   if (q.sb !== SESSION.access_token) return { ok: false, reason: 'noaccess' };
@@ -138,11 +140,14 @@ async function db(route) {
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
-  if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); } return send(segItems ? ITEMS.concat(segItems) : ITEMS); }
+  if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); }
+    if (m === 'POST') { writes.push(['item-add', JSON.parse(req.postData() || '{}'), u.searchParams.get('on_conflict')]); return send([], 201); }
+    if (m === 'DELETE') { writes.push(['item-del', u.searchParams.get('id')]); return send([]); }
+    return send(prodItems ? (u.searchParams.get('source_key') ? prodItems.filter(x => x.source_key) : ITEMS.concat(prodItems)) : segItems ? ITEMS.concat(segItems) : ITEMS); }
   if (p === '/rest/v1/fx_news') { if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); newsRows.unshift({ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', created_at: '2026-12-13T00:00:00Z', ...b }); writes.push(['news', b]); return send(newsRows[0]); } return send(newsRows); }
   if (p === '/rest/v1/fx_news_sent') return send(newsSent);
   if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin', avatar: 'preset:3' }]);
-  if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: asRole, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z', vault: myVault };
+  if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: asRole, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z', vault: myVault, products: myProducts };
     if (req.method() === 'PATCH') { writes.push(['member', JSON.parse(req.postData() || '{}')]); return send([]); }
     return send(one ? me : withGuest && !u.searchParams.get('id') ? [me, { id: '99999999-9999-4999-8999-999999999999', email: 'guest@test.invalid', full_name: 'Gina Guest', phone: '0', role: 'public', status: 'active', areas: [], wants_staff: false, created_at: '2026-02-01T00:00:00Z', vault: false }] : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
@@ -174,7 +179,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -1106,6 +1111,69 @@ console.log('\nthe 360 view: turntable photos of a product');
   chk('too few photos, or something that is not a picture address, gives no 360 view', await h.p.locator('.cimg-spin').count() === 0);
   chk('the main page with a 360 view: no errors', h.errs.length === 0, h.errs[0]);
   await h.c.close(); site.delete('range');
+}
+
+console.log('\nthe product list: FACERINNA only, from the registry, changed by admins only');
+{
+  const P = (n, title, status, key, summary) => ({ id: '00000000-0000-4000-8000-0000000000b' + n, kind: 'product', title, category: key ? 'MYRA registry' : 'Range', status, summary, source_key: key, updated_at: '2026-12-01T00:00:00Z', ends_on: null, assignees: [] });
+  prodItems = [P(1, 'FACERINNA TEST SERUM', 'Active', 'NOT111', 'SKU: T1\nNPRA notification: NOT111\nRegistry status: APPROVED\nNotification expiry: 01/01/2028'),
+    P(2, 'FACERINNA OLD TONER', 'Discontinued', 'NOT222', 'SKU: T2\nNPRA notification: NOT222\nRegistry status: DENOTIFIED'), P(3, 'Ceramide range', 'Active', null, '')];
+  myraRows = [{ key: 'NOT111', sku: 'T1', name: 'FACERINNA TEST SERUM', status: 'APPROVED', productStatus: 'VALID', halalNo: '', notNo: 'NOT111', expiry: '01/01/2029' },
+    { key: 'NOT333', sku: 'T3', name: 'FACERINNA NEW CREAM', status: 'IN-PROGRESS', productStatus: '', halalNo: '', notNo: 'NOT333', expiry: '' }];
+  writes.length = 0; vaultAsked.length = 0;
+  const a = await open('/portal/#/products', { signedIn: true, init: () => { try { localStorage.setItem('fx.products.synced', String(Date.now())); } catch (e) {} } });
+  await until(() => a.p.locator('[data-testid="products"] tr[data-product]').count().then(n => n === 2));
+  const txt = await a.p.textContent('[data-testid="products"]');
+  chk('the list is the registry\'s FACERINNA products, with notification and expiry, and not the ranges', await a.p.locator('tr[data-product]').count() === 2 && /NOT111/.test(txt) && /01\/01\/2028/.test(txt) && !/Ceramide range/.test(txt));
+  chk('it is on the menu, and nothing was asked of the registry on a recent visit', await a.p.locator('a[href="#/products"]').count() >= 1 && !vaultAsked.some(q => q.action === 'products'));
+  await a.p.click('[data-testid="products-sync"]');
+  await until(() => writes.some(w => w[0] === 'item-del'));
+  const up = writes.find(w => w[0] === 'item-add'), del = writes.find(w => w[0] === 'item-del');
+  chk('Update from MYRA asks the script with the admin\'s sign-in', vaultAsked.some(q => q.action === 'products' && q.sb === SESSION.access_token));
+  chk('...files the new product and the changed one under their registry keys', up && up[2] === 'kind,source_key' && up[1].length === 2 && up[1].some(r => r.source_key === 'NOT333' && r.title === 'FACERINNA NEW CREAM' && r.status === 'Coming' && r.category === 'MYRA registry') && up[1].some(r => r.source_key === 'NOT111' && /01\/01\/2029/.test(r.summary)), up && up[1]);
+  chk('...and takes out the one no longer in the registry, and only that one', del && /b2\)?$/.test(del[1]) && !/b1|b3/.test(del[1]), del);
+  chk('...and says what changed', await until(() => a.p.locator('[data-testid="products"]').filter({ hasText: '1 new, 1 changed, 1 removed' }).count().then(n => n === 1)));
+  writes.length = 0;
+  await a.p.click('[data-testid="products-add"]'); await a.p.fill('#pr-title', 'FACERINNA HAND CREAM'); await a.p.fill('#pr-not', 'NOT999'); await a.p.click('[data-testid="products-save"]');
+  await until(() => writes.some(w => w[0] === 'item-add'));
+  const add = writes.find(w => w[0] === 'item-add');
+  chk('an admin adds a product by hand, with no registry key so updates leave it alone', add && add[1].kind === 'product' && add[1].title === 'FACERINNA HAND CREAM' && add[1].category === 'Added by hand' && !('source_key' in add[1]) && /NPRA notification: NOT999/.test(add[1].summary), add && add[1]);
+  writes.length = 0;
+  await a.p.click('button[aria-label="Edit FACERINNA TEST SERUM"]');
+  chk('editing opens the product as it is, and says a registry product is changed for good in MYRA', await a.p.inputValue('#pr-not') === 'NOT111' && /comes from MYRA/.test(await a.p.textContent('[role="dialog"]')));
+  await a.p.fill('#pr-sku', 'T1-B'); await a.p.click('[data-testid="products-save"]');
+  await until(() => writes.some(w => w[0] === 'item'));
+  const ed = writes.find(w => w[0] === 'item');
+  chk('saving keeps the rest of its notes', ed && /SKU: T1-B/.test(ed[2].summary) && /Registry status: APPROVED/.test(ed[2].summary) && /NPRA notification: NOT111/.test(ed[2].summary), ed && ed[2]);
+  writes.length = 0; a.p.once('dialog', d => d.accept());
+  await a.p.click('button[aria-label="Remove FACERINNA OLD TONER"]');
+  chk('an admin removes a product', await until(() => writes.some(w => w[0] === 'item-del' && /b2/.test(w[1]))));
+  chk('the products page: no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+
+  asRole = 'staff'; writes.length = 0; vaultAsked.length = 0;
+  const st = await open('/portal/#/products', { signedIn: true });
+  await until(() => st.p.locator('tr[data-product]').count().then(n => n === 2));
+  chk('staff read the list but get no way to change or update it, and their portal asks the registry nothing', await st.p.locator('[data-testid="products-sync"], [data-testid="products-add"], button[aria-label^="Edit "], button[aria-label^="Remove "]').count() === 0 && !vaultAsked.some(q => q.action === 'products'));
+  await st.c.close();
+  asRole = 'public';
+  const g = await open('/portal/#/products', { signedIn: true });
+  await until(() => g.p.locator('[data-testid="products-locked"]').count().then(n => n > 0));
+  chk('a guest nobody has allowed is told to ask an admin, and it is not on their menu', await g.p.locator('[data-testid="products-locked"]').count() === 1 && await g.p.locator('tr[data-product]').count() === 0 && await g.p.locator('a[href="#/products"]').count() === 0);
+  await g.c.close();
+  myProducts = true;
+  const al = await open('/portal/#/products', { signedIn: true });
+  chk('a guest an admin has allowed reads it', await until(() => al.p.locator('tr[data-product]').count().then(n => n === 2)) && await al.p.locator('a[href="#/products"]').count() >= 1 && await al.p.locator('[data-testid="products-add"]').count() === 0);
+  await al.c.close(); myProducts = false; asRole = 'admin'; prodItems = null; myraRows = null;
+
+  withGuest = true; writes.length = 0;
+  const m = await open('/portal/#/admin/members', { signedIn: true });
+  await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
+  await m.p.check('[data-member="guest@test.invalid"] [data-testid="products-tick"] input');
+  await m.p.click('[data-member="guest@test.invalid"] button:has-text("Save")');
+  await until(() => writes.some(w => w[0] === 'member'));
+  chk('Members: an admin allows a guest to open the Product list', (writes.find(w => w[0] === 'member') || [])[1]?.products === true, writes.find(w => w[0] === 'member'));
+  await m.c.close(); withGuest = false;
 }
 
 console.log('\nthe hero banner turns by itself');
