@@ -5,8 +5,10 @@
    Text fields marked `site` are filled into the element of home/page.html that carries the same
    data-site="section.field" attribute; their default is that element's own text. */
 
-export type Opt = readonly [value: string, label: string];
-type Base = { k: string; label: string; hint?: string };
+/** an option: its stored value, its label, and optionally its label in Bahasa Malaysia */
+export type Opt = readonly [value: string, label: string, ms?: string];
+/** `ms` and `hintMs`: the label and hint in Bahasa Malaysia, shown in the editor when the portal is in BM */
+type Base = { k: string; label: string; ms?: string; hint?: string; hintMs?: string };
 export type Field =
   | (Base & { type: 'text' | 'textarea'; max?: number; site?: boolean })
   | (Base & { type: 'image' | 'file' | 'url' | 'color' })
@@ -21,9 +23,12 @@ export type Field =
 export type Section = {
   key: string;
   label: string;
+  /** the label in Bahasa Malaysia, shown in the editor when the portal is in BM */
+  ms?: string;
   /** id of the page section this edits */
   anchor: string;
   about: string;
+  aboutMs?: string;
   /** may the whole section be hidden from the page */
   hideable: boolean;
   fields: Field[];
@@ -31,142 +36,154 @@ export type Section = {
 
 export type SiteData = Record<string, unknown>;
 
-const T = (k: string, label: string, max = 200): Field => ({ k, label, type: 'text', max, site: true });
-const P = (k: string, label: string, max = 600): Field => ({ k, label, type: 'textarea', max, site: true });
+const T = (k: string, label: string, max = 200, ms?: string): Field => ({ k, label, ms, type: 'text', max, site: true });
+const P = (k: string, label: string, max = 600, ms?: string): Field => ({ k, label, ms, type: 'textarea', max, site: true });
 
 export const AFTER: readonly Opt[] = [
-  ['top', 'After the hero'], ['range', 'After the full range'], ['heroes', 'After the hero products'],
-  ['evidence', 'After the clinical study'], ['gallery', 'After the gallery'], ['clinic', 'After clinic activation'],
-  ['contact', 'Just before the footer'],
+  ['top', 'After the hero', 'Selepas hero'], ['range', 'After the full range', 'Selepas rangkaian penuh'], ['heroes', 'After the hero products', 'Selepas produk hero'],
+  ['evidence', 'After the clinical study', 'Selepas kajian klinikal'], ['gallery', 'After the gallery', 'Selepas galeri'], ['clinic', 'After clinic activation', 'Selepas aktivasi klinik'],
+  ['contact', 'Just before the footer', 'Sejurus sebelum kaki halaman'],
 ];
 
 export const SECTIONS: Section[] = [
   {
-    key: 'hero', label: 'Hero', anchor: 'top', hideable: false,
+    key: 'hero', label: 'Hero', ms: 'Hero', anchor: 'top', hideable: false,
     about: 'The big slides at the top of the page and the moving line under them.',
+    aboutMs: 'Slaid besar di bahagian atas halaman dan baris bergerak di bawahnya.',
     fields: [
-      { k: 'style', label: 'Slide style', type: 'select', options: [['orbit', 'Orbit: each slide opens out of a dot on a ring'], ['classic', 'Classic: slides fade one into the next']] },
-      { k: 'fit', label: 'Pictures', type: 'select', options: [['contain', 'Show the whole picture (finished banners)'], ['cover', 'Fill the screen, cropped (photographs)']] },
-      { k: 'interval', label: 'Seconds per slide', type: 'number', min: 3, max: 30 },
-      { k: 'slides', label: 'Slides', type: 'list', title: 'alt', max: 12, item: [
-        { k: 'img', label: 'Picture', type: 'image' },
-        { k: 'alt', label: 'What the picture shows (read out to blind visitors)', type: 'text', max: 160 },
-        { k: 'title', label: 'Big title over the picture (leave empty for banners that carry their own words)', type: 'text', max: 80 },
-        { k: 'caption', label: 'Small line under the title', type: 'text', max: 160 },
-        { k: 'tags', label: 'Up to three words that ride the ring (orbit style)', type: 'tags', max: 3 },
+      { k: 'style', label: 'Slide style', ms: 'Gaya slaid', type: 'select', options: [['orbit', 'Orbit: each slide opens out of a dot on a ring', 'Orbit: setiap slaid terbuka daripada titik pada gelang'], ['classic', 'Classic: slides fade one into the next', 'Klasik: slaid pudar dari satu ke yang seterusnya']] },
+      { k: 'fit', label: 'Pictures', ms: 'Gambar', type: 'select', options: [['contain', 'Show the whole picture (finished banners)', 'Tunjukkan seluruh gambar (banner siap)'], ['cover', 'Fill the screen, cropped (photographs)', 'Penuhi skrin, dipotong (foto)']] },
+      { k: 'interval', label: 'Seconds per slide', ms: 'Saat setiap slaid', type: 'number', min: 3, max: 30 },
+      { k: 'slides', label: 'Slides', ms: 'Slaid', type: 'list', title: 'alt', max: 12, item: [
+        { k: 'img', label: 'Picture', ms: 'Gambar', type: 'image' },
+        { k: 'alt', label: 'What the picture shows (read out to blind visitors)', ms: 'Apa yang ditunjukkan gambar (dibacakan kepada pelawat buta)', type: 'text', max: 160 },
+        { k: 'title', label: 'Big title over the picture (leave empty for banners that carry their own words)', ms: 'Tajuk besar di atas gambar (biarkan kosong untuk banner yang sudah ada tulisan sendiri)', type: 'text', max: 80 },
+        { k: 'caption', label: 'Small line under the title', ms: 'Baris kecil di bawah tajuk', type: 'text', max: 160 },
+        { k: 'tags', label: 'Up to three words that ride the ring (orbit style)', ms: 'Sehingga tiga perkataan yang bergerak pada gelang (gaya orbit)', type: 'tags', max: 3 },
       ] },
-      { k: 'hideSlides', label: 'Hide the slides (the hero keeps its strip and moving line)', type: 'bool' },
-      T('marquee', 'Moving line under the slides', 60),
+      { k: 'hideSlides', label: 'Hide the slides (the hero keeps its strip and moving line)', ms: 'Sembunyikan slaid (hero kekal dengan jalur dan baris bergeraknya)', type: 'bool' },
+      T('marquee', 'Moving line under the slides', 60, 'Baris bergerak di bawah slaid'),
     ],
   },
   {
-    key: 'events', label: 'Events strip', anchor: 'eventsNow', hideable: true,
+    key: 'events', label: 'Events strip', ms: 'Jalur acara', anchor: 'eventsNow', hideable: true,
     about: 'The strip of events on now or coming up. The events themselves are edited in the Events segment.',
-    fields: [T('eyebrow', 'Small heading', 60)],
+    aboutMs: 'Jalur acara yang sedang berlangsung atau akan datang. Acara itu sendiri disunting dalam segmen Acara.',
+    fields: [T('eyebrow', 'Small heading', 60, 'Tajuk kecil')],
   },
   {
-    key: 'range', label: 'Full range series', anchor: 'range', hideable: true,
+    key: 'range', label: 'Full range series', ms: 'Siri rangkaian penuh', anchor: 'range', hideable: true,
     about: 'The shelf of every product, the series they belong to, and the series-by-series runway.',
+    aboutMs: 'Rak setiap produk, siri masing-masing, dan peragaan siri demi siri.',
     fields: [
-      T('eyebrow', 'Small heading', 120), T('title', 'Heading', 120), P('intro', 'Line under the heading', 300),
-      { k: 'hideShelf', label: 'Hide the product carousel (the row of packs to flick through)', type: 'bool' },
-      { k: 'hideGrid', label: 'Hide the product rack (every product in rows, series by series)', type: 'bool' },
-      { k: 'lookbook', label: 'Show the product runway (one product at a time, series by series, as the page scrolls)', type: 'bool' },
-      { k: 'lookTitle', label: 'Runway: the word before the number at the bottom', type: 'text', max: 20 },
-      { k: 'lookBlurb', label: 'Runway: line after each product\'s details', type: 'textarea', max: 300 },
-      { k: 'series', label: 'Series', type: 'list', title: 'key', max: 16, item: [
-        { k: 'key', label: 'Series name (products name it exactly)', type: 'text', max: 40 },
-        { k: 'desc', label: 'What it is for', type: 'text', max: 120 },
-        { k: 'accent', label: 'Colour', type: 'color' },
+      T('eyebrow', 'Small heading', 120, 'Tajuk kecil'), T('title', 'Heading', 120, 'Tajuk'), P('intro', 'Line under the heading', 300, 'Baris di bawah tajuk'),
+      { k: 'hideShelf', label: 'Hide the product carousel (the row of packs to flick through)', ms: 'Sembunyikan karusel produk (barisan pek untuk diselak)', type: 'bool' },
+      { k: 'hideGrid', label: 'Hide the product rack (every product in rows, series by series)', ms: 'Sembunyikan rak produk (setiap produk dalam baris, siri demi siri)', type: 'bool' },
+      { k: 'lookbook', label: 'Show the product runway (one product at a time, series by series, as the page scrolls)', ms: 'Tunjukkan peragaan produk (satu produk pada satu masa, siri demi siri, semasa halaman ditatal)', type: 'bool' },
+      { k: 'lookTitle', label: 'Runway: the word before the number at the bottom', ms: 'Peragaan: perkataan sebelum nombor di bahagian bawah', type: 'text', max: 20 },
+      { k: 'lookBlurb', label: 'Runway: line after each product\'s details', ms: 'Peragaan: baris selepas butiran setiap produk', type: 'textarea', max: 300 },
+      { k: 'series', label: 'Series', ms: 'Siri', type: 'list', title: 'key', max: 16, item: [
+        { k: 'key', label: 'Series name (products name it exactly)', ms: 'Nama siri (produk menyebutnya dengan tepat)', type: 'text', max: 40 },
+        { k: 'desc', label: 'What it is for', ms: 'Kegunaannya', type: 'text', max: 120 },
+        { k: 'accent', label: 'Colour', ms: 'Warna', type: 'color' },
       ] },
-      { k: 'products', label: 'Products', type: 'list', title: 'name', max: 60, item: [
-        { k: 'name', label: 'Product name', type: 'text', max: 120, hint: 'The clinical data sheet and the ingredient list are found by this name: keep it exactly as it is for an existing product.' },
-        { k: 'cat', label: 'Series (one of the series names above)', type: 'text', max: 40 },
-        { k: 'active', label: 'Key actives line', type: 'text', max: 120 },
-        { k: 'img', label: 'Picture (a pack shot on a plain or clear background)', type: 'image' },
-        { k: 'spin', label: 'Turntable photos (the pack turning once round, for the 360 view)', type: 'images', min: 8, max: 72,
-          hint: 'Photograph the pack on a turntable from one fixed camera, the same step each time: 24 or 36 shots for one full turn. Name the files in order (01, 02, 03 ...) and choose them all at once.' },
-        { k: 'best', label: 'Best-seller badge', type: 'bool' },
+      { k: 'products', label: 'Products', ms: 'Produk', type: 'list', title: 'name', max: 60, item: [
+        { k: 'name', label: 'Product name', ms: 'Nama produk', type: 'text', max: 120, hint: 'The clinical data sheet and the ingredient list are found by this name: keep it exactly as it is for an existing product.',
+          hintMs: 'Helaian data klinikal dan senarai ramuan dicari dengan nama ini: kekalkannya tepat seperti sedia ada untuk produk yang sudah ada.' },
+        { k: 'cat', label: 'Series (one of the series names above)', ms: 'Siri (salah satu nama siri di atas)', type: 'text', max: 40 },
+        { k: 'active', label: 'Key actives line', ms: 'Baris bahan aktif utama', type: 'text', max: 120 },
+        { k: 'img', label: 'Picture (a pack shot on a plain or clear background)', ms: 'Gambar (gambar pek dengan latar biasa atau lutsinar)', type: 'image' },
+        { k: 'spin', label: 'Turntable photos (the pack turning once round, for the 360 view)', ms: 'Foto meja putar (pek berpusing satu pusingan, untuk paparan 360)', type: 'images', min: 8, max: 72,
+          hint: 'Photograph the pack on a turntable from one fixed camera, the same step each time: 24 or 36 shots for one full turn. Name the files in order (01, 02, 03 ...) and choose them all at once.',
+          hintMs: 'Ambil gambar pek di atas meja putar dari satu kamera yang tetap, dengan langkah yang sama setiap kali: 24 atau 36 gambar untuk satu pusingan penuh. Namakan fail mengikut urutan (01, 02, 03 ...) dan pilih semuanya sekali gus.' },
+        { k: 'best', label: 'Best-seller badge', ms: 'Lencana paling laris', type: 'bool' },
       ] },
     ],
   },
   {
-    key: 'heroes', label: 'Hero products', anchor: 'heroes', hideable: true,
+    key: 'heroes', label: 'Hero products', ms: 'Produk hero', anchor: 'heroes', hideable: true,
     about: 'The featured products with their study results.',
+    aboutMs: 'Produk pilihan bersama keputusan kajiannya.',
     fields: [
-      T('eyebrow', 'Small heading', 60), T('title', 'Heading', 120),
-      { k: 'products', label: 'Hero products', type: 'list', title: 'name', max: 8, item: [
-        { k: 'rank', label: 'Number shown on the card', type: 'text', max: 4 },
-        { k: 'name', label: 'Product name', type: 'text', max: 120 },
-        { k: 'tag', label: 'Line above the name (category and NPRA notification number)', type: 'text', max: 120 },
-        { k: 'img', label: 'Picture', type: 'image' },
-        { k: 'blurb', label: 'Paragraph', type: 'textarea', max: 900 },
-        { k: 'chips', label: 'Key ingredients (short chips)', type: 'tags', max: 5 },
-        { k: 'benefits', label: 'Results (short lines, only figures from a study report)', type: 'tags', max: 6 },
-        { k: 'kmsg', label: 'Key message', type: 'textarea', max: 400 },
+      T('eyebrow', 'Small heading', 60, 'Tajuk kecil'), T('title', 'Heading', 120, 'Tajuk'),
+      { k: 'products', label: 'Hero products', ms: 'Produk hero', type: 'list', title: 'name', max: 8, item: [
+        { k: 'rank', label: 'Number shown on the card', ms: 'Nombor yang ditunjukkan pada kad', type: 'text', max: 4 },
+        { k: 'name', label: 'Product name', ms: 'Nama produk', type: 'text', max: 120 },
+        { k: 'tag', label: 'Line above the name (category and NPRA notification number)', ms: 'Baris di atas nama (kategori dan nombor notifikasi NPRA)', type: 'text', max: 120 },
+        { k: 'img', label: 'Picture', ms: 'Gambar', type: 'image' },
+        { k: 'blurb', label: 'Paragraph', ms: 'Perenggan', type: 'textarea', max: 900 },
+        { k: 'chips', label: 'Key ingredients (short chips)', ms: 'Bahan utama (cip pendek)', type: 'tags', max: 5 },
+        { k: 'benefits', label: 'Results (short lines, only figures from a study report)', ms: 'Keputusan (baris pendek, hanya angka daripada laporan kajian)', type: 'tags', max: 6 },
+        { k: 'kmsg', label: 'Key message', ms: 'Mesej utama', type: 'textarea', max: 400 },
       ] },
     ],
   },
   {
-    key: 'evidence', label: 'Clinical study', anchor: 'evidence', hideable: true,
+    key: 'evidence', label: 'Clinical study', ms: 'Kajian klinikal', anchor: 'evidence', hideable: true,
     about: 'The clinical and dermatological evidence: the heading and the four headline figures. Each product\'s own study data stays with the product.',
+    aboutMs: 'Bukti klinikal dan dermatologi: tajuk dan empat angka utama. Data kajian setiap produk kekal bersama produk itu.',
     fields: [
-      T('eyebrow', 'Small heading', 80), T('title', 'Heading', 120), P('intro', 'Paragraph', 700),
-      { k: 'metrics', label: 'Headline figures (only figures from a study report)', type: 'list', title: 'lbl', max: 6, item: [
-        { k: 'big', label: 'Figure', type: 'text', max: 16 },
-        { k: 'lbl', label: 'What it measures', type: 'text', max: 60 },
-        { k: 'sub', label: 'Study, product and method', type: 'text', max: 140 },
+      T('eyebrow', 'Small heading', 80, 'Tajuk kecil'), T('title', 'Heading', 120, 'Tajuk'), P('intro', 'Paragraph', 700, 'Perenggan'),
+      { k: 'metrics', label: 'Headline figures (only figures from a study report)', ms: 'Angka utama (hanya angka daripada laporan kajian)', type: 'list', title: 'lbl', max: 6, item: [
+        { k: 'big', label: 'Figure', ms: 'Angka', type: 'text', max: 16 },
+        { k: 'lbl', label: 'What it measures', ms: 'Apa yang diukur', type: 'text', max: 60 },
+        { k: 'sub', label: 'Study, product and method', ms: 'Kajian, produk dan kaedah', type: 'text', max: 140 },
       ] },
     ],
   },
   {
-    key: 'gallery', label: 'Gallery', anchor: 'gallery', hideable: true,
+    key: 'gallery', label: 'Gallery', ms: 'Galeri', anchor: 'gallery', hideable: true,
     about: 'The fan of documents. A built-in document keeps its own page-turning view; a new one opens its PDF.',
+    aboutMs: 'Kipas dokumen. Dokumen terbina dalam kekal dengan paparan selak halamannya sendiri; dokumen baharu membuka PDF-nya.',
     fields: [
-      T('eyebrow', 'Small heading', 60), T('title', 'Heading', 80), P('intro', 'Line under the heading', 300),
-      { k: 'docs', label: 'Documents', type: 'list', title: 'name', max: 20, item: [
-        { k: 'name', label: 'Title on the card', type: 'text', max: 80 },
-        { k: 'meta', label: 'Small line under it', type: 'text', max: 80 },
-        { k: 'url', label: 'The PDF', type: 'file' },
-        { k: 'cover', label: 'Cover picture (empty keeps the built-in cover)', type: 'image' },
+      T('eyebrow', 'Small heading', 60, 'Tajuk kecil'), T('title', 'Heading', 80, 'Tajuk'), P('intro', 'Line under the heading', 300, 'Baris di bawah tajuk'),
+      { k: 'docs', label: 'Documents', ms: 'Dokumen', type: 'list', title: 'name', max: 20, item: [
+        { k: 'name', label: 'Title on the card', ms: 'Tajuk pada kad', type: 'text', max: 80 },
+        { k: 'meta', label: 'Small line under it', ms: 'Baris kecil di bawahnya', type: 'text', max: 80 },
+        { k: 'url', label: 'The PDF', ms: 'PDF', type: 'file' },
+        { k: 'cover', label: 'Cover picture (empty keeps the built-in cover)', ms: 'Gambar kulit (kosong mengekalkan kulit terbina dalam)', type: 'image' },
       ] },
     ],
   },
   {
-    key: 'clinic', label: 'Clinic activation', anchor: 'clinic', hideable: true,
+    key: 'clinic', label: 'Clinic activation', ms: 'Aktivasi klinik', anchor: 'clinic', hideable: true,
     about: 'The clinic partnership programme and its brochure.',
+    aboutMs: 'Program perkongsian klinik dan brosurnya.',
     fields: [
-      T('eyebrow', 'Small heading', 80), T('title', 'Heading', 120), P('intro', 'Line under the heading', 400),
-      T('broEyebrow', 'Brochure small heading', 60), T('broTitle', 'Brochure heading', 80),
-      T('offerEyebrow', 'Offer line', 80), T('note', 'Line under the brochure', 300),
+      T('eyebrow', 'Small heading', 80, 'Tajuk kecil'), T('title', 'Heading', 120, 'Tajuk'), P('intro', 'Line under the heading', 400, 'Baris di bawah tajuk'),
+      T('broEyebrow', 'Brochure small heading', 60, 'Tajuk kecil brosur'), T('broTitle', 'Brochure heading', 80, 'Tajuk brosur'),
+      T('offerEyebrow', 'Offer line', 80, 'Baris tawaran'), T('note', 'Line under the brochure', 300, 'Baris di bawah brosur'),
     ],
   },
   {
-    key: 'subscribe', label: 'Subscribe', anchor: 'subscribe', hideable: true,
+    key: 'subscribe', label: 'Subscribe', ms: 'Langgan', anchor: 'subscribe', hideable: true,
     about: 'A box near the bottom of the page where visitors leave their e-mail for news. It is off until you switch this section on. The addresses are listed under Admin, Subscribers.',
-    fields: [T('eyebrow', 'Small label', 40), T('title', 'Heading', 80), P('text', 'Line under the heading', 240), T('button', 'Button', 24), T('consent', 'Consent line (the Privacy notice link follows it)', 200)],
+    aboutMs: 'Kotak berhampiran bahagian bawah halaman tempat pelawat meninggalkan e-mel untuk menerima berita. Ia dimatikan sehingga anda menghidupkan bahagian ini. Alamat-alamat itu disenaraikan di bawah Admin, Pelanggan berita.',
+    fields: [T('eyebrow', 'Small label', 40, 'Label kecil'), T('title', 'Heading', 80, 'Tajuk'), P('text', 'Line under the heading', 240, 'Baris di bawah tajuk'), T('button', 'Button', 24, 'Butang'), T('consent', 'Consent line (the Privacy notice link follows it)', 200, 'Baris persetujuan (pautan Notis privasi menyusul selepasnya)')],
   },
   {
-    key: 'footer', label: 'Footer', anchor: 'footer', hideable: false,
+    key: 'footer', label: 'Footer', ms: 'Kaki halaman', anchor: 'footer', hideable: false,
     about: 'The bottom of the page: the brand line and how to reach FACERINNA.',
+    aboutMs: 'Bahagian bawah halaman: baris jenama dan cara menghubungi FACERINNA.',
     fields: [
-      P('about', 'Brand line', 300), T('company', 'Company name', 80), P('address', 'Address', 200),
-      { k: 'phone', label: 'Phone', type: 'text', max: 30 }, { k: 'email', label: 'E-mail', type: 'text', max: 80 },
-      T('fine', 'Fine print', 160),
+      P('about', 'Brand line', 300, 'Baris jenama'), T('company', 'Company name', 80, 'Nama syarikat'), P('address', 'Address', 200, 'Alamat'),
+      { k: 'phone', label: 'Phone', ms: 'Telefon', type: 'text', max: 30 }, { k: 'email', label: 'E-mail', ms: 'E-mel', type: 'text', max: 80 },
+      T('fine', 'Fine print', 160, 'Cetakan halus'),
     ],
   },
   {
-    key: 'extra', label: 'Extra sections', anchor: '', hideable: false,
+    key: 'extra', label: 'Extra sections', ms: 'Bahagian tambahan', anchor: '', hideable: false,
     about: 'Sections of your own: a heading, words, a picture and a button, placed where you choose.',
+    aboutMs: 'Bahagian anda sendiri: tajuk, teks, gambar dan butang, diletakkan di tempat yang anda pilih.',
     fields: [
-      { k: 'blocks', label: 'Sections', type: 'list', title: 'title', max: 12, item: [
-        { k: 'after', label: 'Where it goes', type: 'select', options: AFTER },
-        { k: 'eyebrow', label: 'Small heading', type: 'text', max: 60 },
-        { k: 'title', label: 'Heading', type: 'text', max: 120 },
-        { k: 'text', label: 'Words', type: 'textarea', max: 1500 },
-        { k: 'img', label: 'Picture', type: 'image' },
-        { k: 'button', label: 'Button words', type: 'text', max: 40 },
-        { k: 'link', label: 'Button goes to (a page address, or #contact for a part of this page)', type: 'url' },
+      { k: 'blocks', label: 'Sections', ms: 'Bahagian', type: 'list', title: 'title', max: 12, item: [
+        { k: 'after', label: 'Where it goes', ms: 'Tempat ia diletakkan', type: 'select', options: AFTER },
+        { k: 'eyebrow', label: 'Small heading', ms: 'Tajuk kecil', type: 'text', max: 60 },
+        { k: 'title', label: 'Heading', ms: 'Tajuk', type: 'text', max: 120 },
+        { k: 'text', label: 'Words', ms: 'Teks', type: 'textarea', max: 1500 },
+        { k: 'img', label: 'Picture', ms: 'Gambar', type: 'image' },
+        { k: 'button', label: 'Button words', ms: 'Teks butang', type: 'text', max: 40 },
+        { k: 'link', label: 'Button goes to (a page address, or #contact for a part of this page)', ms: 'Butang pergi ke (alamat halaman, atau #contact untuk bahagian halaman ini)', type: 'url' },
       ] },
     ],
   },
