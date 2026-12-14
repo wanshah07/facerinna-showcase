@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import Reports from '../pages/Reports';
+import { TwoStepGate } from './TwoStep';
 import { SEGMENTS } from '../lib/segments';
 import { supabase } from '../lib/supabase';
 import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
@@ -66,6 +67,7 @@ function useItems(): Item[] {
     { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
     { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
     { to: '/admin/activity', label: ms ? 'Aktiviti' : 'Activity', icon: Activity, group: 'admin', show: isAdmin },
+    { to: '/admin/scripts', label: ms ? 'Skrip' : 'Scripts', icon: Server, group: 'admin', show: isAdmin },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
@@ -223,5 +225,6 @@ function Front({ children }: { children: ReactNode }) {
 
 export default function Shell() {
   const { session, profile } = useAuth();
-  return session && profile && profile.status === 'active' ? <Workspace /> : <Front><Outlet /></Front>;
+  /* an admin with two-step login gives the code before anything else is shown */
+  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /></TwoStepGate> : <Front><Outlet /></Front>;
 }
