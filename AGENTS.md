@@ -19,7 +19,13 @@ The **main page is built too, and `index.html` is not in the repository.** Its m
 Tailwind utilities under the prefix `tw-`), and its scripts are `app/src/home/*.ts`, one file per old
 inline script, bundled into a single classic script so nothing runs earlier or later than it did.
 `cd app && npm run build` writes `index.html` as one file with the built stylesheet and script inside it,
-the way the page has always shipped; the Pages workflow does this on every deploy. **To change the main
+the way the page has always shipped; the Pages workflow does this on every deploy. Two parts that nothing
+on first screen needs are the exception: the React islands (`islands.tsx`, with React and GSAP) and the
+gallery's embedded covers (`gallery-covers.ts`) are built into `home-js/` beside the page (not in the
+repository either), named by a hash of their contents, loaded by `src/home/chunks.ts` with a plain
+`<script>` (so the page still works opened as a file), and kept offline by `sw.js`, which reads their names
+out of the page. A new one goes in `LAZY` in `app/vite.home.config.ts` and must import nothing the page's
+own script also imports. **To change the main
 page, edit `app/home` and `app/src/home` and build. The tests in `tools/` that open the main page need
 that build first.** The page this replaced is `app/home/legacy-index.html`. The move changed no
 behaviour; `app/src/home/css/2-page.css` records the one place (MOVE NOTE) where the old stylesheet

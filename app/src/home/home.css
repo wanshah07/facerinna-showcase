@@ -6,4 +6,5 @@
 
 /* Tailwind for new work on this page. Utilities carry the prefix "tw-" (tailwind.home.config.js) so that
    none of them can land on a class name the page already uses for something else. No reset is loaded. */
+@config "../../tailwind.islands.config.js";
 @tailwind utilities;

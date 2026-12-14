@@ -99,6 +99,35 @@ const CORE = [
   './icon-512.png',
 ];
 
+/* The main page's script comes in parts (app/vite.home.config.ts): the page carries its own, and loads
+   the rest from home-js/ beside it -- the React islands and the gallery's cover pictures. Those files are
+   named by a hash of their contents, so a stored one is never from a different edition than the page that
+   asks for it, and so their names change with every edition and cannot be listed in CORE. They are read
+   out of the page instead: on install from the copy just stored, and from every fresh copy of the page
+   the network hands back. What no stored copy of the page names any more is thrown away. */
+const CHUNK = /home-js\/[\w.-]+\.js/g;
+const HOME = ['./', './index.html'].map(u => new URL(u, self.registration.scope).href);
+const namesIn = text => [...new Set(String(text).match(CHUNK) || [])]
+  .map(n => new URL(n, self.registration.scope).href);
+
+async function keepChunks(cache, page) {
+  let names;
+  try { names = namesIn(await page.text()); } catch (_) { return; }
+  await Promise.all(names.map(async u => {
+    if (await cache.match(u)) return;
+    await cache.add(new Request(u, {cache: 'reload'})).catch(err =>
+      console.warn('[sw] not cached:', u, err.message));
+  }));
+  const keep = new Set(names);
+  for (const h of HOME) {
+    const r = await cache.match(h);
+    if (r) for (const n of namesIn(await r.text().catch(() => ''))) keep.add(n);
+  }
+  for (const r of await cache.keys()) {
+    if (new URL(r.url).pathname.includes('/home-js/') && !keep.has(r.url)) await cache.delete(r);
+  }
+}
+
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(VERSION);
@@ -108,6 +137,8 @@ self.addEventListener('install', e => {
     await Promise.all(CORE.map(u =>
       c.add(new Request(u, {cache: 'reload'})).catch(err =>
         console.warn('[sw] not cached:', u, err.message))));
+    const home = await c.match('./index.html');
+    if (home) await keepChunks(c, home);
     await self.skipWaiting();
   })());
 });
@@ -157,11 +188,18 @@ self.addEventListener('fetch', e => {
     const stored = async () => (await cache.match(req, {ignoreSearch: true}))
                             || (await caches.match(req, {ignoreSearch: true}));
 
-    /* Always ask the network, and keep what it says for next time. */
+    /* Always ask the network, and keep what it says for next time. A fresh main page also brings the
+       files its script loads (keepChunks, above). */
+    const home = req.mode === 'navigate' && HOME.includes(url.origin + url.pathname);
+    let keeping = null;
     const fresh = fetch(req).then(res => {
-      if (res && res.status === 200 && res.type === 'basic') cache.put(req, res.clone());
+      if (res && res.status === 200 && res.type === 'basic') {
+        cache.put(req, res.clone());
+        if (home) keeping = keepChunks(cache, res.clone());
+      }
       return res;
     }).catch(() => null);
+    if (home) { try { e.waitUntil(fresh.then(() => keeping)); } catch (_) {} }
 
     if (req.mode === 'navigate') {
       /* Pages go network first. Served cache first, a page that was just
