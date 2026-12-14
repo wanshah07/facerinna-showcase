@@ -54,7 +54,7 @@ let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; co
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
 /* brand activation records, for the segment pages: null until a test fills them */
-let segItems = null, peopleTabs = false;
+let segItems = null, peopleTabs = false; const people = [];
 /* the AI reader's settings as the reports script keeps them, and what was sent to be read */
 let aiConf = null, aiSays = null; const aiReads = [];
 function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = q.set.baseUrl; if (q.set.model != null) aiConf.model = q.set.model; if (q.set.key) aiConf.key = q.set.key; }
@@ -109,6 +109,13 @@ async function db(route) {
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(body) });
   if (m === 'OPTIONS') return send({});
+  if (p === '/rest/v1/fx_people') {
+    const kind = (u.searchParams.get('kind') || '').replace('eq.', '');
+    if (m === 'HEAD') return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'content-range', 'content-range': '*/' + people.filter(x => x.kind === kind).length } });
+    if (m === 'POST') { const rows = JSON.parse(req.postData() || '[]'); const fresh = rows.filter(r => !people.some(x => x.source_key === r.source_key)).map((r, i) => ({ id: 'pp-' + people.length + '-' + i, ...r })); people.push(...fresh); writes.push(['people-add', rows.length, fresh.length]); return send(fresh.map(x => ({ id: x.id })), 201); }
+    if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const i = people.findIndex(x => x.id === id); if (i >= 0) people.splice(i, 1); writes.push(['people-del', id]); return send([]); }
+    return send(people.filter(x => x.kind === kind).sort((a, b) => a.name.localeCompare(b.name)));
+  }
   if (p === '/auth/v1/user') return send({ ...USER, factors: myFactors });
   if (p === '/auth/v1/factors' && m === 'POST') { writes.push(['mfa-enroll']); return send({ id: 'f2', type: 'totp', friendly_name: 'x', totp: { qr_code: 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', secret: 'TESTSECRETBASE32', uri: 'otpauth://totp/x' } }); }
   if (/^\/auth\/v1\/factors\/[^/]+\/challenge$/.test(p)) return send({ id: 'ch1', type: 'totp', expires_at: 4102444800 });
@@ -1358,6 +1365,49 @@ console.log('\npeople: the workbook\'s own listing tabs, by kind');
   await until(() => ps.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
   chk('staff read the directory but do not choose its tabs', await ps.p.locator('[data-testid="people-choose"]').count() === 0);
   await ps.c.close(); asRole = 'admin'; sheetUrl = keep; peopleTabs = false;
+}
+
+console.log('\npeople who signed up at events: an admin imports the form\'s responses');
+{
+  people.length = 0; writes.length = 0;
+  const csv = ['Timestamp,Personal Data Protection Notice,"Name (add your title if any, e.g. Dr. / Datuk)",Tel.No/Email Address,Visitor Type,Your skin type,Your designation,Hospital / clinic name,May we contact you about research?',
+    '2026/10/31 9:01:00 AM GMT+8,I have read,Dr Test One,0120000001,Dermatologist,Oily,,"Test Hospital, KL",',
+    '2026/10/31 9:02:00 AM GMT+8,I have read,Test Two,two@test.invalid,Healthcare professional (HCP),Dry,Pharmacist,Test Pharmacy,"Yes, please contact me"',
+    '2026/10/31 9:03:00 AM GMT+8,I have read,Test Three,0120000003,Healthcare professional (HCP),Dry,Doctor (government),Test Clinic,',
+    '2026/10/31 9:04:00 AM GMT+8,I have read,Test Four,0120000004,Healthcare professional (HCP),Normal,Nurse,Test Clinic,',
+    '2026/10/31 9:05:00 AM GMT+8,I have read,Test Five,0120000005,Public,SECRETSKIN,,,',
+    '2026/10/31 9:06:00 AM GMT+8,I have read,test five,012 000 0005,Public,Dry,,,',
+    '2026/10/31 9:07:00 AM GMT+8,I have read,Test Six,0120000006,,Dry,,,',
+    '2026/10/31 9:08:00 AM GMT+8,I have read,,0120000007,Public,Dry,,,'].join('\n');
+  const pp = await open('/portal/#/work/seg/people', { signedIn: true });
+  await until(() => pp.p.locator('[data-mode="signups"]').count().then(n => n === 1));
+  await pp.p.click('[data-mode="signups"]');
+  await until(() => pp.p.locator('[data-testid="people-import"]').count().then(n => n === 1));
+  await pp.p.setInputFiles('[data-testid="people-import"] input', { name: 'TEST_BOOTH_RESPONSE.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await until(() => pp.p.locator('[data-testid="import-tally"]').count().then(n => n === 1));
+  const tally = (await pp.p.textContent('[data-testid="import-tally"]')).replace(/\s+/g, ' ');
+  chk('the file is read in the browser and each person is told apart by what they said they are', /1 Consultant Dermatologist/.test(tally) && /1 GP/.test(tally) && /1 Pharmacist/.test(tally) && /1 Other HCPs/.test(tally) && /2 Public/.test(tally) && /1 the file does not say/.test(tally), tally);
+  chk('...the event is named from the file, to be corrected', await pp.p.inputValue('#imp-source') === 'TEST BOOTH RESPONSE');
+  await pp.p.fill('#imp-source', 'Test booth, 31 Oct 2026'); await pp.p.selectOption('#imp-fallback', 'Other HCPs');
+  await pp.p.click('[data-testid="people-import-save"]');
+  await until(() => writes.some(w => w[0] === 'people-add'));
+  chk('adding files each person once: a repeat of the same name and contact is not filed twice', people.length === 6 && people.filter(x => /five/i.test(x.name)).length === 1, people.length);
+  chk('...with name, contact, organisation, designation, date and the event, and whether they asked to be contacted', (() => { const t = people.find(x => x.name === 'Test Two'); return t && t.kind === 'Pharmacist' && t.contact === 'two@test.invalid' && t.organisation === 'Test Pharmacy' && t.designation === 'Pharmacist' && t.met_on === '2026-10-31' && t.contact_ok === true && t.source === 'Test booth, 31 Oct 2026'; })());
+  chk('...and never the survey answers', !JSON.stringify(people).includes('SECRETSKIN') && !JSON.stringify(people).includes('Oily'));
+  chk('those with no kind go where the admin said', people.find(x => x.name === 'Test Six')?.kind === 'Other HCPs');
+  await until(() => pp.p.locator('[data-testid="people-signups"] tr[data-person]').count().then(n => n === 1));
+  chk('the list shows that kind\'s people as a table, like the workbook listing', /Dr Test One/.test(await pp.p.textContent('[data-testid="people-signups"] table')) && /Test Hospital, KL/.test(await pp.p.textContent('[data-testid="people-signups"] table')));
+  await pp.p.click('[data-group="Pharmacist"]');
+  chk('each kind has its own list, and the one who asked to be contacted is marked', await until(() => pp.p.locator('tr[data-person]').filter({ hasText: 'asked to be contacted' }).count().then(n => n === 1)));
+  pp.p.once('dialog', d => d.accept()); await pp.p.click('button[aria-label="Remove Test Two"]');
+  chk('an admin removes a person', await until(() => !people.some(x => x.name === 'Test Two')));
+  chk('people sign-ups: no errors', pp.errs.length === 0, pp.errs[0]);
+  await pp.c.close();
+  asRole = 'staff';
+  const ps = await open('/portal/#/work/seg/people', { signedIn: true, init: () => { try { sessionStorage.setItem('fx.people.mode', 'signups'); } catch (e) {} } });
+  await until(() => ps.p.locator('[data-testid="people-signups"]').count().then(n => n === 1));
+  chk('staff read the sign-ups but cannot import or remove', await until(() => ps.p.locator('tr[data-person]').count().then(n => n >= 1)) && await ps.p.locator('[data-testid="people-import"], button[aria-label^="Remove "]').count() === 0);
+  await ps.c.close(); asRole = 'admin'; people.length = 0;
 }
 
 console.log('\nthe hero banner turns by itself');
