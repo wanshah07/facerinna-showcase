@@ -4,7 +4,7 @@ import { Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { SEGMENTS } from '../lib/segments';
-import { REGISTRY, autoSync } from '../lib/products';
+import { REGISTRY } from '../lib/products';
 import { remindOncePerDay } from '../lib/reminders';
 import { usePeople } from '../lib/people';
 import { AvatarGroup } from '../components/ui/avatar';
@@ -91,8 +91,6 @@ export default function Overview() {
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here */
   const studiesStaff = can('case_studies');
   useEffect(() => { if (studiesStaff) remindOncePerDay(); }, [studiesStaff]);
-  /* an admin's portal keeps the product list in step with the registry, quietly */
-  useEffect(() => { autoSync(isAdmin); }, [isAdmin]);
   useEffect(() => {
     let alive = true;
     (async () => {

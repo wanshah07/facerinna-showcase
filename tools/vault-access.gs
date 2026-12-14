@@ -92,6 +92,8 @@ function sheetId_() {
 }
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
+/* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
+var SCRIPT_VERSION = '2026-12-14';
 
 /* Where an approved link should land. Must be the vault page's real address,
    because the link in the email is built from it. */
@@ -630,14 +632,18 @@ function myraBook_() {
 
 function myraProducts_(b) {
   if (!portalAdmin_(b && b.sb)) return json_({ ok: false, reason: 'noaccess' });
-  var grid;
-  try {
-    var gid = parseInt(PropertiesService.getScriptProperties().getProperty('myra-gid') || MYRA_GID, 10);
-    grid = grid_(myraBook_(), gid);
-  } catch (err) {
+  try { return json_({ ok: true, rows: myraRows_() }); }
+  catch (err) {
     console.error('registry read failed: ' + (err && err.message || err));
     return json_({ ok: false, reason: 'readfail' });
   }
+}
+
+/* FACERINNA's rows of the registry, each with the key it keeps from one reading to the next. Throws when the
+   registry cannot be read. */
+function myraRows_() {
+  var gid = parseInt(PropertiesService.getScriptProperties().getProperty('myra-gid') || MYRA_GID, 10);
+  var grid = grid_(myraBook_(), gid);
   var c = MYRA_COL, rows = [], seen = {};
   for (var i = 1; i < grid.length; i++) {
     var r = grid[i];
@@ -652,7 +658,86 @@ function myraProducts_(b) {
     rows.push({ key: key.slice(0, 200), sku: cell('sku'), name: name.slice(0, 300), status: cell('status'),
                 productStatus: cell('productStatus'), halalNo: cell('halalNo'), notNo: cell('notNo'), expiry: cell('expiry') });
   }
-  return json_({ ok: true, rows: rows });
+  return rows;
+}
+
+/* ------------------------------------------------ the daily registry update
+   Body: {action:'sync.enable' | 'sync.off' | 'sync.status' | 'sync.now', sb}
+   Switching it on (an admin) makes a secret that only this script holds, registers its hash with the portal
+   through the admin's own sign-in (fx_sync_register), and sets a timer that reads the registry once a day and
+   hands FACERINNA's rows to the portal (fx_products_sync), proving itself with that secret. The secret never
+   leaves this script; switching off deletes it and the timer. The last run is kept for the portal to show. */
+var MYRA_DAILY = 'myraDaily_';
+var MYRA_HOUR = 3;   /* in the script's own time zone */
+
+function syncAction_(b, what) {
+  var who = portalAdmin_(b && b.sb);
+  if (!who) return json_({ ok: false, reason: 'noaccess' });
+  var props = PropertiesService.getScriptProperties();
+  if (what === 'enable') {
+    var secret = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
+    var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_sync_register', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { apikey: PORTAL_KEY, Authorization: 'Bearer ' + b.sb }, payload: JSON.stringify({ p_hash: sha256Hex_(secret) }) });
+    if (r.getResponseCode() < 200 || r.getResponseCode() >= 300) return json_({ ok: false, reason: 'noaccess' });
+    props.setProperty('myra-secret', secret);
+    dailyTrigger_(true);
+    return json_(syncStatus_(myraDaily_()));
+  }
+  if (what === 'off') {
+    UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_sync_register', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { apikey: PORTAL_KEY, Authorization: 'Bearer ' + b.sb }, payload: JSON.stringify({ p_hash: null }) });
+    props.deleteProperty('myra-secret'); dailyTrigger_(false);
+    return json_(syncStatus_());
+  }
+  if (what === 'now') {
+    if (!props.getProperty('myra-secret')) return json_({ ok: false, reason: 'off' });
+    return json_(syncStatus_(myraDaily_()));
+  }
+  return json_(syncStatus_());
+}
+
+function syncStatus_(ran) {
+  var props = PropertiesService.getScriptProperties();
+  var on = !!props.getProperty('myra-secret') && ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === MYRA_DAILY; });
+  var last = null; try { last = JSON.parse(props.getProperty('myra-last') || 'null'); } catch (e) { last = null; }
+  return { ok: true, on: on, hour: MYRA_HOUR, last: ran || last };
+}
+
+function dailyTrigger_(want) {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === MYRA_DAILY) ScriptApp.deleteTrigger(t); });
+  if (want) ScriptApp.newTrigger(MYRA_DAILY).timeBased().everyDays(1).atHour(MYRA_HOUR).create();
+}
+
+function sha256Hex_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)
+    .map(function (x) { return ('0' + (x & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+/* Run by the timer once a day, and at once when switched on. Never throws: what happened is kept. */
+function myraDaily_() {
+  var props = PropertiesService.getScriptProperties();
+  var out = { at: new Date().toISOString(), ok: false };
+  try {
+    var secret = props.getProperty('myra-secret');
+    if (!secret) { out.reason = 'off'; }
+    else {
+      var rows = myraRows_();
+      if (!rows.length) out.reason = 'empty';
+      else {
+        var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_products_sync', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+          headers: { apikey: PORTAL_KEY, Authorization: 'Bearer ' + PORTAL_KEY }, payload: JSON.stringify({ p_secret: secret, p_rows: rows }) });
+        var body = {}; try { body = JSON.parse(r.getContentText() || '{}'); } catch (x) { body = {}; }
+        if (r.getResponseCode() >= 200 && r.getResponseCode() < 300 && body && typeof body.total === 'number') {
+          out.ok = true; out.total = body.total; out.added = body.added; out.changed = body.changed; out.removed = body.removed;
+        } else { out.reason = 'refused'; out.detail = String(body.message || '').slice(0, 200); }
+      }
+    }
+  } catch (err) {
+    console.error('daily registry update failed: ' + (err && err.message || err));
+    out.reason = 'readfail';
+  }
+  props.setProperty('myra-last', JSON.stringify(out));
+  return out;
 }
 
 /* ------------------------------------- reading a test report with an AI
@@ -1093,6 +1178,11 @@ function doPost(e) {
       case 'products': return myraProducts_(b);
       case 'ai.config': return aiConfig_(b);
       case 'ai.read':   return aiRead_(b);
+      case 'sync.enable': return syncAction_(b, 'enable');
+      case 'sync.off':    return syncAction_(b, 'off');
+      case 'sync.now':    return syncAction_(b, 'now');
+      case 'sync.status': return syncAction_(b, 'status');
+      case 'ping':      return json_({ ok: true, script: 'vault', version: SCRIPT_VERSION });
       default:        return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {
