@@ -138,12 +138,16 @@ function SetUp({ onSet }: { onSet: (u: string) => void }) {
   );
 }
 
-function Sheet({ url, book: which, title, onDisconnect }: { url: string; book: Book; title: string; onDisconnect?: () => void }) {
+/** The workbook as it is. `only` shows just those tabs (the People page shows its directory tabs this way), and `memo`
+    keeps that page's last tab apart from the full workbook's. */
+export function Sheet({ url, book: which, title, onDisconnect, only, memo = '', eyebrow = 'Work', intro, head }: { url: string; book: Book; title: string; onDisconnect?: () => void;
+  only?: string[]; memo?: string; eyebrow?: string; intro?: React.ReactNode; head?: React.ReactNode }) {
   const call = useSheet(url, which);
   /* what this tab last saw comes up at once; the fresh copy replaces it when it lands */
   const [book, setBook] = useState<BookInfo | null>(() => seen<BookInfo>(which));
-  const [tab, setTab] = useState(() => seen<string>(which, '') ?? '');
-  const [grid, setGridRaw] = useState<Grid | null>(() => { const t = seen<string>(which, ''); return t ? seen<Grid>(which, 't:' + t) : null; });
+  const first = (t: string) => (only && !only.includes(t) ? only[0] ?? '' : t);
+  const [tab, setTab] = useState(() => first(seen<string>(which, memo) ?? ''));
+  const [grid, setGridRaw] = useState<Grid | null>(() => { const t = first(seen<string>(which, memo) ?? ''); return t ? seen<Grid>(which, 't:' + t) : null; });
   const setGrid = useCallback((g: Grid | null | ((p: Grid | null) => Grid | null)) => setGridRaw(prev => {
     const next = typeof g === 'function' ? g(prev) : g; if (next) keep(which, 't:' + next.tab, next); return next; }), [which]);
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [say, setSay] = useState('');
@@ -163,17 +167,21 @@ function Sheet({ url, book: which, title, onDisconnect }: { url: string; book: B
 
   useEffect(() => {
     /* one round trip: the tab list and the tab last looked at (or the first) together */
+    if (only && only.length === 0) return;
+    want.current = first(want.current);
     setBusy(true);
     call<BookInfo & { grid: Grid | null }>({ action: 'open', tab: want.current, have: want.current ? seen<Grid>(which, 't:' + want.current)?.stamp : undefined }).then(r => {
       setBusy(false);
       if (!r.ok) { setErr(r.error); return; }
       const info = { title: r.title, url: r.url, tabs: r.tabs }; setBook(info); keep(which, undefined, info);
-      void fetchAhead(call, which, r.tabs.map(t => t.name), r.grid?.tab ?? '');
-      if (r.grid && !r.grid.same) { if (!want.current || want.current === r.grid.tab) { want.current = r.grid.tab; setTab(r.grid.tab); keep(which, '', r.grid.tab); setGrid(r.grid); } else keep(which, 't:' + r.grid.tab, r.grid); }
+      void fetchAhead(call, which, r.tabs.map(t => t.name).filter(n => !only || only.includes(n)), r.grid?.tab ?? '');
+      if (r.grid && !r.grid.same) { if (!want.current || want.current === r.grid.tab) { want.current = r.grid.tab; setTab(r.grid.tab); keep(which, memo, r.grid.tab); setGrid(r.grid); } else keep(which, 't:' + r.grid.tab, r.grid); }
+      /* the answer was for another tab than the one wanted (it was not there, or a newer list): ask for the wanted one */
+      if (want.current && r.grid?.tab !== want.current && r.tabs.some(t => t.name === want.current)) void load(want.current);
     }).catch(e => { setBusy(false); setErr(message(e)); });
-  }, [call, setGrid, which]);
+  }, [call, setGrid, which]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pick = (name: string) => { want.current = name; setTab(name); keep(which, '', name); setGridRaw(seen<Grid>(which, 't:' + name)); setAdding(false); setSay(''); void load(name); };
+  const pick = (name: string) => { want.current = name; setTab(name); keep(which, memo, name); setGridRaw(seen<Grid>(which, 't:' + name)); setAdding(false); setSay(''); void load(name); };
 
   async function write(r: number, c: number, value: string | boolean) {
     if (!grid) return;
@@ -190,20 +198,21 @@ function Sheet({ url, book: which, title, onDisconnect }: { url: string; book: B
   }
 
   return (
-    <Page title={title} eyebrow="Work" wide aside={
+    <Page title={title} eyebrow={eyebrow} wide aside={
       <div className="flex flex-wrap items-center gap-2">
         {say && <span className="text-sm text-ink-soft" role="status">{say}</span>}
         <button type="button" className="btn-ghost !py-2" onClick={() => tab && load(tab, true)} disabled={busy}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />Reload</button>
         {book && <a className="btn-ghost !py-2" href={book.url} target="_blank" rel="noreferrer"><ExternalLink className="h-4 w-4" aria-hidden />Open in Google Sheets</a>}
         {onDisconnect && <button type="button" className="btn-ghost !py-2 text-sm" onClick={onDisconnect}>Disconnect</button>}
       </div>}>
-      <p className="-mt-2 mb-3 text-sm text-ink-soft">The workbook itself, every tab. Change a cell here and it is written to the sheet; what is changed in Google Sheets shows when the page is opened or Reload is pressed. Heading rows and formulas are changed in Google Sheets.</p>
+      {intro ?? <p className="-mt-2 mb-3 text-sm text-ink-soft">The workbook itself, every tab. Change a cell here and it is written to the sheet; what is changed in Google Sheets shows when the page is opened or Reload is pressed. Heading rows and formulas are changed in Google Sheets.</p>}
+      {head}
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
-      {!book && !err && <Spinner label="Opening the workbook" />}
+      {!book && !err && !(only && only.length === 0) && <Spinner label="Opening the workbook" />}
       {book && (
         <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
           <div className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1" role="tablist" aria-label="Tabs of the workbook" data-testid="sheet-tabs">
-            {book.tabs.map(t => (
+            {book.tabs.filter(t => !only || only.includes(t.name)).map(t => (
               <button key={t.name} type="button" role="tab" aria-selected={t.name === tab} onClick={() => pick(t.name)}
                 className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition ${t.name === tab ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:bg-page hover:text-ink'}`}>{t.name}</button>
             ))}
