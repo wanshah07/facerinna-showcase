@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './paths.mjs';
 const { chromium } = pkg;
-const PORT = 8304, BASE = 'http://127.0.0.1:' + PORT;
+const PORT = Number(process.env.TEST_PORT) || 8304, BASE = 'http://127.0.0.1:' + PORT;
 let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++;
   console.log((ok ? '  PASS  ' : '  FAIL  ') + l + (!ok && x !== undefined ? '  -> ' + JSON.stringify(x) : '')); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -1023,6 +1023,42 @@ console.log('\nthe test reports page, opened from the portal');
   await until(() => writes.some(w => w[0] === 'member'));
   chk('...and saving sends it', (writes.find(w => w[0] === 'member') || [])[1]?.vault === true, writes.find(w => w[0] === 'member'));
   await m.c.close(); withGuest = false;
+}
+
+console.log('\nMembers and the main page editor in BM');
+{
+  const bmInit = () => { try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {} };
+  withGuest = true; writes.length = 0;
+  const m = await open('/portal/#/admin/members', { signedIn: true, init: bmInit });
+  await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
+  const mt = await m.p.textContent('main');
+  chk('in BM Members speaks BM: the invite box, the categories, the ticks, Save', /Beri akses lebih awal/.test(mt) && /Pengguna awam/.test(mt) && /Kru booth/.test(mt) && /Boleh buka Laporan ujian dan tuntutan/.test(mt) && /Simpan/.test(mt) && !/Give access ahead of time/.test(mt), mt.slice(0, 300));
+  const areas = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => x.textContent.trim()));
+  chk('...the areas too', areas.includes('Kajian kes') && areas.includes('Kandungan'), areas);
+  const vals = await m.p.$$eval('[data-member="guest@test.invalid"] select option', o => o.map(x => x.value));
+  chk('...while the categories and statuses are still stored in English', JSON.stringify(vals) === JSON.stringify(['public', 'booth', 'staff', 'admin', 'active', 'disabled']), vals);
+  await m.p.check('[data-member="guest@test.invalid"] [data-testid="vault-tick"] input');
+  await m.p.click('[data-member="guest@test.invalid"] button:has-text("Simpan")');
+  await until(() => writes.some(w => w[0] === 'member'));
+  chk('...and Simpan saves the same as Save', (writes.find(w => w[0] === 'member') || [])[1]?.vault === true && (writes.find(w => w[0] === 'member') || [])[1]?.role === 'public', writes.find(w => w[0] === 'member'));
+  chk('...with no errors', m.errs.length === 0, m.errs[0]);
+  await m.c.close(); withGuest = false;
+
+  const s = await open('/portal/#/admin/site', { signedIn: true, init: bmInit });
+  await until(() => s.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
+  const secs = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.textContent.trim()));
+  const skeys = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
+  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,gallery,clinic,subscribe,footer,extra', secs);
+  const et = await s.p.textContent('[data-testid="site-editor"]');
+  chk('...the section itself: what it is, its fields and the buttons', /Slaid besar di bahagian atas halaman/.test(et) && /Gaya slaid/.test(et) && /Saat setiap slaid/.test(et) && /Baris bergerak di bawah slaid/.test(et) && /Pratonton/.test(et) && /Simpan/.test(et) && !/Slide style/.test(et), et.slice(0, 300));
+  const opts = await s.p.$$eval('select[data-field="style"] option', o => o.map(x => [x.value, x.textContent]));
+  chk('...a choice shows BM and keeps its stored value', opts.length === 2 && opts[0][0] === 'orbit' && /^Orbit: setiap slaid/.test(opts[0][1]) && opts[1][0] === 'classic' && /^Klasik/.test(opts[1][1]), opts);
+  await s.p.click('[data-key="range"]');
+  await until(() => s.p.locator('[data-section="range"]').count().then(n => n > 0));
+  const rt = await s.p.textContent('[data-testid="site-editor"]');
+  chk('...and a section with lists: the list names, Kad and Jadual, Tambah', /Sembunyikan karusel produk/.test(rt) && /Siri/.test(rt) && /Produk/.test(rt) && /Kad/.test(rt) && /Jadual/.test(rt) && /Tambah/.test(rt) && /Keluarkan bahagian ini dari laman utama/.test(rt), rt.slice(0, 300));
+  chk('...with no errors', s.errs.length === 0, s.errs[0]);
+  await s.c.close();
 }
 
 console.log('\nadmins add, edit and remove test reports');

@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { Empty, Note, Spinner } from '../components/ui';
+import { useLang } from '../lib/i18n';
 
 interface Row { id: number; at: string; actor: string | null; action: string; target: string | null; detail: Record<string, unknown> | null }
 const LABEL: Record<string, string> = {
   'member.access': 'Changed a member\'s access', 'member.invited_join': 'An invited person joined', 'content.save': 'Saved content',
   'study.status': 'Case study status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'Ticket status',
+};
+const LABEL_MS: Record<string, string> = {
+  'member.access': 'Mengubah akses ahli', 'member.invited_join': 'Orang yang dijemput telah menyertai', 'content.save': 'Menyimpan kandungan',
+  'study.status': 'Status kajian kes', 'enrolment.join': 'Seorang pesakit menyertai', 'enrolment.status': 'Status tiket',
 };
 const short = (d: Row['detail']) => !d ? '' : 'from' in d && 'to' in d
   ? `${typeof d.from === 'object' ? JSON.stringify(d.from) : d.from} → ${typeof d.to === 'object' ? JSON.stringify(d.to) : d.to}` : Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(', ');
@@ -13,6 +18,7 @@ const short = (d: Row['detail']) => !d ? '' : 'from' in d && 'to' in d
 /** Who changed what. Written by the database itself, so it cannot be edited from any page. Admin only. */
 export default function Activity() {
   const [rows, setRows] = useState<Row[] | null>(null); const [who, setWho] = useState<Record<string, string>>({}); const [err, setErr] = useState('');
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
   useEffect(() => {
     (async () => {
       const a = await supabase.from('fx_audit').select('*').order('id', { ascending: false }).limit(200);
@@ -26,17 +32,17 @@ export default function Activity() {
     })();
   }, []);
   if (err) return <Note tone="error">{err}</Note>;
-  if (!rows) return <Spinner label="Loading activity" />;
-  if (!rows.length) return <Empty>Nothing has happened yet.</Empty>;
+  if (!rows) return <Spinner label={tt('Loading activity', 'Memuatkan aktiviti')} />;
+  if (!rows.length) return <Empty>{tt('Nothing has happened yet.', 'Belum ada apa-apa berlaku.')}</Empty>;
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[620px] text-left text-sm">
-        <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">When</th><th className="px-3 py-2">Who</th><th className="px-3 py-2">What</th><th className="px-3 py-2">On</th><th className="px-3 py-2">Detail</th></tr></thead>
+        <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('When', 'Bila')}</th><th className="px-3 py-2">{tt('Who', 'Siapa')}</th><th className="px-3 py-2">{tt('What', 'Apa')}</th><th className="px-3 py-2">{tt('On', 'Pada')}</th><th className="px-3 py-2">{tt('Detail', 'Butiran')}</th></tr></thead>
         <tbody>{rows.map(r => (
           <tr key={r.id} className="border-b border-line/70 align-top last:border-0">
             <td className="whitespace-nowrap px-3 py-2">{new Date(r.at).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-            <td className="px-3 py-2">{r.actor ? who[r.actor] ?? r.actor.slice(0, 8) : 'System'}</td>
-            <td className="px-3 py-2">{LABEL[r.action] ?? r.action}</td>
+            <td className="px-3 py-2">{r.actor ? who[r.actor] ?? r.actor.slice(0, 8) : tt('System', 'Sistem')}</td>
+            <td className="px-3 py-2">{(ms ? LABEL_MS[r.action] : LABEL[r.action]) ?? r.action}</td>
             <td className="px-3 py-2">{r.action === 'member.access' && r.target ? who[r.target] ?? r.target.slice(0, 8) : r.target}</td>
             <td className="break-words px-3 py-2 text-ink-soft">{short(r.detail)}</td>
           </tr>))}</tbody>
