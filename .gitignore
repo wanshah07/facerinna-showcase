@@ -5,3 +5,4 @@ node_modules/
 /app/.home-build/
 # the main page: written by the build in app/ (see app/vite.home.config.ts)
 /index.html
+/home-js/

@@ -42,3 +42,4 @@ jobs:
           npm run build
           test -s ../portal/index.html
           test -s ../index.html
+          ls ../home-js/*.js

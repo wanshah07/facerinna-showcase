@@ -8,15 +8,24 @@
      products on the rail beside it. Pressing a product opens its clinical data sheet, as everywhere else.
 
    Both read the page's own lists (window.SERIES, PRODUCTS and the hero slides main.ts prepared), which
-   already carry anything an editor switched on. */
+   already carry anything an editor switched on.
+
+   This file, with React and GSAP under it, is not part of the page's own script: it is built into a file of
+   its own (home-js/, see vite.home.config.ts and src/home/chunks.ts) that the page loads as it starts. So it
+   imports nothing the page's script has too: what it needs from there (the editor's settings) is handed to
+   run() by index.ts. */
 import { createRoot } from 'react-dom/client';
 import { useRef, useState, type ReactNode } from 'react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { OrbitSlider, type OrbitSlide } from '../components/ui/orbit-slider';
 import RunwayLookbook, { type RunwayLook } from '../components/ui/runway-lookbook';
 import css from './islands.css?inline';
-import { site } from './site';
-import { SETTINGS } from '../site/schema';
+import type { SiteData } from '../site/schema';
+
+/* from the page's own script (src/home/site.ts and src/site/schema.ts), handed over by index.ts */
+export type Page = { site: (key: string) => SiteData; settings: Record<string, SiteData> };
+let site: Page['site'] = () => ({});
+let SETTINGS: Page['settings'] = {};
 
 type Product = { name: string; cat: string; active: string; img: string; best?: boolean };
 type Series = { key: string; desc?: string; accent?: string };
@@ -141,7 +150,8 @@ function seriesRunway() {
 }
 
 /* Run by index.ts after main.ts, so the page's lists are final. */
-export default function run() {
+export default function run(page: Page) {
+  site = page.site; SETTINGS = page.settings;
   for (const part of [orbitHero, seriesRunway]) {
     try { part(); } catch (e) { console.warn('main page part did not start', e); }
   }
