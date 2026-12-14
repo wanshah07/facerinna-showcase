@@ -26,6 +26,7 @@ import Booth, { BoothCrew } from './admin/Booth';
 import SiteEditor from './admin/Site';
 import Activation, { SheetOr } from './work/Activation';
 import Projects from './work/SheetCards';
+import ProjectFlows from './work/ProjectFlows';
 import Welcome from './components/Welcome';
 import { PresenceProvider } from './lib/people';
 import Work from './work/Work';
@@ -87,7 +88,8 @@ function Routed() {
         <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
-        <Route path="work/projects" element={<Private><Projects /></Private>} />
+        <Route path="work/projects" element={<Private><ProjectFlows /></Private>} />
+        <Route path="work/projects/list" element={<Private><Projects /></Private>} />
         <Route path="work/events" element={<Private><SheetOr kind="event" book="events" title="Events" /></Private>} />
         <Route path="work/training" element={<Private><SheetOr kind="training" book="training" title="Training and slides" /></Private>} />
         <Route path="work/activation" element={<Private><Activation /></Private>} />
