@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon } from 'lucide-react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Activity, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import Reports from '../pages/Reports';
+import { SEGMENTS } from '../lib/segments';
+import { supabase } from '../lib/supabase';
+import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
 import { useLang, type Key } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
@@ -29,30 +32,36 @@ export function Wordmark({ compact }: { compact?: boolean }) {
   );
 }
 
-interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'work' | 'admin' | 'account'; show: boolean }
+const SEG_ICON: Record<string, LucideIcon> = { cme: Presentation, budget: Wallet, clinic: Stethoscope, people: UsersRound, study: BookOpenCheck, other: Sparkles };
+interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'work' | 'admin' | 'account'; show: boolean; img?: string; note?: string }
 
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
   const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms';
+  /* only an admin has an Admin section: what staff are given to manage sits with their other work */
+  const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
     { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
     /* a case study is by invitation: someone not invited to one is not shown the section at all */
     { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited },
-    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited },
+    /* staff work on the studies; a ticket of their own is not part of their menu */
+    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff },
     /* the test reports: staff and admins, and anyone an admin has allowed */
     { to: '/reports', label: ms ? 'Laporan ujian' : 'Test reports', icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
-    { to: '/work/projects', label: ms ? 'Projek' : 'Projects', icon: FolderKanban, group: 'work', show: isStaff },
-    { to: '/work/events', label: ms ? 'Acara' : 'Events', icon: CalendarDays, group: 'work', show: isStaff },
-    { to: '/work/training', label: ms ? 'Latihan dan slaid' : 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff },
-    { to: '/work/activation', label: ms ? 'Aktivasi jenama' : 'Brand activation', icon: Megaphone, group: 'work', show: isStaff },
-    { to: '/work/products', label: ms ? 'Produk' : 'Products', icon: Package, group: 'work', show: isStaff },
-    { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : 'Overview', icon: LayoutDashboard, group: 'admin', show: isStaff },
-    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: 'admin', show: can('case_studies') },
+    { to: '/work/projects', label: ms ? 'Projek' : 'Projects', icon: FolderKanban, group: 'work', show: isStaff, img: '../docs/slide-4.webp' },
+    { to: '/work/events', label: ms ? 'Acara' : 'Events', icon: CalendarDays, group: 'work', show: isStaff, img: '../docs/slide-2.webp' },
+    { to: '/work/training', label: ms ? 'Latihan dan slaid' : 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff, img: '../docs/booklet-1.webp' },
+    { to: '/work/activation', label: ms ? 'Aktivasi jenama' : 'Brand activation', icon: Megaphone, group: 'work', show: isStaff, img: '../hero-banner-1100.webp' },
+    ...SEGMENTS.map(sg => ({ to: `/work/seg/${sg.key}`, label: ms ? sg.ms : sg.label, icon: SEG_ICON[sg.key] ?? Megaphone, group: 'work' as const, show: isStaff, img: sg.img })),
+    { to: '/work/products', label: ms ? 'Produk' : 'Products', icon: Package, group: 'work', show: isStaff, img: '../products/5-b5-intensive-barrier-cream.webp' },
+    { to: '/team', label: ms ? 'Pasukan' : 'Team', icon: Users, group: 'work', show: isStaff },
+    { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : 'Overview', icon: LayoutDashboard, group: 'admin', show: isAdmin },
+    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: adminGroup, show: can('case_studies') },
     { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin },
-    { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: 'admin', show: can('content') },
-    { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: 'admin', show: can('content') },
-    { to: '/admin/booth', label: ms ? 'Kawalan booth' : 'Booth controls', icon: SlidersHorizontal, group: 'admin', show: isStaff && hasBooth },
+    { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: adminGroup, show: can('content') },
+    { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: adminGroup, show: can('content') },
+    { to: '/admin/booth', label: ms ? 'Kawalan booth' : 'Booth controls', icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
     { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
     { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
@@ -74,16 +83,34 @@ function HoverNav() {
         <div key={g} className="group relative">
           <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-ink-soft transition hover:bg-page hover:text-brand-deep group-focus-within:bg-page group-focus-within:text-brand-deep">
             {label}<ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" aria-hidden /></button>
-          <div className="invisible absolute left-0 top-full z-40 w-60 origin-top translate-y-0 scale-95 pt-2 opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover:visible group-hover:scale-100 group-hover:opacity-100 group-focus-within:visible group-focus-within:scale-100 group-focus-within:opacity-100 motion-reduce:transition-none">
-            <ul className="grid gap-0.5 rounded-2xl border border-line bg-white p-1.5 shadow-xl">
+          <div className={(list.length > 6 ? 'w-64 xl:w-[34rem] ' : 'w-64 ') + "invisible absolute left-0 top-full z-40 origin-top translate-y-0 scale-95 pt-2 opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover:visible group-hover:scale-100 group-hover:opacity-100 group-focus-within:visible group-focus-within:scale-100 group-focus-within:opacity-100 motion-reduce:transition-none"}>
+            <ul className={`grid max-h-[75vh] gap-0.5 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 shadow-xl ${list.length > 6 ? 'xl:grid-cols-2' : ''}`}>
               {list.map(i => <li key={i.to}><NavLink to={i.to} end={i.end} onClick={e => (e.currentTarget as HTMLElement).blur()}
-                className={({ isActive }) => `flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold ${isActive ? 'bg-brand-soft text-brand-deep' : 'text-ink hover:bg-page'}`}><i.icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden />{i.label}</NavLink></li>)}
+                className={({ isActive }) => `flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm font-semibold ${isActive ? 'bg-brand-soft text-brand-deep' : 'text-ink hover:bg-page'}`}>
+                {i.img ? <img src={i.img} alt="" loading="lazy" className="h-9 w-14 shrink-0 rounded-md border border-line bg-page object-cover" /> : <span className="grid h-9 w-14 shrink-0 place-items-center rounded-md border border-line bg-page"><i.icon className="h-4 w-4 text-ink-soft" aria-hidden /></span>}
+                <span className="min-w-0 leading-tight">{i.label}</span></NavLink></li>)}
             </ul>
           </div>
         </div>
       ))}
     </nav>
   );
+}
+
+/** The search box in the top bar: every page this person may open, and for staff every piece of work by its
+    title. Choosing one goes there. */
+function PortalSearch() {
+  const items = useItems(); const { isStaff } = useAuth(); const { lang } = useLang(); const go = useNavigate();
+  const [work, setWork] = useState<{ id: string; kind: string; title: string; category: string; status: string }[] | null>(null);
+  const load = () => { if (isStaff && !work) supabase.from('fx_items').select('id,kind,title,category,status').order('updated_at', { ascending: false }).limit(400).then(({ data }) => setWork((data ?? []) as never)); };
+  const PAGE: Record<string, string> = { project: '/work/projects', event: '/work/events', training: '/work/training', product: '/work/products' };
+  const actions: Action[] = [
+    ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : 'Page' })),
+    ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: w.category, end: w.status })),
+  ];
+  return <ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : 'Search pages or work'} label={lang === 'ms' ? 'Cari dalam portal' : 'Search the portal'}
+    foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : ['Ctrl+K to search', 'Esc to close']}
+    onPick={a => { const [kind, ...rest] = a.id.split(':'); if (kind === 'page') go(rest.join(':')); else { const to = rest.slice(1).join(':'); go(to.endsWith('/seg/') ? '/work/activation' : to); } }} />;
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -142,6 +169,7 @@ function Workspace() {
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark compact /></span>
           <HoverNav />
+          <PortalSearch />
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <OnlineNow />
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
