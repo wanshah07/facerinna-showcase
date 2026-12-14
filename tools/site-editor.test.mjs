@@ -900,6 +900,34 @@ console.log('\ndue dates from the card, a participant on paper, news to subscrib
   await us.c.close();
 }
 
+console.log('\nsegments, team, search, and what staff see');
+{
+  const g = await open('/portal/#/work/seg/people', { signedIn: true });
+  await until(() => g.p.locator('h1:has-text("People")').count().then(n => n > 0));
+  await g.p.click('button:has-text("Add entry")'); await until(() => g.p.locator('#w-cat').count().then(n => n > 0));
+  const groups = await g.p.$$eval('#w-cat option', o => o.map(x => x.textContent));
+  chk('People is a segment of its own, filed under its five groups', groups.join('|') === 'Consultant Dermatologist|GP|Pharmacist|Other HCPs|Public', groups);
+  await g.p.keyboard.press('Escape');
+  await g.p.setViewportSize({ width: 1680, height: 950 }); await sleep(300);
+  await g.p.fill('#action-search-input', 'Team'); await until(() => g.p.locator('[data-action="page:/team"]').count().then(n => n > 0));
+  await g.p.keyboard.press('Enter');
+  await until(() => g.p.evaluate(() => location.hash === '#/team'));
+  chk('the search box finds a page by name and goes there', await g.p.evaluate(() => location.hash) === '#/team');
+  await until(() => g.p.locator('[data-testid="team"] li, [role="status"]').count().then(n => n > 0));
+  chk('the menu has every segment, each with a picture', await g.p.locator('[data-testid="hover-nav"] a[href^="#/work/seg/"] img').count() === 6);
+  await g.c.close();
+
+  asRole = 'staff';
+  const st = await open('/portal/#/', { signedIn: true });
+  await until(() => st.p.locator('[data-testid="home-overview"] [data-widget="segments"]').count().then(n => n > 0));
+  const side = await st.p.textContent('aside');
+  chk('staff have no Admin section and no My tickets in their menu', !/\bAdmin\b/.test(side) && !/My tickets/.test(side) && /Clinic Activation/.test(side) && /Team/.test(side), side.slice(0, 400));
+  chk('Home shows them the segments chart and the product list', await st.p.locator('[data-widget="segments"] [data-seg]').count() === 6 && await st.p.locator('[data-widget="products"]').count() === 1);
+  const wide = await st.p.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(), o = document.querySelector('[data-testid="overview"]').getBoundingClientRect(); return Math.round(m.width - o.width); });
+  chk('the page uses the whole window: no empty band beside the overview', wide <= 90, wide);
+  await st.c.close(); asRole = 'admin';
+}
+
 console.log('\nthe test reports page, opened from the portal');
 {
   const r = await open('/portal/#/reports', { signedIn: true });

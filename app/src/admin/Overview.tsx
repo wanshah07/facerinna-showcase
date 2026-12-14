@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
+import { SEGMENTS } from '../lib/segments';
 import { remindOncePerDay } from '../lib/reminders';
 import { usePeople } from '../lib/people';
 import { AvatarGroup } from '../components/ui/avatar';
@@ -21,6 +22,8 @@ const WIDGETS = [
   ['heat', 'Due dates calendar', 'A heatmap of the next sixteen weeks: the darker the day, the more is due.'],
   ['months', 'Due by month', 'Bars for what falls due in each of the next six months.'],
   ['workload', 'Workload', 'Open work per person.'],
+  ['segments', 'Segments', 'CME and public events, budget, clinic activation, people, study and other projects: how much is in each and where it stands.'],
+  ['products', 'Product list', 'The FACERINNA product ranges and their status.'],
   ['active', 'Active projects', 'The open projects due soonest, with the people on them.'],
   ['people', 'People', 'Admins, staff, public users and invites. Admins only.'],
   ['studies', 'Case studies', 'Studies and tickets, for those who manage them.'],
@@ -30,7 +33,7 @@ const WIDGETS = [
 type WKey = typeof WIDGETS[number][0];
 type Shown = Record<WKey, boolean>;
 const ALL_ON = Object.fromEntries(WIDGETS.map(w => [w[0], true])) as Shown;
-interface WorkRow { id: string; kind: string; title: string; status: string; ends_on: string | null; assignees: string[] | null }
+interface WorkRow { id: string; kind: string; title: string; status: string; category: string; ends_on: string | null; assignees: string[] | null }
 interface Act { id: number; at: string; actor: string | null; action: string }
 const KINDS: [string, string, string, string[], string[]][] = [  // kind, label, page, done, stopped
   ['project', 'Projects', '/work/projects', ['Done'], ['On hold', 'Cancelled']], ['event', 'Events', '/work/events', ['Done'], ['Cancelled']],
@@ -68,10 +71,10 @@ function Heat({ due, from }: { due: Record<string, number>; from: string }) {
   const most = Math.max(1, ...weeks.flat().map(d => due[d] ?? 0));
   const shade = (n: number) => n === 0 ? 0 : n / most <= 0.25 ? 0.25 : n / most <= 0.5 ? 0.45 : n / most <= 0.75 ? 0.7 : 1;
   return (
-    <div className="inline-grid grid-flow-col gap-1" style={{ gridTemplateRows: 'auto repeat(7, 1.05rem)' }} data-testid="due-heat">
+    <div className="grid w-full min-w-[30rem] grid-flow-col gap-1" style={{ gridTemplateRows: 'auto repeat(7, 1.15rem)', gridAutoColumns: 'minmax(0, 1fr)' }} data-testid="due-heat">
       {weeks.map((wk, i) => [
         <span key={`m${i}`} className="h-4 text-[10px] leading-4 text-ink-mute">{i === 0 || wk[0].slice(8) <= '07' ? new Date(wk[0] + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) : ''}</span>,
-        ...wk.map(d => { const n = due[d] ?? 0; return <span key={d} data-day={d} data-n={n} title={`${fmtDate(d)}: ${n} due`} className={`h-[1.05rem] w-[1.05rem] rounded-[4px] ${d === from ? 'ring-1 ring-ink/50' : ''} ${n ? 'bg-brand' : 'bg-page'}`} style={n ? { opacity: shade(n) } : undefined} />; }),
+        ...wk.map(d => { const n = due[d] ?? 0; return <span key={d} data-day={d} data-n={n} title={`${fmtDate(d)}: ${n} due`} className={`h-[1.15rem] w-full rounded-[4px] ${d === from ? 'ring-1 ring-ink/50' : ''} ${n ? 'bg-brand' : 'bg-page'}`} style={n ? { opacity: shade(n) } : undefined} />; }),
       ])}
     </div>
   );
@@ -99,7 +102,7 @@ export default function Overview() {
         isAdmin ? supabase.from('fx_invites').select('email', { count: 'exact', head: true }) : none,
         can('case_studies') ? supabase.from('fx_studies').select('k:status') : none,
         can('case_studies') ? supabase.from('fx_enrolments').select('k:status,stop_intent_at') : none,
-        supabase.from('fx_items').select('id,kind,title,status,ends_on,assignees'),
+        supabase.from('fx_items').select('id,kind,title,status,category,ends_on,assignees'),
         isAdmin ? supabase.from('fx_audit').select('id,at,actor,action').order('id', { ascending: false }).limit(6) : none,
         supabase.from('fx_content').select('value').eq('key', 'dashboard.widgets').maybeSingle(),
       ]);
@@ -142,6 +145,12 @@ export default function Overview() {
   const loadMap = openRows.reduce<Record<string, { n: number; late: number }>>((a, x) => { (x.assignees ?? []).forEach(id => { const r = a[id] ?? (a[id] = { n: 0, late: 0 }); r.n++; if (x.ends_on && x.ends_on < day) r.late++; }); return a; }, {});
   const load = Object.entries(loadMap).map(([id, v]) => ({ id, ...v })).sort((x, y) => y.n - x.n).slice(0, 8);
   const loadMost = Math.max(1, ...load.map(l => l.n));
+  /* each segment, and each group inside it: how many records, how many done, how many planned */
+  const segs = SEGMENTS.map(sg => { const rows = work.filter(x => x.kind === 'activation' && sg.cats.includes(x.category));
+    const part = (r: WorkRow[]) => ({ total: r.length, done: r.filter(x => x.status === 'Done').length, stopped: r.filter(x => ['On hold', 'Cancelled'].includes(x.status)).length });
+    return { sg, ...part(rows), groups: sg.cats.length > 1 ? sg.cats.map(c => ({ c, ...part(rows.filter(x => x.category === c)) })) : [] }; });
+  const segMost = Math.max(1, ...segs.map(x => x.total));
+  const products = work.filter(x => x.kind === 'product').sort((x, y) => x.title.localeCompare(y.title));
   const active = work.filter(x => x.kind === 'project' && !['Done', 'On hold', 'Cancelled'].includes(x.status))
     .sort((x, y) => (x.ends_on ?? '9999').localeCompare(y.ends_on ?? '9999')).slice(0, 6);
   async function saveCfg() {
@@ -214,6 +223,28 @@ export default function Overview() {
               <span className="tabular-nums text-ink-soft">{l.n}</span></div>))}
             {load.length > 0 && <p className="flex flex-wrap gap-x-4 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{tt('Open', 'Terbuka')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />{tt('Past the due date', 'Lewat tarikh akhir')}</span></p>}
           </div></section>}
+      </div>}
+
+      {(on('segments') || on('products')) && <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] [&>*]:min-w-0">
+        {on('segments') && <section data-widget="segments"><h2 className="mb-2 font-semibold">{tt('Segments', 'Segmen')}</h2>
+          <div className="card grid gap-2.5 p-4">
+            {segs.map(({ sg, total, done, stopped, groups }) => (
+              <div key={sg.key} data-seg={sg.key}>
+                <Link to={`/work/seg/${sg.key}`} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 rounded-lg text-sm hover:bg-page/60" aria-label={`${sg.label}: ${total} records, ${done} done`}>
+                  <span className="truncate font-semibold">{tt(sg.label, sg.ms)}</span>
+                  <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden><span className="bg-brand" style={{ width: `${((total - done - stopped) / segMost) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(done / segMost) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(stopped / segMost) * 100}%` }} /></span>
+                  <span className="tabular-nums text-ink-soft">{total}</span>
+                </Link>
+                {groups.length > 0 && <p className="mt-1 flex flex-wrap gap-1.5 pl-1 text-xs text-ink-soft">{groups.map(g => <span key={g.c} className="rounded-full border border-line bg-white px-2 py-0.5">{g.c} <b className="tabular-nums text-ink">{g.total}</b></span>)}</p>}
+              </div>))}
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{tt('Open', 'Terbuka')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{tt('Done', 'Selesai')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />{tt('On hold or stopped', 'Ditangguh atau dihentikan')}</span></p>
+          </div></section>}
+        {on('products') && <section data-widget="products"><h2 className="mb-2 font-semibold">{tt('Product list', 'Senarai produk')}</h2>
+          {products.length === 0 ? <p className="card p-4 text-sm text-ink-soft">{tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</p> : (
+            <ul className="card max-h-80 divide-y divide-line/70 overflow-y-auto">{products.map(x => (
+              <li key={x.id}><Link to="/work/products" className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-page/60"><span className="min-w-0 truncate font-semibold">{x.title}</span>
+                {x.status && <Badge tone={x.status === 'Active' ? 'green' : x.status === 'Coming' ? 'blue' : 'slate'}>{x.status}</Badge>}</Link></li>))}</ul>)}
+        </section>}
       </div>}
 
       {on('active') && <section data-widget="active"><h2 className="mb-2 font-semibold">{tt('Active projects', 'Projek aktif')}</h2>
