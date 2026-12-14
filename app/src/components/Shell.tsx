@@ -54,7 +54,7 @@ function useItems(): Item[] {
     { to: '/work/training', label: ms ? 'Latihan dan slaid' : 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff, img: '../docs/booklet-1.webp' },
     { to: '/work/activation', label: ms ? 'Aktivasi jenama' : 'Brand activation', icon: Megaphone, group: 'work', show: isStaff, img: '../hero-banner-1100.webp' },
     ...SEGMENTS.map(sg => ({ to: `/work/seg/${sg.key}`, label: ms ? sg.ms : sg.label, icon: SEG_ICON[sg.key] ?? Megaphone, group: 'work' as const, show: isStaff, img: sg.img })),
-    { to: '/work/products', label: ms ? 'Produk' : 'Products', icon: Package, group: 'work', show: isStaff, img: '../products/5-b5-intensive-barrier-cream.webp' },
+    { to: '/products', label: ms ? 'Produk' : 'Products', icon: Package, group: isStaff ? 'work' : 'study', show: isStaff || profile?.products === true, img: '../products/5-b5-intensive-barrier-cream.webp' },
     { to: '/team', label: ms ? 'Pasukan' : 'Team', icon: Users, group: 'work', show: isStaff },
     { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : 'Overview', icon: LayoutDashboard, group: 'admin', show: isAdmin },
     { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: adminGroup, show: can('case_studies') },
@@ -103,7 +103,7 @@ function PortalSearch() {
   const items = useItems(); const { isStaff } = useAuth(); const { lang } = useLang(); const go = useNavigate();
   const [work, setWork] = useState<{ id: string; kind: string; title: string; category: string; status: string }[] | null>(null);
   const load = () => { if (isStaff && !work) supabase.from('fx_items').select('id,kind,title,category,status').order('updated_at', { ascending: false }).limit(400).then(({ data }) => setWork((data ?? []) as never)); };
-  const PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/work/products' };
+  const PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/products' };
   const actions: Action[] = [
     ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : 'Page' })),
     ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: w.category, end: w.status })),

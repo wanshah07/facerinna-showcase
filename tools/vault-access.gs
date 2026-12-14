@@ -600,6 +600,61 @@ function vaultEdit_(b) {
   } finally { try { lock.releaseLock(); } catch (x) {} }
 }
 
+/* ------------------------------------------- the product list, from MYRA
+   Body: {action:'products', sb: <the portal sign-in>}
+   Back: {ok:true, rows:[{key, sku, name, status, productStatus, halalNo, notNo, expiry}]} or {ok:false, reason}
+   The regulatory registry (the sheet behind the MYRA dashboard) lists the products of every brand. The portal
+   may only ever have FACERINNA's, so the filter is here, in the script: the other brands' rows never leave
+   it. Only a portal ADMIN may ask. The portal then files the rows as its product records.
+
+   The registry is found by its title in the Drive of the account this script runs as; to point at a
+   particular book, put its id (or its whole address) in the script property "myra-book", and its tab's gid
+   in "myra-gid" if it is not the usual one. Neither is written in this public file. */
+var MYRA_TITLE = 'Product Registration Tracker 2.0';
+var MYRA_GID   = 951171758;
+var MYRA_BRAND = 'FACERINNA';
+/* columns of the registry tab, counted from 0, as the MYRA dashboard reads them */
+var MYRA_COL = { sku: 3, name: 4, brand: 5, status: 6, productStatus: 9, halalNo: 13, notNo: 14, expiry: 33 };
+
+function myraBook_() {
+  var props = PropertiesService.getScriptProperties();
+  var set = props.getProperty('myra-book');
+  if (set) { var m = String(set).match(/\/d\/([A-Za-z0-9_-]{20,})/); return m ? m[1] : String(set).trim(); }
+  var it = DriveApp.searchFiles("title = '" + MYRA_TITLE.replace(/'/g, "\\'") + "' and " +
+    "mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false");
+  var best = null;
+  while (it.hasNext()) { var f = it.next(); if (!best || f.getLastUpdated() > best.getLastUpdated()) best = f; }
+  if (!best) throw new Error('no Google Sheet titled "' + MYRA_TITLE + '" for the account this script runs as');
+  return best.getId();
+}
+
+function myraProducts_(b) {
+  if (!portalAdmin_(b && b.sb)) return json_({ ok: false, reason: 'noaccess' });
+  var grid;
+  try {
+    var gid = parseInt(PropertiesService.getScriptProperties().getProperty('myra-gid') || MYRA_GID, 10);
+    grid = grid_(myraBook_(), gid);
+  } catch (err) {
+    console.error('registry read failed: ' + (err && err.message || err));
+    return json_({ ok: false, reason: 'readfail' });
+  }
+  var c = MYRA_COL, rows = [], seen = {};
+  for (var i = 1; i < grid.length; i++) {
+    var r = grid[i];
+    if (String(r[c.brand] || '').trim().toUpperCase() !== MYRA_BRAND) continue;
+    var name = String(r[c.name] || '').trim();
+    if (!name) continue;
+    var cell = function (k) { return String(r[c[k]] == null ? '' : r[c[k]]).trim().slice(0, 300); };
+    /* the key a product keeps from one reading to the next: its notification number, or its SKU and name */
+    var key = cell('notNo') || ('sku:' + cell('sku') + '|' + name);
+    seen[key] = (seen[key] || 0) + 1;
+    if (seen[key] > 1) key += '#' + seen[key];
+    rows.push({ key: key.slice(0, 200), sku: cell('sku'), name: name.slice(0, 300), status: cell('status'),
+                productStatus: cell('productStatus'), halalNo: cell('halalNo'), notNo: cell('notNo'), expiry: cell('expiry') });
+  }
+  return json_({ ok: true, rows: rows });
+}
+
 /* Where a visitor checks on a request that has not been decided yet, without
    needing a token they do not have. Says only whether it is pending, which is
    what they asked and nothing more. */
@@ -912,6 +967,7 @@ function doPost(e) {
       case 'redeem':  return codeRedeem_(b);
       case 'portal':  return portalOpen_(b);
       case 'edit':    return vaultEdit_(b);
+      case 'products': return myraProducts_(b);
       default:        return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {

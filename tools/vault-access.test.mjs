@@ -150,8 +150,8 @@ const DriveApp = {
     if (!f) throw new Error('No item with the given ID could be found');
     return { getMimeType: () => f.mime, getName: () => f.name }; },
   searchFiles: q => { SEARCHES.push(q);
-    const t = (q.match(/title contains '([^']+)'/) || [])[1] || '';
-    const hits = DRIVE_FILES.filter(f => f.name.includes(t) && f.mime === 'application/vnd.google-apps.spreadsheet');
+    const t = (q.match(/title contains '([^']+)'/) || [])[1] || ''; const exact = (q.match(/title = '([^']+)'/) || [])[1];
+    const hits = DRIVE_FILES.filter(f => (exact ? f.name === exact : f.name.includes(t)) && f.mime === 'application/vnd.google-apps.spreadsheet');
     let i = 0; return { hasNext: () => i < hits.length,
       next: () => { const f = hits[i++]; return { getId: () => f.id, getLastUpdated: () => f.updated }; } }; },
 };
@@ -656,6 +656,21 @@ console.log('\nan admin edits the reports from the portal');
   const log = books[BOOK_ID].byName['Vault edits'];
   check('every change is noted with who made it', log && log.rows.length === 1 + 5 && log.rows.slice(1).every(r => r[1] === 'admin@fx-test.invalid'), log && log.rows.length);
   check('an answer never names a workbook', !/REPORTS-BOOK|spreadsheets\/d\//.test(JSON.stringify([add, up, rm, s1])));
+}
+console.log('\nthe product list, from the registry');
+{
+  const row = (brand, name, not, sku = 'S1') => { const r = Array(34).fill(''); r[1] = 'Co'; r[3] = sku; r[4] = name; r[5] = brand; r[6] = 'APPROVED'; r[9] = 'VALID'; r[13] = 'ID1'; r[14] = not; r[33] = '01/01/2028'; return r; };
+  books['MYRA-BOOK'] = { byGid: { 951171758: [Array(34).fill('head'), row('FACERINNA', 'Serum A', 'NOT1'), row('OTHER BRAND', 'Secret cream', 'NOT9'), row(' facerinna ', 'Lotion B', ''), row('FACERINNA', 'Lotion B', ''), row('FACERINNA', '', 'NOT5')] } };
+  DRIVE_FILES.push({ id:'MYRA-BOOK', name:'Product Registration Tracker 2.0', mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-12-01') });
+  DRIVE_FILES.push({ id:'MYRA-COPY', name:'Copy of Product Registration Tracker 2.0', mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-12-09') });
+  const p = call({action:'products', sb:'tok.admin.x'});
+  check('an admin gets the FACERINNA rows, and only those', p.ok === true && p.rows.length === 3 && p.rows.every(r => !/Secret|OTHER/.test(JSON.stringify(r))), p);
+  check('each row carries its notification, status and expiry', p.rows[0].key === 'NOT1' && p.rows[0].notNo === 'NOT1' && p.rows[0].status === 'APPROVED' && p.rows[0].expiry === '01/01/2028' && p.rows[0].sku === 'S1');
+  check('a product not yet notified is keyed by SKU and name, and a second like it stays apart', p.rows[1].key === 'sku:S1|Lotion B' && p.rows[2].key === 'sku:S1|Lotion B#2');
+  check('staff who are not admins get nothing', call({action:'products', sb:'tok.staff.x'}).reason === 'noaccess' && call({action:'products', sb:'tok.nobody.x'}).reason === 'noaccess');
+  const i = DRIVE_FILES.findIndex(f => f.id === 'MYRA-BOOK'); DRIVE_FILES.splice(i, 1);
+  const gone = call({action:'products', sb:'tok.admin.x'});
+  check('with no registry book it says readfail and names no workbook (a copy by another title is not taken for it)', gone.ok === false && gone.reason === 'readfail' && !/MYRA-|spreadsheets/.test(JSON.stringify(gone)), gone);
 }
 console.log(ok ? '\nall good' : '\nSOMETHING IS WRONG');
 process.exit(ok ? 0 : 1);
