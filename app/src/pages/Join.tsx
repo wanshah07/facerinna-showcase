@@ -10,8 +10,21 @@ import { Note, Page, Spinner } from '../components/ui';
 import { Steps, TicketCard, stepValid } from '../components/ui/steps';
 import { ClinicPicker } from '../components/Doctors';
 import { saveCare, type Care } from '../lib/doctor';
+import { Chips, Guide, asText, type Choice } from '../components/ui/choices';
+import ProductPicker from '../components/ui/product-picker';
+import { useSiteProducts } from '../lib/studyProducts';
+import { ExtraConsentFields } from '../components/MediaConsent';
 
 const CONCERNS = ['dryness', 'acne', 'eczema', 'redness', 'pigmentation', 'sensitivity', 'ageing', 'other'] as const;
+/* Ready answers. What is chosen is kept as plain English words in the same boxes staff have always read. */
+const HOW_LONG: Choice[] = [['lt1', 'Less than 1 month', 'Kurang 1 bulan'], ['1to6', '1 to 6 months', '1 hingga 6 bulan'], ['6to12', '6 to 12 months', '6 hingga 12 bulan'], ['gt12', 'More than a year', 'Lebih setahun']];
+const AREAS: Choice[] = [['face', 'Face', 'Muka'], ['neck', 'Neck', 'Leher'], ['scalp', 'Scalp', 'Kulit kepala'], ['hands', 'Hands', 'Tangan'], ['arms', 'Arms', 'Lengan'], ['legs', 'Legs', 'Kaki'], ['body', 'Body', 'Badan']];
+const TREATS: Choice[] = [['none', 'None', 'Tiada'], ['moisturiser', 'Moisturiser', 'Pelembap'], ['sunscreen', 'Sunscreen', 'Pelindung matahari'], ['cleanser', 'Medicated cleanser', 'Pencuci berubat'],
+  ['prescription', 'Cream from a doctor', 'Krim daripada doktor'], ['steroid', 'Steroid cream', 'Krim steroid'], ['oral', 'Tablets or capsules for the skin', 'Pil atau kapsul untuk kulit'], ['other', 'Other', 'Lain-lain']];
+const ALLERGIES: Choice[] = [['none', 'None that I know of', 'Tiada yang saya tahu'], ['fragrance', 'Fragrance', 'Pewangi'], ['preservative', 'Preservatives', 'Pengawet'], ['lanolin', 'Lanolin', 'Lanolin'],
+  ['metal', 'Nickel or other metals', 'Nikel atau logam lain'], ['medicine', 'A medicine', 'Ubat'], ['food', 'A food', 'Makanan'], ['other', 'Other', 'Lain-lain']];
+/* "None" stands alone: choosing it clears the rest, and choosing anything else clears it */
+const alone = (next: string[], before: string[]) => next.includes('none') && !before.includes('none') ? ['none'] : next.filter(x => x !== 'none' || next.length === 1);
 const same = (a: string, b: string) => a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 
 export default function Join() {
@@ -19,7 +32,9 @@ export default function Join() {
   const { pdpa, error: pdpaErr } = usePdpa(lang);
   const [study, setStudy] = useState<Study | null | undefined>(undefined);
   const [f, setF] = useState({ full_name: profile?.full_name ?? '', phone: profile?.phone ?? '', birth_year: '', gender: '', state: '', skin_type: '',
-    concerns: [] as string[], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: '',
+    concerns: [] as string[], concern_note: '', pregnant_or_nursing: '',
+    how_long: [] as string[], areas: [] as string[], treat: [] as string[], treat_other: '', allergy: [] as string[], allergy_other: '', products: [] as string[],
+    consent_testimonial: false, consent_testimonial_named: false, consent_media: false,
     consent_pdpa: false, consent_sensitive: false, consent_photos: false, consent_publish: false, signature: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ticket, setTicket] = useState('');
   const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
@@ -31,6 +46,7 @@ export default function Join() {
     return () => { alive = false; };
   }, [id]);
 
+  const products = useSiteProducts(study?.products); const ms = lang === 'ms';
   const year = new Date().getFullYear();
   const age = f.birth_year.length === 4 ? year - Number(f.birth_year) : null;
   const sigOk = f.signature.trim().length > 0 && same(f.signature, f.full_name);
@@ -48,9 +64,12 @@ export default function Join() {
     if (age !== null && age < 18) { setErr(t('adult')); return; }
     if (!sigOk) { setErr(t('signMismatch')); return; }
     setBusy(true);
-    const { signature, ...details } = f;
+    const { signature, how_long, areas, treat, treat_other, allergy, allergy_other, concern_note, ...details } = f;
+    /* the chosen answers go into the boxes staff already read, as plain words */
+    const note = [how_long.length ? `Duration: ${asText(HOW_LONG, how_long)}` : '', areas.length ? `Area: ${asText(AREAS, areas)}` : '', f.concerns.includes('other') && concern_note.trim() ? `Other concern: ${concern_note.trim()}` : ''].filter(Boolean).join('. ');
     const { data, error } = await supabase.rpc('fx_enrol', {
-      p_study: id, p_details: { ...details, birth_year: Number(f.birth_year) }, p_signature: signature, p_lang: lang, p_user_agent: '',
+      p_study: id, p_details: { ...details, birth_year: Number(f.birth_year), concern_note: note, current_treatment: asText(TREATS, treat, treat_other), allergies: asText(ALLERGIES, allergy, allergy_other),
+        consent_testimonial_named: f.consent_testimonial && f.consent_testimonial_named }, p_signature: signature, p_lang: lang, p_user_agent: '',
     });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
@@ -86,6 +105,7 @@ export default function Join() {
     <Page title={study.title} eyebrow={t('join')}>
       <form onSubmit={submit} noValidate className="grid gap-5">
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
+        <Guide>{ms ? 'Kira-kira 3 minit, dalam tiga langkah pendek. Kebanyakan jawapan hanya perlu ditekan. Tiada jawapan yang salah, dan anda boleh menekan Kembali untuk mengubah jawapan sebelum menghantar.' : 'About 3 minutes, in three short steps. Most answers are a tap. There are no wrong answers, and you can press Back to change an answer before you send.'}</Guide>
         <section ref={el => { parts.current[0] = el; }} data-step={0} className={step === 0 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
           <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : 'Your full name, as on your IC'} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
@@ -110,9 +130,18 @@ export default function Join() {
                 </label>); })}
             </div>
           </fieldset>
-          <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{t('concernNote')}</label><textarea id="j-note" className="field" placeholder={lang === 'ms' ? 'cth. Kulit kering dan gatal di pipi sejak dua bulan' : 'e.g. Dry, itchy cheeks for the last two months'} rows={3} maxLength={1000} value={f.concern_note} onChange={set('concern_note')} /></div>
-          <div><label className="label" htmlFor="j-treat">{t('treatment')}</label><textarea id="j-treat" className="field" placeholder={lang === 'ms' ? 'cth. Krim daripada klinik, sekali sehari. Tulis Tiada jika tiada.' : 'e.g. A cream from my clinic, once a day. Write None if there is none.'} rows={3} maxLength={1000} value={f.current_treatment} onChange={set('current_treatment')} /></div>
-          <div><label className="label" htmlFor="j-all">{t('allergies')}</label><textarea id="j-all" className="field" placeholder={lang === 'ms' ? 'cth. Pewangi, lanolin. Tulis Tiada jika tiada.' : 'e.g. Fragrance, lanolin. Write None if there is none.'} rows={3} maxLength={1000} value={f.allergies} onChange={set('allergies')} /></div>
+          {f.concerns.includes('other') && <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{ms ? 'Apakah masalah yang lain itu? (pilihan)' : 'What is the other concern? (optional)'}</label><input id="j-note" className="field" maxLength={300} value={f.concern_note} onChange={set('concern_note')} /></div>}
+          <div className="sm:col-span-2"><Chips ms={ms} testid="j-howlong" legend={ms ? 'Sudah berapa lama? (pilihan)' : 'How long have you had it? (optional)'} options={HOW_LONG} value={f.how_long} onChange={v => setF(x => ({ ...x, how_long: v }))} /></div>
+          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-areas" legend={ms ? 'Di mana? Pilih semua yang berkenaan (pilihan)' : 'Where? Choose all that apply (optional)'} options={AREAS} value={f.areas} onChange={v => setF(x => ({ ...x, areas: v }))} /></div>
+          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-treat" legend={t('treatment')} options={TREATS} value={f.treat} onChange={v => setF(x => ({ ...x, treat: alone(v, x.treat) }))} />
+            {f.treat.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Rawatan lain' : 'Other treatment'} placeholder={ms ? 'cth. Krim herba, dua kali sehari' : 'e.g. A herbal cream, twice a day'} value={f.treat_other} onChange={set('treat_other')} data-testid="j-treat-other" />}</div>
+          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-allergy" legend={t('allergies')} options={ALLERGIES} value={f.allergy} onChange={v => setF(x => ({ ...x, allergy: alone(v, x.allergy) }))} />
+            {f.allergy.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Alahan lain' : 'Other allergy'} placeholder={ms ? 'cth. Lateks' : 'e.g. Latex'} value={f.allergy_other} onChange={set('allergy_other')} data-testid="j-allergy-other" />}</div>
+          <div className="sm:col-span-2" data-testid="j-products">
+            <label className="label" htmlFor="j-prod">{ms ? 'Produk FACERINNA yang anda uji (pilihan)' : 'The FACERINNA product you are testing (optional)'}</label>
+            <ProductPicker id="j-prod" ms={ms} products={products ?? []} value={f.products} onChange={v => setF(x => ({ ...x, products: v }))} />
+            <p className="mt-1 text-sm text-ink-soft">{ms ? 'Tidak pasti? Biarkan kosong. Anda boleh memilihnya kemudian pada tiket anda.' : 'Not sure? Leave it empty. You can choose it later on your ticket.'}</p>
+          </div>
         </section>
 
         <section ref={el => { parts.current[2] = el; }} data-step={2} className={step === 2 ? "card grid gap-4 p-5" : "hidden"}>
@@ -124,6 +153,8 @@ export default function Join() {
           {consent('consent_sensitive', 'cSensitive', true)}
           {consent('consent_photos', 'cPhotos', true)}
           {consent('consent_publish', 'cPublish', false)}
+          <ExtraConsentFields value={{ testimonial: f.consent_testimonial, named: f.consent_testimonial_named, media: f.consent_media }}
+            onChange={v => setF(x => ({ ...x, consent_testimonial: v.testimonial, consent_testimonial_named: v.named, consent_media: v.media }))} />
           <div>
             <label className="label" htmlFor="j-sign">{t('sign')}</label>
             <input id="j-sign" className="field font-display text-lg italic" placeholder={lang === 'ms' ? 'Taip nama penuh anda sebagai tandatangan' : 'Type your full name as your signature'} required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
