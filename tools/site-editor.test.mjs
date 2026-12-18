@@ -77,6 +77,7 @@ function vaultEdit(q) {
 }
 let notJoined = false;
 let notes = [];
+let testi = [];   // testimonials: rows of fx_testimonials
 let askedFor = false;
 let marks = [], stopAt = null;
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
@@ -150,6 +151,14 @@ async function db(route) {
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
+  if (p === '/rest/v1/rpc/fx_testimonials_public') { const ok = testi.filter(x => x.status === 'approved'); return send({ count: ok.length, average: ok.length ? Math.round(ok.reduce((n, x) => n + x.rating, 0) / ok.length * 10) / 10 : null, items: ok.map(x => ({ rating: x.rating, body: x.body, name: x.display_name, product: x.product, month: x.created_at.slice(0, 7) })) }); }
+  if (p === '/rest/v1/fx_testimonials') {
+    const id = (u.searchParams.get('id') || '').replace('eq.', '');
+    if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); testi.unshift({ id: 't' + (testi.length + 1), user_id: UID, status: 'pending', mod_note: '', decided_at: null, display_name: b.show_as === 'anon' ? '' : b.show_as === 'full' ? 'Test Editor' : 'Test E.', created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z', ...b }); writes.push(['testi-add', b]); return send([], 201); }
+    if (m === 'PATCH') { const b = JSON.parse(req.postData() || '{}'); Object.assign(testi.find(x => x.id === id) || {}, b); writes.push(['testi-change', id, b]); return send([]); }
+    if (m === 'DELETE') { testi = testi.filter(x => x.id !== id); writes.push(['testi-remove', id]); return send([]); }
+    return send(u.searchParams.get('user_id') ? testi.filter(x => x.user_id === UID) : testi);
+  }
   if (p === '/rest/v1/fx_feedback') {
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); notes.unshift({ id: 'n' + (notes.length + 1), body: b.body, created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z' }); writes.push(['fb-add', b]); return send([], 201); }
     if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const n = notes.find(x => x.id === id); if (n) n.body = JSON.parse(req.postData() || '{}').body; writes.push(['fb-change', id]); return send([]); }
@@ -225,7 +234,7 @@ const dialogs = []; p.on('dialog', d => { dialogs.push(d.message()); d.accept();
 await until(() => p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
 if (process.env.DEBUG) { console.log(p.url(), (await p.textContent('body')).slice(0, 400), errs); }
 const keys = await p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'subscribe', 'footer', 'extra']), keys);
+chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra']), keys);
 chk('the sidebar has the Main page link', await p.locator('a[href="#/admin/site"]').count() > 0);
 await p.click('[data-key="hero"]');
 chk('hero: the moving line starts as the page has it', await p.inputValue('[data-field="marquee"]') === 'WELCOME TO FACERINNA BOOTH');
@@ -1076,7 +1085,7 @@ console.log('\nMembers and the main page editor in BM');
   await until(() => s.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
   const secs = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.textContent.trim()));
   const skeys = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,gallery,clinic,subscribe,footer,extra', secs);
+  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,gallery,clinic,testimonials,subscribe,footer,extra', secs);
   const et = await s.p.textContent('[data-testid="site-editor"]');
   chk('...the section itself: what it is, its fields and the buttons', /Slaid besar di bahagian atas halaman/.test(et) && /Gaya slaid/.test(et) && /Saat setiap slaid/.test(et) && /Baris bergerak di bawah slaid/.test(et) && /Pratonton/.test(et) && /Simpan/.test(et) && !/Slide style/.test(et), et.slice(0, 300));
   const opts = await s.p.$$eval('select[data-field="style"] option', o => o.map(x => [x.value, x.textContent]));
@@ -1300,6 +1309,145 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   await until(() => writes.some(w => w[0] === 'member'));
   chk('Members: an admin allows a guest to open the Product list', (writes.find(w => w[0] === 'member') || [])[1]?.products === true, writes.find(w => w[0] === 'member'));
   await m.c.close(); withGuest = false;
+}
+
+console.log('\ntestimonials: a member writes, a moderator approves, the main page and the portal show only what is approved');
+{
+  /* every word below is made up for the test: none of it is a real review */
+  testi = []; writes.length = 0; asRole = 'public';
+  const t = await open('/portal/#/testimonials', { signedIn: true });
+  await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
+  chk('a member has Testimonials in the menu, and no review page', await t.p.locator('a[href="#/testimonials"]').count() > 0 && await t.p.locator('a[href="#/admin/testimonials"]').count() === 0);
+  const opts = await t.p.$$eval('#testi-product option', os => os.map(o => o.textContent));
+  chk('the product is optional and comes from the main page\'s list', opts[0] === 'FACERINNA in general' && opts.length > 5, opts.slice(0, 3));
+  chk('nothing can be sent yet', await t.p.isDisabled('[data-testid="testi-send"]'));
+  await t.p.click('[data-star="4"]');
+  await t.p.fill('#testi-body', 'TEST ONLY made-up words: feels light and I use it every morning.');
+  chk('...nor without the publish agreement tick', await t.p.isDisabled('[data-testid="testi-send"]'));
+  chk('the name reads as first name and an initial by default', /Test E\.$/.test((await t.p.textContent('[data-testid="testi-name"]')).trim()));
+  await t.p.check('input[name="testi-show"][value="anon"]');
+  chk('...or as Anonymous when chosen', /Anonymous$/.test((await t.p.textContent('[data-testid="testi-name"]')).trim()));
+  await t.p.check('[data-testid="testi-agree"]'); await t.p.click('[data-testid="testi-send"]');
+  await until(() => t.p.locator('[data-mine]').count().then(n => n === 1));
+  const add = (writes.find(w => w[0] === 'testi-add') || [])[1];
+  chk('the testimonial goes in with its stars, words, name choice and the agreement, and nothing else', add && JSON.stringify(Object.keys(add).sort()) === JSON.stringify(['agreed', 'body', 'product', 'rating', 'show_as']) && add.rating === 4 && add.product === '' && add.show_as === 'anon' && add.agreed === true && /^TEST ONLY/.test(add.body), add);
+  chk('it is listed as waiting for review, and is not public', await t.p.getAttribute('[data-mine]', 'data-status') === 'pending' && /Waiting for review/.test(await t.p.textContent('[data-mine]')) && await t.p.locator('[data-testid="approved-none"]').count() === 1 && await t.p.locator('[data-approved]').count() === 0);
+  chk('one per product: the product just written about leaves the list', !(await t.p.$$eval('#testi-product option', os => os.map(o => o.textContent))).includes('FACERINNA in general'));
+  await t.p.click('[data-mine] button[aria-label="Change this testimonial"]');
+  await t.p.fill('#testi-body', 'TEST ONLY made-up words, changed while pending.'); await t.p.check('[data-testid="testi-agree"]'); await t.p.click('[data-testid="testi-send"]');
+  await until(() => writes.some(w => w[0] === 'testi-change'));
+  const chg = writes.find(w => w[0] === 'testi-change');
+  chk('while it waits, the member can change the words (and only the words)', chg && chg[1] === 't1' && !('status' in chg[2]) && !('mod_note' in chg[2]) && /changed while pending/.test(chg[2].body), chg);
+  await t.p.setViewportSize({ width: 390, height: 844 }); await sleep(400);
+  chk('on a phone the page fits, with stars big enough to tap', await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1 && document.querySelector('[data-star="1"]').getBoundingClientRect().width >= 44));
+  await t.p.setViewportSize({ width: 1280, height: 900 });
+  await t.p.evaluate(() => localStorage.setItem('fx.portal.lang', 'ms')); await t.p.reload({ waitUntil: 'load' });
+  await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
+  chk('in Bahasa Malaysia too', /Hantar untuk semakan/.test(await t.p.textContent('[data-testid="testi-send"]')) && /Menunggu semakan/.test(await t.p.textContent('[data-mine]')) && /Tarik balik/.test(await t.p.textContent('[data-testid="testi-withdraw"]')));
+  await t.p.evaluate(() => localStorage.setItem('fx.portal.lang', 'en'));
+  chk('member page: no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close();
+
+  /* the moderator */
+  asRole = 'admin'; writes.length = 0;
+  testi.push({ id: 't8', user_id: 'u8', rating: 5, product: 'Test Cream', body: 'TEST ONLY <b>made-up</b> words about a cream.', show_as: 'initial', display_name: 'Fake P.', status: 'pending', mod_note: '', decided_at: null, created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' },
+    { id: 't9', user_id: 'u9', rating: 5, product: '', body: 'TEST ONLY made-up words: it cured my eczema.', show_as: 'full', display_name: 'Fake Person', status: 'pending', mod_note: '', decided_at: null, created_at: '2026-12-06T00:00:00Z', updated_at: '2026-12-06T00:00:00Z' });
+  const a = await open('/portal/#/admin/testimonials', { signedIn: true });
+  a.p.on('dialog', d => d.accept());
+  await until(() => a.p.locator('[data-row]').count().then(n => n === 3));
+  chk('a moderator sees what is waiting, from the menu', await a.p.locator('a[href="#/admin/testimonials"]').count() > 0 && /\(3\)/.test(await a.p.textContent('[data-tab="pending"]')));
+  chk('...with the advertising rule in plain words', /must not say or suggest that a product treats, cures or prevents a disease/.test(await a.p.textContent('[data-testid="testi-rules"]')) && /genuine/.test(await a.p.textContent('[data-testid="testi-rules"]')));
+  chk('nobody decides on their own testimonial', await a.p.isDisabled('[data-row="t1"] [data-act="approve"]') && await a.p.isDisabled('[data-row="t1"] [data-act="hide"]') && await a.p.isEnabled('[data-row="t8"] [data-act="approve"]'));
+  chk('a member\'s words are shown as text, never as markup', await a.p.evaluate(() => document.querySelector('[data-row="t8"] [data-body]').children.length === 0));
+  await a.p.click('[data-row="t8"] [data-act="approve"]');
+  await until(() => writes.some(w => w[0] === 'testi-change' && w[1] === 't8'));
+  await a.p.fill('[data-row="t9"] [data-testid="testi-mod-note"]', 'Medical claim'); await a.p.click('[data-row="t9"] [data-act="hide"]');
+  await until(() => writes.some(w => w[0] === 'testi-change' && w[1] === 't9'));
+  const ap = writes.find(w => w[0] === 'testi-change' && w[1] === 't8'), hd = writes.find(w => w[0] === 'testi-change' && w[1] === 't9');
+  chk('Approve and Hide send the decision and the note, never the words', ap && ap[2].status === 'approved' && !('body' in ap[2]) && hd && hd[2].status === 'hidden' && hd[2].mod_note === 'Medical claim' && !('body' in hd[2]), [ap, hd]);
+  await a.p.click('[data-tab="hidden"]'); await until(() => a.p.locator('[data-row="t9"]').count().then(n => n === 1));
+  chk('the hidden one moves to its own list, with the note', await a.p.inputValue('[data-row="t9"] [data-testid="testi-mod-note"]') === 'Medical claim' && /\(1\)/.test(await a.p.textContent('[data-tab="approved"]')));
+  await a.p.click('[data-row="t9"] [data-act="remove"]');
+  await until(() => writes.some(w => w[0] === 'testi-remove' && w[1] === 't9'));
+  chk('Remove deletes it', !testi.some(x => x.id === 't9'));
+  await a.p.setViewportSize({ width: 390, height: 844 }); await a.p.click('[data-tab="approved"]'); await sleep(400);
+  chk('the review page fits a phone', await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  chk('review page: no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+
+  /* the portal shows members what is approved; withdrawing takes it away */
+  asRole = 'public'; writes.length = 0;
+  testi.find(x => x.id === 't1').status = 'approved';
+  const w = await open('/portal/#/testimonials', { signedIn: true });
+  w.p.on('dialog', d => d.accept());
+  await until(() => w.p.locator('[data-approved]').count().then(n => n === 2));
+  chk('members read what others said, with the average of the approved ones only', /4\.5 out of 5/.test(await w.p.textContent('[data-testid="approved-average"]')) && /from 2 testimonials/.test(await w.p.textContent('[data-testid="approved-average"]')) && /Fake P\./.test(await w.p.textContent('[data-testid="approved"]')));
+  chk('once approved it can no longer be changed, only withdrawn', await w.p.locator('[data-mine="t1"] button[aria-label="Change this testimonial"]').count() === 0 && await w.p.locator('[data-mine="t1"] [data-testid="testi-withdraw"]').count() === 1);
+  await w.p.click('[data-mine="t1"] [data-testid="testi-withdraw"]');
+  await until(() => w.p.locator('[data-approved]').count().then(n => n === 1));
+  chk('withdrawn: gone from the member\'s list and from what others see', writes.some(x => x[0] === 'testi-remove' && x[1] === 't1') && await w.p.locator('[data-mine]').count() === 0 && /5\.0 out of 5/.test(await w.p.textContent('[data-testid="approved-average"]')));
+  await w.c.close(); asRole = 'admin';
+
+  /* the main page */
+  const pv = async (data, { w: vw = 1280, h: vh = 900, reduce = false } = {}) => {
+    const m = await open('/', {}); if (reduce) await m.p.emulateMedia({ reducedMotion: 'reduce' });
+    await m.p.setViewportSize({ width: vw, height: vh });
+    if (data) await m.c.addInitScript(x => { try { localStorage.setItem('fx.site.preview', x); } catch (e) {} }, JSON.stringify(data));
+    await m.p.goto(BASE + (data ? '/?site-preview' : '/'), { waitUntil: 'load' }); await sleep(1500);
+    return m;
+  };
+  const off = await pv(null);
+  chk('main page: What people say is off until an admin switches it on', await off.p.evaluate(() => document.getElementById('testimonials').hidden === true && document.querySelectorAll('#tmGrid li').length === 0));
+  await off.c.close();
+  const on = await pv({ testimonials: { title: 'Kind words' } });
+  await until(() => on.p.evaluate(() => !document.getElementById('testimonials').hidden));
+  const got = await on.p.evaluate(() => { const s = document.getElementById('testimonials'); return { h: s.querySelector('h2').textContent, n: s.querySelectorAll('.tm-card').length, stars: s.querySelector('.tm-card .tm-stars').getAttribute('aria-label'), lit: s.querySelectorAll('.tm-card .tm-stars .on').length,
+    body: s.querySelector('.tm-body').textContent, kids: s.querySelector('.tm-body').children.length, by: s.querySelector('.tm-by').textContent, avg: s.querySelector('#tmAvg').textContent, html: s.innerHTML }; });
+  chk('switched on, it shows the approved testimonial under the editor\'s heading', got.h === 'Kind words' && got.n === 1 && got.stars === '5 out of 5 stars' && got.lit === 5, got.n);
+  chk('...the words as text (a tag typed by a member stays words)', got.body === 'TEST ONLY <b>made-up</b> words about a cream.' && got.kids === 0, got.body);
+  chk('...the name as the person chose it, the product, month and year', got.by === 'Fake P. · Test Cream · December 2026', got.by);
+  chk('...and the average and count of approved testimonials only', /5\.0 out of 5/.test(got.avg) && /from 1 testimonial$/.test(got.avg), got.avg);
+  chk('nothing about who wrote it reaches the page', !/u8|user_id|test\.invalid|Test Editor/.test(got.html));
+  chk('main page: no errors', on.errs.length === 0, on.errs[0]);
+  await on.c.close();
+  const hid = await pv({ testimonials: { hidden: true } });
+  chk('hidden in the editor, it stays off', await hid.p.evaluate(() => document.getElementById('testimonials').hidden === true));
+  await hid.c.close();
+  const keep = testi; testi = testi.map(x => ({ ...x, status: 'pending' }));
+  const none = await pv({ testimonials: { title: 'Kind words' } });
+  chk('switched on with nothing approved, it shows nothing: no empty box, no made-up figure', await none.p.evaluate(() => document.getElementById('testimonials').hidden === true && document.getElementById('tmAvg').hidden === true && document.querySelectorAll('#tmGrid li').length === 0));
+  await none.c.close();
+  /* eight approved ones with long unbroken words, at every size */
+  testi = Array.from({ length: 8 }, (_, i) => ({ id: 'x' + i, user_id: 'u' + i, rating: 1 + (i % 5), product: i % 2 ? 'A product with a rather long name for a small card ' + i : '', body: 'TEST ONLY ' + 'made-up-words-without-a-break-'.repeat(6) + ' and then some ordinary made-up words to fill the card, number ' + i + '.', show_as: 'initial', display_name: i === 3 ? '' : 'Fake N.', status: 'approved', mod_note: '', decided_at: null, created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' }));
+  for (const [tag, vw, vh] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 1366, 768], ['TV', 1920, 1080]]) {
+    const m = await pv({ testimonials: {} }, { w: vw, h: vh, reduce: tag === 'desk' });
+    await until(() => m.p.evaluate(() => !document.getElementById('testimonials').hidden));
+    const r = await m.p.evaluate(() => { const s = document.getElementById('testimonials'); s.scrollIntoView(); const cards = [...s.querySelectorAll('.tm-card')].filter(c => !c.hidden);
+      return { over: document.documentElement.scrollWidth - innerWidth, n: cards.length, all: s.querySelectorAll('.tm-card').length, more: !document.getElementById('tmMore').hidden,
+        inside: cards.every(c => { const b = c.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1 && c.scrollWidth <= c.clientWidth + 1; }),
+        anon: s.querySelectorAll('.tm-by b')[3].textContent, still: cards.every(c => getComputedStyle(c).animationName === 'none' && parseFloat(getComputedStyle(c).transitionDuration) < 0.01) }; });
+    chk(`${tag}: six cards and a Show more, nothing past the edge`, r.over <= 1 && r.n === 6 && r.all === 8 && r.more && r.inside && r.anon === 'Anonymous', r);
+    if (tag === 'desk') chk('with reduced motion asked for, the cards do not move at all', r.still, r);
+    if (tag === 'phone') { await m.p.click('#tmMore'); await sleep(200);
+      chk('Show more opens the rest', await m.p.evaluate(() => [...document.querySelectorAll('#testimonials .tm-card')].filter(c => !c.hidden).length === 8 && document.getElementById('tmMore').hidden && document.documentElement.scrollWidth - innerWidth <= 1)); }
+    if (tag === 'TV' || tag === 'desk') {
+      await m.p.evaluate(() => window.__deck && window.__deck.on('v')); await sleep(1800);
+      const d = await m.p.evaluate(() => { const s = document.getElementById('testimonials'); s.scrollIntoView(); const sb = s.getBoundingClientRect();
+        const cards = [...s.querySelectorAll('.tm-card')].filter(c => !c.hidden).map(c => c.getBoundingClientRect());
+        return { deck: document.body.classList.contains('slides'), h: Math.round(sb.height), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth,
+          fits: cards.length === 6 && cards.every(b => b.left >= sb.left - 1 && b.right <= sb.right + 1 && b.top >= sb.top - 1 && b.bottom <= sb.bottom + 1) }; });
+      chk(`${tag}: in presentation mode it is one whole slide with every card on it`, d.deck && d.h === d.vh && d.fits && d.over <= 1, d);
+    }
+    chk(`${tag}: no errors`, m.errs.length === 0, m.errs[0]);
+    await m.c.close();
+  }
+  testi = keep;
+  /* and the editor lists it, hideable, with the page's own heading */
+  const e = await open('/portal/#/admin/site', { signedIn: true });
+  await until(() => e.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
+  await e.p.click('[data-key="testimonials"]');
+  chk('the Main page editor has the section: its heading as the page has it, and it can be hidden', await e.p.inputValue('[data-field="title"]') === 'What people say' && await e.p.locator('[data-testid="site-hidden"]').count() === 1);
+  await e.c.close(); writes.length = 0;
 }
 
 console.log('\ntwo-step login for admins, and the Scripts page');
