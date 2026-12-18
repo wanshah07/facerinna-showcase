@@ -1185,7 +1185,7 @@ console.log('\nMembers and the main page editor in BM');
   const m = await open('/portal/#/admin/members', { signedIn: true, init: bmInit });
   await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
   const mt = await m.p.textContent('main');
-  chk('in BM Members speaks BM: the invite box, the categories, the ticks, Save', /Beri akses lebih awal/.test(mt) && /Pengguna awam/.test(mt) && /Kru booth/.test(mt) && /Boleh buka Laporan ujian dan tuntutan/.test(mt) && /Simpan/.test(mt) && !/Give access ahead of time/.test(mt), mt.slice(0, 300));
+  chk('in BM Members speaks BM: the invite box, the categories, the ticks, Save', /Jemput melalui e-mel/.test(mt) && /Pengguna awam/.test(mt) && /Kru booth/.test(mt) && /Boleh buka Laporan ujian dan tuntutan/.test(mt) && /Simpan/.test(mt) && !/Give access ahead of time/.test(mt), mt.slice(0, 300));
   const areas = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => x.textContent.trim()));
   chk('...the areas too', areas.includes('Kajian kes') && areas.includes('Kandungan'), areas);
   const vals = await m.p.$$eval('[data-member="guest@test.invalid"] select option', o => o.map(x => x.value));
@@ -1547,12 +1547,18 @@ console.log('\ntestimonials: a member writes, a moderator approves, the main pag
     if (tag === 'phone') { await m.p.click('#tmMore'); await sleep(200);
       chk('Show more opens the rest', await m.p.evaluate(() => [...document.querySelectorAll('#testimonials .tm-card')].filter(c => !c.hidden).length === 8 && document.getElementById('tmMore').hidden && document.documentElement.scrollWidth - innerWidth <= 1)); }
     if (tag === 'TV' || tag === 'desk') {
-      await m.p.evaluate(() => window.__deck && window.__deck.on('v')); await sleep(1800);
+      /* the deck shows the first three, so they stay a size the room can read; the scale is solved, so wait for it to settle */
+      await m.p.evaluate(() => window.__deck && window.__deck.on('v'));
+      await until(() => m.p.evaluate(() => { const s = document.getElementById('testimonials'); return document.body.classList.contains('slides') && s.firstElementChild.classList.contains('slide-fit') && s.scrollHeight - s.clientHeight <= 1; }), 6000);
+      await sleep(600);
       const d = await m.p.evaluate(() => { const s = document.getElementById('testimonials'); s.scrollIntoView(); const sb = s.getBoundingClientRect();
-        const cards = [...s.querySelectorAll('.tm-card')].filter(c => !c.hidden).map(c => c.getBoundingClientRect());
-        return { deck: document.body.classList.contains('slides'), h: Math.round(sb.height), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth,
-          fits: cards.length === 6 && cards.every(b => b.left >= sb.left - 1 && b.right <= sb.right + 1 && b.top >= sb.top - 1 && b.bottom <= sb.bottom + 1) }; });
-      chk(`${tag}: in presentation mode it is one whole slide with every card on it`, d.deck && d.h === d.vh && d.fits && d.over <= 1, d);
+        const cards = [...s.querySelectorAll('.tm-card')].filter(c => c.getClientRects().length).map(c => c.getBoundingClientRect());
+        return { deck: document.body.classList.contains('slides'), h: Math.round(sb.height), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth, n: cards.length,
+          k: Number(s.firstElementChild.style.getPropertyValue('--k') || 1), spill: s.scrollHeight - s.clientHeight, more: document.getElementById('tmMore').getClientRects().length,
+          fits: cards.every(b => b.left >= sb.left - 1 && b.right <= sb.right + 1 && b.top >= sb.top - 1 && b.bottom <= sb.bottom + 1) }; });
+      chk(`${tag}: in presentation mode it is one whole slide, the first three cards all on it, not shrunk`, d.deck && d.h === d.vh && d.n === 3 && d.fits && d.spill <= 1 && d.more === 0 && d.k >= 0.9 && d.over <= 1, d);
+      await m.p.evaluate(() => window.__deck.off()); await sleep(500);
+      chk(`${tag}: back on the page, the six are there again`, await m.p.evaluate(() => !document.body.classList.contains('slides') && [...document.querySelectorAll('#testimonials .tm-card')].filter(c => c.getClientRects().length).length === 6));
     }
     chk(`${tag}: no errors`, m.errs.length === 0, m.errs[0]);
     await m.c.close();
@@ -1840,6 +1846,211 @@ console.log('\npeople who signed up at events: an admin imports the form\'s resp
   await until(() => ps.p.locator('[data-testid="people-signups"]').count().then(n => n === 1));
   chk('staff read the sign-ups but cannot import or remove', await until(() => ps.p.locator('tr[data-person]').count().then(n => n >= 1)) && await ps.p.locator('[data-testid="people-import"], button[aria-label^="Remove "]').count() === 0);
   await ps.c.close(); asRole = 'admin'; people.length = 0;
+}
+
+console.log('\nthe front door: the newsletter in the footer, the eye on passwords, staff sign-ups that wait and are approved');
+{
+  /* ── the newsletter box sits in the footer, and only once an admin has switched it on ── */
+  const off = await open('/', {}); await sleep(1200);
+  const offNow = await off.p.evaluate(() => { const s = document.getElementById('subscribe'); return { inFooter: !!s && !!s.closest('footer.footer'), hidden: s.hidden, h: s.offsetHeight, one: document.querySelectorAll('#subForm').length }; });
+  chk('the Subscribe box is part of the footer, off and taking no room until an admin switches it on', offNow.inFooter && offNow.hidden && offNow.h === 0 && offNow.one === 1, offNow);
+  await off.c.close();
+  const fo = await open('/', {});
+  await fo.c.addInitScript(x => { try { localStorage.setItem('fx.site.preview', x); } catch (e) {} }, JSON.stringify({ subscribe: {} }));
+  await fo.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await sleep(1500);
+  for (const [w, h, name] of [[360, 740, 'a phone'], [768, 1024, 'a tablet'], [1440, 900, 'a desktop'], [1920, 1080, 'a TV']]) {
+    await fo.p.setViewportSize({ width: w, height: h }); await sleep(350);
+    const g = await fo.p.evaluate(() => {
+      const r = s => document.querySelector(s).getBoundingClientRect();
+      const box = r('#subscribe'), foot = r('footer.footer'), grid = r('.footer-grid'), fine = r('footer .fine');
+      const parts = ['#subEmail', '#subGo', '.sub-agree', '[data-site="subscribe.title"]'].map(r);
+      return { shown: !document.getElementById('subscribe').hidden && box.height > 60, over: document.documentElement.scrollWidth - innerWidth,
+        inside: parts.every(p => p.width > 0 && p.left >= foot.left - 0.5 && p.right <= Math.min(foot.right, innerWidth) + 0.5),
+        order: box.top >= grid.bottom - 1 && box.bottom <= fine.top + 1, tap: Math.min(r('#subEmail').height, r('#subGo').height) };
+    });
+    chk(`switched on, the footer's Subscribe box fits ${name} (${w} wide): inside the footer, between the columns and the legal line, nothing cut off`, g.shown && g.over <= 1 && g.inside && g.order && g.tap >= 44, g);
+    if (process.env.SHOTS) { await fo.p.locator('#subscribe').scrollIntoViewIfNeeded(); await sleep(300); await fo.p.screenshot({ path: process.env.SHOTS + `footer-sub-${w}.png` }); }
+  }
+  /* presentation (TV) mode: the footer is one screen, and the box is on it whole */
+  for (const dir of ['presV', 'presH']) {
+    await fo.p.setViewportSize({ width: 1920, height: 1080 }); await sleep(200);
+    await fo.p.evaluate(d => document.getElementById(d).click(), dir); await sleep(900);
+    await fo.p.evaluate(() => document.querySelector('footer.footer').scrollIntoView({ behavior: 'instant', block: 'start', inline: 'start' })); await sleep(1500);
+    const tv = await fo.p.evaluate(() => { const f = document.querySelector('footer.footer').getBoundingClientRect();
+      const ok = s => { const r = document.querySelector(s).getBoundingClientRect(); return r.width > 0 && r.top >= f.top - 1 && r.bottom <= Math.min(f.bottom, innerHeight) + 1 && r.left >= f.left - 1 && r.right <= Math.min(f.right, f.left + innerWidth) + 1; };
+      return { slides: document.body.classList.contains('slides'), h: Math.round(f.height), vh: innerHeight, parts: ['#subEmail', '#subGo', '.sub-agree', 'footer .fine', '.footer-grid'].map(ok) }; });
+    chk(`in presentation mode (${dir === 'presV' ? 'down' : 'across'}) the footer slide holds the columns, the Subscribe box and the legal line on one screen`, tv.slides && Math.abs(tv.h - tv.vh) <= 2 && tv.parts.every(Boolean), tv);
+    if (process.env.SHOTS) await fo.p.screenshot({ path: process.env.SHOTS + `footer-sub-${dir}.png` });
+    await fo.p.evaluate(d => document.getElementById(d).click(), dir); await sleep(500);
+  }
+  await fo.p.evaluate(() => document.getElementById('subscribe').scrollIntoView({ block: 'center' })); await sleep(300);
+  const before = writes.filter(w => w[0] === 'subscribe').length;
+  await fo.p.fill('#subEmail', 'Footer@Test.Invalid'); await fo.p.click('#subGo'); await sleep(300);
+  chk('in the footer too, nothing is sent without the consent tick', writes.filter(w => w[0] === 'subscribe').length === before && /tick the box/.test(await fo.p.textContent('#subSay')));
+  await fo.p.check('#subAgree'); await fo.p.click('#subGo');
+  await until(() => writes.filter(w => w[0] === 'subscribe').length > before);
+  const fsent = (writes.filter(w => w[0] === 'subscribe').pop() || [])[1];
+  await until(() => fo.p.textContent('#subSay').then(t => /on the list/.test(t)));
+  chk('...and with it the address is sent, lower case and marked as agreed, and the visitor is thanked', fsent && fsent.p_email === 'footer@test.invalid' && fsent.p_agreed === true && /on the list/.test(await fo.p.textContent('#subSay')), fsent);
+  chk('main page with the footer box: no errors', fo.errs.length === 0, fo.errs[0]);
+  await fo.c.close();
+  const se = await open('/portal/#/admin/site', { signedIn: true });
+  await until(() => se.p.locator('[data-testid="site-sections"] [data-key="subscribe"]').count().then(n => n === 1));
+  await se.p.click('[data-testid="site-sections"] [data-key="subscribe"]'); await sleep(400);
+  chk('the editor says the Subscribe box now sits in the footer', /in the footer/.test(await se.p.textContent('[data-testid="site-sections"] [data-key="subscribe"]')) && /footer of the page/.test(await se.p.textContent('main')));
+  await se.c.close();
+
+  /* ── the eye on every password box ── */
+  const eye = async (pg, id, label) => {
+    const box = pg.locator('#' + id), btn = pg.locator(`[data-testid="${id}-eye"]`);
+    await box.fill('S3cret!pw');
+    const a = { type: await box.getAttribute('type'), pressed: await btn.getAttribute('aria-pressed'), kind: await btn.getAttribute('type'), name: await btn.getAttribute('aria-label') };
+    await box.focus(); await pg.keyboard.press('Tab');
+    const focused = await btn.evaluate(e => e === document.activeElement);
+    await pg.keyboard.press('Enter'); await sleep(120);
+    const b2 = { type: await box.getAttribute('type'), pressed: await btn.getAttribute('aria-pressed'), value: await box.inputValue() };
+    await btn.click(); await sleep(120);
+    const c2 = { type: await box.getAttribute('type'), pressed: await btn.getAttribute('aria-pressed') };
+    const fit = await btn.evaluate((e, i) => { const r = e.getBoundingClientRect(), x = document.getElementById(i).getBoundingClientRect(); return r.width >= 40 && r.height >= 36 && r.right <= x.right + 1 && r.left >= x.left; }, id);
+    return a.type === 'password' && a.pressed === 'false' && a.kind === 'button' && a.name === label && focused && b2.type === 'text' && b2.pressed === 'true' && b2.value === 'S3cret!pw' && c2.type === 'password' && c2.pressed === 'false' && fit;
+  };
+  const au = await open('/portal/#/login', {}); await sleep(1200);
+  const sign0 = writes.filter(w => w[0] === 'signup').length;
+  chk('log in: the eye shows and hides the password, by mouse and by keyboard, and says so to a screen reader', await eye(au.p, 'li-pass', 'Show password'));
+  chk('...and pressing it never sends the form', au.p.url().endsWith('#/login') && await au.p.locator('[role="alert"]').count() === 0);
+  await au.p.goto(BASE + '/portal/#/signup'); await sleep(900);
+  chk('sign up: the same eye on the new password', await eye(au.p, 'su-pass', 'Show password') && writes.filter(w => w[0] === 'signup').length === sign0);
+  await au.p.locator('[aria-label="Language"] button', { hasText: 'BM' }).first().click(); await sleep(300);
+  chk('in BM the eye is named in Bahasa Malaysia', await au.p.getAttribute('[data-testid="su-pass-eye"]', 'aria-label') === 'Tunjukkan kata laluan' && await au.p.getAttribute('[data-testid="su-pass-eye"]', 'title') === 'Tunjukkan kata laluan');
+  await au.p.locator('[aria-label="Language"] button', { hasText: 'EN' }).first().click(); await sleep(300);
+
+  /* ── signing up as staff: the confirmation step explains itself and can send again ── */
+  let resent = 0, resendBody = null;
+  await au.c.route('**/auth/v1/resend**', r => { resent++; resendBody = JSON.parse(r.request().postData() || '{}'); return r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{}' }); });
+  let signupBody = null;
+  await au.c.route('**/auth/v1/signup**', r => { signupBody = JSON.parse(r.request().postData() || '{}'); return r.fulfill({ contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ user: USER, session: null }) }); });
+  await au.p.fill('#su-name', 'Staff Tester'); await au.p.fill('#su-phone', '0123456789'); await au.p.fill('#su-email', 'staff@test.invalid'); await au.p.fill('#su-pass', 'S3cret!pw');
+  await au.p.click('[data-testid="signup-buttons"] button:has-text("Next")'); await sleep(300);
+  await au.p.check('input[name="as"][value="staff"]'); await au.p.fill('#su-note', 'Marketing team');
+  chk('choosing FACERINNA staff says at once that an admin approves it, and that an invited address is staff straight away', /admin approves it/.test(await au.p.textContent('form[aria-labelledby="su-title"]')) && /already invited/.test(await au.p.textContent('form[aria-labelledby="su-title"]')));
+  await au.p.click('[data-testid="signup-buttons"] button:has-text("Next")'); await sleep(300);
+  await au.p.clock.install();
+  await au.p.click('[data-testid="signup-buttons"] button:has-text("Sign up")');
+  await until(() => au.p.locator('[data-testid="check-mail"]').count().then(n => n === 1));
+  const cm = await au.p.textContent('[data-testid="check-mail"]');
+  chk('the staff choice and the note travel with the sign-up', signupBody && signupBody.data && signupBody.data.wants_staff === true && signupBody.data.staff_note === 'Marketing team', signupBody && signupBody.data);
+  chk('the "check your e-mail" page names the address, the steps, and that an admin then approves staff access', /staff@test\.invalid/.test(cm) && /Spam/.test(cm) && /Press the link/.test(cm) && await au.p.locator('[data-testid="mail-staff-step"]').count() === 1 && /Forgot password/.test(cm), cm);
+  chk('the e-mail cannot be sent again within the first minute', await au.p.locator('[data-testid="resend"]').isDisabled() && /Send again in \d+s/.test(await au.p.textContent('[data-testid="resend"]')) && resent === 0);
+  await au.p.clock.fastForward(61000); await sleep(300);
+  await until(() => au.p.locator('[data-testid="resend"]').isEnabled(), 4000);
+  await au.p.click('[data-testid="resend"]'); await until(() => resent === 1, 3000);
+  chk('after that one press sends the confirmation e-mail again, to the same address, coming back to the portal', resent === 1 && resendBody && resendBody.type === 'signup' && resendBody.email === 'staff@test.invalid' && /Sent again/.test(await au.p.textContent('[data-testid="check-mail"]')), resendBody);
+  chk('auth pages: no errors', au.errs.length === 0, au.errs[0]);
+  await au.c.close();
+
+  /* ── a new password after a reset link has the eye too ── */
+  const np = await open('/portal/#/', { signedIn: true, init: () => { if (!sessionStorage.getItem('fx.t.rec')) { sessionStorage.setItem('fx.t.rec', '1'); location.hash = '#access_token=' + JSON.parse(localStorage.getItem('fx.portal.auth')).access_token + '&refresh_token=r&expires_in=3600&token_type=bearer&type=recovery'; } } });
+  const hasNp = await until(() => np.p.locator('#np-pass').count().then(n => n === 1), 6000);
+  chk('new password (after a reset link): the eye is there as well', hasNp && await eye(np.p, 'np-pass', 'Show password'));
+  await np.c.close();
+
+  /* ── a person who asked for staff access sees that they are waiting, not a silent guest page ── */
+  const me = (over) => ({ id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'public', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z', vault: false, products: false, ...over });
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  let mine = me({ wants_staff: true, staff_note: 'Marketing team' }); const asked = [];
+  const asMe = async c => {
+    await c.route('**/rest/v1/fx_profiles**', r => { const q = r.request(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: '{}' });
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(/vnd\.pgrst\.object/.test(q.headers()['accept'] || '') ? mine : [mine]) }); });
+    await c.route('**/rest/v1/rpc/fx_staff_request', r => { const q = r.request(); if (q.method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: '{}' });
+      const b2 = JSON.parse(q.postData() || '{}'); asked.push(b2); mine = { ...mine, wants_staff: b2.p_ask === true, staff_note: b2.p_ask ? b2.p_note : mine.staff_note };
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(mine) }); });
+  };
+  const wc = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await wc.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
+  await wc.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await wc.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db); await asMe(wc);
+  const wp = await wc.newPage(); const werrs = []; wp.on('pageerror', e => werrs.push(e.message));
+  await wp.goto(BASE + '/portal/#/', { waitUntil: 'load' });
+  await until(() => wp.locator('[data-testid="staff-waiting"]').count().then(n => n === 1));
+  const wt = await wp.textContent('[data-testid="staff-waiting"]');
+  chk('Home says plainly: waiting for an admin to approve, guest until then, with what they wrote', /Waiting for an admin to approve your staff access/.test(wt) && /guest/.test(wt) && /Marketing team/.test(wt), wt);
+  chk('...and they are given nothing of the staff workspace meanwhile', await wp.locator('a[href="#/work/projects"]').count() === 0 && await wp.locator('a[href="#/admin/members"]').count() === 0 && await wp.locator('[data-testid="home-overview"]').count() === 0);
+  chk('the waiting card fits a phone', await wp.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  if (process.env.SHOTS) await wp.screenshot({ path: process.env.SHOTS + 'staff-waiting.png' });
+  await wp.click('[data-testid="staff-waiting"] button:has-text("Check now")');
+  await until(() => wp.textContent('[data-testid="staff-waiting"]').then(t => /Not approved yet/.test(t)), 4000);
+  chk('Check now looks again and says so when nothing has changed', /Not approved yet/.test(await wp.textContent('[data-testid="staff-waiting"]')));
+  /* an admin approves them while the tab is open: coming back to the tab is enough, no logging in again */
+  mine = me({ role: 'staff', areas: ['case_studies'] });
+  await wp.clock.install(); await wp.clock.fastForward(20000);
+  await wp.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await until(() => wp.locator('[data-testid="home-overview"]').count().then(n => n === 1), 8000);
+  chk('once an admin approves, the open page becomes the staff workspace by itself', await wp.locator('[data-testid="staff-waiting"]').count() === 0 && await wp.locator('[data-testid="home-overview"]').count() === 1);
+  /* someone who signed up as a guest can ask afterwards, from Account */
+  mine = me({});
+  await wp.goto(BASE + '/portal/#/account'); await wp.reload({ waitUntil: 'load' });
+  await until(() => wp.locator('[data-testid="staff-ask"]').count().then(n => n === 1));
+  await wp.click('[data-testid="staff-ask"] button:has-text("Ask for staff access")'); await wp.fill('#sa-note', 'Sales, Kuala Lumpur'); await wp.click('[data-testid="staff-ask"] button:has-text("Send my request")');
+  await until(() => wp.locator('[data-testid="staff-waiting"]').count().then(n => n === 1));
+  chk('a guest account can ask for staff access later, with their role, and then sees the waiting state', asked.length === 1 && asked[0].p_ask === true && asked[0].p_note === 'Sales, Kuala Lumpur' && /Sales, Kuala Lumpur/.test(await wp.textContent('[data-testid="staff-waiting"]')), asked);
+  chk('asking changed nothing about what they may open', await wp.locator('a[href="#/work/projects"]').count() === 0);
+  await wp.click('[data-testid="staff-waiting"] button:has-text("Take back my request")');
+  await until(() => wp.locator('[data-testid="staff-ask"]').count().then(n => n === 1));
+  chk('...and can take the request back', asked.length === 2 && asked[1].p_ask === false);
+  chk('the waiting pages: no errors', werrs.length === 0, werrs[0]);
+  await wc.close();
+
+  /* ── the admin: the people waiting are at the top of Members, counted on the menu and on Home ── */
+  const A = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z' };
+  const mk = (n, name, note) => ({ id: `7777777${n}-7777-4777-8777-777777777777`, email: `asker${n}@test.invalid`, full_name: name, phone: '0', role: 'public', status: 'active', areas: [], wants_staff: true, staff_note: note, created_at: '2026-12-1' + n + 'T00:00:00Z', vault: false, products: false });
+  let people2 = [A, mk(1, 'Asker One', 'Marketing team'), mk(2, 'Asker Two', 'Medical affairs')]; const patches = []; let invites = []; const invited = [];
+  const ac = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await ac.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
+  await ac.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await ac.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+  await ac.route('**/rest/v1/fx_profiles**', r => { const q = r.request(), u = new URL(q.url()), m = q.method();
+    if (m === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: '{}' });
+    const waitingNow = people2.filter(x => x.wants_staff && x.role === 'public');
+    if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + waitingNow.length } });
+    if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''), body = JSON.parse(q.postData() || '{}'); patches.push([id, body]);
+      people2 = people2.map(x => x.id === id ? { ...x, ...body, wants_staff: body.role && body.role !== 'public' ? false : body.wants_staff ?? x.wants_staff } : x);
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '[]' }); }
+    const one = /vnd\.pgrst\.object/.test(q.headers()['accept'] || ''), byId = (u.searchParams.get('id') || '').replace('eq.', '');
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(one ? A : byId ? people2.filter(x => x.id === byId) : (u.searchParams.get('select') || '').includes('k:role') ? people2.map(x => ({ k: x.role, wants_staff: x.wants_staff })) : people2) }); });
+  await ac.route('**/rest/v1/fx_invites**', r => { const q = r.request(), m = q.method();
+    if (m === 'OPTIONS') return r.fulfill({ status: 200, headers: cors, body: '{}' });
+    if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + invites.length } });
+    if (m === 'POST') { const body = JSON.parse(q.postData() || '{}'); invited.push(body); invites = [{ ...body, created_at: '2026-12-18T00:00:00Z' }]; return r.fulfill({ status: 201, contentType: 'application/json', headers: cors, body: '[]' }); }
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(invites) }); });
+  const ap = await ac.newPage(); const aerrs = []; ap.on('pageerror', e => aerrs.push(e.message));
+  await ap.goto(BASE + '/portal/#/', { waitUntil: 'load' });
+  await until(() => ap.locator('[data-testid="home-tiles"] a[href="#/admin/members"]').count().then(n => n >= 1));
+  await until(() => ap.textContent('[data-testid="home-tiles"]').then(t => /2 people are waiting for staff approval/.test(t)), 6000);
+  chk('an admin\'s Home says how many people are waiting for staff approval', /2 people are waiting for staff approval/.test(await ap.textContent('[data-testid="home-tiles"]')));
+  chk('...the menu counts them on Members', (await ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').first().textContent()).startsWith('2'));
+  chk('...and the overview note leads to Members', /2 people are waiting for you to approve/.test(await ap.textContent('[data-testid="asking-note"]')));
+  await ap.goto(BASE + '/portal/#/admin/members');
+  await until(() => ap.locator('[data-testid="waiting-staff"] li[data-waiting]').count().then(n => n === 2));
+  const firstCard = await ap.evaluate(() => { const w = document.querySelector('[data-testid="waiting-staff"]'), inv = document.querySelector('[data-testid="invite"]'); return w.getBoundingClientRect().top < inv.getBoundingClientRect().top; });
+  chk('Members opens with the people waiting, above the invite box and the list, each with what they wrote', firstCard && /Marketing team/.test(await ap.textContent('[data-waiting="asker1@test.invalid"]')) && /Medical affairs/.test(await ap.textContent('[data-waiting="asker2@test.invalid"]')));
+  if (process.env.SHOTS) await ap.screenshot({ path: process.env.SHOTS + 'members-waiting.png' });
+  await ap.locator('[data-waiting="asker1@test.invalid"] label', { hasText: 'Case studies' }).click();
+  await ap.click('[data-waiting="asker1@test.invalid"] button:has-text("Approve as staff")');
+  await until(() => ap.locator('[data-testid="waiting-staff"] li[data-waiting]').count().then(n => n === 1));
+  chk('one press approves as staff, with the areas ticked beside it', patches.length === 1 && patches[0][0] === people2[1].id && patches[0][1].role === 'staff' && JSON.stringify(patches[0][1].areas) === '["case_studies"]', patches);
+  await until(() => ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').first().textContent().then(t => t.startsWith('1')), 4000);
+  chk('...and the count on the menu follows', (await ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').first().textContent()).startsWith('1'));
+  await ap.click('[data-waiting="asker2@test.invalid"] button:has-text("Decline")');
+  await until(() => ap.locator('[data-testid="waiting-staff"]').count().then(n => n === 0));
+  await until(() => ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').count().then(n => n === 0), 4000);
+  chk('Decline leaves them a guest and takes them off the list, with no role given', patches.length === 2 && patches[1][1].wants_staff === false && patches[1][1].role === undefined && people2[2].role === 'public' && await ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').count() === 0, patches[1]);
+  await ap.fill('[data-testid="invite"] input[type="email"]', '  New.Staff@Test.Invalid '); await ap.click('[data-testid="invite"] button:has-text("Add")');
+  await until(() => invited.length === 1, 4000);
+  chk('inviting is an e-mail and a role: the address is kept lower case so it matches at sign-up', invited.length === 1 && invited[0].email === 'new.staff@test.invalid' && invited[0].role === 'staff', invited[0]);
+  await until(() => ap.textContent('[data-testid="invite"]').then(t => /Invited, not signed up yet/.test(t)), 4000);
+  chk('...and the page gives the sign up link to send them', /\/portal\/#\/signup$/.test(await ap.textContent('[data-testid="signup-link"]')) && /Invited, not signed up yet/.test(await ap.textContent('[data-testid="invite"]')));
+  await ap.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+  chk('Members still fits a phone', await ap.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  chk('the admin pages: no errors', aerrs.length === 0, aerrs[0]);
+  await ac.close();
 }
 
 console.log('\nthe hero banner turns by itself');

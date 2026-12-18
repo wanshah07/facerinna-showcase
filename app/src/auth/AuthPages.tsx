@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
 import { supabase, PORTAL_URL, message } from '../lib/supabase';
@@ -10,6 +10,7 @@ import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
 import { AvatarPicker } from '@/components/ui/avatar';
 import { shrinkPhoto, stashPhoto } from '../lib/pendingAvatar';
 import { Steps, stepValid } from '../components/ui/steps';
+import { PasswordField } from '../components/PasswordField';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -45,6 +46,14 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const siteKey = useTurnstileKey();
   const [liToken, setLiToken] = useState(''); const [suToken, setSuToken] = useState('');
   const [liReset, setLiReset] = useState(0); const [suReset, setSuReset] = useState(0);
+  /* the confirmation e-mail can be asked for again, from the "check your e-mail" page and from a log in that was
+     refused because the address is not confirmed yet. One a minute, which is also what the mail service allows. */
+  const [liUnconfirmed, setLiUnconfirmed] = useState(false);
+  const [again, setAgain] = useState<{ ok: boolean; text: string } | null>(null); const [againBusy, setAgainBusy] = useState(false);
+  const [resendAt, setResendAt] = useState(0); const [now, setNow] = useState(() => Date.now());
+  const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const setWait = (seconds: number) => { setNow(Date.now()); setResendAt(Date.now() + seconds * 1000); };
+  useEffect(() => { if (resendAt <= Date.now()) return; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [resendAt]);
   if (session) return <Navigate to={next} replace />;
   const guest = f.as === 'public';
   const legalOk = !guest || (legal.pdpa && legal.cookies && legal.terms);
@@ -54,10 +63,22 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   async function login(e: FormEvent) {
     e.preventDefault();
     if (siteKey && !liToken) { setLiErr(t('captchaWait')); return; }
-    setLiBusy(true); setLiErr('');
+    setLiBusy(true); setLiErr(''); setLiUnconfirmed(false); setAgain(null);
     const { error } = await supabase.auth.signInWithPassword({ email: li.email.trim(), password: li.password, options: liToken ? { captchaToken: liToken } : undefined });
     setLiBusy(false);
-    if (error) { setLiErr(message(error)); if (siteKey) setLiReset(n => n + 1); }
+    if (error) {
+      const unconfirmed = /not confirmed/i.test(error.message || '');
+      setLiUnconfirmed(unconfirmed); setLiErr(unconfirmed ? t('notConfirmed') : message(error));
+      if (siteKey) { setLiToken(''); setLiReset(n => n + 1); }
+    }
+  }
+  async function resend(email: string, token: string, renew: () => void) {
+    if (wait > 0 || againBusy) return;
+    if (siteKey && !token) { setAgain({ ok: false, text: t('captchaWait') }); return; }
+    setAgainBusy(true); setAgain(null);
+    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim(), options: { emailRedirectTo: PORTAL_URL, ...(token ? { captchaToken: token } : {}) } });
+    setAgainBusy(false); renew();
+    if (error) setAgain({ ok: false, text: message(error) }); else { setAgain({ ok: true, text: t('resent') }); setWait(60); }
   }
   /* sign up is taken in three short steps: the account, the profile, the agreement */
   function nextStep() {
@@ -90,7 +111,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     setBusy(false);
     if (error) { setErr(message(error)); if (siteKey) setSuReset(n => n + 1); return; }
     if (photo) stashPhoto(f.email, photo);
-    if (!data.session) setSent(true);
+    if (!data.session) { setSent(true); setAgain(null); setWait(60); if (siteKey) { setSuToken(''); setSuReset(n => n + 1); } }
   }
   const fld = 'field !py-2';
   const brand = (
@@ -104,18 +125,34 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       {brand}
       <h2 id="li-title" className="mb-2 text-center font-display text-3xl font-semibold">{t('login')}</h2>
       <div><label className="label" htmlFor="li-email">{t('email')}</label><input id="li-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={li.email} onChange={e => setLi(v => ({ ...v, email: e.target.value }))} /></div>
-      <div><label className="label" htmlFor="li-pass">{t('password')}</label><input id="li-pass" className={fld} type="password" autoComplete="current-password" required value={li.password} onChange={e => setLi(v => ({ ...v, password: e.target.value }))} /></div>
+      <div><label className="label" htmlFor="li-pass">{t('password')}</label><PasswordField id="li-pass" className={fld} autoComplete="current-password" required value={li.password} onChange={e => setLi(v => ({ ...v, password: e.target.value }))} /></div>
       {siteKey && mode === 'in' && <Turnstile siteKey={siteKey} onToken={setLiToken} resetKey={liReset} lang={lang} />}
       {liErr && <Note tone="error">{liErr}</Note>}
+      {liUnconfirmed && <div className="grid gap-2" data-testid="login-resend">
+        <button type="button" className="btn-ghost w-full" disabled={againBusy || wait > 0} onClick={() => resend(li.email, liToken, () => { if (siteKey) { setLiToken(''); setLiReset(n => n + 1); } })}>{wait > 0 ? `${t('resendIn')} ${wait}s` : t('resend')}</button>
+        {again && <Note tone={again.ok ? 'ok' : 'error'}>{again.text}</Note>}
+      </div>}
       <button className="btn w-full !rounded-full" disabled={liBusy}>{t('login')}</button>
       <Link to="/forgot" className="block text-sm font-semibold text-brand-deep hover:underline">{t('forgot')}</Link>
     </form>
   );
   const signUp = sent ? (
-    <div className="space-y-4">
+    <div className="space-y-3" data-testid="check-mail">
       <h2 className="font-display text-3xl font-semibold">{t('checkMail')}</h2>
-      <div className="flex items-start gap-3 text-ink-soft"><MailCheck className="mt-0.5 h-6 w-6 shrink-0 text-brand-deep" aria-hidden /><p>{t('checkMailBody')} <b className="text-ink">{f.email}</b></p></div>
-      <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); switchTo('in'); }}>{t('login')}</button>
+      <div className="flex items-start gap-3 text-ink-soft"><MailCheck className="mt-0.5 h-6 w-6 shrink-0 text-brand-deep" aria-hidden /><p>{t('checkMailBody')} <b className="break-all text-ink">{f.email}</b></p></div>
+      <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-soft">
+        <li>{t('mailStep1')}</li>
+        <li>{t('mailStep2')}</li>
+        {!guest && <li data-testid="mail-staff-step">{t('mailStepStaff')}</li>}
+      </ol>
+      {siteKey && mode === 'up' && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
+      <button type="button" className="btn w-full !rounded-full" data-testid="resend" disabled={againBusy || wait > 0} onClick={() => resend(f.email, suToken, () => { if (siteKey) { setSuToken(''); setSuReset(n => n + 1); } })}>{wait > 0 ? `${t('resendIn')} ${wait}s` : t('resend')}</button>
+      {again && <Note tone={again.ok ? 'ok' : 'error'}>{again.text}</Note>}
+      <p className="text-xs text-ink-mute">{t('mailHadAccount')}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setStep(0); setAgain(null); }}>{t('mailWrong')}</button>
+        <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setAgain(null); switchTo('in'); }}>{t('login')}</button>
+      </div>
     </div>
   ) : (
     <form onSubmit={signup} noValidate className="space-y-2.5" aria-labelledby="su-title">
@@ -128,7 +165,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" placeholder="012-345 6789" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
       </div>
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={f.email} onChange={set('email')} /></div>
-      <div><label className="label" htmlFor="su-pass">{t('password')}</label><input id="su-pass" className={fld} type="password" autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+      <div><label className="label" htmlFor="su-pass">{t('password')}</label><PasswordField id="su-pass" className={fld} autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
       </div>
       <div ref={el => { parts.current[1] = el; }} className={step === 1 ? 'space-y-2.5' : 'hidden'}>
       <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : 'Choose your avatar'}</span>
@@ -231,7 +268,7 @@ export function NewPassword() {
   return (
     <Card title={t('newPassword')}>
       <form onSubmit={submit} className="space-y-4">
-        <div><label className="label" htmlFor="np-pass">{t('newPassword')}</label><input id="np-pass" className="field" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} /><p className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+        <div><label className="label" htmlFor="np-pass">{t('newPassword')}</label><PasswordField id="np-pass" className="field" autoComplete="new-password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} /><p className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
         {err && <Note tone="error">{err}</Note>}
         <button className="btn w-full" disabled={busy}>{t('savePassword')}</button>
       </form>
@@ -242,11 +279,15 @@ export function NewPassword() {
 /** Signed in, but the account has no FACERINNA profile yet (for example a login made some other way). */
 export function FinishJoin() {
   const { join, session } = useAuth(); const { t } = useLang();
-  const [name, setName] = useState(''); const [phone, setPhone] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  /* what the sign up form was given travels with the login: it is offered again here, and a request for staff
+     access made there is not dropped on this page */
+  const m = (session?.user.user_metadata ?? {}) as { full_name?: string; phone?: string; wants_staff?: boolean; staff_note?: string };
+  const [name, setName] = useState(m.full_name ?? ''); const [phone, setPhone] = useState(m.phone ?? ''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [staff, setStaff] = useState(m.wants_staff === true); const [note, setNote] = useState(m.staff_note ?? '');
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
-    const m = await join(name, phone, false, '');
-    setBusy(false); if (m) setErr(m);
+    const r = await join(name, phone, staff, staff ? note : '');
+    setBusy(false); if (r) setErr(r);
   }
   return (
     <Card title={t('finish')}>
@@ -254,6 +295,8 @@ export function FinishJoin() {
       <form onSubmit={submit} className="space-y-4">
         <div><label className="label" htmlFor="fj-name">{t('fullName')}</label><input id="fj-name" className="field" autoComplete="name" required minLength={3} maxLength={120} value={name} onChange={e => setName(e.target.value)} /></div>
         <div><label className="label" htmlFor="fj-phone">{t('phone')}</label><input id="fj-phone" className="field" type="tel" autoComplete="tel" required minLength={7} maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} /></div>
+        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={staff} onChange={e => setStaff(e.target.checked)} data-testid="fj-staff" />{t('iAmStaff')}</label>
+        {staff && <div><label className="label" htmlFor="fj-note">{t('staffNote')}</label><input id="fj-note" className="field" maxLength={300} required value={note} onChange={e => setNote(e.target.value)} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
         {err && <Note tone="error">{err}</Note>}
         <button className="btn w-full" disabled={busy}>{t('continue')}</button>
       </form>
