@@ -3,8 +3,10 @@
    mobile-test.mjs measures one page at five phone widths; rotation.test.mjs
    turns seven pages on their side at one size. Between them sat the gap this
    fills: a tablet, portrait and landscape, on every page the booth publishes
-   -- including the four (admin, privacy, the two benchmarks) that no
-   responsive test had ever opened.
+   -- including the two (admin, privacy) that no responsive test had ever
+   opened. (The two benchmark pages are no longer published: they are for
+   staff only and are shown inside the portal. Their old addresses hold a
+   small notice, which tools/reports-moved.test.mjs opens.)
 
    It also measures the two things on the front page that are not "does it
    fit": the hero slideshow, which a visitor drives with their thumb, and the
@@ -13,15 +15,13 @@
 
    Excluded from "sticks out", for the same reasons mobile-test.mjs excludes
    them: a child an ancestor clips on purpose, and a position:fixed layer,
-   which cannot scroll the page whatever its box says -- the benchmark pages'
-   .fr-plane is a blurred backdrop bled past every edge by design. */
+   which cannot scroll the page whatever its box says. */
 import pkg from 'playwright';
 import { ROOT, PAGE } from './paths.mjs';
 const {chromium}=pkg;
 const DIR=PAGE('');
 const PAGES=['index.html','admin.html','privacy.html','terms.html','cookies.html','uv-card.html','facy-run.html','redeem.html','lab-run.html','deep-lab.html',
-  'match-lab.html','pack-match.html','pack-drop-4k.html','pack-crush-4k.html','pack-recall-4k.html','magic-tiles-4k.html','pack-slicer-4k.html','match-factory-4k.html','shelf-shot.html','scan.html','events/index.html',
-  'facerinna-benchmark-anon/index.html','facerinna-efficacy-benchmark/index.html'];
+  'match-lab.html','pack-match.html','pack-drop-4k.html','pack-crush-4k.html','pack-recall-4k.html','magic-tiles-4k.html','pack-slicer-4k.html','match-factory-4k.html','shelf-shot.html','scan.html','events/index.html'];
 /* one phone, then a tablet held both ways, at the two sizes that between them
    cover an iPad, an iPad Pro and the common Android tablets */
 const VIEWS=[['phone 390',390,844],['tablet 768',768,1024],
