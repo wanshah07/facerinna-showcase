@@ -19,6 +19,25 @@ let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 8000, step = 80) { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(step); } return fn(); }
 
+/* spreadsheets, for the template and upload checks: a template the portal hands out is filled in here (rows added to
+   its first sheet) and handed back, and what the portal writes is read with the same reader the portal uses */
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const zipLib = () => import(ROOT + 'app/node_modules/fflate/esm/index.mjs');
+const readBook = async (buf, sheet) => (await import(ROOT + 'app/node_modules/read-excel-file/node/index.js')).default(buf, sheet ? { sheet } : undefined);
+const sheetXml = async buf => { const { unzipSync, strFromU8 } = await zipLib(); return strFromU8(unzipSync(new Uint8Array(buf))['xl/worksheets/sheet1.xml']); };
+async function fillBook(buf, rows, { from = 3, wipe = false } = {}) {
+  const { unzipSync, zipSync, strToU8, strFromU8 } = await zipLib(); const z = unzipSync(new Uint8Array(buf)); let x = strFromU8(z['xl/worksheets/sheet1.xml']);
+  if (wipe) x = x.replace(/<sheetData>.*<\/sheetData>/s, '<sheetData></sheetData>').replace(/<dataValidations.*<\/dataValidations>/s, '');
+  const e = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const xml = rows.map((r, k) => { const n = k + from; return `<row r="${n}">` + r.map((v, i) => v == null || v === '' ? '' : v instanceof Date ? `<c r="${String.fromCharCode(65 + i)}${n}" s="2"><v>${Math.round(v / 86400000) + 25569}</v></c>`
+    : `<c r="${String.fromCharCode(65 + i)}${n}" t="inlineStr"><is><t xml:space="preserve">${e(v)}</t></is></c>`).join('') + '</row>'; }).join('');
+  z['xl/worksheets/sheet1.xml'] = strToU8(x.replace('</sheetData>', xml + '</sheetData>')); return Buffer.from(zipSync(z));
+}
+async function download(page, sel) { const [d] = await Promise.all([page.waitForEvent('download'), page.click(sel)]); const buf = fs.readFileSync(await d.path());
+  if (process.env.TEMPLATES && /template/.test(d.suggestedFilename())) fs.writeFileSync(path.join(process.env.TEMPLATES, d.suggestedFilename()), buf);
+  return { name: d.suggestedFilename(), buf }; }
+const counts = (page, box) => page.$$eval(`[data-testid="${box}"] [data-count]`, ls => Object.fromEntries(ls.map(l => [l.dataset.count, Number(l.firstElementChild.textContent)])));
+
 if (!fs.existsSync(ROOT + 'portal/index.html') || !fs.existsSync(ROOT + 'index.html')) { console.log('build first: cd app && npm run build'); process.exit(1); }
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.pdf': 'application/pdf' };
@@ -67,6 +86,9 @@ function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = 
   return { ok: true, baseUrl: aiConf.baseUrl, model: aiConf.model, hasKey: !!aiConf.key, keyEnd: aiConf.key ? aiConf.key.slice(-4) : '' }; }
 /* the product list and what the registry answers, for the Products page */
 let prodItems = null, myraRows = null;
+/* events and training records, for the spreadsheet upload: null until a test fills them */
+let evItems = null;
+const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
 let dailyOn = false, pingVersion = '2026-12-19';
 function syncAnswer(q) { if (q.action === 'sync.enable') dailyOn = true; if (q.action === 'sync.off') dailyOn = false;
@@ -132,9 +154,10 @@ async function db(route) {
   if (p === '/rest/v1/fx_people') {
     const kind = (u.searchParams.get('kind') || '').replace('eq.', '');
     if (m === 'HEAD') return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'content-range', 'content-range': '*/' + people.filter(x => x.kind === kind).length } });
-    if (m === 'POST') { const rows = JSON.parse(req.postData() || '[]'); const fresh = rows.filter(r => !people.some(x => x.source_key === r.source_key)).map((r, i) => ({ id: 'pp-' + people.length + '-' + i, ...r })); people.push(...fresh); writes.push(['people-add', rows.length, fresh.length]); return send(fresh.map(x => ({ id: x.id })), 201); }
+    if (m === 'POST') { const rows = JSON.parse(req.postData() || '[]'); const fresh = rows.filter(r => !people.some(x => x.source_key === r.source_key)).map((r, i) => ({ id: 'pp-' + people.length + '-' + i, address: '', state: '', ...r })); people.push(...fresh); writes.push(['people-add', rows.length, fresh.length]); return send(fresh.map(x => ({ id: x.id })), 201); }
     if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const i = people.findIndex(x => x.id === id); if (i >= 0) people.splice(i, 1); writes.push(['people-del', id]); return send([]); }
-    return send(people.filter(x => x.kind === kind).sort((a, b) => a.name.localeCompare(b.name)));
+    if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''), patch = JSON.parse(req.postData() || '{}'); Object.assign(people.find(x => x.id === id) || {}, patch); writes.push(['people-change', id, patch]); return send([]); }
+    return send(people.filter(x => !u.searchParams.get('kind') || x.kind === kind).sort((a, b) => a.name.localeCompare(b.name)));
   }
   if (p === '/auth/v1/user') return send({ ...USER, factors: myFactors });
   if (p === '/auth/v1/factors' && m === 'POST') { writes.push(['mfa-enroll']); return send({ id: 'f2', type: 'totp', friendly_name: 'x', totp: { qr_code: 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>', secret: 'TESTSECRETBASE32', uri: 'otpauth://totp/x' } }); }
@@ -217,6 +240,13 @@ async function db(route) {
   if (p === '/rest/v1/fx_content' && m === 'PATCH' && u.searchParams.get('key') === 'eq.people.tabs') { writes.push(['people-tabs', JSON.parse(req.postData() || '{}').value]); return send([]); }
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
+  if (p === '/rest/v1/fx_items' && evItems) {
+    const ids = (u.searchParams.get('id') || '').replace(/^(eq\.|in\.\()/, '').replace(/\)$/, '').split(',').map(x => x.replace(/"/g, '')).filter(Boolean);
+    if (m === 'POST') { const rows = [].concat(JSON.parse(req.postData() || '[]')); for (const r of rows) evItems.push(evRow({ id: '00000000-0000-4000-8000-0000000009' + String(evItems.length).padStart(2, '0'), ...r })); writes.push(['ev-add', rows]); return send([], 201); }
+    if (m === 'PATCH') { const patch = JSON.parse(req.postData() || '{}'); for (const x of evItems) if (ids.includes(x.id)) Object.assign(x, patch); writes.push(['ev-change', ids[0], patch]); return send([]); }
+    if (m === 'DELETE') { evItems = evItems.filter(x => !ids.includes(x.id)); writes.push(['ev-del', ids]); return send([]); }
+    return send(evItems.filter(x => 'eq.' + x.kind === u.searchParams.get('kind')));
+  }
   if (p === '/rest/v1/fx_items') { if (m === 'PATCH') { writes.push(['item', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); }
     if (m === 'POST') { writes.push(['item-add', JSON.parse(req.postData() || '{}'), u.searchParams.get('on_conflict')]); return send([], 201); }
     if (m === 'DELETE') { writes.push(['item-del', u.searchParams.get('id')]); return send([]); }
@@ -465,32 +495,21 @@ console.log('\nreview fixes on the main page');
   await m.c.close();
 }
 
-console.log('\nbrand activation: the workbook, every tab, both ways');
+console.log('\nno linked workbooks: Brand activation, Projects, Events and Training are the portal\'s own lists');
 {
-  sheetUrl = SHEET;
-  const a = await open('/portal/#/work/activation', { signedIn: true });
-  await until(() => a.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
-  chk('every tab of the workbook is listed', (await a.p.$$eval('[data-testid="sheet-tabs"] button', bs => bs.map(x => x.textContent))).join() === 'Clinic Activation,Note');
-  const g = await a.p.evaluate(() => { const q = s => document.querySelector(s); return {
-    merged: q('[data-cell="1:2"]').colSpan, headBg: getComputedStyle(q('[data-cell="2:2"]')).backgroundColor, headTag: q('[data-cell="2:2"]').tagName,
-    select: !!q('[data-cell="3:3"] select'), tick: q('[data-cell="3:4"] input')?.checked, headEditable: !!q('[data-cell="2:2"] select') }; });
-  chk('the tab keeps its format: merged heading, heading colour, dropdown, tick box', g.merged === 3 && g.headBg === 'rgb(66, 133, 244)' && g.headTag === 'TH' && g.select && g.tick === true, g);
-  await a.p.selectOption('[data-cell="4:3"] select', 'Yes');
-  await until(() => sheetCalls.some(x => x.action === 'write'));
-  const w = sheetCalls.find(x => x.action === 'write');
-  chk('choosing from a dropdown writes that cell to the sheet, with what it held before', w && w.tab === 'Clinic Activation' && w.row === 4 && w.col === 3 && w.value === 'Yes' && w.was === 'TBC', w);
-  await a.p.click('[data-cell="3:2"]'); await a.p.fill('[data-cell="3:2"] textarea', 'Test Clinic A (moved)'); await a.p.keyboard.press('Enter');
-  await until(() => sheetCalls.filter(x => x.action === 'write').length === 2);
-  chk('typing in a cell writes it too', sheetCalls.filter(x => x.action === 'write')[1]?.value === 'Test Clinic A (moved)');
-  await a.p.click('[data-cell="2:2"]');
-  chk('heading rows are not editable here', await a.p.locator('[data-cell="2:2"] textarea').count() === 0);
-  await a.p.click('text=Add a row'); await a.p.fill('#ar-1', 'New Clinic'); await a.p.click('text=Add to the sheet');
-  await until(() => sheetCalls.some(x => x.action === 'append'));
-  chk('a new row goes to the sheet', sheetCalls.find(x => x.action === 'append')?.values?.[1] === 'New Clinic');
-  await a.p.click('[data-testid="sheet-tabs"] button:has-text("Note")'); await sleep(600);
-  chk('an empty tab says so', (await a.p.textContent('main')).includes('This tab is empty'));
-  chk('no errors', a.errs.length === 0, a.errs[0]);
-  await a.c.close(); sheetUrl = '';
+  /* a sheet script address and a connected workbook may still be kept from before: neither is used any more */
+  sheetUrl = SHEET; bookId = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG'; sheetCalls.length = 0;
+  for (const [at, name] of [['activation', 'Brand activation'], ['projects/list', 'Projects'], ['events', 'Events'], ['training', 'Training']]) {
+    const a = await open('/portal/#/work/' + at, { signedIn: true });
+    await until(() => a.p.locator('[data-testid="view-toggle"]').count().then(n => n === 1)); await sleep(500);
+    chk(name + ': the portal\'s own list, with no workbook, no Workbook tab and no box to connect one', (await a.p.textContent('h1')).includes(name)
+      && await a.p.locator('[data-testid="sheet-grid"], [data-testid="sheet-tabs"], [data-testid="sheet-setup"], [data-testid="sheet-cards"], [data-testid="projects-source"], [data-testid="book-setup"], [data-testid="book-views"], #book-link').count() === 0
+      && !/Open in Google Sheets|Connect a Google Sheets workbook|Connect the Brand Activation workbook/.test(await a.p.textContent('body')));
+    chk(name + ': no errors', a.errs.length === 0, a.errs[0]);
+    await a.c.close();
+  }
+  chk('...and none of them asks the sheet script for anything', sheetCalls.length === 0, sheetCalls.map(x => x.action));
+  sheetUrl = ''; bookId = '';
 }
 
 console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, workbook set-up');
@@ -535,7 +554,7 @@ console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, wo
   await e.c.close();
 
   const s = await open('/portal/#/work/activation', { signedIn: true }); await sleep(1500);
-  chk('with no workbook connected, an admin gets the box to paste the script address', await s.p.locator('[data-testid="sheet-setup"] input').count() === 1);
+  chk('Brand activation has no box to paste a script address', await s.p.locator('[data-testid="view-toggle"]').count() === 1 && await s.p.locator('[data-testid="sheet-setup"]').count() === 0);
   await s.c.close();
 }
 
@@ -699,66 +718,6 @@ console.log('\nsubscribe, the hover menus, and the header for someone already lo
   const sx = await open('/portal/#/admin/site', { signedIn: true }); await sleep(1500);
   chk('Main page has a Subscribe section to switch on', await sx.p.locator('[data-testid="site-sections"] [data-key="subscribe"]').count() === 1);
   await sx.c.close();
-}
-
-console.log('\nsheets: quicker to open, Events and Training both ways, Projects as cards from the workbook');
-{
-  sheetUrl = SHEET; sheetCalls.length = 0; GRID.values[2][2] = 'Yes'; GRID.values[3][2] = 'TBC';
-  const a = await open('/portal/#/work/activation', { signedIn: true });
-  await until(() => a.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
-  chk('the workbook opens in one round trip: the tab list and the first tab together', sheetCalls[0].action === 'open' && sheetCalls[0].book === 'activation' && !sheetCalls.some(x => x.action === 'tabs'), sheetCalls.map(x => x.action));
-  sheetDelay = 2500;
-  await a.p.goto(BASE + '/portal/#/account'); await sleep(500); await a.p.goto(BASE + '/portal/#/work/activation'); await sleep(700);
-  chk('coming back, the tab shows at once while the sheet is checked behind it', await a.p.locator('[data-testid="sheet-grid"]').count() === 1 && await a.p.locator('[data-testid="sheet-refreshing"]').count() === 1);
-  await until(() => a.p.locator('[data-testid="sheet-refreshing"]').count().then(n => n === 0), 6000);
-  chk('...and the note goes once the fresh copy is in', await a.p.locator('[data-testid="sheet-refreshing"]').count() === 0);
-  const again = sheetCalls.filter(x => x.action === 'open').pop();
-  chk('the second time the page says which copy it holds, so an unchanged tab is not sent again', again && again.have === 's1', again && again.have);
-  chk('the other tabs are fetched ahead, quietly', sheetCalls.some(x => x.action === 'read' && x.tab === 'Note'));
-  sheetCalls.length = 0; sheetDelay = 0; await a.p.click('button:has-text("Reload")'); await until(() => sheetCalls.some(x => x.action === 'read'));
-  chk('Reload always reads the sheet afresh', sheetCalls.find(x => x.action === 'read')?.force === true);
-  sheetDelay = 0;
-  chk('no errors', a.errs.length === 0, a.errs[0]);
-  await a.c.close();
-
-  const e0 = await open('/portal/#/work/events', { signedIn: true }); await sleep(1500);
-  chk('Events with no workbook: the portal list, and a box for admins to connect one', await e0.p.locator('[data-testid="book-setup"] input').count() === 1 && await e0.p.locator('[data-testid="sheet-grid"]').count() === 0);
-  await e0.p.fill('#book-link', 'not a link'); await e0.p.click('[data-testid="book-setup"] button.btn'); await sleep(200);
-  chk('...which wants a Google Sheets link', /Paste the link/.test(await e0.p.textContent('[data-testid="book-setup"]')));
-  await e0.c.close();
-  bookId = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFG'; sheetCalls.length = 0;
-  const e1 = await open('/portal/#/work/events', { signedIn: true });
-  await until(() => e1.p.locator('[data-testid="book-views"]').count().then(n => n > 0)); await sleep(600);
-  chk('connecting a workbook keeps the dashboard: figures, cards, table and timeline are still there', await e1.p.locator('[data-testid="view-toggle"]').count() === 1 && await e1.p.locator('[data-testid="sheet-grid"]').count() === 0);
-  await e1.p.click('[data-bookview="sheet"]');
-  await until(() => e1.p.locator('[data-testid="sheet-grid"]').count().then(n => n > 0));
-  chk('Events with a workbook: the sheet, both ways, asked for as the events book', sheetCalls[0]?.book === 'events' && (await e1.p.textContent('h1')).includes('Events'), sheetCalls[0]);
-  await e1.p.selectOption('[data-cell="4:3"] select', 'No');
-  await until(() => sheetCalls.some(x => x.action === 'write'));
-  chk('...a change there is written to that workbook', sheetCalls.find(x => x.action === 'write')?.book === 'events');
-  await e1.c.close(); bookId = ''; GRID.values[3][2] = 'TBC';
-
-  sheetCalls.length = 0;
-  const p = await open('/portal/#/work/projects/list', { signedIn: true });
-  await until(() => p.p.locator('[data-testid="sheet-cards"] button').count().then(n => n === 2));
-  const cards = await p.p.$$eval('[data-testid="sheet-cards"] button', bs => bs.map(b => b.textContent));
-  chk('Projects shows each row of the workbook as a card, not a grid', cards.length === 2 && /Test Clinic A/.test(cards[0]) && /Yes/.test(cards[0]) && await p.p.locator('[data-testid="sheet-grid"]').count() === 0, cards);
-  await p.p.locator('[data-testid="sheet-cards"] button').nth(1).click();
-  await until(() => p.p.locator('[data-testid="sheet-detail"] select').count().then(n => n > 0));
-  await p.p.selectOption('[data-testid="sheet-detail"] select', 'Yes');
-  await until(() => sheetCalls.some(x => x.action === 'write'));
-  const w = sheetCalls.find(x => x.action === 'write');
-  chk('changing a field on a card writes that cell of the sheet', w && w.row === 4 && w.col === 3 && w.value === 'Yes' && w.was === 'TBC', w);
-  if (process.env.SHOTS) { await p.p.keyboard.press('Escape'); await sleep(400); await p.p.screenshot({ path: process.env.SHOTS + 'sheet-projects.png' }); }
-  else await p.p.keyboard.press('Escape');
-  await p.p.click('[data-view="table"]'); await sleep(300);
-  chk('the same rows as a table', await p.p.locator('[data-testid="sheet-table"] tbody tr').count() === 2);
-  for (const vw of [390, 1920]) { await p.p.setViewportSize({ width: vw, height: 900 }); await sleep(300); chk(`Projects from the sheet fits a ${vw} wide screen`, await p.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); }
-  await p.p.setViewportSize({ width: 1280, height: 900 });
-  await p.p.click('[data-source="portal"]'); await sleep(900);
-  chk('the portal\'s own projects are the second tab', await p.p.locator('[data-testid="view-toggle"]').count() === 1 && await p.p.locator('[data-item]').count() >= 1);
-  chk('no errors', p.errs.length === 0, p.errs[0]);
-  await p.c.close(); sheetUrl = '';
 }
 
 console.log('\nadding a project, one step at a time');
@@ -1679,41 +1638,193 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sc.c.close(); pingVersion = '2026-12-19';
 }
 
-console.log('\npeople: the workbook listing and the event sign-ups in one list, by kind');
+console.log('\nEvents and Training by spreadsheet: a template to fill, an upload that shows what it would do first');
 {
-  const keep = sheetUrl; sheetUrl = SHEET; peopleTabs = true; writes.length = 0; sheetCalls.length = 0;
-  people.length = 0; people.push({ id: 'pp-s1', kind: 'Consultant Dermatologist', name: 'Dr Signed Up', contact: '0198765432', organisation: 'I have read the Personal Data Protection Notice', designation: 'Dermatologist', source: 'Test booth', met_on: '2026-10-28', contact_ok: null, source_key: 'p:s1' });
+  /* every record and row below is made up for the test */
+  const E = n => '00000000-0000-4000-8000-0000000008' + String(n).padStart(2, '0');
+  evItems = [evRow({ id: E(1), kind: 'event', title: 'Test clinic open day', category: 'Open day', status: 'Planned', starts_on: '2027-02-01', place: 'Test Hall A' }),
+    evRow({ id: E(2), kind: 'event', title: 'Test roadshow', category: 'Roadshow', status: 'Done', starts_on: '2026-11-01', owner_name: 'Test Person', links: [{ label: 'Slides', url: 'https://example.com/a' }] }),
+    evRow({ id: E(3), kind: 'event', title: 'Test webinar', status: 'Planned' }), evRow({ id: E(4), kind: 'training', title: 'Test product training', status: 'Draft' })];
+  writes.length = 0; sheetCalls.length = 0;
+  const ev = await open('/portal/#/work/events', { signedIn: true });
+  await until(() => ev.p.locator('[data-testid="sheet-template"]').count().then(n => n === 1));
+  const tpl = await download(ev.p, '[data-testid="sheet-template"]');
+  const grid = await readBook(tpl.buf), xml = await sheetXml(tpl.buf);
+  const HEADS = ['ID', 'Title / Tajuk', 'Type / Jenis', 'Status', 'Start date / Tarikh mula', 'End date / Tarikh tamat', 'Time or note / Masa atau nota', 'Place / Tempat', 'Person in charge / Orang yang bertanggungjawab', 'Details / Butiran', 'Links / Pautan'];
+  chk('Events hands out a template: a workbook with one heading for each field of an event', tpl.name === 'FACERINNA-events-template.xlsx' && JSON.stringify(grid[0]) === JSON.stringify(HEADS), grid[0]);
+  chk('...and one row that is plainly an example, with real dates', grid.length === 2 && grid[1][0] === 'EXAMPLE' && /^EXAMPLE \(delete this row\)/.test(grid[1][1]) && grid[1][4] instanceof Date && grid[1][5] > grid[1][4], grid[1]);
+  /* the two checks that fail when the template and the page drift apart: its Status list is the page's own, and it
+     has a column for every field the form asks for */
+  const statuses = (await ev.p.$$eval('select[aria-label="Status"] option', os => os.map(o => o.value))).filter(Boolean);
+  chk('...its Status column is a list of the page\'s own statuses', statuses.length === 4 && xml.includes(`<formula1>"${statuses.join(',')}"</formula1>`) && /showErrorMessage="1"[^>]*sqref="D2:D1001"/.test(xml), statuses);
+  await ev.p.click('button:has-text("Add event")'); await until(() => ev.p.locator('#w-title').count().then(n => n === 1));
+  const asked = await ev.p.$$eval('form [id^="w-"]', els => els.map(x => x.id).filter(id => id !== 'w-cats'));
+  chk('...and a column for every field of the form (the links too), plus the ID', asked.length + 2 === HEADS.length, asked);
+  await ev.p.keyboard.press('Escape'); await sleep(300);
+  const how = await readBook(tpl.buf, 'How to fill');
+  chk('...with a "How to fill" sheet in English and Bahasa Malaysia', how[0].join() === 'English,Bahasa Malaysia' && /Keep the headings/.test(how[2][0]) && /Kekalkan tajuk lajur/.test(how[2][1]) && how.every(r => r[0] && r[1]) && !how.flat().join(' ').includes('\u2014'), how[2]);
+
+  const LINKS = 'Slides | https://example.com/s\nhttps://example.com/p';
+  const file1 = await fillBook(tpl.buf, [
+    ['A-001', 'Test new talk', 'Talk', 'confirmed', new Date('2027-01-15'), new Date('2027-01-16'), '9am to 4pm', 'Test Hall B', 'Test Speaker', 'Line one', LINKS],
+    ['', 'Test clinic open day', 'Open day', 'Planned', '01/02/2027', '', '', 'Test Hall C'],
+    [E(2), 'Test roadshow', 'Roadshow', 'Selesai', new Date('2026-11-01'), '', '', '', 'Test Person', '', 'Slides | https://example.com/a'],
+    ['', 'Test bad status', '', 'Maybe'], ['', 'Test bad date', '', '', '31/02/2027'], ['', '', '', '', '', '', '', 'Nowhere'],
+    ['', 'Test bad link', '', '', '', '', '', '', '', '', 'http://example.com/x'], ['A-001', 'Test repeat']]);
+  await ev.p.setInputFiles('[data-testid="sheet-file"] input', { name: 'filled.xlsx', mimeType: XLSX, buffer: file1 });
+  await until(() => ev.p.locator('[data-testid="sheet-preview"]').count().then(n => n === 1));
+  const c1 = await counts(ev.p, 'sheet-counts');
+  chk('a filled template is read in the browser and shown first: new, changed, unchanged and to be skipped', c1.new === 1 && c1.changed === 1 && c1.same === 1 && c1.skip === 6, c1);
+  const probs = await ev.p.$$eval('[data-testid="sheet-problems"] [data-problem]', ls => Object.fromEntries(ls.map(l => [l.dataset.problem, l.textContent])));
+  chk('...with each problem told row by row: an unknown status, a date that is not one, a missing title, a link that is not https, a repeated ID',
+    /"Maybe" is not a status/.test(probs[6]) && /31\/02\/2027" is not a date/.test(probs[7]) && /title is missing/.test(probs[8]) && /https:\/\//.test(probs[9]) && /same ID as row 3/.test(probs[10]) && Object.keys(probs).length === 5, probs);
+  chk('...nothing is saved before it is confirmed, and nothing left the browser', writes.length === 0 && sheetCalls.length === 0, writes);
+  chk('...a record the file leaves out is not removed: the option is there for an admin, unticked, and not offered while rows have problems',
+    await ev.p.locator('[data-testid="sheet-remove"]').isDisabled() && !(await ev.p.locator('[data-testid="sheet-remove"]').isChecked()) && /\(1\)/.test(await ev.p.textContent('[data-testid="sheet-missing"]')));
+  await ev.p.click('[data-testid="sheet-save"]');
+  await until(() => writes.some(w => w[0] === 'ev-change'));
+  const add = writes.filter(w => w[0] === 'ev-add').flatMap(w => w[1]), chg = writes.filter(w => w[0] === 'ev-change');
+  chk('confirming adds the new event with its ID as its key, its status, dates and links', add.length === 1 && add[0].kind === 'event' && add[0].source_key === 'u:A-001' && add[0].status === 'Confirmed' && add[0].starts_on === '2027-01-15' && add[0].ends_on === '2027-01-16'
+    && add[0].place === 'Test Hall B' && JSON.stringify(add[0].links) === JSON.stringify([{ label: 'Slides', url: 'https://example.com/s' }, { label: '', url: 'https://example.com/p' }]), add);
+  chk('...changes only what differs on the event it matched by title and start date, and removes nothing', chg.length === 1 && chg[0][1] === E(1) && JSON.stringify(chg[0][2]) === JSON.stringify({ place: 'Test Hall C' }) && !writes.some(w => w[0] === 'ev-del'), chg);
+  await until(() => ev.p.locator('[data-testid="sheet-preview"]').count().then(n => n === 0));
+  chk('...and says what was done', /1 added, 1 changed/.test(await ev.p.textContent('[data-testid="sheet-upload"]')));
+
+  writes.length = 0;
+  const file2 = await fillBook(tpl.buf, [['A-001', 'Test new talk', 'Talk', 'Confirmed', new Date('2027-01-15'), new Date('2027-01-16'), '9am to 4pm', 'Test Hall B', 'Test Speaker', 'Line one', LINKS],
+    ['', 'Test clinic open day', 'Open day', 'Planned', new Date('2027-02-01'), '', '', 'Test Hall C']]);
+  await ev.p.setInputFiles('[data-testid="sheet-file"] input', { name: 'filled-again.xlsx', mimeType: XLSX, buffer: file2 });
+  await until(() => ev.p.locator('[data-testid="sheet-preview"]').count().then(n => n === 1));
+  const c2 = await counts(ev.p, 'sheet-counts');
+  chk('uploading the same rows again adds nothing a second time', c2.new === 0 && c2.changed === 0 && c2.same === 2 && c2.skip === 1 && await ev.p.locator('[data-testid="sheet-save"]').isDisabled(), c2);
+  await ev.p.check('[data-testid="sheet-remove"]');
+  chk('an admin may tick "remove records that are not in this file", and is told which', /Save: 0 new, 0 changed, 2 removed/.test(await ev.p.textContent('[data-testid="sheet-save"]')) && /Test roadshow · Test webinar|Test webinar · Test roadshow/.test(await ev.p.textContent('[data-testid="sheet-missing"]')));
+  await ev.p.click('[data-testid="sheet-save"]');
+  await until(() => writes.some(w => w[0] === 'ev-del'));
+  const del = writes.find(w => w[0] === 'ev-del')[1];
+  chk('...then only those events go, and Training is not touched', del.slice().sort().join() === [E(2), E(3)].join() && evItems.some(x => x.kind === 'training') && evItems.filter(x => x.kind === 'event').length === 2, del);
+
+  await until(() => ev.p.locator('[data-testid="sheet-preview"]').count().then(n => n === 0));
+  const cur = await download(ev.p, '[data-testid="sheet-current"]'); const cg = await readBook(cur.buf);
+  chk('the current list downloads in the same columns, each record with the ID that matches it on upload', cg.length === 3 && JSON.stringify(cg[0]) === JSON.stringify(HEADS) && cg.slice(1).map(r => r[0]).sort().join() === [E(1), 'A-001'].sort().join()
+    && cg.find(r => r[0] === 'A-001')[10] === LINKS && cg.find(r => r[0] === 'A-001')[4] instanceof Date, cg.slice(1).map(r => r[0]));
+
+  /* the guard of the product list, here: more than ten and more than a third would go, so it is refused */
+  evItems = Array.from({ length: 15 }, (_, i) => evRow({ id: E(20 + i), kind: 'event', title: 'Test event ' + i, status: 'Planned' })); writes.length = 0;
+  await ev.p.setInputFiles('[data-testid="sheet-file"] input', { name: 'short.xlsx', mimeType: XLSX, buffer: await fillBook(tpl.buf, [['', 'Test event 0', '', 'Planned']]) });
+  await until(() => ev.p.locator('[data-testid="sheet-refused"]').count().then(n => n === 1));
+  chk('a file that would take out most of the list is refused: the option cannot be ticked', /14 of 15/.test(await ev.p.textContent('[data-testid="sheet-refused"]')) && await ev.p.locator('[data-testid="sheet-remove"]').isDisabled() && writes.length === 0);
+  await ev.p.click('[data-testid="sheet-preview"] button:has-text("Cancel")');
+  await ev.p.setInputFiles('[data-testid="sheet-file"] input', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  chk('a file that is not the template is turned away', await until(() => ev.p.locator('[data-testid="sheet-upload"]').filter({ hasText: 'An .xlsx file, please' }).count().then(n => n === 1)) && writes.length === 0);
+  chk('events by spreadsheet: no errors', ev.errs.length === 0, ev.errs[0]);
+  await ev.c.close();
+
+  const tr = await open('/portal/#/work/training', { signedIn: true, init: `try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {}` });
+  await until(() => tr.p.locator('[data-testid="sheet-template"]').count().then(n => n === 1));
+  chk('the staff side in Bahasa Malaysia', /Muat turun templat/.test(await tr.p.textContent('[data-testid="sheet-template"]')) && /Muat naik templat yang diisi/.test(await tr.p.textContent('[data-testid="sheet-file"]')));
+  const tt2 = await download(tr.p, '[data-testid="sheet-template"]'); const tg = await readBook(tt2.buf);
+  chk('Training has its own template: no place, a speaker or author, and its own statuses', tt2.name === 'FACERINNA-training-template.xlsx' && !tg[0].includes('Place / Tempat') && tg[0].includes('Speaker or author / Penceramah atau penulis') && tg[0].length === 10
+    && (await sheetXml(tt2.buf)).includes('<formula1>"Draft,Final,Archived"</formula1>'), tg[0]);
+  await tr.c.close();
+
+  asRole = 'staff'; evItems = [evRow({ id: E(1), kind: 'event', title: 'Test clinic open day', status: 'Planned' }), evRow({ id: E(2), kind: 'event', title: 'Test roadshow', status: 'Done' })]; writes.length = 0;
+  const st = await open('/portal/#/work/events', { signedIn: true });
+  await until(() => st.p.locator('[data-testid="sheet-file"]').count().then(n => n === 1));
+  await st.p.setInputFiles('[data-testid="sheet-file"] input', { name: 'staff.xlsx', mimeType: XLSX, buffer: await fillBook(tpl.buf, [['', 'Test staff event', '', '']]) });
+  await until(() => st.p.locator('[data-testid="sheet-preview"]').count().then(n => n === 1));
+  chk('staff, who may already add and change events, may upload; removing what a file leaves out is not offered to them', (await counts(st.p, 'sheet-counts')).new === 1 && await st.p.locator('[data-testid="sheet-missing"], [data-testid="sheet-remove"]').count() === 0);
+  await st.p.click('[data-testid="sheet-save"]'); await until(() => writes.some(w => w[0] === 'ev-add'));
+  chk('...a new event with no status takes the first one', writes.find(w => w[0] === 'ev-add')[1][0].status === 'Planned' && /^t:test staff event\|$/.test(writes.find(w => w[0] === 'ev-add')[1][0].source_key));
+  await st.c.close(); asRole = 'admin';
+
+  /* the brand activation pages work the same way, each for its own group of records */
+  evItems = [evRow({ id: E(40), kind: 'activation', category: 'Budget', title: 'Test budget line', status: 'Planned', source_key: 'ba:budget:1' }), evRow({ id: E(41), kind: 'activation', category: 'Clinic Activation', title: 'Test clinic', status: 'Planned' })]; writes.length = 0;
+  const bu = await open('/portal/#/work/seg/budget', { signedIn: true });
+  await until(() => bu.p.locator('[data-testid="sheet-template"]').count().then(n => n === 1));
+  const bt = await download(bu.p, '[data-testid="sheet-template"]'); const bg = await readBook(bt.buf);
+  chk('Budget has a template of its own (every row is a budget entry, so there is no group column)', bt.name === 'FACERINNA-budget-template.xlsx' && bg[0].join('|') === HEADS.filter(h => h !== 'Type / Jenis').join('|'), bg[0]);
+  await bu.p.setInputFiles('[data-testid="sheet-file"] input', { name: 'budget.xlsx', mimeType: XLSX, buffer: await fillBook(bt.buf, [['', 'Test budget line', 'Ongoing'], ['', 'Test new budget line', '']]) });
+  await until(() => bu.p.locator('[data-testid="sheet-preview"]').count().then(n => n === 1));
+  const cb = await counts(bu.p, 'sheet-counts');
+  chk('a record that came from the old workbook is matched by its title, not added a second time; other groups are not this page\'s to remove', cb.new === 1 && cb.changed === 1 && await bu.p.locator('[data-testid="sheet-missing"]').count() === 0, cb);
+  await bu.p.click('[data-testid="sheet-save"]'); await until(() => writes.some(w => w[0] === 'ev-change'));
+  chk('...it is changed in place and the new one is filed under Budget', writes.find(w => w[0] === 'ev-change')[1] === E(40) && JSON.stringify(writes.find(w => w[0] === 'ev-change')[2]) === '{"status":"Ongoing"}'
+    && writes.find(w => w[0] === 'ev-add')[1][0].category === 'Budget' && writes.find(w => w[0] === 'ev-add')[1][0].kind === 'activation', writes);
+  chk('budget by spreadsheet: no errors', bu.errs.length === 0, bu.errs[0]);
+  await bu.c.close();
+  const sy = await open('/portal/#/work/seg/study', { signedIn: true });
+  await until(() => sy.p.locator('[data-testid="sheet-template"]').count().then(n => n === 1));
+  const yt = await download(sy.p, '[data-testid="sheet-template"]'); const yx = await sheetXml(yt.buf);
+  chk('a page with groups and steps of its own lists them in its template', (await readBook(yt.buf))[0][2] === 'Group / Kumpulan' && yx.includes('<formula1>"Publication,Clinical Studies"</formula1>') && yx.includes('"Protocol and costing,Internal approval,'), (await readBook(yt.buf))[0]);
+  await sy.c.close();
+  /* the clean copies to hand out (TEMPLATES names a folder): each page's template with no records behind it */
+  if (process.env.TEMPLATES) for (const at of ['events', 'training', 'seg/cme', 'seg/budget', 'seg/clinic', 'seg/study', 'seg/other']) { evItems = []; const x = await open('/portal/#/work/' + at, { signedIn: true }); await until(() => x.p.locator('[data-testid="sheet-template"]').count().then(n => n === 1)); await download(x.p, '[data-testid="sheet-template"]'); await x.c.close(); }
+  evItems = null;
+}
+
+console.log('\npeople: the directory is kept in the portal, filled from a template or a listing');
+{
+  /* nobody below is a real person */
+  const keep = sheetUrl; sheetUrl = SHEET; writes.length = 0; sheetCalls.length = 0;
+  people.length = 0; people.push({ id: 'pp-1', kind: 'Consultant Dermatologist', name: 'Dr Test Alpha', contact: '0123456789', organisation: 'Test Hospital', designation: 'Dermatologist', address: '', state: '', source: 'Test booth', met_on: '2026-10-28', contact_ok: null, source_key: 'p:aaaaaaaa' });
   const pp = await open('/portal/#/work/seg/people', { signedIn: true });
   await until(() => pp.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
-  await until(() => pp.p.locator('[data-testid="people-signups"] tr[data-person]').count().then(n => n === 3));
-  const t = (await pp.p.textContent('[data-testid="people-signups"] table')).replace(/\s+/g, ' ');
-  chk('People shows one table per kind: the workbook\'s listing tab and the event sign-ups together', /Dr Book One/.test(t) && /Dr Book Two/.test(t) && /Dr Signed Up/.test(t) && await pp.p.locator('[data-testid="sheet-tabs"]').count() === 0, t);
-  chk('...read from the listing tab chosen for the kind, and no other tab of the workbook', sheetCalls.some(c => c.action === 'read' && c.tab === 'Consultant Dermatologist Listing') && !sheetCalls.some(c => c.action === 'read' && c.tab === 'Clinic Activation'));
-  chk('...phone numbers in the usual format, and text that is not a contact or an answer left blank', /011-2345 6789|012-345 6789/.test(t) && /019-876 5432/.test(t) && !/Personal Data Protection/.test(t), t);
-  chk('...with the address and state under the hospital', /Book Hospital/.test(t) && /Puchong/.test(t) && /Selangor/.test(t));
-  await pp.p.locator('tr[data-person]', { hasText: 'Dr Book One' }).locator('[data-edit]').click();
+  await until(() => pp.p.locator('[data-testid="people-signups"] tr[data-person]').count().then(n => n === 1));
+  chk('People is the portal\'s own directory: no workbook tabs to choose, and the sheet script is not asked', await pp.p.locator('[data-testid="people-choose"], [data-testid="people-map"], [data-testid="sheet-tabs"]').count() === 0 && sheetCalls.length === 0
+    && /012-345 6789/.test(await pp.p.textContent('[data-testid="people-signups"] table')));
+  const tpl = await download(pp.p, '[data-testid="people-template"]'); const grid = await readBook(tpl.buf);
+  const HEADS = ['ID', 'Kind / Jenis', 'Name / Nama', 'Tel.', 'E-mail / E-mel', 'Designation / Jawatan', 'Hospital, clinic or organisation / Hospital, klinik atau organisasi', 'Address / Alamat', 'State / Negeri', 'From (event or list) / Daripada (acara atau senarai)', 'Date / Tarikh', 'Asked to be contacted / Minta dihubungi'];
+  chk('an admin downloads the People template: the directory\'s own fields, an example row, the kinds as a list, and how to fill it in both languages', tpl.name === 'FACERINNA-people-template.xlsx' && JSON.stringify(grid[0]) === JSON.stringify(HEADS) && grid.length === 2 && grid[1][0] === 'EXAMPLE'
+    && (await sheetXml(tpl.buf)).includes('<formula1>"Consultant Dermatologist,GP,Pharmacist,Other HCPs,Public"</formula1>') && /Kekalkan tajuk lajur/.test((await readBook(tpl.buf, 'How to fill'))[2][1]), grid[0]);
+  const file = await fillBook(tpl.buf, [['', 'GP', 'Dr Test Beta', '0198765432', 'Beta@Test.invalid', 'Medical officer', 'Test Clinic', '1 Test Road', 'Selangor', 'Test list', new Date('2026-11-02'), 'Yes'],
+    ['pp-1', '', 'Dr Test Alpha', '0123456789', '', 'Dermatologist', 'Test Hospital B', '', 'Kedah', '', new Date('2026-10-28'), ''],
+    ['', '', 'Test Gamma'], ['', 'Astronaut', 'Test Delta'], ['', '', '', '0111111111']]);
+  await pp.p.setInputFiles('[data-testid="people-file"] input', { name: 'TEST_people-list.xlsx', mimeType: XLSX, buffer: file });
+  await until(() => pp.p.locator('[data-testid="people-preview"]').count().then(n => n === 1));
+  const c1 = await counts(pp.p, 'people-counts');
+  const probs = await pp.p.$$eval('[data-testid="people-problems"] [data-problem]', ls => Object.fromEntries(ls.map(l => [l.dataset.problem, l.textContent])));
+  chk('the filled template is shown first: who is new, changed, unchanged and skipped, and each problem by its row', c1.new === 2 && c1.changed === 1 && c1.same === 0 && c1.skip === 3 && /"Astronaut" is not a kind/.test(probs[6]) && /name is missing/.test(probs[7]) && writes.length === 0, [c1, probs]);
+  chk('...rows that say no kind take the kind of the list on screen, and rows that say no source take the file\'s name, both to be corrected', await pp.p.inputValue('#pu-kind') === 'Consultant Dermatologist' && await pp.p.inputValue('#pu-source') === 'TEST people list');
+  await pp.p.click('[data-testid="people-upload-save"]');
+  await until(() => writes.some(w => w[0] === 'people-change'));
+  const beta = people.find(x => x.name === 'Dr Test Beta'), gamma = people.find(x => x.name === 'Test Gamma'), chg = writes.find(w => w[0] === 'people-change');
+  chk('confirming files each new person with kind, contact in the usual format, address, state, source and date', beta && beta.kind === 'GP' && beta.contact === '019-876 5432 / beta@test.invalid' && beta.address === '1 Test Road' && beta.state === 'Selangor' && beta.source === 'Test list' && beta.met_on === '2026-11-02' && beta.contact_ok === true
+    && gamma && gamma.kind === 'Consultant Dermatologist' && gamma.source === 'TEST people list', [beta, gamma]);
+  chk('...and changes only what differs on the person its ID names', chg[1] === 'pp-1' && JSON.stringify(chg[2]) === JSON.stringify({ organisation: 'Test Hospital B', state: 'Kedah' }), chg);
+  await until(() => pp.p.locator('[data-testid="people-preview"]').count().then(n => n === 0)); writes.length = 0;
+  await pp.p.setInputFiles('[data-testid="people-file"] input', { name: 'TEST_people-list.xlsx', mimeType: XLSX, buffer: file });
+  await until(() => pp.p.locator('[data-testid="people-preview"]').count().then(n => n === 1));
+  const c2 = await counts(pp.p, 'people-counts');
+  chk('uploading the same file again adds nobody twice', c2.new === 0 && c2.changed === 0 && c2.same === 3 && await pp.p.locator('[data-testid="people-upload-save"]').isDisabled() && people.length === 3, c2);
+  await pp.p.click('[data-testid="people-preview"] button:has-text("Cancel")');
+  /* a listing kept elsewhere: a title above the headings, a numbered column, its own names for the columns */
+  await pp.p.click('[data-group="Pharmacist"]'); await sleep(400);
+  const listing = await fillBook(tpl.buf, [['Test listing 2026'], ['No.', 'Name', 'Clinic name', 'Contact', 'State'], ['1', 'Test Epsilon', 'Test Pharmacy A', '60123450000', 'Johor'], ['2', 'Test Zeta', 'Test Pharmacy B', 'zeta@test.invalid', 'Perak'], ['', '2']], { from: 1, wipe: true });
+  await pp.p.setInputFiles('[data-testid="people-file"] input', { name: 'Test-listing.xlsx', mimeType: XLSX, buffer: listing });
+  await until(() => pp.p.locator('[data-testid="people-preview"]').count().then(n => n === 1));
+  const c3 = await counts(pp.p, 'people-counts');
+  chk('a listing kept elsewhere is read too: its heading row is found and its columns are told by their names', c3.new === 2 && c3.skip === 0 && await pp.p.inputValue('#pu-kind') === 'Pharmacist', c3);
+  await pp.p.click('[data-testid="people-upload-save"]'); await until(() => people.some(x => x.name === 'Test Epsilon'));
+  const eps = people.find(x => x.name === 'Test Epsilon');
+  chk('...and its people are filed under the kind chosen', eps.kind === 'Pharmacist' && eps.contact === '012-345 0000' && eps.organisation === 'Test Pharmacy A' && eps.state === 'Johor' && people.find(x => x.name === 'Test Zeta').contact === 'zeta@test.invalid', eps);
+  await until(() => pp.p.locator('[data-testid="people-preview"]').count().then(n => n === 0));
+  const cur = await download(pp.p, '[data-testid="people-current"]'); const cg = await readBook(cur.buf);
+  chk('the whole directory downloads in the template\'s columns, each person with an ID', cg.length === 6 && JSON.stringify(cg[0]) === JSON.stringify(HEADS) && cg.slice(1).every(r => r[0]) && cg.find(r => r[2] === 'Dr Test Beta')[4] === 'beta@test.invalid', cg.length);
+  await until(() => pp.p.locator('tr[data-person]', { hasText: 'Test Epsilon' }).count().then(n => n === 1));
+  await pp.p.locator('tr[data-person]', { hasText: 'Test Epsilon' }).locator('[data-edit]').click();
   await until(() => pp.p.locator('[data-testid="people-edit"]').count().then(n => n === 1));
-  await pp.p.fill('#pe-tel', '0171112222'); await pp.p.click('[data-testid="people-edit-save"]');
-  chk('editing a workbook person writes the changed cell back to the sheet, in the phone format', await until(() => sheetCalls.some(c => c.action === 'write' && c.tab === 'Consultant Dermatologist Listing' && c.row === 2 && c.col === 3 && c.value === '017-111 2222' && c.was === '60123456789')), sheetCalls.filter(c => c.action === 'write'));
-  await pp.p.click('[data-group="Pharmacist"]');
-  chk('each kind has its own tabs: a tab whose name says the kind is placed there', await until(() => pp.p.locator('tr[data-person]', { hasText: 'Book Pharmacist' }).count().then(n => n === 1)));
-  await pp.p.click('[data-group="GP"]');
-  chk('a kind with no tab says so', await until(() => pp.p.locator('[data-testid="people"]').filter({ hasText: 'No tab of the workbook is set as a list of GP' }).count().then(n => n === 1)));
-  await pp.p.click('[data-testid="people-choose"]');
-  await pp.p.selectOption('[data-testid="people-map"] select[data-tab="Note"]', 'GP');
-  await pp.p.click('[data-testid="people-save"]');
-  await until(() => writes.some(w => w[0] === 'people-tabs'));
-  const saved = (writes.find(w => w[0] === 'people-tabs') || [])[1];
-  chk('an admin chooses which tab lists which kind, and it is saved', saved && saved.GP.join() === 'Note' && saved['Consultant Dermatologist'].join() === 'Consultant Dermatologist Listing', saved);
+  await pp.p.fill('#pe-state', 'Melaka'); writes.length = 0; await pp.p.click('[data-testid="people-edit-save"]');
+  chk('an admin corrects one person on the page, the state included', await until(() => writes.some(w => w[0] === 'people-change' && w[2].state === 'Melaka' && w[2].contact === '012-345 0000')), writes);
   chk('people: no errors', pp.errs.length === 0, pp.errs[0]);
   await pp.c.close();
   asRole = 'staff';
   const ps = await open('/portal/#/work/seg/people', { signedIn: true });
   await until(() => ps.p.locator('[data-testid="people"] [data-group]').count().then(n => n === 5));
-  await until(() => ps.p.locator('tr[data-person]').count().then(n => n === 3));
-  chk('staff read the directory and edit workbook people, but do not choose its tabs or edit sign-ups', await ps.p.locator('[data-testid="people-choose"]').count() === 0
-    && await ps.p.locator('tr[data-person][data-from="book"] [data-edit]').count() === 2 && await ps.p.locator('tr[data-person][data-from="signup"] [data-edit]').count() === 0);
-  await ps.c.close(); asRole = 'admin'; sheetUrl = keep; peopleTabs = false; people.length = 0;
+  await ps.p.click('[data-group="Pharmacist"]');
+  await until(() => ps.p.locator('tr[data-person]').count().then(n => n === 2));
+  chk('staff read the directory; the template, the upload and editing are for admins', await ps.p.locator('[data-testid="people-upload"], [data-testid="people-import"], [data-edit]').count() === 0);
+  await ps.c.close(); asRole = 'admin'; sheetUrl = keep; people.length = 0;
 }
 
 console.log('\npeople who signed up at events: an admin imports the form\'s responses');
@@ -1853,6 +1964,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   await au.p.clock.fastForward(61000); await sleep(300);
   await until(() => au.p.locator('[data-testid="resend"]').isEnabled(), 4000);
   await au.p.click('[data-testid="resend"]'); await until(() => resent === 1, 3000);
+  await until(() => au.p.textContent('[data-testid="check-mail"]').then(t => /Sent again/.test(t)), 4000);   /* the page says so a moment after the request goes */
   chk('after that one press sends the confirmation e-mail again, to the same address, coming back to the portal', resent === 1 && resendBody && resendBody.type === 'signup' && resendBody.email === 'staff@test.invalid' && /Sent again/.test(await au.p.textContent('[data-testid="check-mail"]')), resendBody);
   chk('auth pages: no errors', au.errs.length === 0, au.errs[0]);
   await au.c.close();

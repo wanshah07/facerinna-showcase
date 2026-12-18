@@ -11,14 +11,14 @@ type W = { line1: string; line2: string; body: string };
 export default function Content() {
   const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
   const tt = (en: string, my: string) => (ms ? my : en);
-  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; sheet: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; mv: string; men: string; mms: string }>(null);
+  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; mv: string; men: string; mms: string }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'activation.sheet_url', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms']).then(v => setC({
+    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms']).then(v => setC({
       tv: String(v['consent.testimonial_version'] ?? ''), ten: String(v['consent.testimonial_en'] ?? ''), tms: String(v['consent.testimonial_ms'] ?? ''), mv: String(v['consent.media_version'] ?? ''), men: String(v['consent.media_en'] ?? ''), mms: String(v['consent.media_ms'] ?? ''),
       welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
-      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), sheet: String(v['activation.sheet_url'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
+      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
     })).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
   if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label={tt('Loading content', 'Memuatkan kandungan')} />;
@@ -33,7 +33,7 @@ export default function Content() {
       { key: 'pdpa.notice_en', value: c!.en }, { key: 'pdpa.notice_ms', value: c!.ms },
       { key: 'consent.testimonial_version', value: c!.tv.trim() }, { key: 'consent.testimonial_en', value: c!.ten.trim() }, { key: 'consent.testimonial_ms', value: c!.tms.trim() },
       { key: 'consent.media_version', value: c!.mv.trim() }, { key: 'consent.media_en', value: c!.men.trim() }, { key: 'consent.media_ms', value: c!.mms.trim() },
-      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }, { key: 'auth.turnstile_site_key', value: c!.turnstile.trim() }, { key: 'activation.sheet_url', value: c!.sheet.trim() }] : []),
+      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }, { key: 'auth.turnstile_site_key', value: c!.turnstile.trim() }] : []),
     ];
     const { error } = await supabase.from('fx_content').upsert(rows);
     setBusy(false);
@@ -101,11 +101,6 @@ export default function Content() {
         <h2 className="font-semibold">{tt('Person check on log in and sign up (Cloudflare Turnstile)', 'Semakan manusia semasa log masuk dan daftar (Cloudflare Turnstile)')}</h2>
         <p className="text-sm text-ink-soft">{ms ? <>Tampal <b>site key</b> widget di sini (ia bermula dengan 0x dan bersifat awam). Selepas itu sahaja, hidupkan perlindungan CAPTCHA dalam Supabase (Authentication, Attack protection, provider Turnstile) dengan <b>secret key</b> widget. Secret key tidak sekali-kali dimasukkan di sini. Kosong: tiada semakan ditunjukkan.</> : <>Paste the widget's <b>site key</b> here (it starts with 0x and is public). Then, and only then, switch on CAPTCHA protection in Supabase (Authentication, Attack protection, provider Turnstile) with the widget's <b>secret key</b>. The secret key never goes here. Empty: no check is shown.</>}</p>
         <div><label className="label" htmlFor="ct-ts">{tt('Turnstile site key', 'Site key Turnstile')}</label><input id="ct-ts" className="field font-mono !text-sm" maxLength={90} placeholder="0x4AAAAAAA…" value={c.turnstile} onChange={e => setC(v => v && ({ ...v, turnstile: e.target.value }))} /></div>
-      </section>}
-      {isAdmin && <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">{tt('Brand activation sheet', 'Helaian aktivasi jenama')}</h2>
-        <p className="text-sm text-ink-soft">{ms ? <>Untuk menunjukkan dan menyunting buku kerja Brand Activation dalam portal (setiap tab, kedua-dua arah), deploy skrip <span className="font-mono">tools/activation-sheet.gs</span> dan tampal alamat web app skrip itu di sini (ia berakhir dengan /exec). Kosong: halaman Aktivasi jenama menunjukkan senarai portal sendiri.</> : <>To show and edit the Brand Activation workbook in the portal (every tab, both ways), deploy the script <span className="font-mono">tools/activation-sheet.gs</span> and paste its web app address here (it ends in /exec). Empty: the Brand activation page shows the portal's own list.</>}</p>
-        <div><label className="label" htmlFor="ct-sheet">{tt('Brand activation script address', 'Alamat skrip aktivasi jenama')}</label><input id="ct-sheet" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.sheet} onChange={e => setC(v => v && ({ ...v, sheet: e.target.value }))} /></div>
       </section>}
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
       <div><button className="btn" disabled={busy}>{tt('Save content', 'Simpan kandungan')}</button></div>
