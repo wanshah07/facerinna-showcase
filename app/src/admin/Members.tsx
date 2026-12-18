@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { AREAS, BOOTH_AREAS, type Area, type Profile, type Role } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import { useLang } from '../lib/i18n';
+import DoctorsAdmin from './Doctors';
 
 /* Bahasa Malaysia for the members page. Roles and areas stay stored in English; only their names are shown in BM. */
 const AREA_MS: Record<Area, [string, string]> = {
@@ -166,6 +167,8 @@ export default function Members() {
           </li>)}
         </ul>}
       </section>
+
+      <DoctorsAdmin />
 
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
