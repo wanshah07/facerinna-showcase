@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Trash2 } from 'lucide-react';
+import { ExternalLink, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { STATES } from '../lib/types';
-import { draftChanged, forgetDoctors, type Clinic, type DoctorRow, type DoctorStatus } from '../lib/doctor';
+import { draftChanged, forgetDoctors, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
+import { vaultPost } from '../lib/vault';
 import { Badge, Note, fmtDate } from '../components/ui';
 import { DoctorCard } from '../components/Doctors';
 
@@ -40,6 +41,96 @@ function ClinicRow({ c, onSaved }: { c: Clinic | null; onSaved: () => void }) {
   );
 }
 
+type MmcAns = { ok?: boolean; reason?: string; error?: string; result?: string } & Partial<MmcCheck>;
+/** The doctor's MMC number against the Malaysian Medical Council's register: looked up by the reports script at
+    the admin's press, or looked up by hand and recorded. Either is a note beside the request. It approves
+    nobody, and patients never see it. */
+function MmcPanel({ d, onSaved }: { d: DoctorRow; onSaved: () => void }) {
+  const { tt } = useTt();
+  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState(''); const [hand, setHand] = useState<{ result: MmcCheck['result']; note: string } | null>(null);
+  const c = d.mmc_check ?? null; const digits = mmcDigits(d.mmc_no);
+  async function file(check: MmcCheck, why = '') {
+    const { error } = await supabase.from('fx_doctors').update({ mmc_check: check }).eq('id', d.id);
+    setBusy('');
+    if (error) { setMsg(message(error)); return; }
+    setMsg(why); setHand(null); onSaved();
+  }
+  async function ask() {
+    setBusy('ask'); setMsg('');
+    let j: MmcAns;
+    try { j = await vaultPost<MmcAns>({ action: 'mmc.check', sb: (await supabase.auth.getSession()).data.session?.access_token ?? '', mmc_no: d.mmc_no }); }
+    catch { j = { ok: false, reason: 'down' }; }
+    if (j.ok === true && (j.result === 'found' || j.result === 'not_found')) {
+      const text = (v: unknown) => (typeof v === 'string' ? v : '');
+      await file({ how: 'register', result: j.result, reg_no: text(j.reg_no) || digits,
+        ...(j.result === 'found' ? { kind: j.kind === 'provisional' ? 'provisional' as const : 'full' as const, name: text(j.name), qualification: text(j.qualification), graduated: text(j.graduated), place: text(j.place),
+          ...(typeof j.apc_year === 'number' ? { apc_year: j.apc_year } : {}) } : {}) });
+      return;
+    }
+    const cannot = tt('The MMC register could not be checked just now. Open the register and check by hand.', 'Daftar MPM tidak dapat disemak sekarang. Buka daftar dan semak secara manual.');
+    if (j.reason === 'unreachable' || j.reason === 'unreadable') { await file({ how: 'register', result: 'unknown', reg_no: digits }, cannot); return; }
+    setBusy('');
+    setMsg(j.error === 'unknown action' ? tt('The reports script does not know the MMC check yet. Paste tools/vault-access.gs over it and deploy a new version. Until then, check by hand.', 'Skrip laporan belum mengenali semakan MPM. Tampal tools/vault-access.gs ke atasnya dan deploy versi baharu. Sementara itu, semak secara manual.')
+      : j.reason === 'wait' ? tt('One check at a time. Please press again in a few seconds.', 'Satu semakan pada satu masa. Sila tekan semula selepas beberapa saat.')
+      : j.reason === 'badnumber' ? tt('This does not look like an MMC registration number. Open the register and search by name.', 'Ini tidak kelihatan seperti nombor pendaftaran MPM. Buka daftar dan cari mengikut nama.')
+      : j.reason === 'noaccess' ? tt('Only an admin can check a number. Sign in again and retry.', 'Hanya admin boleh menyemak nombor. Log masuk semula dan cuba lagi.')
+      : cannot);
+  }
+  const line = (k: string, v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null
+    : <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] gap-2 py-0.5"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words font-medium">{v}</dd></div>);
+  const RESULT: Record<MmcCheck['result'], [string, string]> = { found: ['On the register', 'Ada dalam daftar'], not_found: ['Not on the register', 'Tiada dalam daftar'], unknown: ['Could not check', 'Tidak dapat disemak'] };
+  return (
+    <div className="rounded-xl border border-line p-3" data-testid="mmc-check">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('MMC register check', 'Semakan daftar MPM')}</p>
+        {c && <Badge tone={c.result === 'found' ? 'green' : c.result === 'not_found' ? 'red' : 'amber'}>{tt(RESULT[c.result][0], RESULT[c.result][1])}</Badge>}
+      </div>
+      {!c && <p className="mt-1 text-sm text-ink-soft" data-testid="mmc-none">{tt('Not checked yet.', 'Belum disemak.')}</p>}
+      {c && <div className="mt-1 text-sm" data-testid="mmc-result">
+        {c.how === 'register' && c.result === 'found' && <>
+          <dl>
+            {line(tt('Name on the register', 'Nama dalam daftar'), c.name)}
+            {line(c.kind === 'provisional' ? tt('Provisional registration no.', 'No. pendaftaran sementara') : tt('Full registration no.', 'No. pendaftaran penuh'), c.reg_no)}
+            {line(tt('Qualification', 'Kelayakan'), c.qualification)}
+            {line(tt('Graduated from', 'Lulusan'), c.graduated)}
+            {line(tt('Latest practising certificate', 'Sijil amalan terkini'), c.apc_year)}
+            {line(tt('Place of practice', 'Tempat amalan'), c.place)}
+          </dl>
+          <p className={`mt-1 ${sameName(d.display_name, c.name ?? '') ? 'text-emerald-700' : 'text-amber-800'}`} data-testid="mmc-name">{sameName(d.display_name, c.name ?? '')
+            ? tt('The name matches what the doctor entered.', 'Nama sepadan dengan yang doktor masukkan.')
+            : tt('The name is not written the same as the doctor entered it. Compare the two before you decide.', 'Nama tidak ditulis sama seperti yang doktor masukkan. Bandingkan kedua-duanya sebelum membuat keputusan.')}</p>
+          {c.kind === 'provisional' && <p className="mt-1 text-amber-800">{tt('The register holds this number as a provisional registration only.', 'Daftar hanya menyimpan nombor ini sebagai pendaftaran sementara.')}</p>}
+          {!c.apc_year && <p className="mt-1 text-amber-800">{tt('The register shows no practising certificate for the last three years.', 'Daftar tidak menunjukkan sijil amalan bagi tiga tahun terakhir.')}</p>}
+        </>}
+        {c.how === 'register' && c.result === 'not_found' && <p>{tt(`The register holds no doctor under the number ${c.reg_no ?? ''}.`, `Daftar tidak mempunyai doktor dengan nombor ${c.reg_no ?? ''}.`)}</p>}
+        {c.how === 'register' && c.result === 'unknown' && <p>{tt('The register could not be read. Open it and check by hand.', 'Daftar tidak dapat dibaca. Buka daftar dan semak secara manual.')}</p>}
+        {c.how === 'hand' && <p>{c.result === 'found' ? tt('Checked by hand: the doctor is on the register under this number.', 'Disemak secara manual: doktor ada dalam daftar dengan nombor ini.')
+          : c.result === 'not_found' ? tt('Checked by hand: not found on the register.', 'Disemak secara manual: tidak ditemui dalam daftar.') : tt('Checked by hand: could not tell.', 'Disemak secara manual: tidak dapat dipastikan.')}</p>}
+        {c.how === 'hand' && c.note && <p className="mt-1 break-words text-ink-soft">{c.note}</p>}
+        <p className="mt-1 text-xs text-ink-mute" data-testid="mmc-when">{c.how === 'hand' ? tt('Recorded by hand', 'Direkod secara manual') : tt('Looked up in the register', 'Dicari dalam daftar')}
+          {d.mmc_checked_at ? ` ${tt('on', 'pada')} ${fmtDate(d.mmc_checked_at)}, ${new Date(d.mmc_checked_at).toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}` : ''}{c.by ? ` ${tt('by', 'oleh')} ${c.by}` : ''}</p>
+      </div>}
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <button type="button" className="btn-ghost !py-2" disabled={busy !== '' || !digits} onClick={ask} data-testid="mmc-ask">{busy === 'ask' ? tt('Checking…', 'Menyemak…') : c ? tt('Check with MMC again', 'Semak dengan MPM sekali lagi') : tt('Check with MMC', 'Semak dengan MPM')}</button>
+        <a className="inline-flex items-center gap-1 font-semibold text-brand-deep underline-offset-2 hover:underline" href={mmcRegisterUrl(d.mmc_no)} target="_blank" rel="noopener noreferrer" data-testid="mmc-open">{tt('Open the MMC register', 'Buka daftar MPM')}<ExternalLink className="h-3.5 w-3.5" aria-hidden /></a>
+        {!hand && <button type="button" className="font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => { setHand({ result: 'found', note: '' }); setMsg(''); }} data-testid="mmc-hand">{tt('Record a check done by hand', 'Rekod semakan manual')}</button>}
+      </div>
+      {hand && <form className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[220px_minmax(0,1fr)_auto_auto] sm:items-center [&>*]:min-w-0" data-testid="mmc-hand-form"
+        onSubmit={e => { e.preventDefault(); setBusy('hand'); setMsg(''); void file({ how: 'hand', result: hand.result, reg_no: d.mmc_no, ...(hand.note.trim() ? { note: hand.note.trim() } : {}) }); }}>
+        <select className="field !py-2" aria-label={tt('What you found on the register', 'Apa yang anda temui dalam daftar')} value={hand.result} onChange={e => setHand({ ...hand, result: e.target.value as MmcCheck['result'] })}>
+          <option value="found">{tt('On the register, details match', 'Ada dalam daftar, butiran sepadan')}</option><option value="not_found">{tt('Not on the register', 'Tiada dalam daftar')}</option><option value="unknown">{tt('Could not tell', 'Tidak dapat dipastikan')}</option>
+        </select>
+        <input className="field !py-2" maxLength={300} aria-label={tt('Note (optional)', 'Catatan (pilihan)')} placeholder={tt('Note (optional), e.g. what you compared', 'Catatan (pilihan), cth. apa yang anda bandingkan')} value={hand.note} onChange={e => setHand({ ...hand, note: e.target.value })} />
+        <button className="btn !py-2" disabled={busy !== ''}>{tt('Record', 'Rekod')}</button>
+        <button type="button" className="btn-ghost !py-2" onClick={() => setHand(null)}>{tt('Cancel', 'Batal')}</button>
+      </form>}
+      {!digits && <p className="mt-2 text-sm text-amber-800">{tt('The number the doctor entered has no digits the register can be asked for. Open the register and search by name.', 'Nombor yang doktor masukkan tiada digit yang boleh dicari dalam daftar. Buka daftar dan cari mengikut nama.')}</p>}
+      {msg && <div className="mt-2" data-testid="mmc-msg"><Note tone="warn">{msg}</Note></div>}
+      <p className="mt-2 text-xs text-ink-mute">{tt('One number is looked up each time you press, in the Malaysian Medical Council\'s public register. The answer is a note for you: it does not approve anyone, and patients do not see it.', 'Satu nombor dicari setiap kali anda menekan, dalam daftar awam Majlis Perubatan Malaysia. Jawapannya ialah catatan untuk anda: ia tidak meluluskan sesiapa, dan pesakit tidak melihatnya.')}</p>
+    </div>
+  );
+}
+
 function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; clinics: Clinic[]; onSaved: () => void }) {
   const { ms, tt } = useTt();
   const [status, setStatus] = useState<DoctorStatus>(d.status); const [clinic, setClinic] = useState(d.clinic_id ?? ''); const [verified, setVerified] = useState(d.verified);
@@ -71,6 +162,7 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
         <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('What patients see', 'Apa yang pesakit lihat')}</p>
           {d.verified && d.published ? <DoctorCard d={d.published} verifiedAt={d.verified_at} /> : <p className="rounded-xl border border-line p-3 text-sm text-ink-soft">{tt('Nothing: not verified.', 'Tiada: belum disahkan.')}</p>}</div>
       </div>
+      <MmcPanel d={d} onSaved={onSaved} />
       <p className="text-xs text-ink-mute">{tt('Check the name and MMC number against the Malaysian Medical Council register and the practising certificate before you approve or verify. You cannot edit what the doctor entered.', 'Semak nama dan nombor MPM dengan daftar Majlis Perubatan Malaysia dan sijil amalan sebelum meluluskan atau mengesahkan. Anda tidak boleh menyunting apa yang doktor masukkan.')}</p>
       {changed && <div className="flex flex-wrap items-center gap-2"><Note tone="warn">{tt('The doctor changed their credentials after verification. Patients still see the verified version.', 'Doktor mengubah kelayakan selepas pengesahan. Pesakit masih melihat versi yang disahkan.')}</Note>
         <button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => send({ verified: true, verified_at: null })} data-testid="doctor-reverify">{tt('Verify the latest draft', 'Sahkan draf terkini')}</button></div>}
