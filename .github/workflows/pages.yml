@@ -40,6 +40,13 @@ jobs:
           rm -rf .home-build
           test -s ../index.html
           ls ../home-js/*.js
+      # The test reports and claims are read inside the portal now. Their old address is retired here, in the
+      # tree about to be published: every page under facerinna-test-reports-claims/ becomes a small page that
+      # sends the visitor to the portal. The synced files in the repository are left as they are.
+      - name: Retire the old test reports address
+        run: |
+          node tools/reports-moved.mjs --in-place
+          node tools/reports-moved.mjs --check
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .

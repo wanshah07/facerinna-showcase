@@ -43,3 +43,8 @@ jobs:
           test -s ../portal/index.html
           test -s ../index.html
           ls ../home-js/*.js
+      - name: The old test reports address only says where the reports went
+        run: |
+          node tools/reports-moved.mjs --to "$RUNNER_TEMP/published"
+          node tools/reports-moved.mjs --check "$RUNNER_TEMP/published"
+          node tools/reports-moved.test.mjs --no-browser
