@@ -1015,7 +1015,7 @@ console.log('\nthe test reports, read inside the portal');
   vaultRows = { reports: [
       { no: 1, code: 'T001', sku: 'Test cream', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: '1. Adults: 30\n2. Site: face', param: '1. Hydration\n2. Elasticity', claimsInstrument: '1. Instrument claim A\n2. Instrument claim B', claimsPanel: 'Panel claim', claimsOther: '', genericClaims: 'Generic claim of the report', disclaimer: 'Report disclaimer' },
       { no: 2, code: 'T002', sku: 'Test serum', reportNo: 'LAB/2', lab: 'Other lab', date: '2 May 2026', subject: 's', param: 'Sebum', claimsInstrument: '', claimsPanel: '', claimsOther: 'Other claim', genericClaims: '', disclaimer: '' },
-      { no: 3, code: 'NA', sku: 'Loose gel', reportNo: 'LAB/3', lab: 'Test lab', date: '3 May 2026', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }],
+      { no: 3, code: 'NA', sku: 'Loose gel', reportNo: 'LAB/3', lab: 'Test lab.', date: '3 May 2026', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }],
     series: [{ no: 1, series: 'Test series', skus: 'Test cream; Test serum', genericClaims: '1. Series claim one\n2. Series claim two', disclaimer: 'Series disclaimer' }],
     skus: [{ no: 1, code: 'T001', sku: 'Test cream', series: 'Test series', aliases: 'Cream X', reportCount: 1 }, { no: 2, code: 'T002', sku: 'Test serum', series: 'Test series', aliases: '', reportCount: 1 }, { no: 3, code: 'T003', sku: 'Test toner', series: 'Second series', aliases: '', reportCount: 0 }],
     thumbs: [{ name: 'Test cream', code: 'T001', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w800', reportUrl: '', claimsUrl: '' }, { name: 'Test serum', code: 'T002', img: 'javascript:void(0)', reportUrl: '', claimsUrl: '' }] };
@@ -1048,6 +1048,79 @@ console.log('\nthe test reports, read inside the portal');
   await r.p.selectOption('[data-testid="reports-lab"]', 'Other lab');
   chk('browse by laboratory', await until(() => r.p.locator('[data-sku]').evaluateAll(l => l.length === 1 && l[0].dataset.sku === 'T002')));
   await r.p.selectOption('[data-testid="reports-lab"]', '');
+
+  /* the comparison chart, the parameter glossary and the benchmark links: the three parts of the earlier page, each its own tab */
+  const mainJs = () => r.p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /\/portal\/assets\/.*\.js/.test(n)).length);
+  const jsBefore = await mainJs();
+  chk('the reports open on the products, with Compare, Glossary and Benchmark one tap away', JSON.stringify(await r.p.locator('[data-reports-tab]').evaluateAll(l => l.map(e => e.dataset.reportsTab + ':' + e.getAttribute('aria-pressed')))) === JSON.stringify(['products:true', 'compare:false', 'glossary:false', 'benchmark:false']) && await r.p.locator('[data-testid="reports-compare"], [data-testid="reports-glossary"], [data-testid="reports-benchmark"]').count() === 0);
+  await r.p.click('[data-reports-tab="compare"]');
+  await until(() => r.p.locator('[data-testid="compare-chart"] [data-compare-row]').count().then(n => n > 0));
+  chk('...the chart and the glossary are fetched only when one is opened', await mainJs() > jsBefore, { before: jsBefore, after: await mainJs() });
+  const bars = () => r.p.locator('[data-compare-row]').evaluateAll(l => l.map(e => e.dataset.compareRow + '=' + e.dataset.value));
+  chk('compare by product: one bar per product that has a report, counted from the rows the script gave', JSON.stringify(await bars()) === JSON.stringify(['Loose gel=1', 'Test cream=1', 'Test serum=1']) && /^3 reports across 3 products, highest 1$/.test((await r.p.textContent('[data-testid="compare-foot"]')).trim()) && await r.p.locator('[data-sku]').count() === 0, await bars());
+  await r.p.selectOption('[data-testid="compare-series"]', 'Test series');
+  chk('...narrowed to one series', await until(() => bars().then(b => JSON.stringify(b) === JSON.stringify(['Test cream=1', 'Test serum=1']))) && /^2 reports across 2 products, highest 1$/.test((await r.p.textContent('[data-testid="compare-foot"]')).trim()));
+  await r.p.selectOption('[data-testid="compare-series"]', '');
+  await r.p.click('[data-compare-by="lab"]');
+  await until(() => bars().then(b => b.length === 2));
+  const widths = await r.p.locator('[data-compare-row] [data-bar]').evaluateAll(l => l.map(e => Math.round(100 * e.getBoundingClientRect().width / e.parentElement.getBoundingClientRect().width)));
+  chk('compare by laboratory: a laboratory spelled two ways is one bar, and the page says it joined them', JSON.stringify(await bars()) === JSON.stringify(['Test lab=2', 'Other lab=1']) && /Test lab \/ Test lab\./.test(await r.p.textContent('[data-testid="compare-merged"]')) && await r.p.locator('[data-testid="compare-series"]').count() === 0, await bars());
+  chk('...each bar as long as its count, the longest filling the row', widths[0] >= 99 && Math.abs(widths[1] - 50) <= 2, widths);
+  await r.p.click('[data-compare-by="series"]');
+  chk('compare by series: reports of products in no series are named, not dropped silently', await until(() => bars().then(b => JSON.stringify(b) === JSON.stringify(['Test series=2']))) && /2 reports across 1 series, highest 2; 1 for products in no series/.test(await r.p.textContent('[data-testid="compare-foot"]')) && await r.p.locator('[data-testid="compare-merged"]').count() === 0, await r.p.textContent('[data-testid="compare-foot"]'));
+  await r.p.click('[data-testid="compare-table-toggle"]');
+  chk('the same rows read as a table', await until(() => r.p.locator('[data-testid="compare-table"] tbody tr').count().then(n => n === 1)) && /Test series/.test(await r.p.textContent('[data-testid="compare-table"]')) && await r.p.locator('[data-testid="compare-chart"]').count() === 0 && await r.p.getAttribute('[data-testid="compare-table-toggle"]', 'aria-pressed') === 'true');
+  await r.p.click('[data-testid="compare-table-toggle"]'); await r.p.click('[data-compare-by="product"]');
+  await until(() => bars().then(b => b.length === 3));
+  await r.p.click('[data-compare-row="Test serum"] button');
+  chk('a product bar opens that product', await until(() => r.p.locator('[data-testid="reports-product"][data-product="T002"]').count().then(n => n === 1)));
+  await r.p.goBack();
+  chk('...and Back returns to the chart', await until(() => r.p.locator('[data-testid="compare-chart"] [data-compare-row]').count().then(n => n === 3)));
+
+  await r.p.click('[data-reports-tab="glossary"]');
+  await until(() => r.p.locator('[data-testid="reports-glossary"] [data-param]').count().then(n => n > 0));
+  const params = await r.p.locator('[data-param]').count();
+  chk('the glossary lists every parameter and opens on the first', params > 20 && new RegExp(`^${params} of ${params} parameters$`).test((await r.p.textContent('[data-testid="glossary-count"]')).trim()) && await r.p.getAttribute('[data-testid="glossary-detail"]', 'data-param-open') === 'SEB' && await r.p.locator('[data-testid="reports-compare"]').count() === 0, params);
+  await r.p.fill('[data-testid="glossary-search"]', 'tewl');
+  await until(() => r.p.locator('[data-param]').count().then(n => n === 1));
+  const tewl = await r.p.textContent('[data-testid="glossary-detail"]');
+  chk('search finds a parameter by its code: what it measures, the instrument, the unit and which way is better', /Transepidermal water loss/.test(tewl) && /What it measures/.test(tewl) && /Tewameter/.test(tewl) && /g\/h\/m²/.test(tewl) && /Lower is better/.test(await r.p.textContent('[data-testid="glossary-direction"]')), tewl);
+  await r.p.fill('[data-testid="glossary-search"]', 'hydration');
+  chk('...and by its meaning', await until(() => r.p.locator('[data-param="SCM"]').count().then(n => n === 1)) && await r.p.locator('[data-param="TEWL"]').count() === 0);
+  await r.p.fill('[data-testid="glossary-search"]', 'zzz');
+  chk('...and says so when no parameter matches', await until(() => r.p.locator('[data-testid="reports-glossary"]').filter({ hasText: 'No parameters match that search.' }).count().then(n => n === 1)) && await r.p.locator('[data-testid="glossary-detail"]').count() === 0);
+  await r.p.fill('[data-testid="glossary-search"]', '');
+  await r.p.click('[data-param="SPF"]');
+  chk('choosing a parameter opens it', await until(() => r.p.getAttribute('[data-testid="glossary-detail"]', 'data-param-open').then(c => c === 'SPF')) && /ISO 24444/.test(await r.p.textContent('[data-testid="glossary-detail"]')) && await r.p.getAttribute('[data-param="SPF"]', 'aria-pressed') === 'true');
+  chk('the glossary holds no row of any report', !/LAB\/\d|Instrument claim|Test cream/.test(await r.p.textContent('[data-testid="reports-glossary"]')));
+
+  await r.p.click('[data-reports-tab="benchmark"]');
+  await until(() => r.p.locator('[data-testid="reports-benchmark"] a').count().then(n => n === 2));
+  const bench = await r.p.locator('[data-testid="reports-benchmark"] a').evaluateAll(l => l.map(a => ({ id: a.dataset.benchmark, path: new URL(a.href).pathname, same: new URL(a.href).origin === location.origin, target: a.target, rel: a.rel, text: a.textContent })));
+  chk('the benchmark tab links the two benchmark pages, each in a new tab and labelled for who may receive it', bench[0].id === 'anon' && bench[0].path === '/facerinna-benchmark-anon/' && /no brand named/.test(bench[0].text) && bench[1].id === 'named' && bench[1].path === '/facerinna-efficacy-benchmark/' && /Healthcare professionals only/.test(bench[1].text) && bench.every(b => b.same && b.target === '_blank' && /noopener/.test(b.rel)), bench);
+  chk('...both pages are in the site, outside the address that was retired', fs.existsSync(ROOT + 'facerinna-benchmark-anon/index.html') && fs.existsSync(ROOT + 'facerinna-efficacy-benchmark/index.html') && bench.every(b => !/facerinna-test-reports-claims/.test(b.path)));
+  await r.p.evaluate(() => { localStorage.setItem('fx.portal.lang', 'ms'); }); await r.p.reload();
+  await until(() => r.p.locator('[data-reports-tab]').count().then(n => n === 4));
+  await r.p.click('[data-reports-tab="glossary"]'); await until(() => r.p.locator('[data-param]').count().then(n => n > 0));
+  await r.p.click('[data-param="TEWL"]');
+  const glosBm = await r.p.textContent('[data-testid="reports-glossary"]');
+  await r.p.click('[data-reports-tab="compare"]'); await until(() => r.p.locator('[data-compare-row]').count().then(n => n === 3));
+  const cmpBm = await r.p.textContent('[data-testid="reports-compare"]');
+  await r.p.click('[data-reports-tab="benchmark"]');
+  const benBm = await r.p.textContent('[data-testid="reports-benchmark"]');
+  chk('in Bahasa Malaysia the three parts speak Bahasa Malaysia', /Glosari parameter/.test(glosBm) && /Kehilangan air transepidermis/.test(glosBm) && /Lebih rendah lebih baik/.test(glosBm) && /Bandingkan bukti/.test(cmpBm) && /3 laporan merentas 3 produk, tertinggi 1/.test(cmpBm) && /Penanda aras pesaing/.test(benBm) && /tiada jenama dinamakan/.test(benBm) && !/[\u2014]/.test(glosBm + cmpBm + benBm), (glosBm + cmpBm + benBm).slice(0, 300));
+  await r.p.evaluate(() => { localStorage.removeItem('fx.portal.lang'); }); await r.p.reload();
+  await until(() => r.p.locator('[data-sku]').count().then(n => n === 4));
+  await r.p.setViewportSize({ width: 390, height: 844 });
+  const fits = [];
+  for (const t of ['compare', 'glossary', 'benchmark']) {
+    await r.p.click(`[data-reports-tab="${t}"]`); await until(() => r.p.locator(`[data-testid="reports-${t}"]`).count().then(n => n === 1)); await sleep(200);
+    if (t === 'compare') await until(() => r.p.locator('[data-compare-row]').count().then(n => n === 3));
+    fits.push(await r.p.evaluate(t => ({ t, over: document.documentElement.scrollWidth - innerWidth, out: [...document.querySelectorAll(`[data-testid="reports-${t}"] *`)].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length, tap: Math.min(...[...document.querySelectorAll('[data-reports-tab], [data-compare-by], [data-param], [data-benchmark]')].map(e => e.getBoundingClientRect().height)) }), t));
+  }
+  chk('on a phone the chart, the glossary and the benchmark links fit the screen', fits.every(f => f.over <= 0 && f.out === 0 && f.tap >= 36), fits);
+  await r.p.setViewportSize({ width: 1280, height: 900 });
+  await r.p.click('[data-reports-tab="products"]'); await until(() => r.p.locator('[data-sku]').count().then(n => n === 4));
 
   await r.p.click('[data-sku="T001"]');
   await until(() => r.p.locator('[data-testid="reports-product"]').count().then(n => n > 0));
@@ -1088,6 +1161,8 @@ console.log('\nthe test reports, read inside the portal');
 
   /* nothing confidential is in the build: the rows above came from the script, and the portal's files hold none */
   const built = fs.readdirSync(ROOT + 'portal/assets').filter(f => /\.(js|css)$/.test(f)).map(f => fs.readFileSync(ROOT + 'portal/assets/' + f, 'utf8')).join('\n') + fs.readFileSync(ROOT + 'portal/index.html', 'utf8');
+  const entry = (fs.readFileSync(ROOT + 'portal/index.html', 'utf8').match(/assets\/(index-[\w-]+\.js)/) || [])[1];
+  chk('the glossary and the chart are a part of their own, not in the script every portal page loads', !!entry && !/Sebumeter|reports-compare/.test(fs.readFileSync(ROOT + 'portal/assets/' + entry, 'utf8')) && /Sebumeter/.test(built) && /reports-compare/.test(built), entry);
   chk('the portal build holds no workbook address, no report row and no link to the old page', !/docs\.google\.com\/spreadsheets\/d\/[\w-]{20,}/.test(built) && !/drive\.google\.com\/(file|thumbnail)/.test(built) && !/facerinna-test-reports-claims/.test(built) && !/SNAP_(REPORTS|SERIES|SKUS|THUMBS)/.test(built));
 
   asRole = 'public'; vaultAsked.length = 0;

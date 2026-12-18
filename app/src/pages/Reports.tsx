@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, FlaskConical, Lock, Package, Search } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, FileText, FlaskConical, Lock, Package, Search } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
@@ -14,6 +14,14 @@ import { Empty, Note, Page, Spinner } from '../components/ui';
 
    Neither the rows nor any workbook is in the portal's build. The rows are held in this tab's memory only, for
    the person they were read for, and are read again after an admin changes one. */
+
+/* the comparison chart and the glossary are fetched only when one of them is opened */
+const Compare = lazy(() => import('./ReportsExtras').then(m => ({ default: m.Compare })));
+const Glossary = lazy(() => import('./ReportsExtras').then(m => ({ default: m.Glossary })));
+/* The two benchmark pages are plain pages of the site, beside the portal. They are not under the retired reports
+   address, so they open as they always have; the way to them is shown only to someone who may read the reports. */
+const SITE = new URL('../', location.origin + location.pathname).href;
+type Tab = 'products' | 'compare' | 'glossary' | 'benchmark';
 
 type State = 'asking' | 'open' | 'noaccess' | 'old' | 'down';
 let kept: { uid: string; view: VaultView } | null = null;
@@ -65,7 +73,8 @@ export default function Reports() {
 function Viewer({ view, ms }: { view: VaultView; ms: boolean }) {
   const tt = (en: string, my: string) => (ms ? my : en);
   const [sp, setSp] = useSearchParams();
-  const [q, setQ] = useState(''); const [series, setSeries] = useState(''); const [lab, setLab] = useState('');
+  const [q, setQ] = useState(''); const [series, setSeries] = useState(''); const [lab, setLab] = useState(''); const [tab, setTab] = useState<Tab>('products');
+  const tabs: [Tab, string][] = [['products', tt('Products', 'Produk')], ['compare', tt('Compare', 'Banding')], ['glossary', tt('Glossary', 'Glosari')], ['benchmark', tt('Benchmark', 'Penanda aras')]];
   const picked = sp.get('p') || ''; const item = picked ? view.items.find(x => x.key === picked) ?? null : null;
   const pick = (key: string) => { setSp(key ? { p: key } : {}); window.scrollTo({ top: 0 }); };
   const needle = q.trim().toLowerCase();
@@ -85,6 +94,14 @@ function Viewer({ view, ms }: { view: VaultView; ms: boolean }) {
         <Detail item={item} series={ser(item.series)} siblings={view.items.filter(x => item.series && x.series === item.series)} onPick={pick} ms={ms} />
       ) : (<>
         {picked && <Note tone="warn">{tt('That product is no longer in the reports.', 'Produk itu tiada lagi dalam laporan.')}</Note>}
+        <div className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0" role="group" aria-label={tt('Parts of the reports', 'Bahagian laporan')} data-testid="reports-tabs">
+          {tabs.map(([k, label]) => <button key={k} type="button" aria-pressed={tab === k} data-reports-tab={k} onClick={() => setTab(k)}
+            className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === k ? 'border-brand-deep text-brand-deep' : 'border-transparent text-ink-soft hover:text-brand-deep'}`}>{label}</button>)}
+        </div>
+        {tab === 'compare' && <Suspense fallback={<Spinner />}><Compare view={view} ms={ms} onPick={pick} /></Suspense>}
+        {tab === 'glossary' && <Suspense fallback={<Spinner />}><Glossary ms={ms} /></Suspense>}
+        {tab === 'benchmark' && <Benchmark ms={ms} />}
+        {tab === 'products' && <>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 basis-56">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden />
@@ -123,8 +140,37 @@ function Viewer({ view, ms }: { view: VaultView; ms: boolean }) {
           <h2 className="font-display text-lg font-semibold text-ink">{tt(`Reports that match (${hits.length})`, `Laporan yang sepadan (${hits.length})`)}</h2>
           {hits.map(({ it, r }) => <ReportCard key={`${it.key}-${r.no}`} r={r} ms={ms} of={<button type="button" className="font-semibold text-brand-deep hover:underline" onClick={() => pick(it.key)}>{it.name}</button>} />)}
         </section>}
+        </>}
       </>)}
     </div>
+  );
+}
+
+/** The way to the two benchmark pages: the same figures set beside what other brands publish. */
+function Benchmark({ ms }: { ms: boolean }) {
+  const tt = (en: string, my: string) => (ms ? my : en);
+  const cards = [
+    { id: 'anon', href: `${SITE}facerinna-benchmark-anon/`, tone: 'border-emerald-200 bg-emerald-50 text-emerald-800', badge: tt('Shareable: no brand named', 'Boleh dikongsi: tiada jenama dinamakan'), name: tt('Anonymised benchmark', 'Penanda aras tanpa nama jenama') },
+    { id: 'named', href: `${SITE}facerinna-efficacy-benchmark/`, tone: 'border-rose-200 bg-rose-50 text-rose-800', badge: tt('Healthcare professionals only: brands named', 'Untuk profesional kesihatan sahaja: jenama dinamakan'), name: tt('Named benchmark', 'Penanda aras dengan nama jenama') },
+  ];
+  return (
+    <section className="grid gap-4" data-testid="reports-benchmark">
+      <div>
+        <h2 className="font-display text-lg font-semibold text-ink">{tt('Competitor benchmark', 'Penanda aras pesaing')}</h2>
+        <p className="text-sm text-ink-soft">{tt('The instrument figures from these reports, set beside what other brands publish, every bar with its source. Two copies of the same page: choose by who will receive it. Each opens in a new tab.',
+          'Angka instrumen daripada laporan ini, diletakkan di sisi apa yang diterbitkan oleh jenama lain, setiap bar dengan sumbernya. Dua salinan halaman yang sama: pilih mengikut siapa penerimanya. Setiap satu dibuka dalam tab baharu.')}</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2">
+        {cards.map(c => <a key={c.id} href={c.href} target="_blank" rel="noopener" data-benchmark={c.id}
+          className="card group flex flex-col gap-3 p-5 no-underline transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-deep motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+          <span className="flex items-start justify-between gap-3">
+            <span className={`inline-flex min-w-0 rounded-full border px-3 py-1 text-xs font-semibold ${c.tone}`}>{c.badge}</span>
+            <ArrowUpRight className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
+          </span>
+          <span className="break-words font-display text-lg font-semibold text-ink">{c.name}</span>
+        </a>)}
+      </div>
+    </section>
   );
 }
 
