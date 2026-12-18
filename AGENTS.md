@@ -45,6 +45,16 @@ the `.html`, shared behaviour in small `fx-*.js` files that the pages include.
 - `tools/*.test.mjs` — 50 Playwright checks
 - `tools/qr-test.py` — decodes every embedded QR with zbar AND OpenCV
 
+**The test reports and claims are read only inside the portal** (`app/src/pages/Reports.tsx`, rows from the
+reports script at run time, never in a build). The folder `facerinna-test-reports-claims/` is still synced
+here from another repository and is never edited here, but it is not what is published: the Pages workflow
+runs `tools/reports-moved.mjs`, which replaces every page under it, in the published tree, with a small page
+that sends the visitor to `/portal/#/reports`. Do not link to the old address and do not put it back in
+`sw.js`; `tools/reports-moved.test.mjs` checks both. The page's comparison chart counts the rows the script
+answers; its parameter glossary (`app/src/lib/reportGlossary.ts`) is general reference, never a result; both
+load only when opened. The two benchmark pages (`facerinna-efficacy-benchmark/`, `facerinna-benchmark-anon/`)
+are separate synced folders that are not retired: the reports page links to them, nothing else in the portal does.
+
 ## Rules that are not negotiable
 
 1. **Nothing goes live before the admin turns it on.** A new game ships with an
