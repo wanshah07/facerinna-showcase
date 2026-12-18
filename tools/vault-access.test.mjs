@@ -257,9 +257,13 @@ check('to the right person',    links()[0].to === 'lim@clinic.my');
 check('the approval mail carries no key -- nothing to land in the wrong browser',
       !/#vault=/.test(links()[0].htmlBody) &&
       !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(links()[0].htmlBody));
-check('it tells them to sign in at the vault with their email and a code',
-      links()[0].htmlBody.includes('https://my.facerinna.com/facerinna-test-reports-claims/') &&
-      /six-digit code/.test(links()[0].htmlBody) && links()[0].htmlBody.includes('lim@clinic.my'));
+/* The reports are read inside the portal now: the mail used to point at the standalone page and its emailed
+   code, which is retired. */
+check('it tells them to sign in to the portal with their email, where an admin switches the reports on',
+      links()[0].htmlBody.includes('https://my.facerinna.com/portal/#/reports') &&
+      /FACERINNA admin then switches the reports on/.test(links()[0].htmlBody) && links()[0].htmlBody.includes('lim@clinic.my'));
+check('...and no longer at the old page or with a code',
+      !/facerinna-test-reports-claims/.test(links()[0].htmlBody) && !/six-digit code|Sign in with a code/.test(links()[0].htmlBody));
 check('no token is minted at approval; a device mints it by signing in',
       String(REQ.rows[1][5] || '') === '');
 check('running it again sends nothing more', (m.sendApprovals(), links().length === 1));
@@ -342,6 +346,8 @@ check('and their address',        /nurul@hosp\.my/.test(notice.htmlBody));
 check('and their organisation',   /Hosp KL/.test(notice.htmlBody));
 check('it links to the workbook', notice.htmlBody.includes('docs.google.com/spreadsheets/d/'));
 check('it carries no token',      !/#vault=/.test(notice.htmlBody));
+check('it tells the admin that the reports open from the portal, by the tick under Members',
+      /Approving here does not open the reports by itself/.test(notice.htmlBody) && /May open Test reports and claims/.test(notice.htmlBody));
 check('asking again does not notify again',
       (call({action:'request',name:'Nurul A',email:'nurul@hosp.my',consent:true}),
        notices().length === nBefore + 1));
@@ -441,6 +447,7 @@ console.log('\npressing the button on that page');
 const before3 = links().length;
 const said = m.decideFromPage(K, 'approve');
 check('it says they were told',  /siti@derm\.my has been emailed how to sign in/.test(said));
+check('...and what the admin does next in the portal', /Members in the portal/.test(said));
 check('the row is approved',      REQ.rows.find(x=>x[2]==='siti@derm.my')[4] === 'approved');
 check('and one mail went out',    links().length === before3 + 1);
 check('to the person, not to you', links()[links().length-1].to === 'siti@derm.my');

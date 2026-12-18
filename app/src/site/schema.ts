@@ -156,6 +156,12 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
+    key: 'testimonials', label: 'What people say', ms: 'Apa kata orang ramai', anchor: 'testimonials', hideable: true,
+    about: 'Testimonials that members wrote in the portal and that were approved under Admin, Review testimonials, with the average of their star ratings. It is off until you switch this section on, and it shows nothing while no testimonial is approved.',
+    aboutMs: 'Testimoni yang ditulis oleh ahli dalam portal dan diluluskan di bawah Admin, Semak testimoni, bersama purata penilaian bintang mereka. Ia dimatikan sehingga anda menghidupkan bahagian ini, dan tidak memaparkan apa-apa selagi tiada testimoni yang diluluskan.',
+    fields: [T('eyebrow', 'Small heading', 60, 'Tajuk kecil'), T('title', 'Heading', 80, 'Tajuk'), P('intro', 'Line under the heading', 240, 'Baris di bawah tajuk')],
+  },
+  {
     key: 'subscribe', label: 'Subscribe (in the footer)', ms: 'Langgan (di kaki halaman)', anchor: 'subscribe', hideable: true,
     about: 'The newsletter box in the footer of the page, above the legal line, where visitors leave their e-mail for news. It is off until you switch this section on. The addresses are listed under Admin, Subscribers.',
     aboutMs: 'Kotak surat berita di kaki halaman, di atas baris undang-undang, tempat pelawat meninggalkan e-mel untuk menerima berita. Ia dimatikan sehingga anda menghidupkan bahagian ini. Alamat-alamat itu disenaraikan di bawah Admin, Pelanggan berita.',

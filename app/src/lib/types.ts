@@ -35,11 +35,18 @@ export interface Enrolment {
   consent_publish: boolean; signature_name: string; consent_version: string; consent_lang: string; consent_notice: string;
   consented_at: string; status: EnrolStatus; staff_note: string; withdrawn_at: string | null; withdrawn_reason: string | null;
   stop_intent_at: string | null; stop_intent_note: string; started_on: string | null;
+  /* the two optional consents (0034): null time means never asked */
+  consent_testimonial?: boolean; consent_testimonial_named?: boolean; consent_testimonial_version?: string | null; consent_testimonial_at?: string | null;
+  consent_media?: boolean; consent_media_version?: string | null; consent_media_at?: string | null;
+  products?: string[]; products_locked?: boolean;
 }
 export interface MyTicket {
   id: string; ticket: string; study_id: string; study_title: string; study_code: string; status: EnrolStatus;
   consented_at: string; consent_version: string; consent_publish: boolean; withdrawn_at: string | null;
   visits: number[]; instruments: string[]; started_on: string | null; stop_intent_at: string | null;
+  consent_testimonial?: boolean; consent_testimonial_named?: boolean; consent_testimonial_version?: string | null; consent_testimonial_at?: string | null;
+  consent_media?: boolean; consent_media_version?: string | null; consent_media_at?: string | null;
+  products?: string[]; products_locked?: boolean; study_products?: string | null;
 }
 export const STATES = ['Johor', 'Kedah', 'Kelantan', 'Kuala Lumpur', 'Labuan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Perak', 'Perlis',
   'Pulau Pinang', 'Putrajaya', 'Sabah', 'Sarawak', 'Selangor', 'Terengganu'];

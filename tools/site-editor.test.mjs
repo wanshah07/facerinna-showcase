@@ -62,7 +62,7 @@ function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = 
 /* the product list and what the registry answers, for the Products page */
 let prodItems = null, myraRows = null;
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-14';
+let dailyOn = false, pingVersion = '2026-12-18';
 function syncAnswer(q) { if (q.action === 'sync.enable') dailyOn = true; if (q.action === 'sync.off') dailyOn = false;
   return { ok: true, on: dailyOn, hour: 3, last: dailyOn ? { at: '2026-12-14T03:00:00Z', ok: true, total: 52, added: 0, changed: 2, removed: 0 } : null }; }
 function vaultEdit(q) {
@@ -77,8 +77,12 @@ function vaultEdit(q) {
 }
 let notJoined = false;
 let notes = [];
+let testi = [];   // testimonials: rows of fx_testimonials
 let askedFor = false;
 let marks = [], stopAt = null;
+/* the study experience: the two optional consents, the products a participant tests, their photographs */
+let consentOn = false, studyNames = 'Test cream', myExtra = {}, staffExtra = {}, ups = [];
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
@@ -137,6 +141,18 @@ async function db(route) {
     if (m === 'PATCH') { dash = JSON.parse(req.postData() || '{}').value; writes.push(['dash']); return send([]); }
     return send(one ? { value: dash } : [{ value: dash }]);
   }
+  if (consentOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('consent.testimonial')) return send([{ key: 'consent.testimonial_version', value: 'tv1' }, { key: 'consent.testimonial_en', value: 'Testimonial wording. Voluntary.' }, { key: 'consent.testimonial_ms', value: 'Teks testimoni. Sukarela.' },
+    { key: 'consent.media_version', value: 'mv1' }, { key: 'consent.media_en', value: 'Social media wording. Voluntary.' }, { key: 'consent.media_ms', value: 'Teks media sosial. Sukarela.' }]);
+  if (p === '/rest/v1/rpc/fx_set_consent') { const b = JSON.parse(req.postData() || '{}'); writes.push(['consent', b]); const k = 'consent_' + b.p_kind; myExtra = { ...myExtra, [k]: b.p_on, [k + '_at']: '2026-12-12T00:00:00Z', [k + '_version']: b.p_kind === 'media' ? 'mv1' : 'tv1', ...(b.p_kind === 'testimonial' ? { consent_testimonial_named: b.p_named } : {}) }; return send(true); }
+  if (p === '/rest/v1/rpc/fx_set_products') { const b = JSON.parse(req.postData() || '{}'); writes.push(['my-products', b]); myExtra = { ...myExtra, products: b.p_products }; return send(true); }
+  if (p === '/rest/v1/fx_uploads') {
+    if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); ups.unshift({ id: 'up' + (ups.length + 1), drive_id: null, created_at: '2026-12-12T00:00:00Z', ...b }); writes.push(['upload', b]); return send([], 201); }
+    if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); ups = ups.filter(x => x.id !== id); writes.push(['upload-del', id]); return send([]); }
+    return send(ups);
+  }
+  if (p.startsWith('/storage/v1/object/sign/fx-case')) { if (m === 'GET') return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: PNG1 });
+    return send((JSON.parse(req.postData() || '{}').paths || []).map(x => ({ path: x, signedURL: '/object/sign/fx-case/' + x + '?token=t', error: null }))); }
+  if (p.startsWith('/storage/v1/object/fx-case/')) { if (m === 'POST') writes.push(['file', p.split('/fx-case/')[1], req.headers()['content-type'] || '', (req.postDataBuffer() || Buffer.alloc(0)).length]); else writes.push(['file-del']); return send({ Key: p, Id: 'x' }); }
   if (joinOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('pdpa.notice')) return send([{ key: 'pdpa.version', value: 'v1' },
     { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }]);
   if (joinOn && p === '/rest/v1/rpc/fx_study_cards') return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', granted: true, asked: false }, { id: 'st2', code: 'FXB', title: 'Sunscreen wear study', summary: 'Two weeks.', granted: false, asked: askedFor }]);
@@ -146,10 +162,18 @@ async function db(route) {
   if (p === '/rest/v1/fx_studies') { if (m === 'PATCH') { writes.push(['study', JSON.parse(req.postData() || '{}')]); return send([]); } return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', details: '', status: 'open', created_at: '2026-01-01T00:00:00Z',
     objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]); }
   if (p === '/rest/v1/fx_study_access') { if (m === 'POST') { writes.push(['invite', JSON.parse(req.postData() || '[]')]); return send([], 201); } return send([]); }
-  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z', objective: 'To see whether dryness falls.', duration: '28 days', methodology: '', ethics: 'Not applicable: in-use test.', sponsors: 'FACERINNA with Clinic A', assessors: '', products: 'Test cream', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z', objective: 'To see whether dryness falls.', duration: '28 days', methodology: '', ethics: 'Not applicable: in-use test.', sponsors: 'FACERINNA with Clinic A', assessors: '', products: studyNames, visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]);
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
+  if (p === '/rest/v1/rpc/fx_testimonials_public') { const ok = testi.filter(x => x.status === 'approved'); return send({ count: ok.length, average: ok.length ? Math.round(ok.reduce((n, x) => n + x.rating, 0) / ok.length * 10) / 10 : null, items: ok.map(x => ({ rating: x.rating, body: x.body, name: x.display_name, product: x.product, month: x.created_at.slice(0, 7) })) }); }
+  if (p === '/rest/v1/fx_testimonials') {
+    const id = (u.searchParams.get('id') || '').replace('eq.', '');
+    if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); testi.unshift({ id: 't' + (testi.length + 1), user_id: UID, status: 'pending', mod_note: '', decided_at: null, display_name: b.show_as === 'anon' ? '' : b.show_as === 'full' ? 'Test Editor' : 'Test E.', created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z', ...b }); writes.push(['testi-add', b]); return send([], 201); }
+    if (m === 'PATCH') { const b = JSON.parse(req.postData() || '{}'); Object.assign(testi.find(x => x.id === id) || {}, b); writes.push(['testi-change', id, b]); return send([]); }
+    if (m === 'DELETE') { testi = testi.filter(x => x.id !== id); writes.push(['testi-remove', id]); return send([]); }
+    return send(u.searchParams.get('user_id') ? testi.filter(x => x.user_id === UID) : testi);
+  }
   if (p === '/rest/v1/fx_feedback') {
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); notes.unshift({ id: 'n' + (notes.length + 1), body: b.body, created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z' }); writes.push(['fb-add', b]); return send([], 201); }
     if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); const n = notes.find(x => x.id === id); if (n) n.body = JSON.parse(req.postData() || '{}').body; writes.push(['fb-change', id]); return send([]); }
@@ -157,7 +181,7 @@ async function db(route) {
     return send(notes);
   }
   if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send(notJoined ? [] : [{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1',
-    visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt }]);
+    visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt, study_products: studyNames, ...myExtra }]);
   if (p === '/rest/v1/rpc/fx_my_forms_due') return send(formsDue);
   if (p === '/rest/v1/rpc/fx_due_reminders') return send(dueList);
   if (p === '/rest/v1/rpc/fx_stop_intent') { const b = JSON.parse(req.postData() || '{}'); stopAt = b.p_on ? '2026-12-11T00:00:00Z' : null; writes.push(['stop', b]); return send(true); }
@@ -165,9 +189,10 @@ async function db(route) {
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); marks = marks.filter(x => !(x.visit === b.visit && x.instrument === b.instrument && x.rater === b.rater)); marks.push({ id: 'a' + (marks.length + 1), updated_at: '2026-12-11T00:00:00Z', ...b }); writes.push(['assess', b]); return send([], 201); }
     return send(marks);
   }
+  if (p === '/rest/v1/fx_enrolments' && m === 'PATCH') { writes.push(['enrolment-save', JSON.parse(req.postData() || '{}')]); return send([]); }
   if (p === '/rest/v1/fx_enrolments' && m === 'GET') return send([{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', user_id: 'u9', full_name: 'Test Patient', email: 'patient@test.invalid', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
     skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
-    consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01' }]);
+    consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01', ...staffExtra }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content' && m === 'PATCH' && u.searchParams.get('key') === 'eq.people.tabs') { writes.push(['people-tabs', JSON.parse(req.postData() || '{}').value]); return send([]); }
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
@@ -203,6 +228,9 @@ async function db(route) {
 const b = await chromium.launch();
 async function open(url, { signedIn = false, init } = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  /* The stub's dates are fixed (a study started 1 Dec 2026, a visit due on the 15th...), so every page's clock starts
+     at 10 Dec 2026 and runs on from there: the suite gives the same answers whatever day it is run. */
+  await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
   if (signedIn) await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   if (init) await c.addInitScript(init);
   const errs = [];
@@ -211,7 +239,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, ...vaultRows, thumbs: [] } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, thumbs: [], ...vaultRows } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -225,7 +253,7 @@ const dialogs = []; p.on('dialog', d => { dialogs.push(d.message()); d.accept();
 await until(() => p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
 if (process.env.DEBUG) { console.log(p.url(), (await p.textContent('body')).slice(0, 400), errs); }
 const keys = await p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'subscribe', 'footer', 'extra']), keys);
+chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra']), keys);
 chk('the sidebar has the Main page link', await p.locator('a[href="#/admin/site"]').count() > 0);
 await p.click('[data-key="hero"]');
 chk('hero: the moving line starts as the page has it', await p.inputValue('[data-field="marquee"]') === 'WELCOME TO FACERINNA BOOTH');
@@ -820,10 +848,9 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   await until(() => t.p.locator('[data-form="itch_nrs"] [data-result]').count().then(n => n > 0));
   chk('...and shows with its published band', /7/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')) && /Severe/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')));
   chk('photographs can be filed under a visit', await t.p.locator('[data-testid="upload-visit"] option').count() === 4);
-  t.p.once('dialog', d => d.accept('Too busy'));
-  await t.p.click('[data-testid="stop-ask"]'); await until(() => writes.some(w => w[0] === 'stop'));
+  await t.p.click('[data-testid="stop-ask"]'); await t.p.click('[data-testid="stop-form"] label[data-value="time"]'); await t.p.click('[data-testid="stop-send"]'); await until(() => writes.some(w => w[0] === 'stop'));
   const st = (writes.find(w => w[0] === 'stop') || [])[1];
-  chk('"I am thinking of stopping" tells the team, with the reason, without withdrawing', st && st.p_on === true && st.p_note === 'Too busy' && st.p_enrolment === 'en1', st);
+  chk('"I am thinking of stopping" tells the team, with a reason picked from ready answers, without withdrawing', st && st.p_on === true && st.p_note === 'No time for it' && st.p_enrolment === 'en1', st);
   await until(() => t.p.locator('[data-testid="stop-said"]').count().then(n => n > 0));
   chk('...and the team is mailed through the booth script', await until(() => boothAsked.includes('study.stop')), boothAsked);
   chk('...and can be taken back', await t.p.locator('[data-testid="stop-said"] button').count() === 1);
@@ -1006,41 +1033,180 @@ console.log('\nsegments, team, search, and what staff see');
   await st.c.close(); asRole = 'admin';
 }
 
-console.log('\nthe test reports page, opened from the portal');
+console.log('\nthe test reports, read inside the portal');
 {
+  /* the stand-in workbook: two products in a series, one with no report, and a report whose product is not in the SKUs tab */
+  vaultRows = { reports: [
+      { no: 1, code: 'T001', sku: 'Test cream', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: '1. Adults: 30\n2. Site: face', param: '1. Hydration\n2. Elasticity', claimsInstrument: '1. Instrument claim A\n2. Instrument claim B', claimsPanel: 'Panel claim', claimsOther: '', genericClaims: 'Generic claim of the report', disclaimer: 'Report disclaimer' },
+      { no: 2, code: 'T002', sku: 'Test serum', reportNo: 'LAB/2', lab: 'Other lab', date: '2 May 2026', subject: 's', param: 'Sebum', claimsInstrument: '', claimsPanel: '', claimsOther: 'Other claim', genericClaims: '', disclaimer: '' },
+      { no: 3, code: 'NA', sku: 'Loose gel', reportNo: 'LAB/3', lab: 'Test lab.', date: '3 May 2026', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }],
+    series: [{ no: 1, series: 'Test series', skus: 'Test cream; Test serum', genericClaims: '1. Series claim one\n2. Series claim two', disclaimer: 'Series disclaimer' }],
+    skus: [{ no: 1, code: 'T001', sku: 'Test cream', series: 'Test series', aliases: 'Cream X', reportCount: 1 }, { no: 2, code: 'T002', sku: 'Test serum', series: 'Test series', aliases: '', reportCount: 1 }, { no: 3, code: 'T003', sku: 'Test toner', series: 'Second series', aliases: '', reportCount: 0 }],
+    thumbs: [{ name: 'Test cream', code: 'T001', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w800', reportUrl: '', claimsUrl: '' }, { name: 'Test serum', code: 'T002', img: 'javascript:void(0)', reportUrl: '', claimsUrl: '' }] };
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   const r = await open('/portal/#/reports', { signedIn: true });
-  await until(() => r.p.locator('[data-testid="reports-open"] iframe').count().then(n => n > 0));
-  chk('staff and admins get the reports inside the portal, with no code to type', await r.p.locator('[data-testid="reports-open"] iframe').count() === 1 && /facerinna-test-reports-claims\/$/.test(await r.p.getAttribute('[data-testid="reports-open"] iframe', 'src')));
-  chk('...the reports script was asked with the portal sign-in, and the reports page then reads its rows with that session', vaultAsked.some(q => q.action === 'portal' && q.sb === SESSION.access_token) && await until(() => vaultAsked.some(q => q.action === 'data' && q.token === 'pv-11111111-1111-4111-8111-111111111111')), vaultAsked.map(q => q.action));
+  await r.c.route('https://drive.google.com/thumbnail**', q => q.fulfill({ contentType: 'image/png', body: PNG }));
+  await until(() => r.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
+  chk('staff and admins read the reports in the portal itself: no frame, no other page, no code to type', await r.p.locator('[data-testid="reports-open"]').count() === 1 && await r.p.locator('iframe').count() === 0 && !/facerinna-test-reports-claims/.test(await r.p.content()));
+  chk('...the reports script was asked with the portal sign-in, then for the rows with that session', vaultAsked.some(q => q.action === 'portal' && q.sb === SESSION.access_token) && vaultAsked.some(q => q.action === 'data' && q.token === 'pv-11111111-1111-4111-8111-111111111111'), vaultAsked.map(q => q.action));
   chk('...and it is on the menu', await r.p.locator('a[href="#/reports"]').count() >= 1);
-  const fit = await r.p.evaluate(() => { const f = document.querySelector('[data-testid="reports-open"] iframe').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(); return { l: Math.round(f.left - m.left), r: Math.round(m.right - f.right), b: Math.round(innerHeight - f.bottom), page: document.documentElement.scrollHeight - innerHeight }; });
-  chk('the reports fill the content area edge to edge, down to the bottom, with no second page scroll', fit.l === 0 && fit.r === 0 && Math.abs(fit.b) <= 1 && fit.page <= 1, fit);
-  await r.p.evaluate(() => { document.querySelector('[data-testid="reports-open"] iframe').dataset.kept = 'yes'; location.hash = '#/account'; });
+  chk('it says the reports are confidential, for your own use', /Confidential: for your own use/.test(await r.p.textContent('[data-testid="reports-confidential"]')));
+  chk('admins keep their way in to add, edit or remove reports', await r.p.locator('[data-testid="reports-edit-link"][href="#/reports/edit"]').count() === 1);
+  const skus = await r.p.locator('[data-sku]').evaluateAll(l => l.map(e => e.dataset.sku));
+  chk('every product is there, and a report whose product is not in the SKUs tab is not lost', JSON.stringify(skus) === JSON.stringify(['T001', 'T002', 'T003', 'Loose gel']), skus);
+  chk('a product with no report says so, and none is made up', /No report yet/.test(await r.p.textContent('[data-sku="T003"]')) && /1 report$/.test((await r.p.textContent('[data-sku="T001"]')).trim()));
+  await r.p.reload(); await until(() => r.p.locator('[data-sku="T001"] img').count().then(n => n > 0));
+  chk('the pack shot the script names is shown, and an address that is not https is never used', await until(() => r.p.locator('[data-sku="T001"] img').evaluate(i => i.naturalWidth > 0 && /thumbnail\?id=test-shot/.test(i.src) && i.referrerPolicy === 'no-referrer')) && await r.p.locator('[data-sku="T002"] img').count() === 0);
+  chk('reading again in the same tab uses the session it already has', vaultAsked.filter(q => q.action === 'portal').length === 1 && vaultAsked.filter(q => q.action === 'data').length === 2, vaultAsked.map(q => q.action));
+
+  await r.p.click('[data-series="Test series"]');
+  chk('browse by series: only its products, with the series generic claims and disclaimer', await r.p.locator('[data-sku]').count() === 2 && await r.p.locator('[data-testid="series-claims"] li').count() === 2 && /Series claim two/.test(await r.p.textContent('[data-testid="series-claims"]')) && /Series disclaimer/.test(await r.p.textContent('[data-testid="series-claims"]')));
+  await r.p.click('[data-series=""]');
+  await r.p.fill('[data-testid="reports-search"]', 'lab/2');
+  chk('search finds a report by its number and shows it with its product', await until(() => r.p.locator('[data-sku]').count().then(n => n === 1)) && await r.p.locator('[data-testid="reports-hits"] [data-report="LAB/2"]').count() === 1 && /Test serum/.test(await r.p.textContent('[data-testid="reports-hits"]')));
+  await r.p.fill('[data-testid="reports-search"]', 'instrument claim b');
+  chk('...and by the words of a claim', await until(() => r.p.locator('[data-sku]').evaluateAll(l => l.length === 1 && l[0].dataset.sku === 'T001')));
+  await r.p.fill('[data-testid="reports-search"]', 'zzz');
+  chk('...and says so when nothing matches', await until(() => r.p.locator('[data-testid="reports-open"]').filter({ hasText: 'Nothing matches.' }).count().then(n => n === 1)));
+  await r.p.fill('[data-testid="reports-search"]', '');
+  await r.p.selectOption('[data-testid="reports-lab"]', 'Other lab');
+  chk('browse by laboratory', await until(() => r.p.locator('[data-sku]').evaluateAll(l => l.length === 1 && l[0].dataset.sku === 'T002')));
+  await r.p.selectOption('[data-testid="reports-lab"]', '');
+
+  /* the comparison chart, the parameter glossary and the benchmark links: the three parts of the earlier page, each its own tab */
+  const mainJs = () => r.p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /\/portal\/assets\/.*\.js/.test(n)).length);
+  const jsBefore = await mainJs();
+  chk('the reports open on the products, with Compare, Glossary and Benchmark one tap away', JSON.stringify(await r.p.locator('[data-reports-tab]').evaluateAll(l => l.map(e => e.dataset.reportsTab + ':' + e.getAttribute('aria-pressed')))) === JSON.stringify(['products:true', 'compare:false', 'glossary:false', 'benchmark:false']) && await r.p.locator('[data-testid="reports-compare"], [data-testid="reports-glossary"], [data-testid="reports-benchmark"]').count() === 0);
+  await r.p.click('[data-reports-tab="compare"]');
+  await until(() => r.p.locator('[data-testid="compare-chart"] [data-compare-row]').count().then(n => n > 0));
+  chk('...the chart and the glossary are fetched only when one is opened', await mainJs() > jsBefore, { before: jsBefore, after: await mainJs() });
+  const bars = () => r.p.locator('[data-compare-row]').evaluateAll(l => l.map(e => e.dataset.compareRow + '=' + e.dataset.value));
+  chk('compare by product: one bar per product that has a report, counted from the rows the script gave', JSON.stringify(await bars()) === JSON.stringify(['Loose gel=1', 'Test cream=1', 'Test serum=1']) && /^3 reports across 3 products, highest 1$/.test((await r.p.textContent('[data-testid="compare-foot"]')).trim()) && await r.p.locator('[data-sku]').count() === 0, await bars());
+  await r.p.selectOption('[data-testid="compare-series"]', 'Test series');
+  chk('...narrowed to one series', await until(() => bars().then(b => JSON.stringify(b) === JSON.stringify(['Test cream=1', 'Test serum=1']))) && /^2 reports across 2 products, highest 1$/.test((await r.p.textContent('[data-testid="compare-foot"]')).trim()));
+  await r.p.selectOption('[data-testid="compare-series"]', '');
+  await r.p.click('[data-compare-by="lab"]');
+  await until(() => bars().then(b => b.length === 2));
+  const widths = await r.p.locator('[data-compare-row] [data-bar]').evaluateAll(l => l.map(e => Math.round(100 * e.getBoundingClientRect().width / e.parentElement.getBoundingClientRect().width)));
+  chk('compare by laboratory: a laboratory spelled two ways is one bar, and the page says it joined them', JSON.stringify(await bars()) === JSON.stringify(['Test lab=2', 'Other lab=1']) && /Test lab \/ Test lab\./.test(await r.p.textContent('[data-testid="compare-merged"]')) && await r.p.locator('[data-testid="compare-series"]').count() === 0, await bars());
+  chk('...each bar as long as its count, the longest filling the row', widths[0] >= 99 && Math.abs(widths[1] - 50) <= 2, widths);
+  await r.p.click('[data-compare-by="series"]');
+  chk('compare by series: reports of products in no series are named, not dropped silently', await until(() => bars().then(b => JSON.stringify(b) === JSON.stringify(['Test series=2']))) && /2 reports across 1 series, highest 2; 1 for products in no series/.test(await r.p.textContent('[data-testid="compare-foot"]')) && await r.p.locator('[data-testid="compare-merged"]').count() === 0, await r.p.textContent('[data-testid="compare-foot"]'));
+  await r.p.click('[data-testid="compare-table-toggle"]');
+  chk('the same rows read as a table', await until(() => r.p.locator('[data-testid="compare-table"] tbody tr').count().then(n => n === 1)) && /Test series/.test(await r.p.textContent('[data-testid="compare-table"]')) && await r.p.locator('[data-testid="compare-chart"]').count() === 0 && await r.p.getAttribute('[data-testid="compare-table-toggle"]', 'aria-pressed') === 'true');
+  await r.p.click('[data-testid="compare-table-toggle"]'); await r.p.click('[data-compare-by="product"]');
+  await until(() => bars().then(b => b.length === 3));
+  await r.p.click('[data-compare-row="Test serum"] button');
+  chk('a product bar opens that product', await until(() => r.p.locator('[data-testid="reports-product"][data-product="T002"]').count().then(n => n === 1)));
+  await r.p.goBack();
+  chk('...and Back returns to the chart', await until(() => r.p.locator('[data-testid="compare-chart"] [data-compare-row]').count().then(n => n === 3)));
+
+  await r.p.click('[data-reports-tab="glossary"]');
+  await until(() => r.p.locator('[data-testid="reports-glossary"] [data-param]').count().then(n => n > 0));
+  const params = await r.p.locator('[data-param]').count();
+  chk('the glossary lists every parameter and opens on the first', params > 20 && new RegExp(`^${params} of ${params} parameters$`).test((await r.p.textContent('[data-testid="glossary-count"]')).trim()) && await r.p.getAttribute('[data-testid="glossary-detail"]', 'data-param-open') === 'SEB' && await r.p.locator('[data-testid="reports-compare"]').count() === 0, params);
+  await r.p.fill('[data-testid="glossary-search"]', 'tewl');
+  await until(() => r.p.locator('[data-param]').count().then(n => n === 1));
+  const tewl = await r.p.textContent('[data-testid="glossary-detail"]');
+  chk('search finds a parameter by its code: what it measures, the instrument, the unit and which way is better', /Transepidermal water loss/.test(tewl) && /What it measures/.test(tewl) && /Tewameter/.test(tewl) && /g\/h\/m²/.test(tewl) && /Lower is better/.test(await r.p.textContent('[data-testid="glossary-direction"]')), tewl);
+  await r.p.fill('[data-testid="glossary-search"]', 'hydration');
+  chk('...and by its meaning', await until(() => r.p.locator('[data-param="SCM"]').count().then(n => n === 1)) && await r.p.locator('[data-param="TEWL"]').count() === 0);
+  await r.p.fill('[data-testid="glossary-search"]', 'zzz');
+  chk('...and says so when no parameter matches', await until(() => r.p.locator('[data-testid="reports-glossary"]').filter({ hasText: 'No parameters match that search.' }).count().then(n => n === 1)) && await r.p.locator('[data-testid="glossary-detail"]').count() === 0);
+  await r.p.fill('[data-testid="glossary-search"]', '');
+  await r.p.click('[data-param="SPF"]');
+  chk('choosing a parameter opens it', await until(() => r.p.getAttribute('[data-testid="glossary-detail"]', 'data-param-open').then(c => c === 'SPF')) && /ISO 24444/.test(await r.p.textContent('[data-testid="glossary-detail"]')) && await r.p.getAttribute('[data-param="SPF"]', 'aria-pressed') === 'true');
+  chk('the glossary holds no row of any report', !/LAB\/\d|Instrument claim|Test cream/.test(await r.p.textContent('[data-testid="reports-glossary"]')));
+
+  await r.p.click('[data-reports-tab="benchmark"]');
+  await until(() => r.p.locator('[data-testid="reports-benchmark"] a').count().then(n => n === 2));
+  const bench = await r.p.locator('[data-testid="reports-benchmark"] a').evaluateAll(l => l.map(a => ({ id: a.dataset.benchmark, path: new URL(a.href).pathname, same: new URL(a.href).origin === location.origin, target: a.target, rel: a.rel, text: a.textContent })));
+  chk('the benchmark tab links the two benchmark pages, each in a new tab and labelled for who may receive it', bench[0].id === 'anon' && bench[0].path === '/facerinna-benchmark-anon/' && /no brand named/.test(bench[0].text) && bench[1].id === 'named' && bench[1].path === '/facerinna-efficacy-benchmark/' && /Healthcare professionals only/.test(bench[1].text) && bench.every(b => b.same && b.target === '_blank' && /noopener/.test(b.rel)), bench);
+  chk('...both pages are in the site, outside the address that was retired', fs.existsSync(ROOT + 'facerinna-benchmark-anon/index.html') && fs.existsSync(ROOT + 'facerinna-efficacy-benchmark/index.html') && bench.every(b => !/facerinna-test-reports-claims/.test(b.path)));
+  await r.p.evaluate(() => { localStorage.setItem('fx.portal.lang', 'ms'); }); await r.p.reload();
+  await until(() => r.p.locator('[data-reports-tab]').count().then(n => n === 4));
+  await r.p.click('[data-reports-tab="glossary"]'); await until(() => r.p.locator('[data-param]').count().then(n => n > 0));
+  await r.p.click('[data-param="TEWL"]');
+  const glosBm = await r.p.textContent('[data-testid="reports-glossary"]');
+  await r.p.click('[data-reports-tab="compare"]'); await until(() => r.p.locator('[data-compare-row]').count().then(n => n === 3));
+  const cmpBm = await r.p.textContent('[data-testid="reports-compare"]');
+  await r.p.click('[data-reports-tab="benchmark"]');
+  const benBm = await r.p.textContent('[data-testid="reports-benchmark"]');
+  chk('in Bahasa Malaysia the three parts speak Bahasa Malaysia', /Glosari parameter/.test(glosBm) && /Kehilangan air transepidermis/.test(glosBm) && /Lebih rendah lebih baik/.test(glosBm) && /Bandingkan bukti/.test(cmpBm) && /3 laporan merentas 3 produk, tertinggi 1/.test(cmpBm) && /Penanda aras pesaing/.test(benBm) && /tiada jenama dinamakan/.test(benBm) && !/[\u2014]/.test(glosBm + cmpBm + benBm), (glosBm + cmpBm + benBm).slice(0, 300));
+  await r.p.evaluate(() => { localStorage.removeItem('fx.portal.lang'); }); await r.p.reload();
+  await until(() => r.p.locator('[data-sku]').count().then(n => n === 4));
+  await r.p.setViewportSize({ width: 390, height: 844 });
+  const fits = [];
+  for (const t of ['compare', 'glossary', 'benchmark']) {
+    await r.p.click(`[data-reports-tab="${t}"]`); await until(() => r.p.locator(`[data-testid="reports-${t}"]`).count().then(n => n === 1)); await sleep(200);
+    if (t === 'compare') await until(() => r.p.locator('[data-compare-row]').count().then(n => n === 3));
+    fits.push(await r.p.evaluate(t => ({ t, over: document.documentElement.scrollWidth - innerWidth, out: [...document.querySelectorAll(`[data-testid="reports-${t}"] *`)].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length, tap: Math.min(...[...document.querySelectorAll('[data-reports-tab], [data-compare-by], [data-param], [data-benchmark]')].map(e => e.getBoundingClientRect().height)) }), t));
+  }
+  chk('on a phone the chart, the glossary and the benchmark links fit the screen', fits.every(f => f.over <= 0 && f.out === 0 && f.tap >= 36), fits);
+  await r.p.setViewportSize({ width: 1280, height: 900 });
+  await r.p.click('[data-reports-tab="products"]'); await until(() => r.p.locator('[data-sku]').count().then(n => n === 4));
+
+  await r.p.click('[data-sku="T001"]');
+  await until(() => r.p.locator('[data-testid="reports-product"]').count().then(n => n > 0));
+  const card = await r.p.textContent('[data-testid="reports-product"] [data-report="LAB/1"]');
+  chk('a product opens to its reports: number, laboratory, date, subject and parameters', /LAB\/1/.test(card) && /Test lab/.test(card) && /1 May 2026/.test(card) && /Adults: 30/.test(card) && /Elasticity/.test(card), card);
+  chk('...the claims, each kind under its own heading, a numbered text as a list', await r.p.locator('[data-report="LAB/1"] [data-testid="report-claims"] li').count() === 2 && /Claims: instrument results/.test(card) && /Panel claim/.test(card) && !/Claims: other/.test(card));
+  chk('...the report\'s own generic claims and disclaimer', /Generic claim of the report/.test(card) && /Report disclaimer/.test(card));
+  const prod = await r.p.textContent('[data-testid="reports-product"]');
+  chk('...its other names, and the series generic claims and disclaimer below', /Cream X/.test(prod) && /Series claim one/.test(prod) && /Series disclaimer/.test(prod) && /Products in this series/.test(prod));
+  chk('the product has its own address, so Back works', /#\/reports\?p=C%3AT001$/.test(r.p.url()), r.p.url());
+  await r.p.goBack();
+  chk('...and Back returns to the list', await until(() => r.p.locator('[data-sku]').count().then(n => n === 4)));
+
+  await r.p.evaluate(() => { location.hash = '#/account'; });
   await until(() => r.p.locator('[data-testid="avatar-card"]').count().then(n => n > 0));
-  const away = await r.p.evaluate(() => getComputedStyle(document.querySelector('[data-testid="reports-open"]').parentElement).display);
-  await r.p.evaluate(() => { location.hash = '#/reports'; }); await sleep(400);
-  chk('leaving the reports only hides them, and coming back is the same page with no second sign-in', away === 'none' && await r.p.evaluate(() => document.querySelector('[data-testid="reports-open"] iframe').dataset.kept) === 'yes' && vaultAsked.filter(q => q.action === 'portal').length === 1, { away, asked: vaultAsked.map(q => q.action) });
+  const before = vaultAsked.length;
+  chk('leaving takes the reports off the page', await r.p.locator('[data-testid="reports-open"]').count() === 0);
+  await r.p.evaluate(() => { location.hash = '#/reports'; });
+  chk('...and coming back shows them at once, with no second sign-in and nothing read twice', await until(() => r.p.locator('[data-sku]').count().then(n => n === 4)) && vaultAsked.length === before, vaultAsked.map(q => q.action));
+
+  await r.p.evaluate(() => { localStorage.setItem('fx.portal.lang', 'ms'); }); await r.p.reload();
+  await until(() => r.p.locator('[data-sku]').count().then(n => n > 0));
+  const bm = await r.p.textContent('main');
+  if (/Sulit: untuk kegunaan anda sahaja/.test(bm)) chk('in Bahasa Malaysia the page speaks Bahasa Malaysia; the rows stay as written', /Laporan ujian dan tuntutan/.test(bm) && /Semua makmal/.test(await r.p.textContent('[data-testid="reports-lab"]')) && /Test cream/.test(bm));
+  else chk('in Bahasa Malaysia the page speaks Bahasa Malaysia; the rows stay as written', false, bm.slice(0, 200));
+  await r.p.evaluate(() => { localStorage.removeItem('fx.portal.lang'); });
+
+  for (const [name, w, h] of [['phone', 390, 844], ['tablet', 820, 1180]]) {
+    await r.p.setViewportSize({ width: w, height: h }); await r.p.evaluate(() => { location.hash = '#/reports'; }); await sleep(300);
+    const list = await r.p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cols: new Set([...document.querySelectorAll('[data-sku]')].map(e => Math.round(e.getBoundingClientRect().left))).size, tap: Math.min(...[...document.querySelectorAll('[data-sku], [data-testid="reports-search"]')].map(e => e.getBoundingClientRect().height)) }));
+    await r.p.click('[data-sku="T001"]'); await until(() => r.p.locator('[data-testid="reports-product"]').count().then(n => n > 0));
+    const one = await r.p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, out: [...document.querySelectorAll('[data-testid="reports-product"] *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length }));
+    chk(`on a ${name} the list and a product fit the screen, with nothing running off the side`, list.over <= 0 && one.over <= 0 && one.out === 0 && list.cols >= 2 && list.tap >= 36, { list, one });
+    await r.p.click('[data-testid="reports-back"]');
+  }
   chk('no errors', r.errs.length === 0, r.errs[0]);
   await r.c.close();
+
+  /* nothing confidential is in the build: the rows above came from the script, and the portal's files hold none */
+  const built = fs.readdirSync(ROOT + 'portal/assets').filter(f => /\.(js|css)$/.test(f)).map(f => fs.readFileSync(ROOT + 'portal/assets/' + f, 'utf8')).join('\n') + fs.readFileSync(ROOT + 'portal/index.html', 'utf8');
+  const entry = (fs.readFileSync(ROOT + 'portal/index.html', 'utf8').match(/assets\/(index-[\w-]+\.js)/) || [])[1];
+  chk('the glossary and the chart are a part of their own, not in the script every portal page loads', !!entry && !/Sebumeter|reports-compare/.test(fs.readFileSync(ROOT + 'portal/assets/' + entry, 'utf8')) && /Sebumeter/.test(built) && /reports-compare/.test(built), entry);
+  chk('the portal build holds no workbook address, no report row and no link to the old page', !/docs\.google\.com\/spreadsheets\/d\/[\w-]{20,}/.test(built) && !/drive\.google\.com\/(file|thumbnail)/.test(built) && !/facerinna-test-reports-claims/.test(built) && !/SNAP_(REPORTS|SERIES|SKUS|THUMBS)/.test(built));
 
   asRole = 'public'; vaultAsked.length = 0;
   const g = await open('/portal/#/reports', { signedIn: true });
   await until(() => g.p.locator('[data-testid="reports-locked"]').count().then(n => n > 0));
-  chk('a guest nobody has allowed is told to ask an admin, and the script is not even asked', await g.p.locator('[data-testid="reports-locked"]').count() === 1 && await g.p.locator('iframe').count() === 0 && vaultAsked.length === 0);
+  chk('a guest nobody has allowed is told to ask an admin, and the script is not even asked', await g.p.locator('[data-testid="reports-locked"]').count() === 1 && await g.p.locator('[data-testid="reports-open"]').count() === 0 && vaultAsked.length === 0);
   chk('...and it is not on their menu', await g.p.locator('a[href="#/reports"]').count() === 0);
   await g.c.close();
 
   myVault = true;
   const a = await open('/portal/#/reports', { signedIn: true });
-  await until(() => a.p.locator('[data-testid="reports-open"] iframe').count().then(n => n > 0));
-  chk('a guest an admin has allowed gets the reports', await a.p.locator('[data-testid="reports-open"] iframe').count() === 1 && await a.p.locator('a[href="#/reports"]').count() >= 1);
+  await until(() => a.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
+  chk('a guest an admin has allowed reads the reports, with no way in to change them', await a.p.locator('[data-sku]').count() === 4 && await a.p.locator('a[href="#/reports"]').count() >= 1 && await a.p.locator('[data-testid="reports-edit-link"]').count() === 0);
   await a.c.close();
-  vaultSays = { ok: false, reason: 'noaccess' };
+  vaultSays = { ok: false, reason: 'noaccess' }; vaultAsked.length = 0;
   const n = await open('/portal/#/reports', { signedIn: true });
   await until(() => n.p.locator('[data-testid="reports-locked"]').count().then(x => x > 0));
-  chk('the script has the last word: if it says no, nothing is shown', await n.p.locator('iframe').count() === 0 && await n.p.evaluate(() => !sessionStorage.getItem('fx.vault.token')));
+  chk('the script has the last word: if it says no, nothing is shown and no rows are asked for', await n.p.locator('[data-testid="reports-open"]').count() === 0 && await n.p.evaluate(() => !sessionStorage.getItem('fx.vault.token')) && !vaultAsked.some(q => q.action === 'data'));
   await n.c.close();
-  asRole = 'admin'; myVault = false; vaultSays = null;
+  asRole = 'admin'; myVault = false; vaultSays = null; vaultRows = null; vaultAsked.length = 0;
 
   withGuest = true;
   const m = await open('/portal/#/admin/members', { signedIn: true });
@@ -1076,7 +1242,7 @@ console.log('\nMembers and the main page editor in BM');
   await until(() => s.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
   const secs = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.textContent.trim()));
   const skeys = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,gallery,clinic,subscribe,footer,extra', secs);
+  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,gallery,clinic,testimonials,subscribe,footer,extra', secs);
   const et = await s.p.textContent('[data-testid="site-editor"]');
   chk('...the section itself: what it is, its fields and the buttons', /Slaid besar di bahagian atas halaman/.test(et) && /Gaya slaid/.test(et) && /Saat setiap slaid/.test(et) && /Baris bergerak di bawah slaid/.test(et) && /Pratonton/.test(et) && /Simpan/.test(et) && !/Slide style/.test(et), et.slice(0, 300));
   const opts = await s.p.$$eval('select[data-field="style"] option', o => o.map(x => [x.value, x.textContent]));
@@ -1302,6 +1468,145 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   await m.c.close(); withGuest = false;
 }
 
+console.log('\ntestimonials: a member writes, a moderator approves, the main page and the portal show only what is approved');
+{
+  /* every word below is made up for the test: none of it is a real review */
+  testi = []; writes.length = 0; asRole = 'public';
+  const t = await open('/portal/#/testimonials', { signedIn: true });
+  await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
+  chk('a member has Testimonials in the menu, and no review page', await t.p.locator('a[href="#/testimonials"]').count() > 0 && await t.p.locator('a[href="#/admin/testimonials"]').count() === 0);
+  const opts = await t.p.$$eval('#testi-product option', os => os.map(o => o.textContent));
+  chk('the product is optional and comes from the main page\'s list', opts[0] === 'FACERINNA in general' && opts.length > 5, opts.slice(0, 3));
+  chk('nothing can be sent yet', await t.p.isDisabled('[data-testid="testi-send"]'));
+  await t.p.click('[data-star="4"]');
+  await t.p.fill('#testi-body', 'TEST ONLY made-up words: feels light and I use it every morning.');
+  chk('...nor without the publish agreement tick', await t.p.isDisabled('[data-testid="testi-send"]'));
+  chk('the name reads as first name and an initial by default', /Test E\.$/.test((await t.p.textContent('[data-testid="testi-name"]')).trim()));
+  await t.p.check('input[name="testi-show"][value="anon"]');
+  chk('...or as Anonymous when chosen', /Anonymous$/.test((await t.p.textContent('[data-testid="testi-name"]')).trim()));
+  await t.p.check('[data-testid="testi-agree"]'); await t.p.click('[data-testid="testi-send"]');
+  await until(() => t.p.locator('[data-mine]').count().then(n => n === 1));
+  const add = (writes.find(w => w[0] === 'testi-add') || [])[1];
+  chk('the testimonial goes in with its stars, words, name choice and the agreement, and nothing else', add && JSON.stringify(Object.keys(add).sort()) === JSON.stringify(['agreed', 'body', 'product', 'rating', 'show_as']) && add.rating === 4 && add.product === '' && add.show_as === 'anon' && add.agreed === true && /^TEST ONLY/.test(add.body), add);
+  chk('it is listed as waiting for review, and is not public', await t.p.getAttribute('[data-mine]', 'data-status') === 'pending' && /Waiting for review/.test(await t.p.textContent('[data-mine]')) && await t.p.locator('[data-testid="approved-none"]').count() === 1 && await t.p.locator('[data-approved]').count() === 0);
+  chk('one per product: the product just written about leaves the list', !(await t.p.$$eval('#testi-product option', os => os.map(o => o.textContent))).includes('FACERINNA in general'));
+  await t.p.click('[data-mine] button[aria-label="Change this testimonial"]');
+  await t.p.fill('#testi-body', 'TEST ONLY made-up words, changed while pending.'); await t.p.check('[data-testid="testi-agree"]'); await t.p.click('[data-testid="testi-send"]');
+  await until(() => writes.some(w => w[0] === 'testi-change'));
+  const chg = writes.find(w => w[0] === 'testi-change');
+  chk('while it waits, the member can change the words (and only the words)', chg && chg[1] === 't1' && !('status' in chg[2]) && !('mod_note' in chg[2]) && /changed while pending/.test(chg[2].body), chg);
+  await t.p.setViewportSize({ width: 390, height: 844 }); await sleep(400);
+  chk('on a phone the page fits, with stars big enough to tap', await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1 && document.querySelector('[data-star="1"]').getBoundingClientRect().width >= 44));
+  await t.p.setViewportSize({ width: 1280, height: 900 });
+  await t.p.evaluate(() => localStorage.setItem('fx.portal.lang', 'ms')); await t.p.reload({ waitUntil: 'load' });
+  await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
+  chk('in Bahasa Malaysia too', /Hantar untuk semakan/.test(await t.p.textContent('[data-testid="testi-send"]')) && /Menunggu semakan/.test(await t.p.textContent('[data-mine]')) && /Tarik balik/.test(await t.p.textContent('[data-testid="testi-withdraw"]')));
+  await t.p.evaluate(() => localStorage.setItem('fx.portal.lang', 'en'));
+  chk('member page: no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close();
+
+  /* the moderator */
+  asRole = 'admin'; writes.length = 0;
+  testi.push({ id: 't8', user_id: 'u8', rating: 5, product: 'Test Cream', body: 'TEST ONLY <b>made-up</b> words about a cream.', show_as: 'initial', display_name: 'Fake P.', status: 'pending', mod_note: '', decided_at: null, created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' },
+    { id: 't9', user_id: 'u9', rating: 5, product: '', body: 'TEST ONLY made-up words: it cured my eczema.', show_as: 'full', display_name: 'Fake Person', status: 'pending', mod_note: '', decided_at: null, created_at: '2026-12-06T00:00:00Z', updated_at: '2026-12-06T00:00:00Z' });
+  const a = await open('/portal/#/admin/testimonials', { signedIn: true });
+  a.p.on('dialog', d => d.accept());
+  await until(() => a.p.locator('[data-row]').count().then(n => n === 3));
+  chk('a moderator sees what is waiting, from the menu', await a.p.locator('a[href="#/admin/testimonials"]').count() > 0 && /\(3\)/.test(await a.p.textContent('[data-tab="pending"]')));
+  chk('...with the advertising rule in plain words', /must not say or suggest that a product treats, cures or prevents a disease/.test(await a.p.textContent('[data-testid="testi-rules"]')) && /genuine/.test(await a.p.textContent('[data-testid="testi-rules"]')));
+  chk('nobody decides on their own testimonial', await a.p.isDisabled('[data-row="t1"] [data-act="approve"]') && await a.p.isDisabled('[data-row="t1"] [data-act="hide"]') && await a.p.isEnabled('[data-row="t8"] [data-act="approve"]'));
+  chk('a member\'s words are shown as text, never as markup', await a.p.evaluate(() => document.querySelector('[data-row="t8"] [data-body]').children.length === 0));
+  await a.p.click('[data-row="t8"] [data-act="approve"]');
+  await until(() => writes.some(w => w[0] === 'testi-change' && w[1] === 't8'));
+  await a.p.fill('[data-row="t9"] [data-testid="testi-mod-note"]', 'Medical claim'); await a.p.click('[data-row="t9"] [data-act="hide"]');
+  await until(() => writes.some(w => w[0] === 'testi-change' && w[1] === 't9'));
+  const ap = writes.find(w => w[0] === 'testi-change' && w[1] === 't8'), hd = writes.find(w => w[0] === 'testi-change' && w[1] === 't9');
+  chk('Approve and Hide send the decision and the note, never the words', ap && ap[2].status === 'approved' && !('body' in ap[2]) && hd && hd[2].status === 'hidden' && hd[2].mod_note === 'Medical claim' && !('body' in hd[2]), [ap, hd]);
+  await a.p.click('[data-tab="hidden"]'); await until(() => a.p.locator('[data-row="t9"]').count().then(n => n === 1));
+  chk('the hidden one moves to its own list, with the note', await a.p.inputValue('[data-row="t9"] [data-testid="testi-mod-note"]') === 'Medical claim' && /\(1\)/.test(await a.p.textContent('[data-tab="approved"]')));
+  await a.p.click('[data-row="t9"] [data-act="remove"]');
+  await until(() => writes.some(w => w[0] === 'testi-remove' && w[1] === 't9'));
+  chk('Remove deletes it', !testi.some(x => x.id === 't9'));
+  await a.p.setViewportSize({ width: 390, height: 844 }); await a.p.click('[data-tab="approved"]'); await sleep(400);
+  chk('the review page fits a phone', await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  chk('review page: no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+
+  /* the portal shows members what is approved; withdrawing takes it away */
+  asRole = 'public'; writes.length = 0;
+  testi.find(x => x.id === 't1').status = 'approved';
+  const w = await open('/portal/#/testimonials', { signedIn: true });
+  w.p.on('dialog', d => d.accept());
+  await until(() => w.p.locator('[data-approved]').count().then(n => n === 2));
+  chk('members read what others said, with the average of the approved ones only', /4\.5 out of 5/.test(await w.p.textContent('[data-testid="approved-average"]')) && /from 2 testimonials/.test(await w.p.textContent('[data-testid="approved-average"]')) && /Fake P\./.test(await w.p.textContent('[data-testid="approved"]')));
+  chk('once approved it can no longer be changed, only withdrawn', await w.p.locator('[data-mine="t1"] button[aria-label="Change this testimonial"]').count() === 0 && await w.p.locator('[data-mine="t1"] [data-testid="testi-withdraw"]').count() === 1);
+  await w.p.click('[data-mine="t1"] [data-testid="testi-withdraw"]');
+  await until(() => w.p.locator('[data-approved]').count().then(n => n === 1));
+  chk('withdrawn: gone from the member\'s list and from what others see', writes.some(x => x[0] === 'testi-remove' && x[1] === 't1') && await w.p.locator('[data-mine]').count() === 0 && /5\.0 out of 5/.test(await w.p.textContent('[data-testid="approved-average"]')));
+  await w.c.close(); asRole = 'admin';
+
+  /* the main page */
+  const pv = async (data, { w: vw = 1280, h: vh = 900, reduce = false } = {}) => {
+    const m = await open('/', {}); if (reduce) await m.p.emulateMedia({ reducedMotion: 'reduce' });
+    await m.p.setViewportSize({ width: vw, height: vh });
+    if (data) await m.c.addInitScript(x => { try { localStorage.setItem('fx.site.preview', x); } catch (e) {} }, JSON.stringify(data));
+    await m.p.goto(BASE + (data ? '/?site-preview' : '/'), { waitUntil: 'load' }); await sleep(1500);
+    return m;
+  };
+  const off = await pv(null);
+  chk('main page: What people say is off until an admin switches it on', await off.p.evaluate(() => document.getElementById('testimonials').hidden === true && document.querySelectorAll('#tmGrid li').length === 0));
+  await off.c.close();
+  const on = await pv({ testimonials: { title: 'Kind words' } });
+  await until(() => on.p.evaluate(() => !document.getElementById('testimonials').hidden));
+  const got = await on.p.evaluate(() => { const s = document.getElementById('testimonials'); return { h: s.querySelector('h2').textContent, n: s.querySelectorAll('.tm-card').length, stars: s.querySelector('.tm-card .tm-stars').getAttribute('aria-label'), lit: s.querySelectorAll('.tm-card .tm-stars .on').length,
+    body: s.querySelector('.tm-body').textContent, kids: s.querySelector('.tm-body').children.length, by: s.querySelector('.tm-by').textContent, avg: s.querySelector('#tmAvg').textContent, html: s.innerHTML }; });
+  chk('switched on, it shows the approved testimonial under the editor\'s heading', got.h === 'Kind words' && got.n === 1 && got.stars === '5 out of 5 stars' && got.lit === 5, got.n);
+  chk('...the words as text (a tag typed by a member stays words)', got.body === 'TEST ONLY <b>made-up</b> words about a cream.' && got.kids === 0, got.body);
+  chk('...the name as the person chose it, the product, month and year', got.by === 'Fake P. · Test Cream · December 2026', got.by);
+  chk('...and the average and count of approved testimonials only', /5\.0 out of 5/.test(got.avg) && /from 1 testimonial$/.test(got.avg), got.avg);
+  chk('nothing about who wrote it reaches the page', !/u8|user_id|test\.invalid|Test Editor/.test(got.html));
+  chk('main page: no errors', on.errs.length === 0, on.errs[0]);
+  await on.c.close();
+  const hid = await pv({ testimonials: { hidden: true } });
+  chk('hidden in the editor, it stays off', await hid.p.evaluate(() => document.getElementById('testimonials').hidden === true));
+  await hid.c.close();
+  const keep = testi; testi = testi.map(x => ({ ...x, status: 'pending' }));
+  const none = await pv({ testimonials: { title: 'Kind words' } });
+  chk('switched on with nothing approved, it shows nothing: no empty box, no made-up figure', await none.p.evaluate(() => document.getElementById('testimonials').hidden === true && document.getElementById('tmAvg').hidden === true && document.querySelectorAll('#tmGrid li').length === 0));
+  await none.c.close();
+  /* eight approved ones with long unbroken words, at every size */
+  testi = Array.from({ length: 8 }, (_, i) => ({ id: 'x' + i, user_id: 'u' + i, rating: 1 + (i % 5), product: i % 2 ? 'A product with a rather long name for a small card ' + i : '', body: 'TEST ONLY ' + 'made-up-words-without-a-break-'.repeat(6) + ' and then some ordinary made-up words to fill the card, number ' + i + '.', show_as: 'initial', display_name: i === 3 ? '' : 'Fake N.', status: 'approved', mod_note: '', decided_at: null, created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' }));
+  for (const [tag, vw, vh] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 1366, 768], ['TV', 1920, 1080]]) {
+    const m = await pv({ testimonials: {} }, { w: vw, h: vh, reduce: tag === 'desk' });
+    await until(() => m.p.evaluate(() => !document.getElementById('testimonials').hidden));
+    const r = await m.p.evaluate(() => { const s = document.getElementById('testimonials'); s.scrollIntoView(); const cards = [...s.querySelectorAll('.tm-card')].filter(c => !c.hidden);
+      return { over: document.documentElement.scrollWidth - innerWidth, n: cards.length, all: s.querySelectorAll('.tm-card').length, more: !document.getElementById('tmMore').hidden,
+        inside: cards.every(c => { const b = c.getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth + 1 && c.scrollWidth <= c.clientWidth + 1; }),
+        anon: s.querySelectorAll('.tm-by b')[3].textContent, still: cards.every(c => getComputedStyle(c).animationName === 'none' && parseFloat(getComputedStyle(c).transitionDuration) < 0.01) }; });
+    chk(`${tag}: six cards and a Show more, nothing past the edge`, r.over <= 1 && r.n === 6 && r.all === 8 && r.more && r.inside && r.anon === 'Anonymous', r);
+    if (tag === 'desk') chk('with reduced motion asked for, the cards do not move at all', r.still, r);
+    if (tag === 'phone') { await m.p.click('#tmMore'); await sleep(200);
+      chk('Show more opens the rest', await m.p.evaluate(() => [...document.querySelectorAll('#testimonials .tm-card')].filter(c => !c.hidden).length === 8 && document.getElementById('tmMore').hidden && document.documentElement.scrollWidth - innerWidth <= 1)); }
+    if (tag === 'TV' || tag === 'desk') {
+      await m.p.evaluate(() => window.__deck && window.__deck.on('v')); await sleep(1800);
+      const d = await m.p.evaluate(() => { const s = document.getElementById('testimonials'); s.scrollIntoView(); const sb = s.getBoundingClientRect();
+        const cards = [...s.querySelectorAll('.tm-card')].filter(c => !c.hidden).map(c => c.getBoundingClientRect());
+        return { deck: document.body.classList.contains('slides'), h: Math.round(sb.height), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth,
+          fits: cards.length === 6 && cards.every(b => b.left >= sb.left - 1 && b.right <= sb.right + 1 && b.top >= sb.top - 1 && b.bottom <= sb.bottom + 1) }; });
+      chk(`${tag}: in presentation mode it is one whole slide with every card on it`, d.deck && d.h === d.vh && d.fits && d.over <= 1, d);
+    }
+    chk(`${tag}: no errors`, m.errs.length === 0, m.errs[0]);
+    await m.c.close();
+  }
+  testi = keep;
+  /* and the editor lists it, hideable, with the page's own heading */
+  const e = await open('/portal/#/admin/site', { signedIn: true });
+  await until(() => e.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
+  await e.p.click('[data-key="testimonials"]');
+  chk('the Main page editor has the section: its heading as the page has it, and it can be hidden', await e.p.inputValue('[data-field="title"]') === 'What people say' && await e.p.locator('[data-testid="site-hidden"]').count() === 1);
+  await e.c.close(); writes.length = 0;
+}
+
 console.log('\ntwo-step login for admins, and the Scripts page');
 {
   writes.length = 0;
@@ -1345,7 +1650,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('the Scripts page says a script left on an older version, and which file to paste', await sc.p.locator('[data-script="vault"][data-state="old"]').count() === 1 && /tools\/vault-access\.gs/.test(await sc.p.textContent('[data-script="vault"]')));
   chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
   chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
-  await sc.c.close(); pingVersion = '2026-12-14';
+  await sc.c.close(); pingVersion = '2026-12-18';
 }
 
 console.log('\npeople: the workbook listing and the event sign-ups in one list, by kind');
@@ -1674,6 +1979,169 @@ console.log('\nhide and unhide; series buttons on the runway');
   await ed.p.click('[data-list="products"] li[data-row="0"] [data-hide]');
   chk('...and shows it again', await ed.p.locator('[data-list="products"] li[data-off]').count() === 0);
   await ed.c.close();
+}
+
+console.log('\nthe study experience: two optional consents, the product tested, ready answers, photos from a phone');
+{
+  const keptRange = site.get('range'); site.delete('range');
+  joinOn = true; consentOn = true; myExtra = {}; ups = []; writes.length = 0;
+  studyNames = 'Arm A: 2% Niacinamide Power Bright Cleanser. Arm B: 10% Niacinamide 3% TXA Bright Dark Spot Serum.';
+  const j = await open('/portal/#/case-studies/st1/join', { signedIn: true });
+  await until(() => j.p.locator('[data-testid="steps"]').count().then(n => n > 0)); await sleep(300);
+  chk('the join form starts with a short guide: how long, no wrong answers, how to change one', /3 minutes/.test(await j.p.textContent('[data-testid="form-guide"]')) && /no wrong answers/.test(await j.p.textContent('[data-testid="form-guide"]')));
+  await j.p.fill('#j-name', 'Test Editor'); await j.p.fill('#j-phone', '0123456789'); await j.p.fill('#j-year', '1990');
+  await j.p.selectOption('#j-gender', { index: 1 }); await j.p.selectOption('#j-state', { index: 1 });
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  await j.p.selectOption('#j-skin', { index: 1 }); await j.p.selectOption('#j-preg', { index: 1 });
+  chk('treatments and allergies are ready answers, with no box to type in until Other is chosen', await j.p.locator('[data-testid="j-treat"] label').count() >= 6 && await j.p.locator('[data-testid="j-allergy"] label').count() >= 6 && await j.p.locator('form > section:nth-of-type(2) textarea').count() === 0 && await j.p.locator('[data-testid="j-treat-other"]').count() === 0);
+  await j.p.click('[data-testid="j-treat"] label[data-value="moisturiser"]'); await j.p.click('[data-testid="j-treat"] label[data-value="other"]');
+  await j.p.fill('[data-testid="j-treat-other"]', 'A herbal cream');
+  await j.p.click('[data-testid="j-allergy"] label[data-value="fragrance"]'); await j.p.click('[data-testid="j-allergy"] label[data-value="none"]');
+  chk('"None" stands alone', (await j.p.$$eval('[data-testid="j-allergy"] input:checked', l => l.length)) === 1);
+  await j.p.click('[data-testid="j-howlong"] label[data-value="1to6"]'); await j.p.click('[data-testid="j-areas"] label[data-value="face"]');
+  /* the product dropdown, by keyboard */
+  await j.p.focus('#j-prod'); await j.p.keyboard.press('ArrowDown');
+  await until(() => j.p.locator('[role="listbox"] [role="option"]').count().then(n => n > 0));
+  const opts = await j.p.$$eval('[role="listbox"] [role="option"]', l => l.map(o => ({ name: o.dataset.product, img: (o.querySelector('img') || {}).src || '' })));
+  chk('the product dropdown offers only the products the study names', opts.length === 2 && opts.some(o => /Cleanser/.test(o.name)) && opts.some(o => /Dark Spot Serum/.test(o.name)), opts.map(o => o.name));
+  chk('...each with its pack picture as its icon, from the site root', opts.every(o => o.img.startsWith(BASE + '/products/') && o.img.endsWith('.webp')), opts.map(o => o.img));
+  chk('...as a real listbox: multi-select, with an active option', await j.p.getAttribute('[role="listbox"]', 'aria-multiselectable') === 'true' && !!(await j.p.getAttribute('[role="listbox"]', 'aria-activedescendant')) && await j.p.getAttribute('#j-prod', 'aria-expanded') === 'true');
+  await j.p.keyboard.press('ArrowDown'); await j.p.keyboard.press(' ');
+  chk('...arrows move and Space ticks', await j.p.locator('[role="option"][aria-selected="true"]').count() === 1 && await j.p.getAttribute('[role="option"] >> nth=1', 'aria-selected') === 'true');
+  await j.p.keyboard.press('Escape'); await sleep(150);
+  chk('...Escape closes it, back on its button, and the choice shows as a chip with its pack', await j.p.locator('[role="listbox"]').count() === 0 && await j.p.evaluate(() => document.activeElement && document.activeElement.id) === 'j-prod' && await j.p.locator('[data-testid="product-chips"] li img').count() === 1);
+  const picked = opts[1].name;
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  chk('the notice to take part is shown as it always was', (await j.p.textContent('[data-testid="notice"]')) === 'Notice by Test Co.');
+  await until(() => j.p.locator('[data-testid="extra-consents"] [data-consent]').count().then(n => n === 2));
+  const ec = await j.p.$$eval('[data-testid="extra-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.querySelector('input[type="checkbox"]').required + ':' + x.querySelector('input[type="checkbox"]').checked));
+  chk('two more consents, each its own tick, neither required and neither ticked for you', ec.join() === 'testimonial:false:false,media:false:false', ec);
+  chk('...each with its own wording and version', /Testimonial wording/.test(await j.p.textContent('[data-consent="testimonial"]')) && /tv1/.test(await j.p.textContent('[data-consent="testimonial"]')) && /Social media wording/.test(await j.p.textContent('[data-consent="media"]')) && /mv1/.test(await j.p.textContent('[data-consent="media"]')));
+  for (const x of await j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
+  await j.p.check('[data-testid="consent-testimonial"]');
+  if (process.env.SHOTS) await j.p.screenshot({ path: process.env.SHOTS + 'study-consents.png', fullPage: true });
+  chk('agreeing to the testimonial asks whether the name may be shown, and starts at without', await j.p.locator('[data-testid="consent-named"] input').count() === 2 && await j.p.$eval('[data-testid="consent-named"] input', i => i.checked) === true);
+  await j.p.fill('#j-sign', 'Test Editor'); await j.p.click('[data-testid="step-buttons"] button.btn');
+  await until(() => writes.some(w => w[0] === 'enrol'));
+  const en = ((writes.find(w => w[0] === 'enrol') || [])[1] || {}).p_details || {};
+  chk('joining sends the testimonial consent alone: the social media one stays no', en.consent_testimonial === true && en.consent_testimonial_named === false && en.consent_media === false && en.consent_pdpa === true, en);
+  chk('...the product chosen', Array.isArray(en.products) && en.products.join() === picked, en.products);
+  chk('...and the ready answers as plain words in the boxes staff already read', en.current_treatment === 'Moisturiser; Other: A herbal cream' && en.allergies === 'None that I know of' && en.concern_note === 'Duration: 1 to 6 months. Area: Face', [en.current_treatment, en.allergies, en.concern_note]);
+  chk('no errors', j.errs.length === 0, j.errs[0]);
+  await j.c.close();
+
+  /* the ticket, on a phone */
+  myExtra = { consent_testimonial: true, consent_testimonial_named: false, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', products: [picked], products_locked: false };
+  const t = await open('/portal/#/my', { signedIn: true });
+  await t.p.setViewportSize({ width: 360, height: 740 });
+  await until(() => t.p.locator('[data-testid="photo-slots"] [data-slot]').count().then(n => n === 3));
+  const slots = await t.p.$$eval('[data-testid="photo-slots"] [data-slot]', l => l.map(x => x.dataset.slot + ':' + x.dataset.filled));
+  chk('the ticket has a Before photo slot and an After photo slot for each later visit', slots.join() === 'before:0:false,after:14:false,after:28:false' && /Before photo/.test(await t.p.textContent('[data-slot="before:0"]')) && /After photo/.test(await t.p.textContent('[data-slot="after:14"]')), slots);
+  const inputs = await t.p.$$eval('[data-slot="before:0"] input[type="file"]', l => l.map(i => i.accept + ':' + (i.getAttribute('capture') || '')));
+  chk('...each offering the camera or the gallery', inputs.join() === 'image/*:user,image/*:', inputs);
+  const sizes = await t.p.$$eval('[data-slot="before:0"] button', l => l.map(b => Math.round(b.getBoundingClientRect().height)));
+  chk('...with buttons big enough for a thumb', sizes.length === 2 && sizes.every(h => h >= 48), sizes);
+  chk('...plain guidance on taking photos that can be compared', /same light/.test(await t.p.textContent('[data-testid="photo-guide"]')) && /no make-up/.test(await t.p.textContent('[data-testid="photo-guide"]')) && /only if you agree/.test(await t.p.textContent('[data-testid="photo-guide"]')));
+  chk('...and, without the social media consent, a note that the photos are for the study record only', await t.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'false' && /study record only/.test(await t.p.textContent('[data-testid="photo-use"]')));
+  /* a blank picture made here, larger than a phone needs to send */
+  const big = Buffer.from((await t.p.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const x = c.getContext('2d'); x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, 2400, 1800); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  await t.p.setInputFiles('[data-slot="before:0"] [data-testid="slot-gallery-input"]', { name: 'blank.png', mimeType: 'image/png', buffer: big });
+  await until(() => t.p.locator('[data-slot="before:0"] [data-testid="slot-preview"]').count().then(n => n > 0));
+  await until(() => t.p.$eval('[data-slot="before:0"] [data-testid="slot-preview"]', i => i.naturalWidth > 0).catch(() => false));
+  const dim = await t.p.$eval('[data-slot="before:0"] [data-testid="slot-preview"]', i => [i.naturalWidth, i.naturalHeight]);
+  chk('a chosen photo is shrunk in the browser and previewed before anything is sent', dim.join() === '1600,1200' && !writes.some(w => w[0] === 'file'), dim);
+  chk('...with Save and Retake', await t.p.locator('[data-slot="before:0"] [data-testid="slot-save"], [data-slot="before:0"] [data-testid="slot-discard"]').count() === 2);
+  await t.p.click('[data-slot="before:0"] [data-testid="slot-save"]');
+  chk('...progress shows while it is sent', await until(() => t.p.locator('[data-slot="before:0"] [role="progressbar"]').count().then(n => n > 0), 2000, 20));
+  await until(() => writes.some(w => w[0] === 'upload'));
+  const file = writes.find(w => w[0] === 'file') || [], up = (writes.find(w => w[0] === 'upload') || [])[1] || {};
+  chk('...it goes to the private bucket under the ticket, as a JPEG', /^en1\/[0-9a-f-]{36}\.jpg$/.test(file[1] || '') && file[3] > 0, [file[1], file[3]]);
+  chk('...and is filed as the before photo of Day 0', up.kind === 'before' && up.visit === 0 && up.enrolment_id === 'en1' && up.path === file[1], up);
+  await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'true'));
+  chk('...the slot then shows it saved, with Retake and Remove', /Saved/.test(await t.p.textContent('[data-slot="before:0"]')) && await t.p.locator('[data-slot="before:0"] [data-testid="slot-camera"]:has-text("Retake"), [data-slot="before:0"] [data-testid="slot-remove"]').count() === 2);
+  t.p.once('dialog', d => d.accept()); await t.p.click('[data-slot="before:0"] [data-testid="slot-remove"]');
+  chk('...and Remove takes it away again', await until(() => writes.some(w => w[0] === 'upload-del')) && await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'false')));
+  chk('other entries (a result, a note) are still there, folded away', await t.p.locator('[data-testid="upload-more"] [data-testid="upload-visit"]').count() === 1);
+  /* the two permissions on the ticket */
+  const tc = await t.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
+  chk('the ticket shows both permissions as answered', tc.join() === 'testimonial:true,media:false' && /without your name/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')) && /tv1/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')), tc);
+  await t.p.click('[data-testid="consent-give-media"]'); await until(() => writes.some(w => w[0] === 'consent'));
+  const c1 = (writes.find(w => w[0] === 'consent') || [])[1];
+  chk('giving the social media permission later is recorded by the participant\'s own call', c1 && c1.p_enrolment === 'en1' && c1.p_kind === 'media' && c1.p_on === true, c1);
+  await until(() => t.p.getAttribute('[data-testid="photo-use"]', 'data-media').then(x => x === 'true'));
+  chk('...and the photo note then says so', /You have given permission/.test(await t.p.textContent('[data-testid="photo-use"]')));
+  t.p.once('dialog', d => d.accept()); await t.p.click('[data-testid="consent-withdraw-testimonial"]');
+  await until(() => writes.filter(w => w[0] === 'consent').length === 2);
+  const c2 = writes.filter(w => w[0] === 'consent')[1][1];
+  chk('...and the testimonial one can be withdrawn', c2.p_kind === 'testimonial' && c2.p_on === false, c2);
+  /* the product, on the ticket */
+  chk('the ticket shows the product chosen, still open to change', await t.p.locator('[data-testid="ticket-products"] [data-testid="product-chips"] li').count() === 1 && await t.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 1);
+  await t.p.click('[data-testid="ticket-products"] [aria-haspopup="listbox"]'); await t.p.click('[data-testid="ticket-products"] [role="option"] >> nth=0'); await t.p.click('[data-testid="ticket-products"] button:has-text("Done")');
+  await t.p.click('[data-testid="products-save"]'); await until(() => writes.some(w => w[0] === 'my-products'));
+  const mp = (writes.find(w => w[0] === 'my-products') || [])[1];
+  chk('...changing it is saved by the participant\'s own call', mp && mp.p_enrolment === 'en1' && mp.p_products.length === 2 && mp.p_products.includes(picked), mp);
+  /* the forms */
+  await t.p.click('[data-form="reaction"] button.btn');
+  chk('a visit form opens with its guide, and the note is one tap away rather than a box to fill', /no wrong answers/.test(await t.p.textContent('[data-form="reaction"] [data-testid="form-guide"]')) && await t.p.locator('[data-form="reaction"] textarea').count() === 0 && await t.p.locator('[data-form="reaction"] [data-testid="note-open"]').count() === 1);
+  chk('feedback offers ready answers and a guide', await t.p.locator('[data-testid="fb-skin"] label, [data-testid="fb-used"] label, [data-testid="fb-feel"] label').count() === 11 && await t.p.locator('[data-testid="feedback"] [data-testid="form-guide"]').count() === 1);
+  await t.p.click('[data-testid="fb-skin"] label[data-value="better"]'); await t.p.click('[data-testid="fb-used"] label[data-value="daily"]'); await t.p.click('[data-testid="feedback"] form button.btn');
+  await until(() => writes.some(w => w[0] === 'fb-add'));
+  chk('...a note made of ready answers alone is saved as plain words', ((writes.find(w => w[0] === 'fb-add') || [])[1] || {}).body === 'My skin: Better\nI used the product: Every day', (writes.find(w => w[0] === 'fb-add') || [])[1]);
+  await sleep(300);
+  if (process.env.SHOTS) await t.p.screenshot({ path: process.env.SHOTS + 'study-ticket-phone.png', fullPage: true });
+  chk('at 360px the ticket does not scroll sideways', await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+  chk('no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close();
+  myExtra = { ...myExtra, products_locked: true };
+  const tl = await open('/portal/#/my', { signedIn: true });
+  await until(() => tl.p.locator('[data-testid="ticket-products"]').count().then(n => n > 0)); await sleep(300);
+  chk('once the team has confirmed the product, the participant only reads it', await tl.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 0 && /confirmed/.test(await tl.p.textContent('[data-testid="ticket-products"]')));
+  await tl.c.close();
+
+  /* the join form and the product list on a phone */
+  const jp = await open('/portal/#/case-studies/st1/join', { signedIn: true });
+  await jp.p.setViewportSize({ width: 360, height: 740 });
+  await until(() => jp.p.locator('[data-testid="steps"]').count().then(n => n > 0));
+  await jp.p.fill('#j-name', 'Test Editor'); await jp.p.fill('#j-phone', '0123456789'); await jp.p.fill('#j-year', '1990'); await jp.p.selectOption('#j-gender', { index: 1 }); await jp.p.selectOption('#j-state', { index: 1 });
+  await jp.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  await jp.p.click('#j-prod'); await until(() => jp.p.locator('[role="option"]').count().then(n => n > 0));
+  if (process.env.SHOTS) await jp.p.screenshot({ path: process.env.SHOTS + 'study-products-phone.png', fullPage: true });
+  chk('at 360px the product list opens inside the page: no sideways scroll, rows tall enough to tap', await jp.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1 && await jp.p.$eval('[role="option"]', o => o.getBoundingClientRect().height >= 44));
+  await jp.c.close();
+
+  /* what staff see */
+  staffExtra = { consent_testimonial: true, consent_testimonial_named: true, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', products: [picked], products_locked: false };
+  writes.length = 0;
+  const a = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  chk('the participant list shows the product and which permissions were given', (await a.p.textContent('tbody tr [data-cell="products"]')) === picked && /Testimonial/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')) && !/Social media/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')));
+  chk('results so far name the products being tested and count each permission', /Dark Spot Serum \(1\)|Cleanser \(1\)/.test(await a.p.textContent('[data-testid="study-tested"]')) && /testimonial use 1 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')) && /social media 0 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')));
+  await a.p.selectOption('[data-testid="perm-filter"]', 'media'); await sleep(200);
+  const none = await a.p.locator('tbody tr [data-cell="permissions"]').count();
+  await a.p.selectOption('[data-testid="perm-filter"]', 'testimonial'); await sleep(200);
+  chk('staff can filter by who consented to what', none === 0 && await a.p.locator('tbody tr [data-cell="permissions"]').count() === 1);
+  await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="patient-consents"]').count().then(n => n > 0));
+  const pc = await a.p.$$eval('[data-testid="patient-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
+  chk('the record shows each permission on its own: testimonial yes with their name, social media no', pc.join() === 'testimonial:true,media:false' && /with their name/.test(await a.p.textContent('[data-testid="patient-consents"]')) && /tv1/.test(await a.p.textContent('[data-testid="patient-consents"]')), pc);
+  await until(() => a.p.locator('[role="dialog"] [data-testid="photo-use"]').count().then(n => n > 0));
+  chk('...and the photos are marked for the study record only', /Study record only/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')) && /must not be used outside the study/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')));
+  chk('...staff see the product and can confirm it', await a.p.locator('[data-testid="patient-products"] [data-testid="product-chips"] li').count() === 1 && await a.p.locator('[data-testid="products-lock"]').count() === 1);
+  const [sheet] = await Promise.all([a.c.waitForEvent('page'), a.p.click('[data-testid="patient-print"] button')]);
+  await until(() => sheet.evaluate(() => document.body.innerText.length > 50).catch(() => false));
+  const txt = await sheet.evaluate(() => document.body.innerText);
+  chk('the printed sheet states both permissions, the product, and what the photos may be used for', /Testimonial use\s*YES \(with their name\)/.test(txt) && /Photos and video for social media\s*no/.test(txt) && txt.includes(picked) && /STUDY RECORD ONLY/.test(txt), txt.slice(0, 700));
+  await sheet.close();
+  await a.p.check('[data-testid="products-lock"]'); await a.p.click('[role="dialog"] button.btn:has-text("Save")'); await until(() => writes.some(w => w[0] === 'enrolment-save'), 3000);
+  const es = (writes.find(w => w[0] === 'enrolment-save') || [])[1];
+  chk('...confirming it saves the lock with the product, and never a consent', es && es.products_locked === true && es.products.join() === picked && !Object.keys(es).some(k => k.startsWith('consent_')), es);
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+  const ce = await open('/portal/#/admin/content', { signedIn: true });
+  await until(() => ce.p.locator('[data-testid="consent-edit"]').count().then(n => n > 0));
+  chk('Content has the wording and version of each permission, in English and BM', await ce.p.locator('[data-testid="consent-edit"] [data-consent-edit]').count() === 2 && await ce.p.locator('[data-testid="consent-edit"] textarea').count() === 4 && await ce.p.locator('#cs-t-v, #cs-m-v').count() === 2);
+  await ce.c.close();
+  joinOn = false; consentOn = false; myExtra = {}; staffExtra = {}; ups = []; studyNames = 'Test cream';
+  if (keptRange) site.set('range', keptRange);
 }
 
 console.log('\navatars and the welcome screen');
