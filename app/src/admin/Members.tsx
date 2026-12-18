@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Trash2 } from 'lucide-react';
-import { supabase, message } from '../lib/supabase';
+import { Check, Copy, Trash2, X } from 'lucide-react';
+import { supabase, message, PORTAL_URL } from '../lib/supabase';
+import { refreshPendingStaff } from '../lib/pending';
 import { useAuth } from '../auth/AuthProvider';
 import { AREAS, BOOTH_AREAS, type Area, type Profile, type Role } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
@@ -71,11 +72,44 @@ function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }
   );
 }
 
+/** Someone who signed up as FACERINNA staff (or asked afterwards) and is waiting. One press approves them as
+    staff with the areas ticked here, another declines: they then stay a guest and leave this list. Anything
+    else (booth crew, admin, switching the account off) is done on their row in the list below. */
+function Waiting({ p, onDone }: { p: Profile; onDone: () => void }) {
+  const { tt } = useTt();
+  const [areas, setAreas] = useState<Area[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  async function decide(approve: boolean) {
+    setBusy(true); setErr('');
+    const { error } = await supabase.from('fx_profiles').update(approve ? { role: 'staff', areas } : { wants_staff: false }).eq('id', p.id);
+    setBusy(false);
+    if (error) setErr(message(error)); else onDone();
+  }
+  return (
+    <li className="rounded-xl border border-amber-200 bg-amber-50/50 p-3" data-waiting={p.email ?? ''}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="truncate font-semibold">{p.full_name || tt('(no name)', '(tiada nama)')}</div>
+          <div className="truncate text-sm text-ink-soft">{p.email}{p.phone ? ` · ${p.phone}` : ''} · {tt('signed up', 'mendaftar pada')} {fmtDate(p.created_at)}</div>
+          {p.staff_note && <div className="mt-0.5 break-words text-sm"><span className="text-ink-soft">{tt('Says:', 'Katanya:')}</span> {p.staff_note}</div>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn !py-2 text-sm" disabled={busy} onClick={() => decide(true)}><Check className="h-4 w-4" aria-hidden />{tt('Approve as staff', 'Luluskan sebagai kakitangan')}</button>
+          <button type="button" className="btn-ghost !py-2 text-sm" disabled={busy} onClick={() => decide(false)}><X className="h-4 w-4" aria-hidden />{tt('Decline', 'Tolak')}</button>
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs font-semibold text-ink-soft">{tt('Areas to open with the approval (can be changed later):', 'Bahagian yang dibuka bersama kelulusan (boleh diubah kemudian):')}</span><AreaTicks value={areas} onChange={setAreas} disabled={busy} /></div>
+      {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
+    </li>
+  );
+}
+
 export default function Members() {
   const { profile } = useAuth(); const { ms, tt } = useTt();
   const [rows, setRows] = useState<Profile[] | null>(null); const [invites, setInvites] = useState<Invite[]>([]);
   const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Role | 'asking'>('all');
   const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: ['case_studies'] as Area[] }); const [invBusy, setInvBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const signupLink = `${PORTAL_URL}#/signup`;
 
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([
@@ -83,6 +117,7 @@ export default function Members() {
       supabase.from('fx_invites').select('*').order('created_at', { ascending: false }),
     ]);
     if (a.error) setErr(message(a.error)); else setRows(a.data as Profile[]);
+    refreshPendingStaff();
     if (!b.error) setInvites(b.data as Invite[]);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -101,19 +136,31 @@ export default function Members() {
   const shown = (rows ?? []).filter(p => (kind === 'all' || (kind === 'asking' ? p.wants_staff : p.role === kind))
     && (!q.trim() || `${p.full_name} ${p.email} ${p.phone}`.toLowerCase().includes(q.trim().toLowerCase())));
   const count = (k: Role) => (rows ?? []).filter(p => p.role === k).length;
+  const waiting = (rows ?? []).filter(p => p.wants_staff && p.role === 'public' && p.status === 'active');
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
-      <section className="card p-4">
-        <h2 className="font-semibold">{tt('Give access ahead of time', 'Beri akses lebih awal')}</h2>
-        <p className="mb-3 text-sm text-ink-soft">{tt('Name an e-mail address. When that person signs up and confirms the address, they are staff or admin straight away.', 'Masukkan alamat e-mel. Apabila orang itu mendaftar dan mengesahkan alamat itu, mereka terus menjadi kakitangan atau admin.')}</p>
+      {waiting.length > 0 && <section className="card border-amber-200 p-4" data-testid="waiting-staff">
+        <h2 className="font-semibold">{tt('Waiting for your approval', 'Menunggu kelulusan anda')} ({waiting.length})</h2>
+        <p className="mb-3 text-sm text-ink-soft">{tt('These people signed up as FACERINNA staff. Until you approve them they are guests and see no staff page. Approve only people you know work for FACERINNA.', 'Mereka ini mendaftar sebagai kakitangan FACERINNA. Sehingga anda meluluskan, mereka ialah tetamu dan tidak melihat halaman kakitangan. Luluskan hanya orang yang anda tahu bekerja untuk FACERINNA.')}</p>
+        <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">{waiting.map(p => <Waiting key={p.id} p={p} onDone={load} />)}</ul>
+      </section>}
+      <section className="card p-4" data-testid="invite">
+        <h2 className="font-semibold">{tt('Invite by e-mail', 'Jemput melalui e-mel')}</h2>
+        <p className="mb-3 text-sm text-ink-soft">{tt('Type the e-mail address and choose what they will be. When that person signs up with that address and confirms it, they are staff, booth crew or admin on their first log in, with nothing left for you to approve.', 'Taip alamat e-mel dan pilih kategorinya. Apabila orang itu mendaftar dengan alamat tersebut dan mengesahkannya, mereka terus menjadi kakitangan, kru booth atau admin pada log masuk pertama, tanpa perlu kelulusan anda lagi.')}</p>
         <form onSubmit={invite} className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto] sm:items-center [&>*]:min-w-0">
           <input className="field !py-2" type="email" required placeholder="name@company.com" aria-label={tt('E-mail to invite', 'E-mel untuk dijemput')} value={inv.email} onChange={e => setInv(v => ({ ...v, email: e.target.value }))} />
           <select className="field !py-2" aria-label={tt('Invite as', 'Jemput sebagai')} value={inv.role} onChange={e => setInv(v => ({ ...v, role: e.target.value as 'admin' | 'staff' | 'booth' }))}><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')}</option><option value="booth">{tt('Booth crew', 'Kru booth')}</option><option value="admin">Admin</option></select>
           <button className="btn !py-2" disabled={invBusy}>{tt('Add', 'Tambah')}</button>
           {inv.role !== 'admin' && <div className="sm:col-span-3"><AreaTicks value={inv.areas} onChange={areas => setInv(v => ({ ...v, areas }))} boothOnly={inv.role === 'booth'} /></div>}
         </form>
-        {invites.length > 0 && <ul className="mt-3 grid gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+          <span>{tt('Send them this sign up link:', 'Hantar pautan pendaftaran ini kepada mereka:')}</span>
+          <code className="min-w-0 break-all rounded-lg bg-page px-2 py-1 text-xs text-ink" data-testid="signup-link">{signupLink}</code>
+          <button type="button" className="btn-ghost !px-2.5 !py-1 text-xs" onClick={() => { void navigator.clipboard?.writeText(signupLink).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => undefined); }}><Copy className="h-3.5 w-3.5" aria-hidden />{copied ? tt('Copied', 'Disalin') : tt('Copy', 'Salin')}</button>
+        </div>
+        {invites.length > 0 && <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('Invited, not signed up yet', 'Dijemput, belum mendaftar')}</p>}
+        {invites.length > 0 && <ul className="mt-1 grid gap-2">
           {invites.map(i => <li key={i.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">
             <span className="min-w-0 truncate"><b>{i.email}</b> <Badge tone={STATUS_TONE[i.role]}>{ms ? ROLE_MS[i.role] ?? i.role : i.role}</Badge> <span className="text-ink-soft">{i.areas.map(a => ms ? AREA_MS[a]?.[0] : AREAS.find(x => x.key === a)?.label).join(', ')}</span></span>
             <button type="button" onClick={() => uninvite(i.email)} className="text-rose-700 hover:text-rose-900" aria-label={tt(`Remove the invite for ${i.email}`, `Buang jemputan untuk ${i.email}`)}><Trash2 className="h-4 w-4" /></button>
