@@ -2245,24 +2245,30 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
   .nav-links .nav-drop a{padding:12px 14px;font-size:.9rem;font-weight:500;color:var(--ink-2);border-radius:999px}
 }
 
-/* ---- subscribe ---------------------------------------------------------------------------------------------- */
-.sub-card{display:grid;gap:clamp(18px,3vw,40px);align-items:center;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
-  padding:clamp(22px,4vw,44px);border-radius:28px;border:1px solid var(--line);
-  background:linear-gradient(135deg,var(--surface) 0%,var(--surface-2) 100%);box-shadow:0 18px 50px rgba(11,42,85,.08)}
-.sub-card .sec-head{margin:0;text-align:left}
-.sub-form{display:grid;gap:10px;min-width:0}
+/* ---- subscribe ----------------------------------------------------------------------------------------------
+   The box sits in the footer, between the columns and the legal line, so its colours are the footer's own (light on
+   navy) and not the page's surface tokens. It is off in the markup; display is only given while it is not hidden. */
+.footer-sub{display:grid;gap:14px clamp(18px,3vw,40px);align-items:center;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);
+  margin-top:34px;padding-top:26px;border-top:1px solid rgba(255,255,255,.12)}
+.footer-sub[hidden]{display:none}
+.footer-sub-head{min-width:0}
+.footer-sub-eyebrow{font-family:'Inter';font-size:.78rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#6FB6E8;margin:0 0 8px}
+.footer-sub-title{margin:0 0 6px;font-size:clamp(1.15rem,1.6vw,1.45rem);line-height:1.25;color:#fff;overflow-wrap:anywhere}
+.footer-sub-text{margin:0;font-size:.9rem;line-height:1.5;color:#BCD2E6;overflow-wrap:anywhere}
+.sub-form{display:grid;gap:10px;min-width:0;position:relative}
 .sub-row{display:flex;gap:8px;flex-wrap:wrap}
-.sub-row input{flex:1 1 220px;min-width:0;padding:13px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);
-  font:inherit;color:var(--ink)}
-.sub-row input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
-.sub-row .btn{flex:0 0 auto}
-.sub-agree{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;line-height:1.45;color:var(--ink-2)}
-.sub-agree input{margin-top:2px;width:16px;height:16px;flex:0 0 auto;accent-color:var(--brand-deep)}
-.sub-agree a{color:var(--brand-deep);font-weight:600}
-.sub-say{min-height:1.3em;margin:0;font-size:.86rem;font-weight:600;color:var(--brand-deep)}
-.sub-say.bad{color:#B42318}
+.sub-row input{flex:1 1 200px;min-width:0;min-height:44px;padding:11px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.28);
+  background:rgba(255,255,255,.08);font:inherit;font-size:16px;color:#fff}
+.sub-row input::placeholder{color:#9DB6CC}
+.sub-row input:focus-visible{outline:2px solid #6FB6E8;outline-offset:2px}
+.sub-row .btn{flex:0 0 auto;min-height:44px}
+.sub-agree{display:flex;gap:8px;align-items:flex-start;font-size:.82rem;line-height:1.45;color:#BCD2E6;overflow-wrap:anywhere}
+.sub-agree input{margin-top:2px;width:18px;height:18px;flex:0 0 auto;accent-color:#6FB6E8}
+.footer .sub-agree a{display:inline;padding:0;margin:0;font-size:inherit;font-weight:600;color:#fff;text-decoration:underline}
+.sub-say{min-height:1.3em;margin:0;font-size:.86rem;font-weight:600;color:#9FD3F7}
+.sub-say.bad{color:#FFB4AB}
 .sub-trap{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
-@media(max-width:820px){.sub-card{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.footer-sub{grid-template-columns:minmax(0,1fr)}}
 
 /* the 360 view: a product's turntable photographs, turned by a drag */
 .chead .cimg{position:relative}
