@@ -8,6 +8,7 @@ import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
 import { TicketCard } from '../components/ui/steps';
+import { TicketClinic } from '../components/Doctors';
 
 export default function MyTickets() {
   const { t, lang } = useLang();
@@ -60,6 +61,7 @@ export default function MyTickets() {
             ) : (
               <button type="button" onClick={() => stopIntent(r, true)} disabled={busy === r.id} data-testid="stop-ask" className="ml-4 mt-3 text-sm font-semibold text-amber-800 underline-offset-2 hover:underline disabled:opacity-50">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : 'I am thinking of stopping'}</button>
             ))}
+            <TicketClinic enrolmentId={r.id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
             <div className="mt-4 border-t border-line pt-4" data-testid="my-visits">
               <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : 'Your visits and forms'}</h3>
               <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Isi borang bagi setiap lawatan apabila tarikhnya tiba. Borang penilai diisi oleh pasukan kajian.' : 'Fill in the forms for each visit when its day comes. The assessor forms are filled in by the study team.'}</p>

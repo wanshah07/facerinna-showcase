@@ -1,0 +1,121 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BadgeCheck, Stethoscope } from 'lucide-react';
+import { supabase, message } from '../lib/supabase';
+import { useLang } from '../lib/i18n';
+import { forgetDoctors, saveCare, useDirectory, type Care, type Credentials, type DoctorCardData } from '../lib/doctor';
+import { Note, fmtDate } from './ui';
+
+/** A doctor's credentials, as a patient is shown them. Only what the doctor entered and FACERINNA verified is
+    drawn: an empty field is left out, nothing is filled in for it. */
+export function DoctorCard({ d, clinic, verifiedAt, compact }: { d: Credentials; clinic?: string; verifiedAt?: string | null; compact?: boolean }) {
+  const { lang } = useLang(); const ms = lang === 'ms';
+  const line = (k: string, v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null
+    : <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] gap-2 py-0.5"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words font-medium">{v}</dd></div>);
+  return (
+    <div className="rounded-xl border border-line bg-white p-3" data-testid="doctor-card">
+      <div className="flex items-start gap-3">
+        {d.photo ? <img src={d.photo} alt="" className={`${compact ? 'h-12 w-12' : 'h-16 w-16'} shrink-0 rounded-full border border-line object-cover`} />
+          : <span className={`${compact ? 'h-12 w-12' : 'h-16 w-16'} grid shrink-0 place-items-center rounded-full bg-brand-soft text-brand-deep`}><Stethoscope className="h-6 w-6" aria-hidden /></span>}
+        <div className="min-w-0">
+          <p className="break-words font-semibold" data-testid="doctor-name">{d.display_name}</p>
+          {d.qualifications && <p className="break-words text-sm text-ink-soft">{d.qualifications}</p>}
+          {d.specialty && <p className="break-words text-sm">{d.specialty}</p>}
+        </div>
+      </div>
+      <dl className="mt-2 text-sm">
+        {line(ms ? 'No. pendaftaran MPM (MMC)' : 'MMC registration no.', d.mmc_no)}
+        {line(ms ? 'Sijil Amalan Tahunan' : 'Annual practising certificate', d.apc_year)}
+        {line(ms ? 'Klinik' : 'Clinic', clinic)}
+      </dl>
+      {!compact && d.bio && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-soft">{d.bio}</p>}
+      {verifiedAt && <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700" data-testid="doctor-verified"><BadgeCheck className="h-4 w-4" aria-hidden />{ms ? 'Disahkan oleh FACERINNA pada' : 'Verified by FACERINNA on'} {fmtDate(verifiedAt)}</p>}
+    </div>
+  );
+}
+const asCard = (c: DoctorCardData) => <DoctorCard d={c} clinic={c.clinic_name} verifiedAt={c.verified_at} compact />;
+
+/** Choosing a clinic and, where the patient knows, the doctor who consulted them: from the clinics FACERINNA
+    lists and the doctors it has verified. Optional. The line under the clinic says who will see the record. */
+export function ClinicPicker({ value, onChange, id = 'care' }: { value: Care; onChange: (c: Care) => void; id?: string }) {
+  const dir = useDirectory(); const { lang } = useLang(); const ms = lang === 'ms';
+  if (!dir || dir.clinics.length === 0) return null;
+  const docs = dir.cards.filter(c => c.clinic_id === value.clinic);
+  return (
+    <div className="grid gap-3" data-testid="clinic-picker">
+      <div>
+        <label className="label" htmlFor={`${id}-clinic`}>{ms ? 'Klinik anda (pilihan)' : 'Your clinic (optional)'}</label>
+        <select id={`${id}-clinic`} className="field" value={value.clinic} onChange={e => onChange({ clinic: e.target.value, doctor: '' })}>
+          <option value="">{ms ? 'Bukan melalui klinik' : 'Not through a clinic'}</option>
+          {dir.clinics.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}
+        </select>
+      </div>
+      {value.clinic && <>
+        <div data-testid="clinic-consent"><Note tone="warn">{ms
+          ? 'Doktor di klinik ini yang berdaftar dengan FACERINNA akan dapat melihat rekod kajian anda: butiran dalam borang ini, borang lawatan, gambar dan keputusan, serta maklum balas anda. Pilih "Bukan melalui klinik" jika anda tidak mahu. Anda boleh mengubahnya pada bila-bila masa pada tiket anda.'
+          : 'The doctors of this clinic who are registered with FACERINNA will be able to see your study record: your details on this form, your visit forms, your photographs and results, and your feedback. Choose "Not through a clinic" if you do not want that. You can change this at any time on your ticket.'}</Note></div>
+        <fieldset>
+          <legend className="label">{ms ? 'Doktor yang merawat anda (pilihan)' : 'The doctor who consulted you (optional)'}</legend>
+          {docs.length === 0 ? <p className="text-sm text-ink-soft">{ms ? 'Belum ada doktor yang disahkan untuk klinik ini.' : 'No verified doctor is listed for this clinic yet.'}</p> : (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${value.doctor === '' ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
+                <input type="radio" name={`${id}-doctor`} checked={value.doctor === ''} onChange={() => onChange({ ...value, doctor: '' })} className="h-4 w-4 accent-[#276AA5]" />{ms ? 'Tidak pasti atau tiada' : 'Not sure, or none'}</label>
+              {docs.map(c => (
+                <label key={c.id} className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2 ${value.doctor === c.id ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`} data-doctor={c.id}>
+                  <input type="radio" name={`${id}-doctor`} checked={value.doctor === c.id} onChange={() => onChange({ ...value, doctor: c.id })} className="mt-3 h-4 w-4 shrink-0 accent-[#276AA5]" />
+                  <span className="min-w-0 flex-1">{asCard(c)}</span>
+                </label>))}
+            </div>)}
+        </fieldset>
+      </>}
+    </div>
+  );
+}
+
+/** The clinic and doctor on one ticket. The patient sees their consulting doctor's verified credentials and can
+    change or remove the clinic; with `staff`, the study team sets or corrects it. Nothing is drawn while
+    FACERINNA lists no clinic and the ticket names none. */
+export function TicketClinic({ enrolmentId, canChange, staff }: { enrolmentId: string; canChange: boolean; staff?: boolean }) {
+  const dir = useDirectory(); const { lang } = useLang(); const ms = lang === 'ms';
+  const [link, setLink] = useState<{ clinic_id: string; doctor_id: string | null } | null | undefined>(undefined);
+  const [edit, setEdit] = useState<Care | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('fx_enrolment_clinic').select('clinic_id,doctor_id').eq('enrolment_id', enrolmentId);
+    setLink((Array.isArray(data) ? data[0] : null) ?? null);
+  }, [enrolmentId]);
+  useEffect(() => { void load(); }, [load]);
+  if (!dir || link === undefined) return null;
+  if (!link && dir.clinics.length === 0) return null;
+  const clinic = link ? dir.clinics.find(c => c.id === link.clinic_id) : null;
+  const doc = link?.doctor_id ? dir.cards.find(c => c.id === link.doctor_id && c.clinic_id === link.clinic_id) : null;
+  async function save(c: Care) {
+    setBusy(true); setErr('');
+    const m = await saveCare(enrolmentId, c);
+    setBusy(false);
+    if (m) { setErr(message({ message: m })); return; }
+    setEdit(null); forgetDoctors(); void load();
+  }
+  return (
+    <div className="mt-4 border-t border-line pt-4" data-testid="ticket-clinic">
+      <h3 className="mb-1 font-semibold">{staff ? (ms ? 'Klinik dan doktor pesakit' : 'The patient\'s clinic and doctor') : (ms ? 'Klinik dan doktor anda' : 'Your clinic and doctor')}</h3>
+      {!edit && (link ? (
+        <div className="grid gap-2">
+          <p className="text-sm"><span className="text-ink-soft">{ms ? 'Klinik' : 'Clinic'}: </span><b>{clinic ? `${clinic.name}${clinic.state ? `, ${clinic.state}` : ''}` : (ms ? 'Klinik ini tidak lagi disenaraikan' : 'This clinic is no longer listed')}</b></p>
+          {doc && <div className="max-w-md">{<DoctorCard d={doc} clinic={doc.clinic_name} verifiedAt={doc.verified_at} />}</div>}
+          <p className="text-sm text-ink-soft">{staff
+            ? (ms ? 'Doktor klinik ini yang berdaftar dengan FACERINNA boleh melihat rekod tiket ini.' : 'The doctors of this clinic who are registered with FACERINNA can see this ticket\'s record.')
+            : (ms ? 'Doktor klinik ini yang berdaftar dengan FACERINNA boleh melihat rekod kajian anda pada tiket ini. Anda boleh mengubah atau membuangnya.' : 'The doctors of this clinic who are registered with FACERINNA can see your study record on this ticket. You can change or remove this.')}</p>
+        </div>
+      ) : <p className="text-sm text-ink-soft">{staff ? (ms ? 'Bukan melalui klinik: tiada doktor klinik melihat tiket ini.' : 'Not through a clinic: no clinic doctor sees this ticket.') : (ms ? 'Bukan melalui klinik: hanya anda dan pasukan kajian FACERINNA melihat tiket ini.' : 'Not through a clinic: only you and the FACERINNA study team see this ticket.')}</p>)}
+      {edit && <div className="grid gap-3">
+        <ClinicPicker value={edit} onChange={setEdit} id={`tc-${enrolmentId}`} />
+        {staff && edit.clinic && <Note tone="warn">{ms ? 'Tetapkan klinik hanya seperti yang diberitahu oleh pesakit: doktor klinik itu akan melihat rekod mereka.' : 'Set a clinic only as the patient told you: that clinic\'s doctors will see their record.'}</Note>}
+        <div className="flex gap-2"><button type="button" className="btn !py-2" disabled={busy} onClick={() => save(edit)} data-testid="clinic-save">{ms ? 'Simpan' : 'Save'}</button><button type="button" className="btn-ghost !py-2" onClick={() => { setEdit(null); setErr(''); }}>{ms ? 'Batal' : 'Cancel'}</button></div>
+      </div>}
+      {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
+      {!edit && (canChange || (link && !staff)) && <div className="mt-2 flex flex-wrap gap-4 text-sm font-semibold">
+        {canChange && dir.clinics.length > 0 && <button type="button" className="text-brand-deep underline-offset-2 hover:underline" onClick={() => setEdit({ clinic: clinic ? link!.clinic_id : '', doctor: doc ? doc.id : '' })} data-testid="clinic-change">{link ? (ms ? 'Tukar' : 'Change') : (ms ? 'Pilih klinik' : 'Choose a clinic')}</button>}
+        {link && <button type="button" className="text-rose-700 underline-offset-2 hover:underline disabled:opacity-50" disabled={busy} onClick={() => save({ clinic: '', doctor: '' })} data-testid="clinic-remove">{ms ? 'Buang klinik' : 'Remove the clinic'}</button>}
+      </div>}
+    </div>
+  );
+}

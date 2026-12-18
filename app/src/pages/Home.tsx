@@ -9,6 +9,7 @@ import { Note } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
 import Overview from '../admin/Overview';
 import { useNeedsTwoStep } from '../components/TwoStep';
+import { DoctorWaiting } from '../components/DoctorRequest';
 
 function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title: string; note: string }) {
   return (
@@ -42,6 +43,7 @@ export default function Home() {
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
       {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4 max-w-2xl"><Note>{t('staffWait')}</Note></div>}
+      <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : 'Your admin account is protected by its password alone. '}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : 'Set up two-step login'}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : ' (two minutes, with an authenticator app on your phone).'}</Note></div>}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="home-tiles">
         {due > 0 && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${due} borang menunggu anda` : `${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`} note={ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : 'Your visit day has come. Fill them in under your ticket.'} />}

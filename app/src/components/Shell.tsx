@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
@@ -12,6 +12,7 @@ import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar'
 import { useLang, type Key } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
+import { useDoctor } from '../lib/doctor';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -39,7 +40,7 @@ interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; gro
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
-  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms';
+  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor } = useDoctor();
   /* only an admin has an Admin section: what staff are given to manage sits with their other work */
   const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
@@ -48,6 +49,9 @@ function useItems(): Item[] {
     { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited },
     /* staff work on the studies; a ticket of their own is not part of their menu */
     { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff },
+    /* the doctor workspace: their own clinic's patients, once an admin has approved them; their credentials from the day they ask */
+    { to: '/doctor/patients', label: ms ? 'Pesakit saya' : 'My patients', icon: Stethoscope, group: 'study', show: isDoctor },
+    { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : 'My credentials', icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
     /* the test reports: staff and admins, and anyone an admin has allowed */
     { to: '/reports', label: ms ? 'Laporan ujian' : 'Test reports', icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
     { to: '/work/projects', label: ms ? 'Projek' : 'Projects', icon: FolderKanban, group: 'work', show: isStaff, img: '../docs/slide-4.webp' },
@@ -152,8 +156,8 @@ function Workspace() {
   const onReports = loc.pathname === '/reports'; const [reportsUp, setReportsUp] = useState(false);
   useEffect(() => { if (onReports) setReportsUp(true); }, [onReports]);
   const who = profile?.full_name || profile?.email || '';
-  const { lang } = useLang();
-  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew' : lang === 'ms' ? 'Tetamu' : 'Guest';
+  const { lang } = useLang(); const { isDoctor } = useDoctor();
+  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew' : isDoctor ? (lang === 'ms' ? 'Doktor' : 'Doctor') : lang === 'ms' ? 'Tetamu' : 'Guest';
   return (
     <div className="flex min-h-screen">
       <aside className="glass sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line lg:block"><Sidebar /></aside>

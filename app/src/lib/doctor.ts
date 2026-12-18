@@ -1,0 +1,79 @@
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { supabase } from './supabase';
+import { useAuth } from '../auth/AuthProvider';
+
+/* Doctors and medical practitioners. Whether someone is one is decided by the database (fx_doctors), never by
+   this page: the menu only draws what the database will also answer. */
+export type DoctorStatus = 'pending' | 'approved' | 'declined' | 'off';
+export interface Credentials { display_name: string; qualifications: string; specialty: string; mmc_no: string; apc_year: number | null; bio: string; photo: string | null }
+export interface DoctorRow extends Credentials {
+  id: string; status: DoctorStatus; clinic_id: string | null; clinic_note: string;
+  verified: boolean; verified_at: string | null; published: Credentials | null; requested_at: string;
+}
+export interface Clinic { id: string; name: string; address: string; state: string; phone: string; active: boolean }
+/** What a patient is shown of a doctor: only what the doctor entered and an admin verified. */
+export interface DoctorCardData extends Credentials { id: string; clinic_id: string; clinic_name: string; clinic_state: string; verified_at: string }
+/** What goes with a doctor request: the sign-up form and the account page send the same fields. */
+export interface DoctorAsk { on: boolean; display_name: string; mmc_no: string; clinic_note: string; qualifications: string; specialty: string }
+export const NO_ASK: DoctorAsk = { on: false, display_name: '', mmc_no: '', clinic_note: '', qualifications: '', specialty: '' };
+export function askFields(a: DoctorAsk) {
+  return { display_name: a.display_name.trim(), mmc_no: a.mmc_no.trim(), clinic_note: a.clinic_note.trim(), qualifications: a.qualifications.trim(), specialty: a.specialty.trim() };
+}
+/** For the sign-up form: the request travels with the sign-up and is filed (as a request) at the first log in. */
+export function askMeta(a: DoctorAsk): { doctor?: ReturnType<typeof askFields> } { return a.on ? { doctor: askFields(a) } : {}; }
+
+const row = (d: unknown): DoctorRow | null => (d && typeof d === 'object' && !Array.isArray(d) && typeof (d as DoctorRow).id === 'string' ? d as DoctorRow : null);
+
+/* one answer per sign-in, shared by the menu and the pages */
+let cur: { user: string; row: DoctorRow | null; ready: boolean } = { user: '', row: null, ready: false };
+let flight = '';
+const subs = new Set<() => void>();
+function put(next: typeof cur) { cur = next; subs.forEach(f => f()); }
+async function load(uid: string, force = false) {
+  if (!uid) { if (cur.user || cur.ready) put({ user: '', row: null, ready: false }); return; }
+  if (flight === uid || (!force && cur.user === uid && cur.ready)) return;
+  flight = uid;
+  /* fx_doctor_sync also finishes an invitation or a request made on the sign-up form */
+  const { data } = await supabase.rpc('fx_doctor_sync').then(r => r, () => ({ data: null }));
+  flight = '';
+  put({ user: uid, row: row(data), ready: true });
+}
+export function useDoctor() {
+  const { session, profile } = useAuth(); const uid = session && profile?.status === 'active' ? session.user.id : '';
+  const snap = useSyncExternalStore(cb => { subs.add(cb); return () => { subs.delete(cb); }; }, () => cur);
+  useEffect(() => { void load(uid); }, [uid]);
+  const mine = snap.user === uid && uid ? snap.row : null;
+  return {
+    doctor: mine, ready: Boolean(uid) && snap.user === uid && snap.ready,
+    /** has the doctor workspace: approved by an admin, with a clinic */
+    isDoctor: mine?.status === 'approved' && Boolean(mine.clinic_id),
+    reload: () => load(uid, true),
+  };
+}
+
+let cards: Promise<DoctorCardData[]> | null = null; let clinics: Promise<Clinic[]> | null = null;
+export function forgetDoctors() { cards = null; clinics = null; }
+export function getCards(): Promise<DoctorCardData[]> {
+  return cards ??= Promise.resolve(supabase.rpc('fx_doctor_cards')).then(({ data }) => (Array.isArray(data) ? data as DoctorCardData[] : []), () => []);
+}
+export function getClinics(): Promise<Clinic[]> {
+  return clinics ??= Promise.resolve(supabase.from('fx_clinics').select('id,name,address,state,phone,active').eq('active', true).order('name'))
+    .then(({ data }) => (Array.isArray(data) ? data as Clinic[] : []), () => []);
+}
+/** The clinics that are on and the verified doctors, for choosing from. Null until both are in. */
+export function useDirectory(): { clinics: Clinic[]; cards: DoctorCardData[] } | null {
+  const [d, setD] = useState<{ clinics: Clinic[]; cards: DoctorCardData[] } | null>(null);
+  useEffect(() => { let live = true; Promise.all([getClinics(), getCards()]).then(([a, b]) => { if (live) setD({ clinics: a, cards: b }); }); return () => { live = false; }; }, []);
+  return d;
+}
+/** A patient's choice of clinic and doctor ('' = not through a clinic / no doctor named). */
+export interface Care { clinic: string; doctor: string }
+export async function saveCare(enrolment: string, c: Care): Promise<string> {
+  const { error } = await supabase.rpc('fx_set_clinic', { p_enrolment: enrolment, p_clinic: c.clinic || null, p_doctor: c.clinic && c.doctor ? c.doctor : null });
+  return error ? error.message : '';
+}
+/** Do the credentials as they are now differ from the copy that was verified? */
+export function draftChanged(d: DoctorRow): boolean {
+  const p = d.published; if (!p) return false;
+  return (['display_name', 'qualifications', 'specialty', 'mmc_no', 'apc_year', 'bio', 'photo'] as const).some(k => (d[k] ?? null) !== (p[k] ?? null));
+}
