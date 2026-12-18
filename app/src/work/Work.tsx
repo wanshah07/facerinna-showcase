@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import { ExternalLink, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { AvatarGroup } from '@/components/ui/avatar';
@@ -15,6 +15,10 @@ import { AnimatePresence } from 'motion/react';
 import { AnimatedRow } from '@/components/ui/animated-table-rows';
 import { SEGMENTS, stepOf, type Segment } from '../lib/segments';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
+
+/* the template and the upload are only fetched on Events and on Training and slides */
+const SheetUpload = lazy(() => import('./SheetUpload'));
+const toMs = (en: string) => MS[en] ?? en;
 
 export type Kind = 'project' | 'event' | 'training' | 'activation' | 'product';
 interface LinkRow { label: string; url: string }
@@ -94,6 +98,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
   const cfg = useMemo(() => segment ? { ...CONFIG[kind], title: segment.label, intro: segment.about, categoryLabel: segment.cats.length > 1 ? 'Group' : CONFIG[kind].categoryLabel,
     /* a segment with steps of its own: they are its statuses, and it gets the flow */
     ...(segment.flow ? { statuses: [...segment.flow.steps.map(x => x[0]), ...segment.flow.stopped], done: ['Done'], stopped: segment.flow.stopped, flow: true } : {}) } : CONFIG[kind], [kind, segment]);
+  const sheetStatus = useMemo(() => { const flow = segment?.flow; return flow ? (x: string) => stepOf(flow, x) : undefined; }, [segment]);
   const what = (step: string) => segment?.flow?.steps.find(x => x[0] === step)?.[1] ?? ''; const { isStaff, isAdmin, session } = useAuth();
   const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : en; const tt = (en: string, bm: string) => ms ? bm : en;
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
@@ -145,6 +150,8 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
   return (
     <Page title={L(cfg.title)} eyebrow={tt('Work', 'Kerja')} wide aside={<button type="button" className="btn !py-2" onClick={() => setEdit('new')}><Plus className="h-4 w-4" aria-hidden />{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</button>}>
       <p className="-mt-2 mb-4 text-sm text-ink-soft">{L(cfg.intro)}</p>
+      {(segment ? kind === 'activation' && segment.key !== 'people' : kind === 'event' || kind === 'training') && <Suspense fallback={null}><SheetUpload kind={kind as 'event'} slug={segment?.key ?? (kind === 'event' ? 'events' : kind)} cfg={cfg} toMs={toMs} cats={cats}
+        scope={segment?.cats} statusOf={sheetStatus} isAdmin={isAdmin} onSaved={load} /></Suspense>}
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
       {quickErr && <div className="mb-3"><Note tone="error">{quickErr}</Note></div>}
       {!rows && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
