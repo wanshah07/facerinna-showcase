@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Avatar, AvatarPicker } from '@/components/ui/avatar';
 import { forgetPeople } from '../lib/people';
 import { TwoStepCard } from '../components/TwoStep';
+import { StaffAccess } from '../components/StaffAccess';
 
 export default function Account() {
   const { profile, refresh, isAdmin } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms';
@@ -51,6 +52,7 @@ export default function Account() {
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
       </div>
+      {profile.role === 'public' && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
       {isAdmin && <TwoStepCard />}
       <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
         <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />
