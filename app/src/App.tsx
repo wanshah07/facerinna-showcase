@@ -13,6 +13,8 @@ import MyTickets from './pages/MyTickets';
 import Account from './pages/Account';
 import Reports from './pages/Reports';
 import Team from './pages/Team';
+import DoctorPatients from './pages/DoctorPatients';
+import DoctorProfile from './pages/DoctorProfile';
 import ReportsEdit from './admin/ReportsEdit';
 import Products from './pages/Products';
 import Scripts from './admin/Scripts';
@@ -104,6 +106,8 @@ function Routed() {
         <Route path="work/products" element={<Navigate to="/products" replace />} />
         <Route path="work/seg/:key" element={<Private><SegmentPage /></Private>} />
         <Route path="team" element={<Private><Team /></Private>} />
+        <Route path="doctor/patients" element={<Private><DoctorPatients /></Private>} />
+        <Route path="doctor/profile" element={<Private><DoctorProfile /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
