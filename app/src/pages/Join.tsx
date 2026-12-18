@@ -8,6 +8,8 @@ import { usePdpa } from '../lib/content';
 import { STATES, type Study } from '../lib/types';
 import { Note, Page, Spinner } from '../components/ui';
 import { Steps, TicketCard, stepValid } from '../components/ui/steps';
+import { ClinicPicker } from '../components/Doctors';
+import { saveCare, type Care } from '../lib/doctor';
 import { Chips, Guide, asText, type Choice } from '../components/ui/choices';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
@@ -36,6 +38,7 @@ export default function Join() {
     consent_pdpa: false, consent_sensitive: false, consent_photos: false, consent_publish: false, signature: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ticket, setTicket] = useState('');
   const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
+  const [care, setCare] = useState<Care>({ clinic: '', doctor: '' });   // the clinic and doctor, if the patient names one
 
   useEffect(() => {
     let alive = true;
@@ -70,6 +73,8 @@ export default function Join() {
     });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
+    /* the clinic they chose goes on the ticket just made; if that fails they can still set it on the ticket */
+    const made = (data as { id?: string }[])[0]?.id; if (made && care.clinic) await saveCare(made, care);
     setTicket((data as { ticket: string }[])[0]?.ticket ?? '');
     window.scrollTo({ top: 0 });
   }
@@ -109,6 +114,7 @@ export default function Join() {
             {age !== null && age < 18 && <p className="mt-1 text-sm text-rose-700">{t('adult')}</p>}</div>
           <div><label className="label" htmlFor="j-gender">{t('gender')}</label><select id="j-gender" className="field" required value={f.gender} onChange={set('gender')}><option value="">{t('choose')}</option><option value="female">{t('female')}</option><option value="male">{t('male')}</option><option value="undisclosed">{t('undisclosed')}</option></select></div>
           <div><label className="label" htmlFor="j-state">{t('state')}</label><select id="j-state" className="field" required value={f.state} onChange={set('state')}><option value="">{t('choose')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select></div>
+          <div className="sm:col-span-2"><ClinicPicker value={care} onChange={setCare} /></div>
         </section>
 
         <section ref={el => { parts.current[1] = el; }} data-step={1} className={step === 1 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
