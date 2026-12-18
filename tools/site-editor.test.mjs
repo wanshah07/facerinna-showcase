@@ -1944,6 +1944,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   await au.p.clock.fastForward(61000); await sleep(300);
   await until(() => au.p.locator('[data-testid="resend"]').isEnabled(), 4000);
   await au.p.click('[data-testid="resend"]'); await until(() => resent === 1, 3000);
+  await until(() => au.p.textContent('[data-testid="check-mail"]').then(t => /Sent again/.test(t)), 4000);   /* the page says so a moment after the request goes */
   chk('after that one press sends the confirmation e-mail again, to the same address, coming back to the portal', resent === 1 && resendBody && resendBody.type === 'signup' && resendBody.email === 'staff@test.invalid' && /Sent again/.test(await au.p.textContent('[data-testid="check-mail"]')), resendBody);
   chk('auth pages: no errors', au.errs.length === 0, au.errs[0]);
   await au.c.close();
