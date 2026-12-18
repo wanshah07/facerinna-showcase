@@ -1,7 +1,7 @@
 /* The three Apps Scripts the portal leans on, and the version of each this build expects. Each script says its
    version when pinged; a script left on an older version is the usual reason a new feature "does not work".
    Change a version here whenever the matching tools/*.gs changes (a test checks they agree). */
-export const SCRIPT_VERSIONS = { vault: '2026-12-14', booth: '2026-12-14', sheet: '2026-12-14' } as const;
+export const SCRIPT_VERSIONS = { vault: '2026-12-18', booth: '2026-12-14', sheet: '2026-12-14' } as const;
 export type ScriptKey = keyof typeof SCRIPT_VERSIONS;
 export const SCRIPT_FILES: Record<ScriptKey, string> = { vault: 'tools/vault-access.gs', booth: 'tools/booth-admin.gs', sheet: 'tools/activation-sheet.gs' };
 

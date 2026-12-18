@@ -66,9 +66,10 @@ const cache=await p.evaluate(async()=>{const ks=await caches.keys();const c=awai
   return {name:ks[0], urls:(await c.keys()).map(r=>new URL(r.url).pathname)};});
 console.log(`  cache "${cache.name}" holds ${cache.urls.length} entries`);
 for(const need of ['/','/index.html','/deep-lab.html','/lab-run.html','/match-lab.html','/pack-match.html',
-                   '/shelf-shot.html','/uv-card.html','/fx-rank.js','/events/index.html',
-                   '/facerinna-test-reports-claims/index.html','/icon-512.png'])
+                   '/shelf-shot.html','/uv-card.html','/fx-rank.js','/events/index.html','/icon-512.png'])
   chk('cached '+need, cache.urls.includes(need));
+/* the test reports are read inside the portal now, behind its sign-in: their old page is not kept on a phone */
+chk('the old test reports page is not stored', !cache.urls.some(u=>u.includes('facerinna-test-reports-claims')));
 
 await stop();                                     /* the hall wifi goes down */
 
@@ -78,8 +79,7 @@ const qr=await p.evaluate(()=>({n:document.querySelectorAll('#qrcore .qr-card').
   imgs:[...document.querySelectorAll('#qrcore .qr-slot img')].every(i=>i.naturalWidth>0)}));
 chk('offline: all three QR cards are there', qr.n===3);
 chk('offline: their images render', qr.imgs);
-for(const path of ['/deep-lab.html','/pack-match.html','/shelf-shot.html','/uv-card.html','/events/index.html',
-                   '/facerinna-test-reports-claims/']){
+for(const path of ['/deep-lab.html','/pack-match.html','/shelf-shot.html','/uv-card.html','/events/index.html']){
   await p.goto(BASE+path,{waitUntil:'load'}).catch(()=>{});
   const ok=await p.evaluate(()=>document.body&&document.body.scrollHeight>200);
   chk('offline: '+path+' opens', !!ok);
