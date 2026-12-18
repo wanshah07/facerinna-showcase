@@ -9,6 +9,7 @@ import { Avatar, AvatarPicker } from '@/components/ui/avatar';
 import { forgetPeople } from '../lib/people';
 import { TwoStepCard } from '../components/TwoStep';
 import { DoctorAccount } from '../components/DoctorRequest';
+import { StaffAccess } from '../components/StaffAccess';
 
 export default function Account() {
   const { profile, refresh, isAdmin } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms';
@@ -52,6 +53,7 @@ export default function Account() {
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
       </div>
+      {profile.role === 'public' && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
       {isAdmin && <TwoStepCard />}
       <DoctorAccount />
       <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">

@@ -176,7 +176,7 @@ export default function Overview() {
       </DialogContent></Dialog>}
       {on('attention') && <>
       {!c.controllerReady && can('content') && <Note tone="warn">Before a case study can open to patients, Content still needs the contact for data requests (an e-mail or phone number patients can write to). <Link to="/admin/content" className="font-semibold underline">Open Content</Link></Note>}
-      {isAdmin && (c.asking ?? 0) > 0 && <Note>{c.asking} {c.asking === 1 ? 'person is' : 'people are'} asking for staff access. <Link to="/admin/members" className="font-semibold underline">Open Members</Link></Note>}
+      {isAdmin && (c.asking ?? 0) > 0 && <Note><span data-testid="asking-note">{tt(`${c.asking} ${c.asking === 1 ? 'person is' : 'people are'} waiting for you to approve their staff access.`, `${c.asking} orang menunggu anda meluluskan akses kakitangan mereka.`)}</span> <Link to="/admin/members" className="font-semibold underline">{tt('Approve or decline in Members', 'Luluskan atau tolak di Ahli')}</Link></Note>}
       {c.tickets && (c.tickets.submitted ?? 0) > 0 && <Note>{c.tickets.submitted} new {c.tickets.submitted === 1 ? 'ticket is' : 'tickets are'} waiting to be looked at. <Link to="/admin/case-studies" className="font-semibold underline">Open Case studies</Link></Note>}
       {(c.stopping ?? 0) > 0 && <Note tone="warn"><span data-testid="stop-alert">{c.stopping} {c.stopping === 1 ? 'patient says they are' : 'patients say they are'} thinking of stopping a case study. Get in touch before they drop out.</span> <Link to="/admin/case-studies" className="font-semibold underline">Open Case studies</Link></Note>}
       </>}
