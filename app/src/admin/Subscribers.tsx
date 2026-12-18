@@ -34,7 +34,7 @@ export default function Subscribers() {
   if (!rows) return <Spinner label={tt('Loading subscribers', 'Memuatkan pelanggan berita')} />;
   return (
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="subscribers">
-      <p className="text-sm text-ink-soft">{tt('People who left their e-mail in the Subscribe box on the main page and ticked the consent line. The box is switched on under Main page, Subscribe. Each mail carries an unsubscribe link that takes the reader off the list; you can also remove an address here.', 'Orang yang meninggalkan e-mel mereka dalam kotak Langgan di laman utama dan menanda baris persetujuan. Kotak itu dihidupkan di bawah Laman utama, Langgan. Setiap e-mel ada pautan berhenti langgan yang mengeluarkan pembaca daripada senarai; anda juga boleh membuang alamat di sini.')}</p>
+      <p className="text-sm text-ink-soft">{tt('People who left their e-mail in the Subscribe box in the footer of the main page and ticked the consent line. The box is switched on under Main page, Subscribe. Each mail carries an unsubscribe link that takes the reader off the list; you can also remove an address here.', 'Orang yang meninggalkan e-mel mereka dalam kotak Langgan di kaki laman utama dan menanda baris persetujuan. Kotak itu dihidupkan di bawah Laman utama, Langgan. Setiap e-mel ada pautan berhenti langgan yang mengeluarkan pembaca daripada senarai; anda juga boleh membuang alamat di sini.')}</p>
       {err && <Note tone="error">{err}</Note>}
       <NewsBox total={rows.length} />
       <div className="flex flex-wrap items-center gap-2">

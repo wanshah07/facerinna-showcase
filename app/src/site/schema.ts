@@ -156,9 +156,9 @@ export const SECTIONS: Section[] = [
     ],
   },
   {
-    key: 'subscribe', label: 'Subscribe', ms: 'Langgan', anchor: 'subscribe', hideable: true,
-    about: 'A box near the bottom of the page where visitors leave their e-mail for news. It is off until you switch this section on. The addresses are listed under Admin, Subscribers.',
-    aboutMs: 'Kotak berhampiran bahagian bawah halaman tempat pelawat meninggalkan e-mel untuk menerima berita. Ia dimatikan sehingga anda menghidupkan bahagian ini. Alamat-alamat itu disenaraikan di bawah Admin, Pelanggan berita.',
+    key: 'subscribe', label: 'Subscribe (in the footer)', ms: 'Langgan (di kaki halaman)', anchor: 'subscribe', hideable: true,
+    about: 'The newsletter box in the footer of the page, above the legal line, where visitors leave their e-mail for news. It is off until you switch this section on. The addresses are listed under Admin, Subscribers.',
+    aboutMs: 'Kotak surat berita di kaki halaman, di atas baris undang-undang, tempat pelawat meninggalkan e-mel untuk menerima berita. Ia dimatikan sehingga anda menghidupkan bahagian ini. Alamat-alamat itu disenaraikan di bawah Admin, Pelanggan berita.',
     fields: [T('eyebrow', 'Small label', 40, 'Label kecil'), T('title', 'Heading', 80, 'Tajuk'), P('text', 'Line under the heading', 240, 'Baris di bawah tajuk'), T('button', 'Button', 24, 'Butang'), T('consent', 'Consent line (the Privacy notice link follows it)', 200, 'Baris persetujuan (pautan Notis privasi menyusul selepasnya)')],
   },
   {
