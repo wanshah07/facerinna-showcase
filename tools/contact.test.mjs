@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, PAGE } from './paths.mjs';
 const {chromium}=pkg;
-const PORT=8193, BASE='http://127.0.0.1:'+PORT;
+const PORT=Number(process.env.TEST_PORT)||8193, BASE='http://127.0.0.1:'+PORT;
 let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++;
   console.log((ok?'  PASS  ':'  FAIL  ')+l+(!ok&&x!==undefined?'  -> '+JSON.stringify(x):'')); };
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
