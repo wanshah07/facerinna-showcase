@@ -69,6 +69,12 @@ let sheetUrl = '';
 let welcomeOn = false;
 let joinOn = false;
 const boothAsked = []; let formsDue = 0, dueList = []; let newsRows = [], newsSent = [];
+/* doctors: the signed-in person's doctor record (asRole 'doctor' = an approved one), the clinics, the verified cards, a ticket's clinic, a doctor's patients */
+let docRow = null, docClinics = [], docCards = [], docLink = null, docPatients = [], docList = [];
+/* the clinic the signed-in doctor belongs to; every table or function the portal asks for while docAsked is a list; what the reports script answers to an MMC check */
+let docClinic = 'cl1', docAsked = null, mmcSays = null; const mmcAsked = [];
+const DOC_ME = { id: '00000000-0000-4000-8000-00000000abcd', status: 'approved', clinic_id: 'cl1', clinic_note: 'Test Clinic A', display_name: 'Dr. Test Alpha', qualifications: 'MBBS', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: '', photo: null,
+  verified: true, verified_at: '2026-12-05T00:00:00Z', published: { display_name: 'Dr. Test Alpha', qualifications: 'MBBS', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: '', photo: null }, requested_at: '2026-12-01T00:00:00Z' };
 let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
@@ -84,7 +90,7 @@ let prodItems = null, myraRows = null;
 let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-18';
+let dailyOn = false, pingVersion = '2026-12-19';
 function syncAnswer(q) { if (q.action === 'sync.enable') dailyOn = true; if (q.action === 'sync.off') dailyOn = false;
   return { ok: true, on: dailyOn, hour: 3, last: dailyOn ? { at: '2026-12-14T03:00:00Z', ok: true, total: 52, added: 0, changed: 2, removed: 0 } : null }; }
 function vaultEdit(q) {
@@ -141,6 +147,7 @@ async function sheet(route) {
 }
 async function db(route) {
   const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
+  if (docAsked) docAsked.push(m + ' ' + p + (u.searchParams.get('enrolment_id') ? '?enrolment_id=' + u.searchParams.get('enrolment_id') : ''));
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(body) });
   if (m === 'OPTIONS') return send({});
@@ -158,7 +165,20 @@ async function db(route) {
   if (/^\/auth\/v1\/factors\/[^/]+\/verify$/.test(p)) { const code = JSON.parse(req.postData() || '{}').code; writes.push(['mfa-verify', code]);
     return code === '123456' ? send({ ...SESSION, access_token: JWT2, user: { ...USER, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] } }) : send({ code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422); }
   if (p === '/rest/v1/rpc/fx_products_apply') { const rows = JSON.parse(req.postData() || '{}').p_rows; writes.push(['apply', rows]); return send({ total: rows.length, added: 1, changed: 1, removed: 1 }); }
-  if (p === '/auth/v1/signup') { writes.push(['signup']); return send({ user: USER, session: null }); }
+  if (p === '/auth/v1/signup') { writes.push(['signup', JSON.parse(req.postData() || '{}')]); return send({ user: USER, session: null }); }
+  if (p === '/rest/v1/rpc/fx_doctor_sync') return send(asRole === 'doctor' ? { ...DOC_ME, clinic_id: docClinic } : docRow);
+  if (p === '/rest/v1/rpc/fx_doctor_request') { const b = JSON.parse(req.postData() || '{}'); writes.push(['doc-ask', b]); docRow = { ...DOC_ME, ...b.p, status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null }; return send(docRow); }
+  if (p === '/rest/v1/rpc/fx_doctor_cards') return send(docCards);
+  if (p === '/rest/v1/rpc/fx_doctor_patients') return send(asRole === 'doctor' ? docPatients.filter(x => (x.at || 'cl1') === docClinic).map(({ at, ...x }) => x) : []);
+  if (p === '/rest/v1/rpc/fx_set_clinic') { const b = JSON.parse(req.postData() || '{}'); writes.push(['care', b]); docLink = b.p_clinic ? { clinic_id: b.p_clinic, doctor_id: b.p_doctor } : null; return send(true); }
+  if (p === '/rest/v1/fx_enrolment_clinic') return send(docLink ? [docLink] : []);
+  if (p === '/rest/v1/fx_clinics') { if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); writes.push(['clinic-add', b]); docClinics.push({ id: 'cl' + (docClinics.length + 1), ...b }); return send([], 201); }
+    if (m === 'PATCH') { writes.push(['clinic', (u.searchParams.get('id') || '').replace('eq.', ''), JSON.parse(req.postData() || '{}')]); return send([]); } return send(docClinics); }
+  if (p === '/rest/v1/fx_doctors') { if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''), b = JSON.parse(req.postData() || '{}');
+      /* a check is filed the way the database files it: stamped with the time and the admin's name */
+      if ('mmc_check' in b) { writes.push(['doctor-mmc', id, b]); docList = docList.map(x => x.id === id ? { ...x, mmc_check: b.mmc_check && { ...b.mmc_check, by: 'Test Editor' }, mmc_checked_at: b.mmc_check ? '2026-12-10T12:00:00Z' : null } : x); return send([]); }
+      writes.push(['doctor', id, b]); return send([]); } return send(docList); }
+  if (p === '/rest/v1/fx_doctor_invites') { if (m === 'POST') { writes.push(['doc-invite', JSON.parse(req.postData() || '{}')]); return send([], 201); } return send([]); }
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }, { key: 'events.sheet_id', value: bookId }, { key: 'training.sheet_id', value: '' }]);
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('dashboard.widgets')) {
     if (m === 'PATCH') { dash = JSON.parse(req.postData() || '{}').value; writes.push(['dash']); return send([]); }
@@ -186,7 +206,7 @@ async function db(route) {
     objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]); }
   if (p === '/rest/v1/fx_study_access') { if (m === 'POST') { writes.push(['invite', JSON.parse(req.postData() || '[]')]); return send([], 201); } return send([]); }
   if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z', objective: 'To see whether dryness falls.', duration: '28 days', methodology: '', ethics: 'Not applicable: in-use test.', sponsors: 'FACERINNA with Clinic A', assessors: '', products: studyNames, visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]);
-  if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
+  if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ id: 'en1', ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
   if (p === '/rest/v1/rpc/fx_testimonials_public') { const ok = testi.filter(x => x.status === 'approved'); return send({ count: ok.length, average: ok.length ? Math.round(ok.reduce((n, x) => n + x.rating, 0) / ok.length * 10) / 10 : null, items: ok.map(x => ({ rating: x.rating, body: x.body, name: x.display_name, product: x.product, month: x.created_at.slice(0, 7) })) }); }
@@ -234,7 +254,7 @@ async function db(route) {
   if (p === '/rest/v1/fx_news') { if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); newsRows.unshift({ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', created_at: '2026-12-13T00:00:00Z', ...b }); writes.push(['news', b]); return send(newsRows[0]); } return send(newsRows); }
   if (p === '/rest/v1/fx_news_sent') return send(newsSent);
   if (p === '/rest/v1/rpc/fx_staff_directory') return send([{ id: UID, name: 'Test Editor', role: 'admin', avatar: 'preset:3' }]);
-  if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: asRole, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z', vault: myVault, products: myProducts };
+  if (p === '/rest/v1/fx_profiles') { const me = { id: UID, full_name: 'Test Editor', phone: '0', role: asRole === 'doctor' ? 'public' : asRole, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z', vault: myVault, products: myProducts };
     if (req.method() === 'PATCH') { writes.push(['member', JSON.parse(req.postData() || '{}')]); return send([]); }
     return send(one ? me : withGuest && !u.searchParams.get('id') ? [me, { id: '99999999-9999-4999-8999-999999999999', email: 'guest@test.invalid', full_name: 'Gina Guest', phone: '0', role: 'public', status: 'active', areas: [], wants_staff: false, created_at: '2026-02-01T00:00:00Z', vault: false }] : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
@@ -269,7 +289,7 @@ async function open(url, { signedIn = false, init } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, thumbs: [], ...vaultRows } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, thumbs: [], ...vaultRows } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'mmc.check' && mmcSays ? (mmcAsked.push(q), mmcSays) : q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -1615,7 +1635,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('the Scripts page says a script left on an older version, and which file to paste', await sc.p.locator('[data-script="vault"][data-state="old"]').count() === 1 && /tools\/vault-access\.gs/.test(await sc.p.textContent('[data-script="vault"]')));
   chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
   chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
-  await sc.c.close(); pingVersion = '2026-12-18';
+  await sc.c.close(); pingVersion = '2026-12-19';
 }
 
 console.log('\nEvents and Training by spreadsheet: a template to fill, an upload that shows what it would do first');
@@ -2285,6 +2305,257 @@ console.log('\navatars and the welcome screen');
   const su = await open('/portal/#/signup'); await sleep(1200);
   chk('sign up lets you choose an avatar', await su.p.locator('form[aria-labelledby="su-title"] [data-testid="avatar-picker"] [role="radio"]').count() === 12);
   await su.c.close();
+}
+
+console.log('\ndoctors: a request at sign up, the doctor workspace, their own clinic only, credentials patients can see');
+{
+  const CLINICS = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '0300000001', active: true }, { id: 'cl2', name: 'Test Clinic B', address: '', state: 'Johor', phone: '', active: true }];
+  const CARD = { id: 'dr1', clinic_id: 'cl1', clinic_name: 'Test Clinic A', clinic_state: 'Selangor', display_name: 'Dr. Test Alpha', qualifications: 'MBBS, MMed', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: 'Test bio.', photo: null, verified_at: '2026-12-05T00:00:00Z' };
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+
+  /* sign up: a tick and three details; it travels as a request, never as a role */
+  turnstileKey = ''; writes.length = 0;
+  const s = await open('/portal/#/signup');
+  await until(() => s.p.locator('#su-name').count().then(n => n > 0)); await sleep(600);
+  await s.p.fill('#su-name', 'Test Doctor'); await s.p.fill('#su-phone', '0123456789'); await s.p.fill('#su-email', 'doctor@test.invalid'); await s.p.fill('#su-pass', 'Str0ng-Passw0rd!x');
+  await s.p.click('[data-testid="signup-buttons"] button.btn'); await sleep(300);
+  chk('sign up offers "I am a doctor or medical practitioner", unticked', await s.p.locator('[data-testid="doctor-ask"] input[name="is-doctor"]').count() === 1 && !(await s.p.isChecked('input[name="is-doctor"]')) && await s.p.locator('#dr-mmc').count() === 0);
+  await s.p.check('input[name="is-doctor"]');
+  chk('ticking it asks for the name with title, the MMC number and the clinic, and says it is a request', await s.p.locator('#dr-name, #dr-mmc, #dr-clinic').count() === 3 && /request/.test(await txt(s.p, '[data-testid="doctor-ask-wait"]')) && /admin/.test(await txt(s.p, '[data-testid="doctor-ask-wait"]')));
+  await s.p.click('[data-testid="signup-buttons"] button.btn:has-text("Next")'); await sleep(200);
+  chk('...and the step does not move on without them', await s.p.locator('#dr-mmc').isVisible());
+  await s.p.fill('#dr-name', 'Dr. Test Doctor'); await s.p.fill('#dr-mmc', '00009'); await s.p.fill('#dr-clinic', 'Test Clinic A, Shah Alam');
+  const fits = await s.p.evaluate(() => { const b = document.querySelector('[data-testid="signup-buttons"] button.btn').getBoundingClientRect(), box = document.querySelector('.asw-box'); const r = box.getBoundingClientRect(); return { reach: b.bottom <= r.bottom + 1 || box.scrollHeight > box.clientHeight || document.documentElement.scrollHeight > innerHeight, over: document.documentElement.scrollWidth - innerWidth }; });
+  chk('the longer step can still be reached to its button, with no sideways scroll', fits.reach && fits.over <= 1, fits);
+  await s.p.click('[data-testid="signup-buttons"] button.btn:has-text("Next")'); await sleep(200);
+  for (const x of await s.p.$$('[data-testid="legal"] input[type="checkbox"]')) await x.check();
+  await s.p.click('[data-testid="signup-buttons"] button.btn');
+  await until(() => writes.some(w => w[0] === 'signup'));
+  const su = ((writes.find(w => w[0] === 'signup') || [])[1] || {}).data || {};
+  chk('the sign up carries the request (name, MMC number, clinic) and asks for no staff access', su.doctor && su.doctor.mmc_no === '00009' && su.doctor.display_name === 'Dr. Test Doctor' && /Shah Alam/.test(su.doctor.clinic_note) && su.wants_staff === false && !('role' in su), su);
+  chk('no errors', s.errs.length === 0, s.errs[0]);
+  await s.c.close();
+
+  /* waiting: an ordinary member, told so; no patients page */
+  asRole = 'public'; docRow = { ...DOC_ME, status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null }; docClinics = CLINICS; docCards = [CARD];
+  const w = await open('/portal/#/', { signedIn: true });
+  await until(() => w.p.locator('[data-testid="doctor-waiting"]').count().then(n => n > 0));
+  chk('while the request waits, Home says it is waiting for verification', /waiting for verification/.test(await txt(w.p, '[data-testid="doctor-waiting"]')) && /ordinary member/.test(await txt(w.p, '[data-testid="doctor-waiting"]')));
+  const wm = await w.p.$$eval('aside nav a', l => l.map(x => x.getAttribute('href')));
+  chk('...the menu has My credentials but no My patients, and nothing of staff', wm.includes('#/doctor/profile') && !wm.includes('#/doctor/patients') && !wm.some(h => /#\/(admin|work|team)/.test(h)), wm);
+  await w.p.goto(BASE + '/portal/#/doctor/patients'); await sleep(900);
+  chk('...and the patients page sends them back home', /#\/$/.test(w.p.url()) && await w.p.locator('[data-testid="doctor-patients"]').count() === 0, w.p.url());
+  await w.c.close();
+
+  /* an ordinary member can ask from the account page */
+  docRow = null; writes.length = 0;
+  const ac = await open('/portal/#/account', { signedIn: true });
+  await until(() => ac.p.locator('[data-testid="doctor-account"]').count().then(n => n > 0));
+  await ac.p.check('[data-testid="doctor-account"] input[name="is-doctor"]'); await ac.p.fill('#dr-name', 'Dr. Test Doctor'); await ac.p.fill('#dr-mmc', '00009'); await ac.p.fill('#dr-clinic', 'Test Clinic A');
+  await ac.p.click('[data-testid="doctor-account"] form button.btn');
+  await until(() => writes.some(x => x[0] === 'doc-ask'));
+  const ask = ((writes.find(x => x[0] === 'doc-ask') || [])[1] || {}).p || {};
+  chk('a member can ask from Account; it is sent as a request, with no status or clinic id of their choosing', ask.mmc_no === '00009' && !('status' in ask) && !('clinic_id' in ask), ask);
+  await until(() => ac.p.textContent('[data-testid="doctor-account"]').then(x => /waiting for verification/.test(x)));
+  chk('...and Account then says it is waiting', true);
+  await ac.c.close();
+
+  /* the doctor workspace */
+  asRole = 'doctor'; docRow = null; marks = []; notes = [{ id: 'n1', body: 'Week 1. No redness.', created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z' }];
+  const far = '2026-12-05';   /* five days before the day every page's clock starts on */
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], full_name: 'Test Patient', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
+    skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: far + 'T00:00:00Z', started_on: far, stop_intent_at: null, doctor_id: UID }];
+  /* a second ticket, of another clinic: the database hands a doctor their own clinic's tickets and no others */
+  docPatients.push({ ...docPatients[0], id: 'en2', ticket: 'FX-TEST-0002', full_name: 'Test Patient Two', doctor_id: null, at: 'cl2' });
+  writes.length = 0; docAsked = [];
+  const d = await open('/portal/#/doctor/patients', { signedIn: true });
+  await until(() => d.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(400);
+  chk('a doctor of clinic A is shown clinic A\'s patient and not clinic B\'s', await d.p.locator('[data-patient="FX-TEST-0001"]').count() === 1 && await d.p.locator('[data-patient]').count() === 1 && !/FX-TEST-0002|Test Patient Two/.test(await txt(d.p, 'main')), await txt(d.p, 'main'));
+  const dm = await d.p.$$eval('aside nav a', l => l.map(x => x.getAttribute('href')));
+  chk('an approved doctor has My patients and My credentials, and no staff or admin entry', dm.includes('#/doctor/patients') && dm.includes('#/doctor/profile') && !dm.some(h => /#\/(admin|work|team|products|reports)/.test(h)), dm);
+  chk('the page says only their own clinic\'s patients are shown, under the clinic\'s name', /other clinics cannot be seen/.test(await txt(d.p, '[data-testid="doctor-scope"]')) && /Test Clinic A/.test(await txt(d.p, 'main .eyebrow')));
+  const li = await txt(d.p, '[data-patient="FX-TEST-0001"]');
+  chk('patients are listed by study, with status and the next visit', /Barrier repair study/.test(await txt(d.p, '[data-study="st1"] h2')) && /Test Patient/.test(li) && /In progress/.test(li) && /Next visit: Day 14/.test(li) && /named you/.test(li), li);
+  await d.p.click('[data-patient="FX-TEST-0001"]');
+  await until(() => d.p.locator('[data-testid="doctor-record"] [data-testid="assessments"]').count().then(n => n > 0));
+  const rec = await d.p.evaluate(() => { const r = document.querySelector('[data-testid="doctor-record"]'); return { note: !!r.querySelector('#pt-note, #pt-status, #pt-day0'), fb: /Week 1\. No redness\./.test(r.textContent), fbWrite: !!r.querySelector('[data-testid="feedback"] textarea'), upload: !!r.querySelector('input[type="file"]'), ro: /read-only/.test(r.textContent),
+    forms: [...r.querySelectorAll('[data-form]')].map(x => x.dataset.form + ':' + x.dataset.rater + ':' + !!x.querySelector('button.btn')).join() }; });
+  chk('the record is read-only: no staff note, no status, no upload, no feedback box; the patient\'s feedback is shown', !rec.note && rec.fb && !rec.fbWrite && !rec.upload && rec.ro, rec);
+  chk('the doctor may fill in the assessor form only, never the patient\'s', rec.forms === 'itch_nrs:patient:false,mmasi:assessor:true,reaction:patient:false', rec.forms);
+  chk('nothing was written by opening it', writes.length === 0, writes);
+  const seen = docAsked.filter(x => /\/rest\/v1\//.test(x)); docAsked = null;
+  chk('the page asks for its patients only through the doctor\'s own list, never the tickets or studies tables', seen.includes('POST /rest/v1/rpc/fx_doctor_patients') && !seen.some(x => /\/rest\/v1\/(fx_enrolments|fx_studies|fx_study_access)(\?|$)/.test(x)), seen);
+  chk('...and the record it opens asks only for that one ticket\'s forms, results and feedback', seen.filter(x => /enrolment_id=/.test(x)).length > 0 && seen.filter(x => /enrolment_id=/.test(x)).every(x => /enrolment_id=eq\.en1$/.test(x)), seen.filter(x => /enrolment_id=/.test(x)));
+  if (process.env.SHOTS) await d.p.screenshot({ path: process.env.SHOTS + 'doctor-record.png' });
+  await d.p.keyboard.press('Escape'); await d.p.click('[data-testid="doctor-record"] button[aria-label="Close"]');
+  await d.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
+  chk('on a phone the patients page has no sideways scroll', await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  await d.p.setViewportSize({ width: 1280, height: 900 });
+  await d.p.goto(BASE + '/portal/#/admin/members'); await sleep(900);
+  chk('a doctor is not staff: Members sends them away', !/admin\/members/.test(d.p.url()) && await d.p.locator('[data-testid="doctors-admin"]').count() === 0, d.p.url());
+  /* the same two tickets, asked for by a doctor of clinic B */
+  docClinic = 'cl2';
+  const d2 = await open('/portal/#/doctor/patients', { signedIn: true });
+  await until(() => d2.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(400);
+  chk('a doctor of clinic B is shown clinic B\'s patient and not clinic A\'s, under clinic B\'s name', await d2.p.locator('[data-patient="FX-TEST-0002"]').count() === 1 && await d2.p.locator('[data-patient]').count() === 1 && !/FX-TEST-0001/.test(await txt(d2.p, 'main')) && /Test Clinic B/.test(await txt(d2.p, 'main .eyebrow')) && !/named you/.test(await txt(d2.p, '[data-patient="FX-TEST-0002"]')), await txt(d2.p, 'main'));
+  await d2.c.close(); docClinic = 'cl1';
+  chk('no errors', d.errs.length === 0, d.errs[0]);
+
+  /* credentials: a draft, and what patients see */
+  await d.p.goto(BASE + '/portal/#/doctor/profile');
+  await until(() => d.p.locator('[data-testid="doctor-form"]').count().then(n => n > 0)); await sleep(300);
+  chk('the credentials page shows what patients see now, with "Verified by FACERINNA on" and the date', /Verified by FACERINNA on 5 Dec 2026/.test(await txt(d.p, '[data-testid="doctor-live"]')) && /00001/.test(await txt(d.p, '[data-testid="doctor-live"]')));
+  chk('...and has no way to choose a clinic or a status', await d.p.locator('[data-testid="doctor-form"] select').count() === 0 && /set by a FACERINNA admin/.test(await txt(d.p, '[data-testid="doctor-status"]')));
+  await d.p.fill('#dp-bio', 'Test bio, edited.'); await d.p.click('[data-testid="doctor-form"] button.btn');
+  await until(() => writes.some(x => x[0] === 'doctor'));
+  const dw = writes.find(x => x[0] === 'doctor') || [];
+  chk('saving sends the credentials only, as a draft', dw[1] === UID && dw[2].bio === 'Test bio, edited.' && dw[2].mmc_no === '00001' && !('status' in dw[2]) && !('clinic_id' in dw[2]) && !('verified' in dw[2]), dw);
+  chk('the live card is still the verified one, not the draft', !/edited/.test(await txt(d.p, '[data-testid="doctor-live"]')) && /edited/.test(await txt(d.p, '[data-testid="doctor-draft"]')));
+  await d.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
+  chk('on a phone the credentials page has no sideways scroll', await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  if (process.env.SHOTS) await d.p.screenshot({ path: process.env.SHOTS + 'doctor-profile.png', fullPage: true });
+  await d.c.close();
+
+  /* a patient: choosing the clinic and doctor when joining, told who will see the record */
+  asRole = 'public'; docRow = null; joinOn = true; docLink = null; writes.length = 0;
+  const j = await open('/portal/#/case-studies/st1/join', { signedIn: true });
+  await until(() => j.p.locator('[data-testid="clinic-picker"]').count().then(n => n > 0));
+  chk('joining offers the clinic, optional, starting at "Not through a clinic", with no notice yet', await j.p.inputValue('#care-clinic') === '' && /Not through a clinic/.test(await txt(j.p, '#care-clinic')) && await j.p.locator('[data-testid="clinic-consent"]').count() === 0);
+  await j.p.selectOption('#care-clinic', 'cl1');
+  const told = await txt(j.p, '[data-testid="clinic-consent"]');
+  chk('picking a clinic says its doctors will see the study record, and how not to', /doctors of this clinic/.test(told) && /will be able to see your study record/.test(told) && /Not through a clinic/.test(told), told);
+  chk('...and shows that clinic\'s verified doctor with their credentials', await j.p.locator('[data-doctor="dr1"] [data-testid="doctor-card"]').count() === 1 && /MBBS, MMed/.test(await txt(j.p, '[data-doctor="dr1"]')) && /Verified by FACERINNA on/.test(await txt(j.p, '[data-doctor="dr1"]')));
+  await j.p.selectOption('#care-clinic', 'cl2');
+  chk('a clinic with no verified doctor says so, and invents none', await j.p.locator('[data-doctor]').count() === 0 && /No verified doctor/.test(await txt(j.p, '[data-testid="clinic-picker"]')));
+  await j.p.selectOption('#care-clinic', 'cl1'); await j.p.check('[data-doctor="dr1"] input[type="radio"]');
+  await j.p.fill('#j-name', 'Test Editor'); await j.p.fill('#j-phone', '0123456789'); await j.p.fill('#j-year', '1990'); await j.p.selectOption('#j-gender', { index: 1 }); await j.p.selectOption('#j-state', { index: 1 });
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  await j.p.selectOption('#j-skin', { index: 1 }); await j.p.selectOption('#j-preg', { index: 1 });
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  for (const x of await j.p.$$('form > section:not(.hidden) input[type="checkbox"][required]')) await x.check();
+  await j.p.fill('#j-sign', 'Test Editor'); await j.p.click('[data-testid="step-buttons"] button.btn');
+  await until(() => j.p.locator('[data-testid="ticket-card"]').count().then(n => n > 0));
+  const care = (writes.find(x => x[0] === 'care') || [])[1];
+  chk('the ticket just made is linked to that clinic and doctor', care && care.p_enrolment === 'en1' && care.p_clinic === 'cl1' && care.p_doctor === 'dr1' && writes.findIndex(x => x[0] === 'enrol') < writes.findIndex(x => x[0] === 'care'), care);
+  chk('no errors', j.errs.length === 0, j.errs[0]);
+  await j.c.close();
+
+  /* the ticket: the consulting doctor's credentials, and taking the clinic away */
+  const t = await open('/portal/#/my', { signedIn: true, init: `try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {}` });
+  await until(() => t.p.locator('[data-testid="ticket-clinic"] [data-testid="doctor-card"]').count().then(n => n > 0));
+  const tc = await txt(t.p, '[data-testid="ticket-clinic"]');
+  chk('the ticket shows the clinic and the doctor\'s verified credentials, in BM', /Test Clinic A/.test(tc) && /Dr\. Test Alpha/.test(tc) && /No\. pendaftaran MPM/.test(tc) && /Disahkan oleh FACERINNA pada/.test(tc) && /Klinik dan doktor anda/.test(tc), tc.slice(0, 300));
+  chk('...with no em dash in it', !/\u2014/.test(tc));
+  /* a ticket that names the clinic and no doctor still shows who the clinic's verified doctors are */
+  docLink = { clinic_id: 'cl1', doctor_id: null };
+  const t2 = await open('/portal/#/my', { signedIn: true });
+  await until(() => t2.p.locator('[data-testid="ticket-clinic"]').count().then(n => n > 0)); await sleep(400);
+  const cd = await txt(t2.p, '[data-testid="clinic-doctors"]');
+  chk('with no doctor named, the ticket lists the clinic\'s verified doctors and their credentials', /whom FACERINNA has verified/.test(cd) && /Dr\. Test Alpha/.test(cd) && /MBBS, MMed/.test(cd) && /MMC registration no\./.test(cd) && /Verified by FACERINNA on/.test(cd) && await t2.p.locator('[data-testid="clinic-doctors"] [data-doctor]').count() === 1, cd);
+  docLink = { clinic_id: 'cl2', doctor_id: null };
+  await t2.p.reload(); await until(() => t2.p.locator('[data-testid="ticket-clinic"]').count().then(n => n > 0)); await sleep(400);
+  chk('...and a clinic with no verified doctor lists none', /Test Clinic B/.test(await txt(t2.p, '[data-testid="ticket-clinic"]')) && await t2.p.locator('[data-testid="clinic-doctors"]').count() === 0 && await t2.p.locator('[data-testid="ticket-clinic"] [data-testid="doctor-card"]').count() === 0);
+  chk('no errors', t2.errs.length === 0, t2.errs[0]);
+  await t2.c.close(); docLink = { clinic_id: 'cl1', doctor_id: 'dr1' };
+  writes.length = 0;
+  await t.p.click('[data-testid="clinic-remove"]');
+  await until(() => writes.some(x => x[0] === 'care'));
+  const off = (writes.find(x => x[0] === 'care') || [])[1];
+  chk('the patient can take the clinic away again', off && off.p_clinic === null && off.p_doctor === null, off);
+  await until(() => t.p.textContent('[data-testid="ticket-clinic"]').then(x => /Bukan melalui klinik/.test(x)));
+  chk('...and the ticket then says only they and the study team see it', await t.p.locator('[data-testid="ticket-clinic"] [data-testid="doctor-card"]').count() === 0);
+  chk('no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close(); joinOn = false;
+
+  /* the admin: clinics, requests, approving with a clinic, verifying */
+  asRole = 'admin'; docLink = null; writes.length = 0;
+  docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', clinic_note: 'Test Clinic B, Johor Bahru' }];
+  const a = await open('/portal/#/admin/members', { signedIn: true });
+  await until(() => a.p.locator('[data-testid="doctor-list"] li').count().then(n => n > 0));
+  const row = '[data-testid="doctor-list"] li';
+  chk('Members lists the clinics and the request, with what the doctor wrote and nothing shown to patients yet', await a.p.locator('[data-testid="clinics"] form').count() === 3 && /Test Clinic B, Johor Bahru/.test(await txt(a.p, row)) && /00002/.test(await txt(a.p, row)) && /Nothing: not verified/.test(await txt(a.p, row)) && /1 waiting/.test(await txt(a.p, '[data-testid="doctors-admin"] h2')));
+  chk('the verified tick cannot be used before approval', await a.p.isDisabled(row + ' [data-testid="doctor-verify-tick"] input'));
+  await a.p.selectOption(row + ' select >> nth=0', 'approved'); await a.p.click(row + ' button.btn:has-text("Save")'); await sleep(300);
+  chk('approving without a clinic is refused', !writes.some(x => x[0] === 'doctor') && /Choose the clinic/.test(await txt(a.p, row)));
+  await a.p.selectOption(row + ' select >> nth=1', 'cl2'); await a.p.check(row + ' [data-testid="doctor-verify-tick"] input'); await a.p.click(row + ' button.btn:has-text("Save")');
+  await until(() => writes.some(x => x[0] === 'doctor'));
+  const ap = writes.find(x => x[0] === 'doctor') || [];
+  chk('approving sets the status, the clinic and the verification, and none of the doctor\'s own words', ap[1] === '99999999-9999-4999-8999-999999999999' && ap[2].status === 'approved' && ap[2].clinic_id === 'cl2' && ap[2].verified === true && !('mmc_no' in ap[2]) && !('display_name' in ap[2]), ap);
+  await a.p.fill('[data-testid="clinic-name-new"]', 'Test Clinic C'); await a.p.click('[data-testid="clinics"] form:last-of-type button.btn');
+  await until(() => writes.some(x => x[0] === 'clinic-add'));
+  chk('an admin adds a clinic', (writes.find(x => x[0] === 'clinic-add') || [])[1].name === 'Test Clinic C');
+  await a.p.fill('[data-testid="doctor-invite"] input[type="email"]', 'New.Doctor@Test.invalid'); await a.p.selectOption('[data-testid="doctor-invite"] select', 'cl1'); await a.p.click('[data-testid="doctor-invite"] button.btn');
+  await until(() => writes.some(x => x[0] === 'doc-invite'));
+  const iv = (writes.find(x => x[0] === 'doc-invite') || [])[1];
+  chk('...and invites a doctor by e-mail to a clinic', iv && iv.email === 'new.doctor@test.invalid' && iv.clinic_id === 'cl1', iv);
+
+  /* the MMC register: looked up by the reports script at the admin's press, or recorded by hand */
+  const mc = row + ' [data-testid="mmc-check"]'; const mmcW = () => writes.filter(x => x[0] === 'doctor-mmc');
+  const link = await a.p.$eval(mc + ' [data-testid="mmc-open"]', x => [x.href, x.target, x.rel]);
+  chk('beside the request: not checked yet, and a link that opens the MMC register at that number in a new tab', /Not checked yet/.test(await txt(a.p, mc)) && link[0] === 'https://merits.mmc.gov.my/search/registeredDoctor?tindakanSiasatan=4&full=2' && link[1] === '_blank' && /noopener/.test(link[2]), link);
+  mmcSays = { ok: false, error: 'unknown action' };
+  await a.p.click(mc + ' [data-testid="mmc-ask"]'); await until(() => a.p.locator(mc + ' [data-testid="mmc-msg"]').count().then(n => n > 0));
+  chk('a reports script that does not know the check yet says so, and nothing is filed', /does not know the MMC check yet/.test(await txt(a.p, mc + ' [data-testid="mmc-msg"]')) && /check by hand/.test(await txt(a.p, mc + ' [data-testid="mmc-msg"]')) && mmcW().length === 0);
+  mmcSays = { ok: false, reason: 'wait' };
+  await a.p.click(mc + ' [data-testid="mmc-ask"]'); await until(() => mmcAsked.length === 2); await sleep(400);
+  chk('the press asks the script once, with the number the doctor entered and the admin\'s own sign-in', mmcAsked[1].mmc_no === '00002' && mmcAsked[1].sb === SESSION.access_token && Object.keys(mmcAsked[1]).sort().join() === 'action,mmc_no,sb', mmcAsked[1]);
+  chk('"wait" is said and not filed', /few seconds/.test(await txt(a.p, mc + ' [data-testid="mmc-msg"]')) && mmcW().length === 0);
+  mmcSays = { ok: true, result: 'found', kind: 'full', reg_no: '2', name: 'TEST BETA <b>BINTI</b> CONTOH', qualification: 'MBBS', graduated: 'UNIVERSITI UJIAN', apc_year: 2027, place: 'Klinik Ujian B, Johor Bahru', source: 'x', extra: 'dropped' };
+  await a.p.click(mc + ' [data-testid="mmc-ask"]');
+  await until(() => a.p.locator(mc + ' [data-testid="mmc-result"]').count().then(n => n > 0));
+  const mw = mmcW()[0] || [];
+  chk('what the register said is filed beside the request, and decides nothing', mw[1] === '99999999-9999-4999-8999-999999999999' && Object.keys(mw[2]).join() === 'mmc_check' && mw[2].mmc_check.how === 'register' && mw[2].mmc_check.result === 'found' && mw[2].mmc_check.reg_no === '2' && mw[2].mmc_check.apc_year === 2027 && !('extra' in mw[2].mmc_check) && !('source' in mw[2].mmc_check) && !('by' in mw[2].mmc_check), mw);
+  const mr = await txt(a.p, mc);
+  chk('the row shows the name on the register, the number, the latest practising certificate and the place of practice', /On the register/.test(mr) && /TEST BETA <b>BINTI<\/b> CONTOH/.test(mr) && /Full registration no\.\s*2/.test(mr) && /MBBS/.test(mr) && /2027/.test(mr) && /Klinik Ujian B, Johor Bahru/.test(mr), mr.slice(0, 400));
+  chk('...as text, never as markup', await a.p.locator(mc + ' b').count() === 0);
+  chk('...when it was looked up and by whom', /Looked up in the register on 10 Dec 2026/.test(await txt(a.p, mc + ' [data-testid="mmc-when"]')) && /by Test Editor/.test(await txt(a.p, mc + ' [data-testid="mmc-when"]')), await txt(a.p, mc + ' [data-testid="mmc-when"]'));
+  chk('...and that the name is not written as the doctor entered it', /not written the same/.test(await txt(a.p, mc + ' [data-testid="mmc-name"]')));
+  chk('the request is still waiting: the admin decides', /Nothing: not verified/.test(await txt(a.p, row)) && !writes.some(x => x[0] === 'doctor' && x !== ap) && !mmcW().some(x => 'status' in x[2] || 'verified' in x[2]));
+  mmcSays = { ...mmcSays, name: 'TEST BETA' };
+  await a.p.click(mc + ' [data-testid="mmc-ask"]'); await until(() => mmcW().length === 2);
+  await until(() => a.p.textContent(mc + ' [data-testid="mmc-name"]').then(x => /matches/.test(x)));
+  chk('a register name that is the entered name without its title is said to match', /The name matches what the doctor entered/.test(await txt(a.p, mc + ' [data-testid="mmc-name"]')));
+  mmcSays = { ok: true, result: 'not_found', reg_no: '2', source: 'x' };
+  await a.p.click(mc + ' [data-testid="mmc-ask"]'); await until(() => mmcW().length === 3);
+  await until(() => a.p.textContent(mc).then(x => /holds no doctor/.test(x)));
+  chk('a number the register does not hold is shown as that, with no name', /Not on the register/.test(await txt(a.p, mc)) && /holds no doctor under the number 2\./.test(await txt(a.p, mc)) && !/TEST BETA/.test(await txt(a.p, mc)) && !('name' in mmcW()[2][2].mmc_check));
+  mmcSays = { ok: false, reason: 'unreachable' };
+  await a.p.click(mc + ' [data-testid="mmc-ask"]'); await until(() => mmcW().length === 4);
+  await until(() => a.p.textContent(mc).then(x => /Could not check/.test(x)));
+  chk('a register that cannot be reached is filed as "could not check", never as "not found"', mmcW()[3][2].mmc_check.result === 'unknown' && mmcW()[3][2].mmc_check.how === 'register' && /check by hand/.test(await txt(a.p, mc)) && !/holds no doctor/.test(await txt(a.p, mc)));
+  await a.p.click(mc + ' [data-testid="mmc-hand"]');
+  await a.p.selectOption(mc + ' [data-testid="mmc-hand-form"] select', 'found'); await a.p.fill(mc + ' [data-testid="mmc-hand-form"] input', 'Seen on the register. Name and certificate match.');
+  await a.p.click(mc + ' [data-testid="mmc-hand-form"] button.btn'); await until(() => mmcW().length === 5);
+  await until(() => a.p.textContent(mc).then(x => /Checked by hand/.test(x)));
+  const hw = mmcW()[4][2].mmc_check;
+  chk('an admin records a check done by hand, with a note', hw.how === 'hand' && hw.result === 'found' && hw.reg_no === '00002' && /certificate match/.test(hw.note) && Object.keys(mmcW()[4][2]).join() === 'mmc_check', hw);
+  chk('...shown with what was found, the note, and who recorded it and when', /Checked by hand: the doctor is on the register/.test(await txt(a.p, mc)) && /Name and certificate match/.test(await txt(a.p, mc)) && /Recorded by hand on 10 Dec 2026/.test(await txt(a.p, mc + ' [data-testid="mmc-when"]')) && /by Test Editor/.test(await txt(a.p, mc + ' [data-testid="mmc-when"]')));
+  chk('the script was asked once for each press and never by itself', mmcAsked.length === 6, mmcAsked.length);
+  await a.p.evaluate(() => { try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {} }); await a.p.reload();
+  await until(() => a.p.locator(mc).count().then(n => n > 0)); await sleep(500);
+  const bm = await txt(a.p, mc);
+  chk('the check reads in Bahasa Malaysia too, with no em dash', /Semakan daftar MPM/.test(bm) && /Buka daftar MPM/.test(bm) && /Disemak secara manual/.test(bm) && /Semak dengan MPM sekali lagi/.test(bm) && !/\u2014/.test(bm), bm.slice(0, 300));
+  await a.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
+  chk('on a phone the check has no sideways scroll', await a.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  await a.p.setViewportSize({ width: 1280, height: 900 }); await a.p.evaluate(() => { try { localStorage.removeItem('fx.portal.lang'); } catch (e) {} });
+  mmcSays = null; mmcAsked.length = 0;
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'doctors-admin.png', fullPage: true });
+  await a.c.close();
+
+  /* staff set or correct a ticket's clinic from the patient record */
+  docLink = { clinic_id: 'cl1', doctor_id: 'dr1' }; writes.length = 0;
+  const sf = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => sf.p.locator('tbody tr').count().then(n => n > 0));
+  await sf.p.click('tbody tr');
+  await until(() => sf.p.locator('[role="dialog"] [data-testid="ticket-clinic"]').count().then(n => n > 0));
+  chk('the study team sees the ticket\'s clinic and doctor on the patient record', /Test Clinic A/.test(await txt(sf.p, '[role="dialog"] [data-testid="ticket-clinic"]')) && /Dr\. Test Alpha/.test(await txt(sf.p, '[role="dialog"] [data-testid="ticket-clinic"]')));
+  await sf.p.click('[role="dialog"] [data-testid="clinic-change"]'); await sf.p.selectOption('[role="dialog"] [data-testid="clinic-picker"] select', 'cl2'); await sf.p.click('[role="dialog"] [data-testid="clinic-save"]');
+  await until(() => writes.some(x => x[0] === 'care'));
+  const fix = (writes.find(x => x[0] === 'care') || [])[1];
+  chk('...and can correct it', fix && fix.p_enrolment === 'en1' && fix.p_clinic === 'cl2' && fix.p_doctor === null, fix);
+  await sf.c.close();
+  docRow = null; docClinics = []; docCards = []; docLink = null; docPatients = []; docList = []; marks = []; notes = []; asRole = 'admin'; writes.length = 0; docClinic = 'cl1'; docAsked = null; mmcSays = null;
 }
 
 console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');

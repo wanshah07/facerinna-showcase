@@ -8,6 +8,7 @@ import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Avatar, AvatarPicker } from '@/components/ui/avatar';
 import { forgetPeople } from '../lib/people';
 import { TwoStepCard } from '../components/TwoStep';
+import { DoctorAccount } from '../components/DoctorRequest';
 import { StaffAccess } from '../components/StaffAccess';
 
 export default function Account() {
@@ -54,6 +55,7 @@ export default function Account() {
       </div>
       {profile.role === 'public' && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
       {isAdmin && <TwoStepCard />}
+      <DoctorAccount />
       <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
         <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />
           <div><h2 className="font-semibold">{ms ? 'Avatar anda' : 'Your avatar'}</h2><p className="text-sm text-ink-soft">{ms ? 'Pilih satu, atau muat naik gambar anda sendiri. Rakan sekerja melihatnya di sebelah nama anda.' : 'Choose one, or upload your own picture. Colleagues see it beside your name.'}</p></div></div>

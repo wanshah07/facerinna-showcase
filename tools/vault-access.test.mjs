@@ -123,7 +123,31 @@ const PORTAL_PEOPLE = { 'tok.staff.x': { email:'staff@fx-test.invalid', can:true
 const CACHE = {}; let CACHE_GONE = false;
 const CacheService = { getScriptCache: () => ({ get: k => CACHE_GONE ? null : (CACHE[k] || null), put: (k, v) => { CACHE[k] = v; } }) };
 const AI_CALLS = []; let AI_SAYS = null; const SYNC = { hash: null, calls: [] };
+/* The MMC register, as its two public pages read: a search answering with rows (or "No records found."), and one
+   practitioner's page. Every name and number here is made up. MMC.says overrides a page; MMC.down makes it fail. */
+const MMC = { calls: [], says: null, down: false,
+  people: [{ id: '501', name: "TEST A/L CONTOH O&#039;ORANG", qual: 'MBBS', uni: 'UNIVERSITI UJIAN &amp; CONTOH', prov: '70001', full: '90001',
+             apc: [['2026', '11111', '<br/>\n Klinik Ujian Lama<br/>\n 1, Jalan Ujian<br/>\n 40000<br/>\n SHAH ALAM<br/>'], ['2027', '22222', '<br/>\n Klinik Ujian Baharu (Contoh Sdn Bhd)<br/>\n 2, Jalan Ujian<br/>\n 40000<br/>\n SHAH ALAM<br/>\n SELANGOR<br/>']] },
+           { id: '502', name: 'UJIAN BINTI CONTOH', qual: 'MD', uni: 'UNIVERSITI UJIAN', prov: '70002', full: '', apc: [] }] };
+const mmcRow = (l, v) => `<div id="div-${l.toLowerCase().replace(/ /g, '-')}" \n\tclass="form-group row">\n\t<label class="col-sm-4 bold" for="${v}">${l}</label>\n\t<div class="col-sm-6">\n\t\t${v}\n    </div>\n</div>`;
+const mmcPage = url => {
+  const q = new URL(url);
+  const view = q.pathname.match(/^\/viewDoctor\/(\d+)\/search$/);
+  if (view) { const d = MMC.people.find(x => x.id === view[1]); if (!d) return '';
+    return `<fieldset class="scheduler-border"><legend>Practitioner Information</legend>${mmcRow('Full Name', d.name)}${mmcRow('Qualification', d.qual)}${mmcRow('Graduated of', d.uni)}${mmcRow('Provisional Registration Number', d.prov)}` +
+      (d.full ? mmcRow('Full Registration Number', d.full) : '') + `<table><thead><tr><th>No</th><th>APC YEAR</th><th>APC NO</th><th>Place of Practice (Principle)</th><th>Place of Practice (Others)</th></tr></thead><tbody>` +
+      d.apc.map((a, i) => `<tr>\n<td>${i + 1}</td>\n<td>${a[0]}</td>\n<td>${a[1]}</td>\n<td>${a[2]}</td>\n<td>\n</td>\n</tr>`).join('') + `</tbody></table></fieldset>`; }
+  if (q.pathname !== '/search/registeredDoctor') return '';
+  const kind = q.searchParams.get('tindakanSiasatan'), no = q.searchParams.get(kind === '4' ? 'full' : 'provisional');
+  const rows = MMC.people.filter(d => (kind === '4' ? d.full : d.prov) === no);
+  return `<html><form method="GET" id="search-form"></form><div id="viewDoktor">\n<!-- searchRegisteredDoctor -->\n<table><thead><tr><th>No.</th><th>Nama of Practitioner</th><th>Graduated From</th><th>Details</th></tr></thead><tbody>` +
+    (rows.length ? rows.map((d, i) => `<tr><td>${i + 1}</td><td>${d.name}</td><td>${d.uni}</td><td><a href="javascript:void(0);" onClick="ajaxLoadPhp(&#039;https://merits.mmc.gov.my/viewDoctor/${d.id}/search&#039;, &#039;viewDoktor&#039;);return false">search</a></td></tr>`).join('')
+      : '<tr>\n<td colspan="6">No records found.</td>\n</tr>') + `</tbody></table></div></html>`;
+};
 const UrlFetchApp = { fetch: (url, opt) => {
+  if (/^https:\/\/merits\.mmc\.gov\.my\//.test(url)) { MMC.calls.push(url); if (MMC.down) throw new Error('DNS error');
+    const say = MMC.says ? MMC.says(url) : null, body = say && say.body != null ? say.body : mmcPage(url);
+    return { getResponseCode: () => (say && say.code) || 200, getContentText: () => body }; }
   if (/ai\.fx-test\.invalid/.test(url)) { AI_CALLS.push({ url, auth: opt.headers.Authorization, body: JSON.parse(opt.payload) });
     const say = AI_SAYS || { code: 200, body: { choices: [{ message: { content: '```json\n{"code":"T9","sku":"Test serum","reportNo":"LAB/9","lab":"Test lab","date":"1 May 2026","subject":"30 adults","param":"hydration","claimsInstrument":"+20% hydration","claimsPanel":"","claimsOther":"","genericClaims":"","disclaimer":"","extra":"dropped","lab2":{"x":1}}\n```' } }] } };
     return { getResponseCode: () => say.code, getContentText: () => typeof say.body === 'string' ? say.body : JSON.stringify(say.body) }; }
@@ -718,6 +742,45 @@ console.log('\nreading a test report with an AI');
   AI_SAYS = null;
   const off = call({action:'ai.config', sb:'tok.admin.x', set:{key:'-'}});
   check('the key can be taken out', off.hasKey === false && !PROPS['ai-key']);
+}
+console.log('\nchecking a doctor\'s number against the MMC register');
+{
+  const ask = (no, sb = 'tok.admin.x') => { delete CACHE['mmc-gap']; MMC.calls.length = 0; return call({action:'mmc.check', sb, mmc_no: no}); };
+  check('nobody but an admin may ask, and nothing is fetched for them', ask('90001', 'tok.staff.x').reason === 'noaccess' && ask('90001', 'tok.nobody.x').reason === 'noaccess' && MMC.calls.length === 0);
+  check('a number with no digits in it, or far too long, is refused before anything is fetched', ask('MMC').reason === 'badnumber' && ask('').reason === 'badnumber' && ask('123456789').reason === 'badnumber' && MMC.calls.length === 0);
+  const f = ask('MMC 090001');
+  check('a registered number is found: one search and that one practitioner\'s page', f.ok === true && f.result === 'found' && f.kind === 'full' && f.reg_no === '90001' && MMC.calls.length === 2 &&
+        MMC.calls[0] === 'https://merits.mmc.gov.my/search/registeredDoctor?tindakanSiasatan=4&full=90001' && MMC.calls[1] === 'https://merits.mmc.gov.my/viewDoctor/501/search', f);
+  check('...with the name, qualification and school as the register writes them', f.name === "TEST A/L CONTOH O'ORANG" && f.qualification === 'MBBS' && f.graduated === 'UNIVERSITI UJIAN & CONTOH', f);
+  check('...the latest practising certificate year and its place of practice', f.apc_year === 2027 && f.place === 'Klinik Ujian Baharu (Contoh Sdn Bhd), 2, Jalan Ujian, 40000, SHAH ALAM, SELANGOR', f.place);
+  check('...and the address of the register search, for the admin to open', f.source === 'https://merits.mmc.gov.my/search/registeredDoctor?tindakanSiasatan=4&full=90001');
+  const again = call({action:'mmc.check', sb:'tok.admin.x', mmc_no:'90001'});
+  check('a second press straight after is told to wait, and fetches nothing', again.ok === false && again.reason === 'wait' && MMC.calls.length === 2);
+  const pv = ask('70002');
+  check('a number held only as a provisional registration is found as that', pv.result === 'found' && pv.kind === 'provisional' && pv.name === 'UJIAN BINTI CONTOH' && pv.apc_year === null && pv.place === '' && /provisional=70002/.test(pv.source) && MMC.calls.length === 3, pv);
+  const nf = ask('12345');
+  check('a number the register does not hold is "not_found": both kinds asked, no practitioner page opened', nf.ok === true && nf.result === 'not_found' && nf.reg_no === '12345' && MMC.calls.length === 2 && !MMC.calls.some(u => /viewDoctor/.test(u)) && !('name' in nf), nf);
+  MMC.down = true;
+  check('the register not answering is "unreachable", never "not found"', ask('90001').reason === 'unreachable');
+  MMC.down = false; MMC.says = () => ({ code: 503, body: 'Service Unavailable' });
+  check('...and so is an error page', ask('90001').reason === 'unreachable');
+  MMC.says = u => (/viewDoctor/.test(u) ? null : { body: '<html><body>Please verify you are human</body></html>' });
+  check('a page that does not read as the register did is "unreadable"', ask('90001').reason === 'unreadable' && MMC.calls.length === 1);
+  MMC.says = u => (/viewDoctor/.test(u) ? null : { body: '<div id="viewDoktor"><!-- searchRegisteredDoctor --><table><tbody></tbody></table></div>' });
+  check('a search with neither rows nor "No records found" is "unreadable", not "not found"', ask('90001').reason === 'unreadable');
+  MMC.says = u => (/viewDoctor/.test(u) ? { body: '<fieldset>nothing here</fieldset>' } : null);
+  check('a practitioner page without a name and number is "unreadable"', ask('90001').reason === 'unreadable');
+  MMC.says = null; MMC.people[0].full = '90002';
+  const other = ask('90002'); MMC.people[0].full = '90001';
+  MMC.says = u => (/viewDoctor/.test(u) ? null : { body: mmcPage('https://merits.mmc.gov.my/search/registeredDoctor?tindakanSiasatan=4&full=90001') });
+  const wrong = ask('90009');
+  check('a row whose own page carries a different number is not taken for the one asked', other.result === 'found' && wrong.ok === false && wrong.reason === 'unreadable', wrong);
+  MMC.says = u => (/viewDoctor/.test(u) ? null : { body: '<div id="viewDoktor">' + [1, 2, 3, 4].map(i => `viewDoctor/60${i}/search`).join(' ') + '</div>' });
+  check('a search answering with many rows is not crawled', ask('90001').reason === 'unreadable' && MMC.calls.length === 1);
+  MMC.says = null; MMC.people[0].name = '<img src=x onerror=alert(1)>TEST <b>NAME</b>';
+  const tag = ask('90001'); MMC.people[0].name = "TEST A/L CONTOH O&#039;ORANG";
+  check('markup in what the register says is dropped, text only', tag.name === 'TEST NAME', tag.name);
+  delete CACHE['mmc-gap'];
 }
 console.log('\nthe daily registry update, and the ping');
 {

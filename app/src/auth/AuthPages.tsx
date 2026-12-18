@@ -10,6 +10,8 @@ import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
 import { AvatarPicker } from '@/components/ui/avatar';
 import { shrinkPhoto, stashPhoto } from '../lib/pendingAvatar';
 import { Steps, stepValid } from '../components/ui/steps';
+import { DoctorAskFields } from '../components/DoctorRequest';
+import { NO_ASK, askMeta, type DoctorAsk } from '../lib/doctor';
 import { PasswordField } from '../components/PasswordField';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -42,6 +44,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
   const [legal, setLegal] = useState({ pdpa: false, cookies: false, terms: false });
   const [photo, setPhoto] = useState<string | null>(null);
+  const [doc, setDoc] = useState<DoctorAsk>(NO_ASK);   // "I am a doctor": a request, filed at the first log in
   const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
   const siteKey = useTurnstileKey();
   const [liToken, setLiToken] = useState(''); const [suToken, setSuToken] = useState('');
@@ -104,7 +107,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         /* "app" marks the login as a FACERINNA one. The name and phone wait here until the e-mail is confirmed. */
         /* a guest's agreement to the privacy notice, cookie notice and terms is kept with the account, with the time */
         data: { app: 'facerinna', full_name: f.full_name.trim(), phone: f.phone.trim(), wants_staff: f.as === 'staff', staff_note: f.staff_note.trim(), avatar: f.avatar,
-          ...(guest ? { agreed: { privacy: at, cookies: at, terms: at, lang } } : {}) },
+          ...(guest ? { agreed: { privacy: at, cookies: at, terms: at, lang } } : {}), ...(guest ? askMeta(doc) : {}) },
         ...(suToken ? { captchaToken: suToken } : {}),
       },
     });
@@ -184,6 +187,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
           ))}
         </div>
       </fieldset>
+      {guest && <DoctorAskFields value={doc} onChange={setDoc} small />}
       {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : 'e.g. Marketing team, joined in January'} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
       </div>
       <div ref={el => { parts.current[2] = el; }} className={step === 2 ? 'space-y-2.5' : 'hidden'}>
