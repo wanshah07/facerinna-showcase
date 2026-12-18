@@ -375,6 +375,12 @@ body.slides > section,body.slides > footer{
    its hero art is meant to reach the edges. */
 body.slides > section:not(#top),body.slides > footer{padding-left:92px;padding-right:92px}
 body.slides .slide-fit{width:calc(100% / var(--k,1));transform:scale(var(--k,1));transform-origin:0 0}
+/* The deck solves --k by writing a trial value and reading the slide's overflow back in the same breath. For a
+   visitor who asked for reduced motion, fx-ui-polish.css gives every element a 0.01ms transition on every property,
+   and a transition, however short, makes that reading the value from BEFORE the write: the solver then measures
+   nothing it does, and a slide ends up at the ceiling (cards off the bottom) or the floor (too small to read),
+   whichever it tried last. The wrapper's width and scale are never meant to animate, so they never do. */
+.slide-fit{transition:none!important}
 /* The wrapper is created once and never removed, on the claim that it is
    layout-neutral while --k is 1. That is true inside a block parent and FALSE
    inside a flex one. #top is a flex column whose stage shrinks to fit the
@@ -2280,6 +2286,12 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
 .tm-by b{font-weight:600;color:var(--ink)}
 .tm-more{display:flex;justify-content:center;margin-top:20px}
 @media(max-width:700px){.tm-avg{margin:-8px 0 16px}.tm-card{padding:16px}}
+/* On the presentation deck a slide is one screen, scaled to fit: six long testimonials came out at about 0.6 of
+   their size on a 1366 by 768 screen. The deck shows the first three, at a size the room can read; the rest and
+   the Show more button belong to the page. */
+body.slides .tm-card:nth-child(n+4),body.slides .tm-more{display:none}
+body.slides .tm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){body.slides .tm-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* the 360 view: a product's turntable photographs, turned by a drag */
 .chead .cimg{position:relative}
