@@ -91,6 +91,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, [load]);
 
+  /* Someone waiting for an admin to approve their staff access is looked up again when they come back to the
+     tab, and once a minute while it is open, so the workspace appears without their having to log in again. */
+  const waiting = Boolean(session && profile && profile.status === 'active' && profile.role === 'public' && profile.wants_staff);
+  useEffect(() => {
+    if (!waiting || !session) return;
+    let last = Date.now();
+    const look = () => { if (document.visibilityState !== 'visible' || Date.now() - last < 15000) return; last = Date.now(); void load(session); };
+    const id = setInterval(look, 60000);
+    document.addEventListener('visibilitychange', look); window.addEventListener('focus', look);
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', look); window.removeEventListener('focus', look); };
+  }, [waiting, session, load]);
+
   const value = useMemo<AuthState>(() => {
     const active = profile?.status === 'active';
     const isAdmin = Boolean(active && profile?.role === 'admin');

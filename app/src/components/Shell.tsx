@@ -11,6 +11,7 @@ import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar'
 import { useLang, type Key } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
+import { usePendingStaff } from '../lib/pending';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -33,12 +34,18 @@ export function Wordmark({ compact }: { compact?: boolean }) {
 }
 
 const SEG_ICON: Record<string, LucideIcon> = { cme: Presentation, budget: Wallet, clinic: Stethoscope, people: UsersRound, study: BookOpenCheck, other: Sparkles };
-interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'work' | 'admin' | 'account'; show: boolean; img?: string; note?: string }
+interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'work' | 'admin' | 'account'; show: boolean; img?: string; note?: string;
+  /** how many things are waiting behind this item (people asking for staff access, on Members) */
+  count?: number; countLabel?: string }
+function Count({ i }: { i: Item }) {
+  return i.count ? <span data-testid="menu-count" className="ml-auto inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold leading-none text-white"><span aria-hidden>{i.count}</span><span className="sr-only">{i.countLabel}</span></span> : null;
+}
 
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
   const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms';
+  const pending = usePendingStaff();
   /* only an admin has an Admin section: what staff are given to manage sits with their other work */
   const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
@@ -58,7 +65,7 @@ function useItems(): Item[] {
     { to: '/team', label: ms ? 'Pasukan' : 'Team', icon: Users, group: 'work', show: isStaff },
     { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : 'Overview', icon: LayoutDashboard, group: 'admin', show: isAdmin },
     { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: adminGroup, show: can('case_studies') },
-    { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin },
+    { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : `, ${pending} waiting for staff approval` },
     { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: adminGroup, show: can('content') },
     { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : 'Review testimonials', icon: Star, group: adminGroup, show: can('content') },
     { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: adminGroup, show: can('content') },
@@ -91,7 +98,7 @@ function HoverNav() {
               {list.map(i => <li key={i.to}><NavLink to={i.to} end={i.end} onClick={e => (e.currentTarget as HTMLElement).blur()}
                 className={({ isActive }) => `flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-sm font-semibold ${isActive ? 'bg-brand-soft text-brand-deep' : 'text-ink hover:bg-page'}`}>
                 {i.img ? <img src={i.img} alt="" loading="lazy" className="h-9 w-14 shrink-0 rounded-md border border-line bg-page object-cover" /> : <span className="grid h-9 w-14 shrink-0 place-items-center rounded-md border border-line bg-page"><i.icon className="h-4 w-4 text-ink-soft" aria-hidden /></span>}
-                <span className="min-w-0 leading-tight">{i.label}</span></NavLink></li>)}
+                <span className="min-w-0 leading-tight">{i.label}</span><Count i={i} /></NavLink></li>)}
             </ul>
           </div>
         </div>
@@ -131,7 +138,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <li key={i.to}>
                   <NavLink to={i.to} end={i.end} onClick={onNavigate} data-group={g}
                     className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-brand-soft text-ink' : 'text-ink-soft hover:bg-slate-900/[0.04] hover:text-ink'}`}>
-                    <i.icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} aria-hidden /><span className="min-w-0 break-words leading-tight">{i.label}</span>
+                    <i.icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} aria-hidden /><span className="min-w-0 break-words leading-tight">{i.label}</span><Count i={i} />
                   </NavLink>
                 </li>))}
             </ul>
@@ -152,7 +159,8 @@ function Workspace() {
   useEffect(() => setOpen(false), [loc.pathname]);
   const who = profile?.full_name || profile?.email || '';
   const { lang } = useLang();
-  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew' : lang === 'ms' ? 'Tetamu' : 'Guest';
+  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew'
+    : profile?.wants_staff ? (lang === 'ms' ? 'Tetamu · menunggu kelulusan kakitangan' : 'Guest · staff access pending') : lang === 'ms' ? 'Tetamu' : 'Guest';
   return (
     <div className="flex min-h-screen">
       <aside className="glass sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line lg:block"><Sidebar /></aside>
