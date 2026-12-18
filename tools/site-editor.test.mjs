@@ -1608,12 +1608,18 @@ console.log('\ntestimonials: a member writes, a moderator approves, the main pag
     if (tag === 'phone') { await m.p.click('#tmMore'); await sleep(200);
       chk('Show more opens the rest', await m.p.evaluate(() => [...document.querySelectorAll('#testimonials .tm-card')].filter(c => !c.hidden).length === 8 && document.getElementById('tmMore').hidden && document.documentElement.scrollWidth - innerWidth <= 1)); }
     if (tag === 'TV' || tag === 'desk') {
-      await m.p.evaluate(() => window.__deck && window.__deck.on('v')); await sleep(1800);
+      /* the deck shows the first three, so they stay a size the room can read; the scale is solved, so wait for it to settle */
+      await m.p.evaluate(() => window.__deck && window.__deck.on('v'));
+      await until(() => m.p.evaluate(() => { const s = document.getElementById('testimonials'); return document.body.classList.contains('slides') && s.firstElementChild.classList.contains('slide-fit') && s.scrollHeight - s.clientHeight <= 1; }), 6000);
+      await sleep(600);
       const d = await m.p.evaluate(() => { const s = document.getElementById('testimonials'); s.scrollIntoView(); const sb = s.getBoundingClientRect();
-        const cards = [...s.querySelectorAll('.tm-card')].filter(c => !c.hidden).map(c => c.getBoundingClientRect());
-        return { deck: document.body.classList.contains('slides'), h: Math.round(sb.height), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth,
-          fits: cards.length === 6 && cards.every(b => b.left >= sb.left - 1 && b.right <= sb.right + 1 && b.top >= sb.top - 1 && b.bottom <= sb.bottom + 1) }; });
-      chk(`${tag}: in presentation mode it is one whole slide with every card on it`, d.deck && d.h === d.vh && d.fits && d.over <= 1, d);
+        const cards = [...s.querySelectorAll('.tm-card')].filter(c => c.getClientRects().length).map(c => c.getBoundingClientRect());
+        return { deck: document.body.classList.contains('slides'), h: Math.round(sb.height), vh: innerHeight, over: document.documentElement.scrollWidth - innerWidth, n: cards.length,
+          k: Number(s.firstElementChild.style.getPropertyValue('--k') || 1), spill: s.scrollHeight - s.clientHeight, more: document.getElementById('tmMore').getClientRects().length,
+          fits: cards.every(b => b.left >= sb.left - 1 && b.right <= sb.right + 1 && b.top >= sb.top - 1 && b.bottom <= sb.bottom + 1) }; });
+      chk(`${tag}: in presentation mode it is one whole slide, the first three cards all on it, not shrunk`, d.deck && d.h === d.vh && d.n === 3 && d.fits && d.spill <= 1 && d.more === 0 && d.k >= 0.9 && d.over <= 1, d);
+      await m.p.evaluate(() => window.__deck.off()); await sleep(500);
+      chk(`${tag}: back on the page, the six are there again`, await m.p.evaluate(() => !document.body.classList.contains('slides') && [...document.querySelectorAll('#testimonials .tm-card')].filter(c => c.getClientRects().length).length === 6));
     }
     chk(`${tag}: no errors`, m.errs.length === 0, m.errs[0]);
     await m.c.close();
