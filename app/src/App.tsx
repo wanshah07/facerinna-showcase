@@ -24,6 +24,8 @@ import Content from './admin/Content';
 import Overview from './admin/Overview';
 import Activity from './admin/Activity';
 import Subscribers from './admin/Subscribers';
+import Testimonials from './pages/Testimonials';
+import TestimonialsAdmin from './admin/Testimonials';
 import Booth, { BoothCrew } from './admin/Booth';
 import SiteEditor from './admin/Site';
 import ProjectFlows from './work/ProjectFlows';
@@ -87,6 +89,7 @@ function Routed() {
         <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
+        <Route path="testimonials" element={<Private><Testimonials /></Private>} />
         <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
@@ -109,6 +112,7 @@ function Routed() {
           <Route path="case-studies" element={<Gate area="case_studies"><Studies /></Gate>} />
           <Route path="members" element={<Gate adminOnly><Members /></Gate>} />
           <Route path="content" element={<Gate area="content"><Content /></Gate>} />
+          <Route path="testimonials" element={<Gate area="content"><TestimonialsAdmin /></Gate>} />
           <Route path="site" element={<Gate area="content"><SiteEditor /></Gate>} />
         </Route>
       </Route>

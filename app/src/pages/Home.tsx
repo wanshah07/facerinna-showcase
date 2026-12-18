@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Ticket, UserRound } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { getContent } from '../lib/content';
@@ -55,6 +55,7 @@ export default function Home() {
         {hasBooth && !isStaff && <Tile to="/booth" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title="Booth" note="The counter, the games and what an admin has ticked for you" />}
         {can('case_studies') && <Tile to="/admin/case-studies" icon={<ClipboardList className="h-5 w-5" aria-hidden />} title={ms ? 'Urus kajian kes' : 'Manage case studies'} note={ms ? 'Kajian, pesakit yang menyertai, status tiket' : 'Studies, patients who joined, ticket status'} />}
         {isAdmin && <Tile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Ahli dan akses' : 'Members and access'} note={ms ? 'Siapa kakitangan, siapa admin, apa yang boleh dibuka' : 'Who is staff, who is admin, what each can open'} />}
+        {session && <Tile to="/testimonials" icon={<Star className="h-5 w-5" aria-hidden />} title={ms ? 'Testimoni' : 'Testimonials'} note={ms ? 'Beri bintang dan kongsi pengalaman anda; baca apa kata orang lain' : 'Give your stars and share your experience; read what others said'} />}
         {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="sm:col-span-2"><Note>{ms ? 'Anda log masuk sebagai kakitangan, tetapi belum ada bahagian yang dibuka untuk anda. Admin menetapkannya di bawah Ahli.' : 'You are signed in as staff, with no area switched on yet. An admin sets that under Members.'}</Note></div>}
       </div>
       {/* staff and admins get the whole overview here, the same one as under Admin: figures, charts, the due dates
