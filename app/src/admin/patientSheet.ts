@@ -12,7 +12,7 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   const [a, f, u] = await Promise.all([
     supabase.from('fx_assessments').select('visit,instrument,rater,total,note,done_on').eq('enrolment_id', e.id),
     supabase.from('fx_feedback').select('body,created_at').eq('enrolment_id', e.id).order('created_at'),
-    supabase.from('fx_uploads').select('kind,caption,note,created_at').eq('enrolment_id', e.id).order('created_at'),
+    supabase.from('fx_uploads').select('kind,caption,note,created_at,visit').eq('enrolment_id', e.id).order('created_at'),
   ]);
   const err = a.error || f.error || u.error; if (err) { win.close(); throw err; }
   const marks = (a.data ?? []) as { visit: number; instrument: string; rater: string; total: number | null; note: string; done_on: string }[];
@@ -35,8 +35,13 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   pair('Status', e.status); pair('Joined', day(e.consented_at)); pair('Day 0', day(e.started_on ?? e.consented_at.slice(0, 10)));
   pair('Born', String(e.birth_year ?? '')); pair('Gender', e.gender ?? ''); pair('Skin type', e.skin_type ?? ''); pair('Concerns', (e.concerns ?? []).join(', '));
   pair('Show without name', e.consent_publish ? 'agreed' : 'not agreed');
+  /* the two optional permissions, each on its own line: the answer, the wording's version, and when */
+  const said = (on: boolean | undefined, at: string | null | undefined, ver: string | null | undefined, extra = '') => !at ? 'not asked' : `${on ? 'YES' : 'no'}${on && extra ? ` (${extra})` : ''} · ${day(at)} · wording ${ver || '-'}`;
+  pair('Testimonial use', said(e.consent_testimonial, e.consent_testimonial_at, e.consent_testimonial_version, e.consent_testimonial_named ? 'with their name' : 'without their name'));
+  pair('Photos and video for social media', said(e.consent_media, e.consent_media_at, e.consent_media_version));
+  pair('Product tested (chosen by the participant)', (e.products ?? []).join(', ') + ((e.products ?? []).length && e.products_locked ? ' (confirmed by the team)' : ''));
   if (e.withdrawn_at) pair('Withdrew', day(e.withdrawn_at));
-  if (study?.products) pair('Product', study.products);
+  if (study?.products) pair('Product named by the study', study.products);
 
   el('h2', 'Visits and forms');
   const visits = [...(study?.visits ?? [0])].sort((x, y) => x - y);
@@ -52,8 +57,10 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   if (!files.length) el('p', 'None added.').className = 'm';
   else { const ul = el('ul'); files.forEach(x => el('li', `${day(x.created_at)} · ${x.kind}${x.caption ? ` · ${x.caption}` : ''}${x.note ? ` · ${x.note}` : ''}`, ul)); }
   el('p', 'The photographs themselves are kept in the portal; this lists them.').className = 'm';
+  el('p', e.consent_media ? 'Use of photographs: the participant has agreed to social media and marketing use. Check the portal again before each use; the permission can be withdrawn.' : 'Use of photographs: STUDY RECORD ONLY. The participant has not agreed to social media or marketing use.').className = 'm';
 
   el('h2', 'Feedback from the participant');
+  el('p', e.consent_testimonial ? `Use as a testimonial: the participant has agreed, ${e.consent_testimonial_named ? 'with' : 'without'} their name. Check the portal again before each use; the permission can be withdrawn.` : 'Use as a testimonial: NOT AGREED. These words are for the study record only.').className = 'm';
   if (!notes.length) el('p', 'None.').className = 'm';
   else notes.forEach(n => { const p = el('p'); el('strong', day(n.created_at) + ': ', p); p.appendChild(d.createTextNode(n.body)); });
 

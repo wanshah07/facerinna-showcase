@@ -4,6 +4,7 @@ import { supabase, message } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { INSTRUMENTS, visitDate, visitName, type Instrument, type Scores } from '../lib/instruments';
 import { Badge, Note, Spinner, fmtDate } from './ui';
+import { Guide } from './ui/choices';
 
 interface Row { id: string; visit: number; instrument: string; rater: 'patient' | 'assessor'; scores: Scores; total: number | null; note: string; done_on: string; updated_at: string }
 
@@ -88,7 +89,8 @@ function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: readonly [str
 }
 
 function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: readonly [string, string]) => string; ms: boolean; onSave: (s: Scores, total: number | null, note: string) => Promise<string>; onCancel: () => void }) {
-  const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const mine = f.rater === 'patient';
+  const [noteOpen, setNoteOpen] = useState(!mine || Boolean(row?.note)); const left = f.items.filter(i => typeof s[i.k] !== 'number').length; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const total = f.total ? f.total(s) : null; const band = total !== null && f.band ? f.band(total) : null;
   const complete = f.items.every(i => typeof s[i.k] === 'number');
   async function submit(e: FormEvent) {
@@ -97,6 +99,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
   }
   return (
     <form onSubmit={submit} className="mt-3 grid gap-3 border-t border-line pt-3">
+      {mine && <Guide>{ms ? `Kurang seminit: ${f.items.length} soalan, setiap satu hanya perlu ditekan. Tiada jawapan yang salah. Untuk mengubah jawapan, tekan jawapan lain; selepas disimpan, tekan Ubah.` : `Under a minute: ${f.items.length} ${f.items.length === 1 ? 'question' : 'questions'}, each one a tap. There are no wrong answers. To change an answer, tap another one; after saving, press Change.`}</Guide>}
       <p className="text-sm text-ink-soft">{tx(f.about)}</p>
       <div className={f.items.length > 2 ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
         {f.items.map(i => (
@@ -107,7 +110,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
                 <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
                   {Array.from({ length: i.max - i.min + 1 }, (_, n) => n + i.min).map(n => (
                     <button key={n} type="button" role="radio" aria-checked={s[i.k] === n} onClick={() => setS(v => ({ ...v, [i.k]: n }))} data-value={n}
-                      className={`grid h-10 w-10 place-items-center rounded-full border text-sm font-bold transition ${s[i.k] === n ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{n}</button>))}
+                      className={`grid h-11 w-11 place-items-center rounded-full border text-sm font-bold transition ${s[i.k] === n ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{n}</button>))}
                 </div>
                 <p className="mt-1 flex justify-between text-xs text-ink-mute"><span>{i.min}: {tx(i.lo)}</span><span>{i.max}: {tx(i.hi)}</span></p>
               </div>
@@ -115,7 +118,14 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
               <div className="flex gap-2" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
                 {([[0, ms ? 'Tidak' : 'No'], [1, ms ? 'Ya' : 'Yes']] as const).map(([v, l]) => (
                   <button key={v} type="button" role="radio" aria-checked={s[i.k] === v} onClick={() => setS(x => ({ ...x, [i.k]: v }))} data-value={v}
-                    className={`rounded-full border px-4 py-1.5 text-sm font-semibold ${s[i.k] === v ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`}>{l}</button>))}
+                    className={`min-h-[2.75rem] min-w-[4.5rem] rounded-full border px-4 py-1.5 text-sm font-semibold ${s[i.k] === v ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`}>{l}</button>))}
+              </div>
+            ) : mine ? (
+              /* a participant sees every answer at once and taps one, instead of opening a list */
+              <div className="grid gap-1.5" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
+                {i.options.map(o => (
+                  <button key={o[0]} type="button" role="radio" aria-checked={s[i.k] === o[0]} onClick={() => setS(v => ({ ...v, [i.k]: o[0] }))} data-value={o[0]}
+                    className={`min-h-[2.75rem] rounded-xl border px-3 py-2 text-left text-[15px] font-semibold transition ${s[i.k] === o[0] ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{tx(o[1])}</button>))}
               </div>
             ) : (
               <select id={`as-${f.key}-${i.k}`} className="field !py-2" value={typeof s[i.k] === 'number' ? String(s[i.k]) : ''} onChange={e => setS(v => { const n = { ...v }; if (e.target.value === '') delete n[i.k]; else n[i.k] = Number(e.target.value); return n; })}>
@@ -125,10 +135,12 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
           </div>))}
       </div>
       {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{ms ? 'Skor' : 'Score'}: </span><b className="tabular-nums">{total}</b>{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
+      {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : 'Add a note (optional)'}</button></div> :
       <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : 'Note (optional)'}</label>
-        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : 'e.g. Itchier at night') : 'e.g. Assessed under the same light as Day 0'} /></div>
+        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : 'e.g. Itchier at night') : 'e.g. Assessed under the same light as Day 0'} /></div>}
       <p className="text-[11px] leading-snug text-ink-mute">{f.source}</p>
       {err && <Note tone="error">{err}</Note>}
+      {mine && left > 0 && f.items.length > 1 && <p className="text-sm text-ink-soft" aria-live="polite">{ms ? `${left} soalan lagi.` : `${left} ${left === 1 ? 'question' : 'questions'} left.`}</p>}
       <div className="flex gap-2"><button className="btn !py-2" disabled={busy}>{ms ? 'Simpan' : 'Save'}</button><button type="button" className="btn-ghost !py-2" onClick={onCancel}>{ms ? 'Batal' : 'Cancel'}</button></div>
     </form>
   );

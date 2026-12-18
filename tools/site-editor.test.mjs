@@ -79,6 +79,9 @@ let notJoined = false;
 let notes = [];
 let askedFor = false;
 let marks = [], stopAt = null;
+/* the study experience: the two optional consents, the products a participant tests, their photographs */
+let consentOn = false, studyNames = 'Test cream', myExtra = {}, staffExtra = {}, ups = [];
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
 /* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
@@ -137,6 +140,18 @@ async function db(route) {
     if (m === 'PATCH') { dash = JSON.parse(req.postData() || '{}').value; writes.push(['dash']); return send([]); }
     return send(one ? { value: dash } : [{ value: dash }]);
   }
+  if (consentOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('consent.testimonial')) return send([{ key: 'consent.testimonial_version', value: 'tv1' }, { key: 'consent.testimonial_en', value: 'Testimonial wording. Voluntary.' }, { key: 'consent.testimonial_ms', value: 'Teks testimoni. Sukarela.' },
+    { key: 'consent.media_version', value: 'mv1' }, { key: 'consent.media_en', value: 'Social media wording. Voluntary.' }, { key: 'consent.media_ms', value: 'Teks media sosial. Sukarela.' }]);
+  if (p === '/rest/v1/rpc/fx_set_consent') { const b = JSON.parse(req.postData() || '{}'); writes.push(['consent', b]); const k = 'consent_' + b.p_kind; myExtra = { ...myExtra, [k]: b.p_on, [k + '_at']: '2026-12-12T00:00:00Z', [k + '_version']: b.p_kind === 'media' ? 'mv1' : 'tv1', ...(b.p_kind === 'testimonial' ? { consent_testimonial_named: b.p_named } : {}) }; return send(true); }
+  if (p === '/rest/v1/rpc/fx_set_products') { const b = JSON.parse(req.postData() || '{}'); writes.push(['my-products', b]); myExtra = { ...myExtra, products: b.p_products }; return send(true); }
+  if (p === '/rest/v1/fx_uploads') {
+    if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); ups.unshift({ id: 'up' + (ups.length + 1), drive_id: null, created_at: '2026-12-12T00:00:00Z', ...b }); writes.push(['upload', b]); return send([], 201); }
+    if (m === 'DELETE') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); ups = ups.filter(x => x.id !== id); writes.push(['upload-del', id]); return send([]); }
+    return send(ups);
+  }
+  if (p.startsWith('/storage/v1/object/sign/fx-case')) { if (m === 'GET') return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: PNG1 });
+    return send((JSON.parse(req.postData() || '{}').paths || []).map(x => ({ path: x, signedURL: '/object/sign/fx-case/' + x + '?token=t', error: null }))); }
+  if (p.startsWith('/storage/v1/object/fx-case/')) { if (m === 'POST') writes.push(['file', p.split('/fx-case/')[1], req.headers()['content-type'] || '', (req.postDataBuffer() || Buffer.alloc(0)).length]); else writes.push(['file-del']); return send({ Key: p, Id: 'x' }); }
   if (joinOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('pdpa.notice')) return send([{ key: 'pdpa.version', value: 'v1' },
     { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }]);
   if (joinOn && p === '/rest/v1/rpc/fx_study_cards') return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', granted: true, asked: false }, { id: 'st2', code: 'FXB', title: 'Sunscreen wear study', summary: 'Two weeks.', granted: false, asked: askedFor }]);
@@ -146,7 +161,7 @@ async function db(route) {
   if (p === '/rest/v1/fx_studies') { if (m === 'PATCH') { writes.push(['study', JSON.parse(req.postData() || '{}')]); return send([]); } return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', details: '', status: 'open', created_at: '2026-01-01T00:00:00Z',
     objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]); }
   if (p === '/rest/v1/fx_study_access') { if (m === 'POST') { writes.push(['invite', JSON.parse(req.postData() || '[]')]); return send([], 201); } return send([]); }
-  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z', objective: 'To see whether dryness falls.', duration: '28 days', methodology: '', ethics: 'Not applicable: in-use test.', sponsors: 'FACERINNA with Clinic A', assessors: '', products: 'Test cream', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]);
+  if (joinOn && p === '/rest/v1/rpc/fx_my_studies') return send([{ id: 'st1', title: 'Barrier repair study', status: 'open', summary: 'Four weeks.', details: 'Use it twice a day.', created_at: '2026-01-01T00:00:00Z', objective: 'To see whether dryness falls.', duration: '28 days', methodology: '', ethics: 'Not applicable: in-use test.', sponsors: 'FACERINNA with Clinic A', assessors: '', products: studyNames, visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], files: [] }]);
   if (joinOn && p === '/rest/v1/rpc/fx_enrol') { writes.push(['enrol', JSON.parse(req.postData() || '{}')]); return send([{ ticket: 'FX-TEST-0001' }]); }
   if (p === '/rest/v1/rpc/fx_subscribe') { writes.push(['subscribe', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_subscribers') { if (m === 'DELETE') { writes.push(['unsubscribe']); return send([]); } return send([{ id: 's1', email: 'one@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z' }, { id: 's2', email: 'two@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z' }]); }
@@ -157,7 +172,7 @@ async function db(route) {
     return send(notes);
   }
   if (joinOn && p === '/rest/v1/rpc/fx_my_enrolments') return send(notJoined ? [] : [{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1',
-    visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt }]);
+    visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], started_on: '2026-12-01', stop_intent_at: stopAt, study_products: studyNames, ...myExtra }]);
   if (p === '/rest/v1/rpc/fx_my_forms_due') return send(formsDue);
   if (p === '/rest/v1/rpc/fx_due_reminders') return send(dueList);
   if (p === '/rest/v1/rpc/fx_stop_intent') { const b = JSON.parse(req.postData() || '{}'); stopAt = b.p_on ? '2026-12-11T00:00:00Z' : null; writes.push(['stop', b]); return send(true); }
@@ -165,9 +180,10 @@ async function db(route) {
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); marks = marks.filter(x => !(x.visit === b.visit && x.instrument === b.instrument && x.rater === b.rater)); marks.push({ id: 'a' + (marks.length + 1), updated_at: '2026-12-11T00:00:00Z', ...b }); writes.push(['assess', b]); return send([], 201); }
     return send(marks);
   }
+  if (p === '/rest/v1/fx_enrolments' && m === 'PATCH') { writes.push(['enrolment-save', JSON.parse(req.postData() || '{}')]); return send([]); }
   if (p === '/rest/v1/fx_enrolments' && m === 'GET') return send([{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', user_id: 'u9', full_name: 'Test Patient', email: 'patient@test.invalid', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
     skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
-    consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01' }]);
+    consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01', ...staffExtra }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content' && m === 'PATCH' && u.searchParams.get('key') === 'eq.people.tabs') { writes.push(['people-tabs', JSON.parse(req.postData() || '{}').value]); return send([]); }
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
@@ -203,6 +219,7 @@ async function db(route) {
 const b = await chromium.launch();
 async function open(url, { signedIn = false, init } = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
   if (signedIn) await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   if (init) await c.addInitScript(init);
   const errs = [];
@@ -820,10 +837,9 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   await until(() => t.p.locator('[data-form="itch_nrs"] [data-result]').count().then(n => n > 0));
   chk('...and shows with its published band', /7/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')) && /Severe/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')));
   chk('photographs can be filed under a visit', await t.p.locator('[data-testid="upload-visit"] option').count() === 4);
-  t.p.once('dialog', d => d.accept('Too busy'));
-  await t.p.click('[data-testid="stop-ask"]'); await until(() => writes.some(w => w[0] === 'stop'));
+  await t.p.click('[data-testid="stop-ask"]'); await t.p.click('[data-testid="stop-form"] label[data-value="time"]'); await t.p.click('[data-testid="stop-send"]'); await until(() => writes.some(w => w[0] === 'stop'));
   const st = (writes.find(w => w[0] === 'stop') || [])[1];
-  chk('"I am thinking of stopping" tells the team, with the reason, without withdrawing', st && st.p_on === true && st.p_note === 'Too busy' && st.p_enrolment === 'en1', st);
+  chk('"I am thinking of stopping" tells the team, with a reason picked from ready answers, without withdrawing', st && st.p_on === true && st.p_note === 'No time for it' && st.p_enrolment === 'en1', st);
   await until(() => t.p.locator('[data-testid="stop-said"]').count().then(n => n > 0));
   chk('...and the team is mailed through the booth script', await until(() => boothAsked.includes('study.stop')), boothAsked);
   chk('...and can be taken back', await t.p.locator('[data-testid="stop-said"] button').count() === 1);
@@ -1469,6 +1485,169 @@ console.log('\nhide and unhide; series buttons on the runway');
   await ed.p.click('[data-list="products"] li[data-row="0"] [data-hide]');
   chk('...and shows it again', await ed.p.locator('[data-list="products"] li[data-off]').count() === 0);
   await ed.c.close();
+}
+
+console.log('\nthe study experience: two optional consents, the product tested, ready answers, photos from a phone');
+{
+  const keptRange = site.get('range'); site.delete('range');
+  joinOn = true; consentOn = true; myExtra = {}; ups = []; writes.length = 0;
+  studyNames = 'Arm A: 2% Niacinamide Power Bright Cleanser. Arm B: 10% Niacinamide 3% TXA Bright Dark Spot Serum.';
+  const j = await open('/portal/#/case-studies/st1/join', { signedIn: true });
+  await until(() => j.p.locator('[data-testid="steps"]').count().then(n => n > 0)); await sleep(300);
+  chk('the join form starts with a short guide: how long, no wrong answers, how to change one', /3 minutes/.test(await j.p.textContent('[data-testid="form-guide"]')) && /no wrong answers/.test(await j.p.textContent('[data-testid="form-guide"]')));
+  await j.p.fill('#j-name', 'Test Editor'); await j.p.fill('#j-phone', '0123456789'); await j.p.fill('#j-year', '1990');
+  await j.p.selectOption('#j-gender', { index: 1 }); await j.p.selectOption('#j-state', { index: 1 });
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  await j.p.selectOption('#j-skin', { index: 1 }); await j.p.selectOption('#j-preg', { index: 1 });
+  chk('treatments and allergies are ready answers, with no box to type in until Other is chosen', await j.p.locator('[data-testid="j-treat"] label').count() >= 6 && await j.p.locator('[data-testid="j-allergy"] label').count() >= 6 && await j.p.locator('form > section:nth-of-type(2) textarea').count() === 0 && await j.p.locator('[data-testid="j-treat-other"]').count() === 0);
+  await j.p.click('[data-testid="j-treat"] label[data-value="moisturiser"]'); await j.p.click('[data-testid="j-treat"] label[data-value="other"]');
+  await j.p.fill('[data-testid="j-treat-other"]', 'A herbal cream');
+  await j.p.click('[data-testid="j-allergy"] label[data-value="fragrance"]'); await j.p.click('[data-testid="j-allergy"] label[data-value="none"]');
+  chk('"None" stands alone', (await j.p.$$eval('[data-testid="j-allergy"] input:checked', l => l.length)) === 1);
+  await j.p.click('[data-testid="j-howlong"] label[data-value="1to6"]'); await j.p.click('[data-testid="j-areas"] label[data-value="face"]');
+  /* the product dropdown, by keyboard */
+  await j.p.focus('#j-prod'); await j.p.keyboard.press('ArrowDown');
+  await until(() => j.p.locator('[role="listbox"] [role="option"]').count().then(n => n > 0));
+  const opts = await j.p.$$eval('[role="listbox"] [role="option"]', l => l.map(o => ({ name: o.dataset.product, img: (o.querySelector('img') || {}).src || '' })));
+  chk('the product dropdown offers only the products the study names', opts.length === 2 && opts.some(o => /Cleanser/.test(o.name)) && opts.some(o => /Dark Spot Serum/.test(o.name)), opts.map(o => o.name));
+  chk('...each with its pack picture as its icon, from the site root', opts.every(o => o.img.startsWith(BASE + '/products/') && o.img.endsWith('.webp')), opts.map(o => o.img));
+  chk('...as a real listbox: multi-select, with an active option', await j.p.getAttribute('[role="listbox"]', 'aria-multiselectable') === 'true' && !!(await j.p.getAttribute('[role="listbox"]', 'aria-activedescendant')) && await j.p.getAttribute('#j-prod', 'aria-expanded') === 'true');
+  await j.p.keyboard.press('ArrowDown'); await j.p.keyboard.press(' ');
+  chk('...arrows move and Space ticks', await j.p.locator('[role="option"][aria-selected="true"]').count() === 1 && await j.p.getAttribute('[role="option"] >> nth=1', 'aria-selected') === 'true');
+  await j.p.keyboard.press('Escape'); await sleep(150);
+  chk('...Escape closes it, back on its button, and the choice shows as a chip with its pack', await j.p.locator('[role="listbox"]').count() === 0 && await j.p.evaluate(() => document.activeElement && document.activeElement.id) === 'j-prod' && await j.p.locator('[data-testid="product-chips"] li img').count() === 1);
+  const picked = opts[1].name;
+  await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  chk('the notice to take part is shown as it always was', (await j.p.textContent('[data-testid="notice"]')) === 'Notice by Test Co.');
+  await until(() => j.p.locator('[data-testid="extra-consents"] [data-consent]').count().then(n => n === 2));
+  const ec = await j.p.$$eval('[data-testid="extra-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.querySelector('input[type="checkbox"]').required + ':' + x.querySelector('input[type="checkbox"]').checked));
+  chk('two more consents, each its own tick, neither required and neither ticked for you', ec.join() === 'testimonial:false:false,media:false:false', ec);
+  chk('...each with its own wording and version', /Testimonial wording/.test(await j.p.textContent('[data-consent="testimonial"]')) && /tv1/.test(await j.p.textContent('[data-consent="testimonial"]')) && /Social media wording/.test(await j.p.textContent('[data-consent="media"]')) && /mv1/.test(await j.p.textContent('[data-consent="media"]')));
+  for (const x of await j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
+  await j.p.check('[data-testid="consent-testimonial"]');
+  if (process.env.SHOTS) await j.p.screenshot({ path: process.env.SHOTS + 'study-consents.png', fullPage: true });
+  chk('agreeing to the testimonial asks whether the name may be shown, and starts at without', await j.p.locator('[data-testid="consent-named"] input').count() === 2 && await j.p.$eval('[data-testid="consent-named"] input', i => i.checked) === true);
+  await j.p.fill('#j-sign', 'Test Editor'); await j.p.click('[data-testid="step-buttons"] button.btn');
+  await until(() => writes.some(w => w[0] === 'enrol'));
+  const en = ((writes.find(w => w[0] === 'enrol') || [])[1] || {}).p_details || {};
+  chk('joining sends the testimonial consent alone: the social media one stays no', en.consent_testimonial === true && en.consent_testimonial_named === false && en.consent_media === false && en.consent_pdpa === true, en);
+  chk('...the product chosen', Array.isArray(en.products) && en.products.join() === picked, en.products);
+  chk('...and the ready answers as plain words in the boxes staff already read', en.current_treatment === 'Moisturiser; Other: A herbal cream' && en.allergies === 'None that I know of' && en.concern_note === 'Duration: 1 to 6 months. Area: Face', [en.current_treatment, en.allergies, en.concern_note]);
+  chk('no errors', j.errs.length === 0, j.errs[0]);
+  await j.c.close();
+
+  /* the ticket, on a phone */
+  myExtra = { consent_testimonial: true, consent_testimonial_named: false, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', products: [picked], products_locked: false };
+  const t = await open('/portal/#/my', { signedIn: true });
+  await t.p.setViewportSize({ width: 360, height: 740 });
+  await until(() => t.p.locator('[data-testid="photo-slots"] [data-slot]').count().then(n => n === 3));
+  const slots = await t.p.$$eval('[data-testid="photo-slots"] [data-slot]', l => l.map(x => x.dataset.slot + ':' + x.dataset.filled));
+  chk('the ticket has a Before photo slot and an After photo slot for each later visit', slots.join() === 'before:0:false,after:14:false,after:28:false' && /Before photo/.test(await t.p.textContent('[data-slot="before:0"]')) && /After photo/.test(await t.p.textContent('[data-slot="after:14"]')), slots);
+  const inputs = await t.p.$$eval('[data-slot="before:0"] input[type="file"]', l => l.map(i => i.accept + ':' + (i.getAttribute('capture') || '')));
+  chk('...each offering the camera or the gallery', inputs.join() === 'image/*:user,image/*:', inputs);
+  const sizes = await t.p.$$eval('[data-slot="before:0"] button', l => l.map(b => Math.round(b.getBoundingClientRect().height)));
+  chk('...with buttons big enough for a thumb', sizes.length === 2 && sizes.every(h => h >= 48), sizes);
+  chk('...plain guidance on taking photos that can be compared', /same light/.test(await t.p.textContent('[data-testid="photo-guide"]')) && /no make-up/.test(await t.p.textContent('[data-testid="photo-guide"]')) && /only if you agree/.test(await t.p.textContent('[data-testid="photo-guide"]')));
+  chk('...and, without the social media consent, a note that the photos are for the study record only', await t.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'false' && /study record only/.test(await t.p.textContent('[data-testid="photo-use"]')));
+  /* a blank picture made here, larger than a phone needs to send */
+  const big = Buffer.from((await t.p.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const x = c.getContext('2d'); x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, 2400, 1800); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  await t.p.setInputFiles('[data-slot="before:0"] [data-testid="slot-gallery-input"]', { name: 'blank.png', mimeType: 'image/png', buffer: big });
+  await until(() => t.p.locator('[data-slot="before:0"] [data-testid="slot-preview"]').count().then(n => n > 0));
+  await until(() => t.p.$eval('[data-slot="before:0"] [data-testid="slot-preview"]', i => i.naturalWidth > 0).catch(() => false));
+  const dim = await t.p.$eval('[data-slot="before:0"] [data-testid="slot-preview"]', i => [i.naturalWidth, i.naturalHeight]);
+  chk('a chosen photo is shrunk in the browser and previewed before anything is sent', dim.join() === '1600,1200' && !writes.some(w => w[0] === 'file'), dim);
+  chk('...with Save and Retake', await t.p.locator('[data-slot="before:0"] [data-testid="slot-save"], [data-slot="before:0"] [data-testid="slot-discard"]').count() === 2);
+  await t.p.click('[data-slot="before:0"] [data-testid="slot-save"]');
+  chk('...progress shows while it is sent', await until(() => t.p.locator('[data-slot="before:0"] [role="progressbar"]').count().then(n => n > 0), 2000, 20));
+  await until(() => writes.some(w => w[0] === 'upload'));
+  const file = writes.find(w => w[0] === 'file') || [], up = (writes.find(w => w[0] === 'upload') || [])[1] || {};
+  chk('...it goes to the private bucket under the ticket, as a JPEG', /^en1\/[0-9a-f-]{36}\.jpg$/.test(file[1] || '') && file[3] > 0, [file[1], file[3]]);
+  chk('...and is filed as the before photo of Day 0', up.kind === 'before' && up.visit === 0 && up.enrolment_id === 'en1' && up.path === file[1], up);
+  await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'true'));
+  chk('...the slot then shows it saved, with Retake and Remove', /Saved/.test(await t.p.textContent('[data-slot="before:0"]')) && await t.p.locator('[data-slot="before:0"] [data-testid="slot-camera"]:has-text("Retake"), [data-slot="before:0"] [data-testid="slot-remove"]').count() === 2);
+  t.p.once('dialog', d => d.accept()); await t.p.click('[data-slot="before:0"] [data-testid="slot-remove"]');
+  chk('...and Remove takes it away again', await until(() => writes.some(w => w[0] === 'upload-del')) && await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'false')));
+  chk('other entries (a result, a note) are still there, folded away', await t.p.locator('[data-testid="upload-more"] [data-testid="upload-visit"]').count() === 1);
+  /* the two permissions on the ticket */
+  const tc = await t.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
+  chk('the ticket shows both permissions as answered', tc.join() === 'testimonial:true,media:false' && /without your name/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')) && /tv1/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')), tc);
+  await t.p.click('[data-testid="consent-give-media"]'); await until(() => writes.some(w => w[0] === 'consent'));
+  const c1 = (writes.find(w => w[0] === 'consent') || [])[1];
+  chk('giving the social media permission later is recorded by the participant\'s own call', c1 && c1.p_enrolment === 'en1' && c1.p_kind === 'media' && c1.p_on === true, c1);
+  await until(() => t.p.getAttribute('[data-testid="photo-use"]', 'data-media').then(x => x === 'true'));
+  chk('...and the photo note then says so', /You have given permission/.test(await t.p.textContent('[data-testid="photo-use"]')));
+  t.p.once('dialog', d => d.accept()); await t.p.click('[data-testid="consent-withdraw-testimonial"]');
+  await until(() => writes.filter(w => w[0] === 'consent').length === 2);
+  const c2 = writes.filter(w => w[0] === 'consent')[1][1];
+  chk('...and the testimonial one can be withdrawn', c2.p_kind === 'testimonial' && c2.p_on === false, c2);
+  /* the product, on the ticket */
+  chk('the ticket shows the product chosen, still open to change', await t.p.locator('[data-testid="ticket-products"] [data-testid="product-chips"] li').count() === 1 && await t.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 1);
+  await t.p.click('[data-testid="ticket-products"] [aria-haspopup="listbox"]'); await t.p.click('[data-testid="ticket-products"] [role="option"] >> nth=0'); await t.p.click('[data-testid="ticket-products"] button:has-text("Done")');
+  await t.p.click('[data-testid="products-save"]'); await until(() => writes.some(w => w[0] === 'my-products'));
+  const mp = (writes.find(w => w[0] === 'my-products') || [])[1];
+  chk('...changing it is saved by the participant\'s own call', mp && mp.p_enrolment === 'en1' && mp.p_products.length === 2 && mp.p_products.includes(picked), mp);
+  /* the forms */
+  await t.p.click('[data-form="reaction"] button.btn');
+  chk('a visit form opens with its guide, and the note is one tap away rather than a box to fill', /no wrong answers/.test(await t.p.textContent('[data-form="reaction"] [data-testid="form-guide"]')) && await t.p.locator('[data-form="reaction"] textarea').count() === 0 && await t.p.locator('[data-form="reaction"] [data-testid="note-open"]').count() === 1);
+  chk('feedback offers ready answers and a guide', await t.p.locator('[data-testid="fb-skin"] label, [data-testid="fb-used"] label, [data-testid="fb-feel"] label').count() === 11 && await t.p.locator('[data-testid="feedback"] [data-testid="form-guide"]').count() === 1);
+  await t.p.click('[data-testid="fb-skin"] label[data-value="better"]'); await t.p.click('[data-testid="fb-used"] label[data-value="daily"]'); await t.p.click('[data-testid="feedback"] form button.btn');
+  await until(() => writes.some(w => w[0] === 'fb-add'));
+  chk('...a note made of ready answers alone is saved as plain words', ((writes.find(w => w[0] === 'fb-add') || [])[1] || {}).body === 'My skin: Better\nI used the product: Every day', (writes.find(w => w[0] === 'fb-add') || [])[1]);
+  await sleep(300);
+  if (process.env.SHOTS) await t.p.screenshot({ path: process.env.SHOTS + 'study-ticket-phone.png', fullPage: true });
+  chk('at 360px the ticket does not scroll sideways', await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+  chk('no errors', t.errs.length === 0, t.errs[0]);
+  await t.c.close();
+  myExtra = { ...myExtra, products_locked: true };
+  const tl = await open('/portal/#/my', { signedIn: true });
+  await until(() => tl.p.locator('[data-testid="ticket-products"]').count().then(n => n > 0)); await sleep(300);
+  chk('once the team has confirmed the product, the participant only reads it', await tl.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 0 && /confirmed/.test(await tl.p.textContent('[data-testid="ticket-products"]')));
+  await tl.c.close();
+
+  /* the join form and the product list on a phone */
+  const jp = await open('/portal/#/case-studies/st1/join', { signedIn: true });
+  await jp.p.setViewportSize({ width: 360, height: 740 });
+  await until(() => jp.p.locator('[data-testid="steps"]').count().then(n => n > 0));
+  await jp.p.fill('#j-name', 'Test Editor'); await jp.p.fill('#j-phone', '0123456789'); await jp.p.fill('#j-year', '1990'); await jp.p.selectOption('#j-gender', { index: 1 }); await jp.p.selectOption('#j-state', { index: 1 });
+  await jp.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+  await jp.p.click('#j-prod'); await until(() => jp.p.locator('[role="option"]').count().then(n => n > 0));
+  if (process.env.SHOTS) await jp.p.screenshot({ path: process.env.SHOTS + 'study-products-phone.png', fullPage: true });
+  chk('at 360px the product list opens inside the page: no sideways scroll, rows tall enough to tap', await jp.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1 && await jp.p.$eval('[role="option"]', o => o.getBoundingClientRect().height >= 44));
+  await jp.c.close();
+
+  /* what staff see */
+  staffExtra = { consent_testimonial: true, consent_testimonial_named: true, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', products: [picked], products_locked: false };
+  writes.length = 0;
+  const a = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  chk('the participant list shows the product and which permissions were given', (await a.p.textContent('tbody tr [data-cell="products"]')) === picked && /Testimonial/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')) && !/Social media/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')));
+  chk('results so far name the products being tested and count each permission', /Dark Spot Serum \(1\)|Cleanser \(1\)/.test(await a.p.textContent('[data-testid="study-tested"]')) && /testimonial use 1 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')) && /social media 0 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')));
+  await a.p.selectOption('[data-testid="perm-filter"]', 'media'); await sleep(200);
+  const none = await a.p.locator('tbody tr [data-cell="permissions"]').count();
+  await a.p.selectOption('[data-testid="perm-filter"]', 'testimonial'); await sleep(200);
+  chk('staff can filter by who consented to what', none === 0 && await a.p.locator('tbody tr [data-cell="permissions"]').count() === 1);
+  await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="patient-consents"]').count().then(n => n > 0));
+  const pc = await a.p.$$eval('[data-testid="patient-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
+  chk('the record shows each permission on its own: testimonial yes with their name, social media no', pc.join() === 'testimonial:true,media:false' && /with their name/.test(await a.p.textContent('[data-testid="patient-consents"]')) && /tv1/.test(await a.p.textContent('[data-testid="patient-consents"]')), pc);
+  await until(() => a.p.locator('[role="dialog"] [data-testid="photo-use"]').count().then(n => n > 0));
+  chk('...and the photos are marked for the study record only', /Study record only/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')) && /must not be used outside the study/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')));
+  chk('...staff see the product and can confirm it', await a.p.locator('[data-testid="patient-products"] [data-testid="product-chips"] li').count() === 1 && await a.p.locator('[data-testid="products-lock"]').count() === 1);
+  const [sheet] = await Promise.all([a.c.waitForEvent('page'), a.p.click('[data-testid="patient-print"] button')]);
+  await until(() => sheet.evaluate(() => document.body.innerText.length > 50).catch(() => false));
+  const txt = await sheet.evaluate(() => document.body.innerText);
+  chk('the printed sheet states both permissions, the product, and what the photos may be used for', /Testimonial use\s*YES \(with their name\)/.test(txt) && /Photos and video for social media\s*no/.test(txt) && txt.includes(picked) && /STUDY RECORD ONLY/.test(txt), txt.slice(0, 700));
+  await sheet.close();
+  await a.p.check('[data-testid="products-lock"]'); await a.p.click('[role="dialog"] button.btn:has-text("Save")'); await until(() => writes.some(w => w[0] === 'enrolment-save'), 3000);
+  const es = (writes.find(w => w[0] === 'enrolment-save') || [])[1];
+  chk('...confirming it saves the lock with the product, and never a consent', es && es.products_locked === true && es.products.join() === picked && !Object.keys(es).some(k => k.startsWith('consent_')), es);
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+  const ce = await open('/portal/#/admin/content', { signedIn: true });
+  await until(() => ce.p.locator('[data-testid="consent-edit"]').count().then(n => n > 0));
+  chk('Content has the wording and version of each permission, in English and BM', await ce.p.locator('[data-testid="consent-edit"] [data-consent-edit]').count() === 2 && await ce.p.locator('[data-testid="consent-edit"] textarea').count() === 4 && await ce.p.locator('#cs-t-v, #cs-m-v').count() === 2);
+  await ce.c.close();
+  joinOn = false; consentOn = false; myExtra = {}; staffExtra = {}; ups = []; studyNames = 'Test cream';
+  if (keptRange) site.set('range', keptRange);
 }
 
 console.log('\navatars and the welcome screen');
