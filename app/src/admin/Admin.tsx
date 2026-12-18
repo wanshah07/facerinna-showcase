@@ -3,8 +3,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { Note, Page } from '../components/ui';
 import { useLang } from '../lib/i18n';
 
-const TITLES: Record<string, string> = { overview: 'Overview', 'case-studies': 'Case studies', members: 'Members', content: 'Content', site: 'Main page', booth: 'Booth controls', activity: 'Activity', subscribers: 'Subscribers' };
-const TITLES_MS: Record<string, string> = { overview: 'Gambaran keseluruhan', 'case-studies': 'Kajian kes', members: 'Ahli', content: 'Kandungan', site: 'Laman utama', booth: 'Kawalan booth', activity: 'Aktiviti', subscribers: 'Pelanggan berita' };
+const TITLES: Record<string, string> = { overview: 'Overview', 'case-studies': 'Case studies', members: 'Members', content: 'Content', site: 'Main page', booth: 'Booth controls', activity: 'Activity', subscribers: 'Subscribers', testimonials: 'Testimonials' };
+const TITLES_MS: Record<string, string> = { overview: 'Gambaran keseluruhan', 'case-studies': 'Kajian kes', members: 'Ahli', content: 'Kandungan', site: 'Laman utama', booth: 'Kawalan booth', activity: 'Aktiviti', subscribers: 'Pelanggan berita', testimonials: 'Testimoni' };
 
 /** The admin area. The sidebar lists only what this person may open; the database enforces the same rule. */
 export default function Admin() {

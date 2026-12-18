@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import StudyResults, { Reminders } from './StudyResults';
 import { printPatient } from './patientSheet';
+import ProductPicker from '../components/ui/product-picker';
+import { useSiteProducts } from '../lib/studyProducts';
 import { Download, Plus, X, Printer } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
@@ -69,7 +71,7 @@ function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void 
 
 function csv(rows: Enrolment[], code: string) {
   const cols: (keyof Enrolment)[] = ['ticket', 'status', 'full_name', 'email', 'phone', 'birth_year', 'gender', 'state', 'skin_type', 'concerns', 'concern_note',
-    'current_treatment', 'allergies', 'pregnant_or_nursing', 'consent_publish', 'signature_name', 'consent_version', 'consent_lang', 'consented_at', 'staff_note', 'withdrawn_at'];
+    'current_treatment', 'allergies', 'pregnant_or_nursing', 'products', 'consent_publish', 'consent_testimonial', 'consent_testimonial_named', 'consent_testimonial_version', 'consent_testimonial_at', 'consent_media', 'consent_media_version', 'consent_media_at', 'signature_name', 'consent_version', 'consent_lang', 'consented_at', 'staff_note', 'withdrawn_at'];
   /* a cell that starts with = + - or @ would run as a formula in a spreadsheet: it is written as text */
   const cell = (v: unknown) => { let s = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   const text = '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n');
@@ -82,11 +84,13 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
   const [day0, setDay0] = useState(e.started_on ?? ''); const [stop, setStop] = useState(e.stop_intent_at);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
   const [withName, setWithName] = useState(false); const { ms, tt, st } = useTt();
+  const [prods, setProds] = useState<string[]>(e.products ?? []); const [lock, setLock] = useState(Boolean(e.products_locked)); const siteProducts = useSiteProducts(study?.products);
+  const when = (x?: string | null) => x ? new Date(x).toLocaleString('en-MY') : '';
   async function print() { setErr(''); try { await printPatient(e, study, withName); } catch (x) { setErr(message(x)); } }
   async function save() {
     if (status === 'withdrawn' && e.status !== 'withdrawn' && !confirm(tt('Record that this patient withdrew? It cannot be undone: they would have to join again themselves.', 'Rekodkan bahawa pesakit ini menarik diri? Ini tidak boleh dibatalkan: mereka perlu menyertai semula sendiri.'))) return;
     setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note, started_on: day0 || null, stop_intent_at: stop, ...(stop ? {} : { stop_intent_note: '' }), ...(status === 'withdrawn' && e.status !== 'withdrawn' ? { withdrawn_reason: 'Recorded by staff at the patient\'s request' } : {}) }).eq('id', e.id);
+    const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note, ...(lock !== Boolean(e.products_locked) || prods.join('|') !== (e.products ?? []).join('|') ? { products: prods, products_locked: lock } : {}), started_on: day0 || null, stop_intent_at: stop, ...(stop ? {} : { stop_intent_note: '' }), ...(status === 'withdrawn' && e.status !== 'withdrawn' ? { withdrawn_reason: 'Recorded by staff at the patient\'s request' } : {}) }).eq('id', e.id);
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
@@ -103,6 +107,17 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
           {row(tt('Skin type', 'Jenis kulit'), e.skin_type)}{row(tt('Concerns', 'Masalah kulit'), e.concerns.join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
           {row(tt('Pregnant / nursing', 'Hamil / menyusu'), e.pregnant_or_nursing)}
           {row(tt('Consent', 'Persetujuan'), ms ? `PDPA, data sensitif, gambar untuk penilaian: ya · tunjuk tanpa nama: ${e.consent_publish ? 'ya' : 'tidak'}` : `PDPA, sensitive data, photos for assessment: yes · show without name: ${e.consent_publish ? 'yes' : 'no'}`)}
+          {/* the two optional permissions: each its own answer, never implied by the other or by taking part */}
+          <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm" data-testid="patient-consents">
+            <dt className="text-ink-soft">{tt('Optional permissions', 'Kebenaran pilihan')}</dt>
+            <dd className="grid min-w-0 gap-1">
+              <span data-consent="testimonial" data-on={Boolean(e.consent_testimonial)}><Badge tone={e.consent_testimonial ? 'green' : 'slate'}>{tt('Testimonial', 'Testimoni')}: {e.consent_testimonial ? tt('yes', 'ya') : tt('no', 'tidak')}</Badge>{' '}
+                <span className="text-ink-soft">{e.consent_testimonial_at ? `${e.consent_testimonial ? (e.consent_testimonial_named ? tt('with their name', 'dengan nama') : tt('without their name', 'tanpa nama')) + ' · ' : ''}${when(e.consent_testimonial_at)} · ${tt('wording', 'teks')} ${e.consent_testimonial_version ?? '-'}` : tt('never asked (joined before this was offered)', 'belum ditanya (menyertai sebelum ini ditawarkan)')}</span></span>
+              <span data-consent="media" data-on={Boolean(e.consent_media)}><Badge tone={e.consent_media ? 'green' : 'slate'}>{tt('Photos and video for social media', 'Gambar dan video untuk media sosial')}: {e.consent_media ? tt('yes', 'ya') : tt('no', 'tidak')}</Badge>{' '}
+                <span className="text-ink-soft">{e.consent_media_at ? `${when(e.consent_media_at)} · ${tt('wording', 'teks')} ${e.consent_media_version ?? '-'}` : tt('never asked (joined before this was offered)', 'belum ditanya (menyertai sebelum ini ditawarkan)')}</span></span>
+              <span className="text-xs text-ink-mute">{tt('Only the participant can give or withdraw these, on their ticket. Without a yes, their words and photos stay in the study record only.', 'Hanya peserta boleh memberi atau menarik balik kebenaran ini, pada tiket mereka. Tanpa jawapan ya, kata-kata dan gambar mereka kekal dalam rekod kajian sahaja.')}</span>
+            </dd>
+          </div>
           {row(tt('Signed', 'Ditandatangani'), `${e.signature_name} · ${new Date(e.consented_at).toLocaleString('en-MY')} · ${tt('notice', 'notis')} ${e.consent_version} (${e.consent_lang === 'ms' ? 'BM' : 'EN'})`)}
           {e.withdrawn_at && row(tt('Withdrew', 'Menarik diri'), `${new Date(e.withdrawn_at).toLocaleString('en-MY')} ${e.withdrawn_reason ?? ''}`)}
         </dl>
@@ -114,6 +129,12 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
           <p className="mt-1 text-amber-900">{tt('Get in touch with them. Their ticket is unchanged until they withdraw.', 'Hubungi mereka. Tiket mereka tidak berubah sehingga mereka menarik diri.')}</p>
           <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>{tt('Mark as dealt with (then Save)', 'Tanda sebagai sudah diuruskan (kemudian Simpan)')}</button>
         </div>}
+        <div className="mt-4 border-t border-line pt-3" data-testid="patient-products">
+          <h3 className="mb-2 font-semibold">{tt('Product being tested', 'Produk yang diuji')}</h3>
+          <ProductPicker ms={ms} products={siteProducts ?? []} value={prods} onChange={setProds} />
+          <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={lock} onChange={ev => setLock(ev.target.checked)} data-testid="products-lock" />{tt('Confirmed: the participant can no longer change it', 'Disahkan: peserta tidak lagi boleh mengubahnya')}</label>
+          <p className="mt-1 text-xs text-ink-mute">{tt('Chosen by the participant when joining or on their ticket. Press Save after changing it.', 'Dipilih oleh peserta semasa menyertai atau pada tiket mereka. Tekan Simpan selepas mengubahnya.')}</p>
+        </div>
         <div className="mt-4 border-t border-line pt-3" data-testid="patient-visits">
           <h3 className="mb-2 font-semibold">{tt('Visits and assessments', 'Lawatan dan penilaian')}</h3>
           <div className="mb-3 max-w-xs"><label className="label" htmlFor="pt-day0">{tt('Day 0 for this patient', 'Hari 0 untuk pesakit ini')}</label><input id="pt-day0" type="date" className="field !py-2" value={day0} onChange={ev => setDay0(ev.target.value)} />
@@ -121,7 +142,7 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
           <Assessments enrolmentId={e.id} visits={study?.visits ?? [0]} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} rater="assessor" canWrite={e.status !== 'withdrawn' && e.status !== 'declined'} />
         </div>
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{tt('Feedback from the patient', 'Maklum balas daripada pesakit')}</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} /></div>
+        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} mediaConsent={Boolean(e.consent_media)} staff /></div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
           <div><label className="label" htmlFor="pt-status">{tt('Status', 'Status')}</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
@@ -202,7 +223,7 @@ export default function Studies() {
   const [studies, setStudies] = useState<Study[] | null>(null); const [err, setErr] = useState('');
   const [editing, setEditing] = useState<Study | 'new' | null>(null); const [sel, setSel] = useState<string>('');
   const [rows, setRows] = useState<Enrolment[] | null>(null); const [open, setOpen] = useState<Enrolment | null>(null);
-  const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all');
+  const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all'); const [perm, setPerm] = useState<'all' | 'testimonial' | 'media' | 'both' | 'none'>('all');
   const { ms, tt, st: stName } = useTt();
 
   const loadStudies = useCallback(async () => {
@@ -226,7 +247,8 @@ export default function Studies() {
   }
   const current = studies?.find(s => s.id === sel) ?? null;
   const shown = useMemo(() => (rows ?? []).filter(r => (st === 'all' || r.status === st)
-    && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st]);
+    && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_media) : !r.consent_testimonial && !r.consent_media))
+    && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st, perm]);
 
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
@@ -286,20 +308,26 @@ export default function Studies() {
             <h2 className="mr-auto w-full font-semibold sm:w-auto">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({rows?.length ?? 0})</h2>
             <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search ticket, name, phone', 'Cari tiket, nama, telefon')} aria-label={tt('Search patients', 'Cari pesakit')} value={q} onChange={e => setQ(e.target.value)} />
             <select className="field !w-auto !py-2" aria-label="Status" value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">{tt('Every status', 'Semua status')}</option>{ENROL_STATUSES.map(s => <option key={s} value={s}>{stName(s)}</option>)}</select>
+            <select className="field !w-auto !py-2" aria-label={tt('Optional permissions', 'Kebenaran pilihan')} value={perm} onChange={e => setPerm(e.target.value as typeof perm)} data-testid="perm-filter">
+              <option value="all">{tt('Every permission', 'Semua kebenaran')}</option><option value="testimonial">{tt('Testimonial: yes', 'Testimoni: ya')}</option><option value="media">{tt('Social media: yes', 'Media sosial: ya')}</option>
+              <option value="both">{tt('Both: yes', 'Kedua-duanya: ya')}</option><option value="none">{tt('Neither', 'Tiada')}</option></select>
             <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => csv(shown, current.code)}><Download className="h-4 w-4" aria-hidden />CSV</button>
           </div>
           {!rows && <Spinner label={tt('Loading patients', 'Memuatkan pesakit')} />}
-          {rows && shown.length === 0 && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}
+          {rows && shown.length === 0 && <Empty>{rows.length ? tt('Nobody matches these filters.', 'Tiada sesiapa sepadan dengan penapis ini.') : tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}
           {shown.length > 0 && (
             <div className="card overflow-x-auto">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('Ticket', 'Tiket')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Phone', 'Telefon')}</th><th className="px-3 py-2">{tt('State', 'Negeri')}</th><th className="px-3 py-2">{tt('Joined', 'Menyertai')}</th><th className="px-3 py-2">Status</th></tr></thead>
+              <table className="w-full min-w-[860px] text-left text-sm">
+                <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('Ticket', 'Tiket')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Phone', 'Telefon')}</th><th className="px-3 py-2">{tt('State', 'Negeri')}</th><th className="px-3 py-2">{tt('Joined', 'Menyertai')}</th><th className="px-3 py-2">{tt('Product', 'Produk')}</th><th className="px-3 py-2">{tt('Permissions', 'Kebenaran')}</th><th className="px-3 py-2">Status</th></tr></thead>
                 <tbody>
                   {shown.map(r => (
                     <tr key={r.id} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40" onClick={() => setOpen(r)}>
                       <td className="px-3 py-2 font-semibold text-brand-deep"><button type="button" className="hover:underline">{r.ticket}</button></td>
                       <td className="px-3 py-2">{r.full_name}</td><td className="px-3 py-2">{r.phone}</td><td className="px-3 py-2">{r.state}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.consented_at)}</td><td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status]}>{stName(r.status)}</Badge>{r.stop_intent_at && <span className="ml-1.5"><Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge></span>}</td>
+                      <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.consented_at)}</td>
+                      <td className="px-3 py-2" data-cell="products">{(r.products ?? []).join(', ') || <span className="text-ink-mute">-</span>}</td>
+                      <td className="px-3 py-2" data-cell="permissions"><span className="flex flex-wrap gap-1">{r.consent_testimonial && <Badge tone="green">{tt('Testimonial', 'Testimoni')}</Badge>}{r.consent_media && <Badge tone="green">{tt('Social media', 'Media sosial')}</Badge>}{!r.consent_testimonial && !r.consent_media && <span className="text-ink-mute">{tt('none', 'tiada')}</span>}</span></td>
+                      <td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status]}>{stName(r.status)}</Badge>{r.stop_intent_at && <span className="ml-1.5"><Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge></span>}</td>
                     </tr>
                   ))}
                 </tbody>

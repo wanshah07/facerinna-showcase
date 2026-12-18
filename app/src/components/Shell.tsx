@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, Star } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
@@ -60,6 +60,7 @@ function useItems(): Item[] {
     { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: adminGroup, show: can('case_studies') },
     { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin },
     { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: adminGroup, show: can('content') },
+    { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : 'Review testimonials', icon: Star, group: adminGroup, show: can('content') },
     { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: adminGroup, show: can('content') },
     { to: '/admin/booth', label: ms ? 'Kawalan booth' : 'Booth controls', icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
@@ -67,6 +68,7 @@ function useItems(): Item[] {
     { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
     { to: '/admin/activity', label: ms ? 'Aktiviti' : 'Activity', icon: Activity, group: 'admin', show: isAdmin },
     { to: '/admin/scripts', label: ms ? 'Skrip' : 'Scripts', icon: Server, group: 'admin', show: isAdmin },
+    { to: '/testimonials', label: ms ? 'Testimoni' : 'Testimonials', icon: Star, group: 'account', show: true },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
