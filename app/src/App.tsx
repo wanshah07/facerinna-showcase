@@ -13,6 +13,8 @@ import MyTickets from './pages/MyTickets';
 import Account from './pages/Account';
 import Reports from './pages/Reports';
 import Team from './pages/Team';
+import DoctorPatients from './pages/DoctorPatients';
+import DoctorProfile from './pages/DoctorProfile';
 import ReportsEdit from './admin/ReportsEdit';
 import Products from './pages/Products';
 import Scripts from './admin/Scripts';
@@ -28,8 +30,6 @@ import Testimonials from './pages/Testimonials';
 import TestimonialsAdmin from './admin/Testimonials';
 import Booth, { BoothCrew } from './admin/Booth';
 import SiteEditor from './admin/Site';
-import Activation, { SheetOr } from './work/Activation';
-import Projects from './work/SheetCards';
 import ProjectFlows from './work/ProjectFlows';
 import Welcome from './components/Welcome';
 import { PresenceProvider } from './lib/people';
@@ -96,14 +96,16 @@ function Routed() {
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
         <Route path="work/projects" element={<Private><ProjectFlows /></Private>} />
-        <Route path="work/projects/list" element={<Private><Projects /></Private>} />
-        <Route path="work/events" element={<Private><SheetOr kind="event" book="events" title="Events" /></Private>} />
-        <Route path="work/training" element={<Private><SheetOr kind="training" book="training" title="Training and slides" /></Private>} />
-        <Route path="work/activation" element={<Private><Activation /></Private>} />
+        <Route path="work/projects/list" element={<Private><Work kind="project" /></Private>} />
+        <Route path="work/events" element={<Private><Work kind="event" /></Private>} />
+        <Route path="work/training" element={<Private><Work kind="training" /></Private>} />
+        <Route path="work/activation" element={<Private><Work kind="activation" /></Private>} />
         <Route path="products" element={<Private><Products /></Private>} />
         <Route path="work/products" element={<Navigate to="/products" replace />} />
         <Route path="work/seg/:key" element={<Private><SegmentPage /></Private>} />
         <Route path="team" element={<Private><Team /></Private>} />
+        <Route path="doctor/patients" element={<Private><DoctorPatients /></Private>} />
+        <Route path="doctor/profile" element={<Private><DoctorProfile /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />

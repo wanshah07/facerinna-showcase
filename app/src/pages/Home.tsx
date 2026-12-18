@@ -9,6 +9,7 @@ import { Note } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
 import Overview from '../admin/Overview';
 import { useNeedsTwoStep } from '../components/TwoStep';
+import { DoctorWaiting } from '../components/DoctorRequest';
 import { StaffAccess } from '../components/StaffAccess';
 import { usePendingStaff } from '../lib/pending';
 
@@ -44,6 +45,7 @@ export default function Home() {
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
       {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4"><StaffAccess waitingOnly /></div>}
+      <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : 'Your admin account is protected by its password alone. '}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : 'Set up two-step login'}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : ' (two minutes, with an authenticator app on your phone).'}</Note></div>}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="home-tiles">
         {isAdmin && pending > 0 && <Tile to="/admin/members" icon={<UserRoundCheck className="h-5 w-5" aria-hidden />} title={ms ? `${pending} orang menunggu kelulusan kakitangan` : `${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval`} note={ms ? 'Mereka mendaftar sebagai kakitangan. Luluskan atau tolak di bawah Ahli.' : 'They signed up as staff. Approve or decline them under Members.'} />}

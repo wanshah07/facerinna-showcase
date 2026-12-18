@@ -6,7 +6,7 @@ import Work from './Work';
 
 /* Projects, as the flow of the work itself. Every segment that has steps of its own (events, clinic activation,
    studies) is shown here as its flow: pick the segment, see where each record stands, press a step to list
-   what stands there. The earlier project list (cards from the workbook, and the portal's own list) is one
+   what stands there. The portal's own project list is one
    link away. */
 const WITH_FLOW = SEGMENTS.filter(s => s.flow);
 

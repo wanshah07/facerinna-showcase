@@ -109,7 +109,7 @@ function sheetId_() {
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-18';
+var SCRIPT_VERSION = '2026-12-19';
 
 /* Where the reports are read: inside the portal, behind its sign-in. The approval mail sends people here.
    VAULT_URL is the old name for the same thing, kept so nothing that reads it breaks. */
@@ -886,6 +886,87 @@ function aiRead_(b) {
   return json_({ ok: true, row: row });
 }
 
+/* --------------------------------- checking a doctor against the MMC register
+   A member asked to be listed as a doctor and gave an MMC registration number. An admin presses "Check with
+   MMC" beside that request in the portal; this looks the number up in the Malaysian Medical Council's public
+   register (MeRITS, "Search for Registered Doctor": a public page, no sign-in, nothing forbidden to it in its
+   robots.txt) and says what the register holds under it. A browser cannot ask the register itself, so the
+   question comes through here.
+
+   Body: {action:'mmc.check', sb, mmc_no}
+   Back: {ok:true, result:'found', kind:'full'|'provisional', reg_no, name, qualification, graduated, apc_year, place, source}
+         {ok:true, result:'not_found', reg_no, source}
+         {ok:false, reason:'noaccess'|'badnumber'|'wait'|'unreachable'|'unreadable'}
+
+   One number per press, by a portal ADMIN only: at most two searches (full registration, then provisional)
+   and three practitioner pages, and never more often than MMC_GAP_MS. Nothing is kept here and nothing is
+   decided here: the portal files the answer beside the request and the admin still approves or declines.
+   A page that does not read the way it did when this was written is "unreadable", never a guess. */
+var MMC_REGISTER = 'https://merits.mmc.gov.my';
+var MMC_GAP_MS = 4000;
+var MMC_KINDS = [['full', '4', 'full-registration-number'], ['provisional', '5', 'provisional-registration-number']];
+
+function mmcText_(h) {
+  return String(h == null ? '' : h).replace(/<br\s*\/?>/gi, ', ').replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+    .replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').replace(/(^[ ,]+|[ ,]+$)/g, '').replace(/( ?, ?)+/g, ', ').slice(0, 300);
+}
+function mmcField_(html, id) {
+  var m = String(html).match(new RegExp('id="div-' + id + '"[\\s\\S]{0,400}?<div class="col-sm-6">([\\s\\S]{0,600}?)</div>'));
+  return m ? mmcText_(m[1]) : '';
+}
+function mmcGet_(url) {
+  try {
+    var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
+    return r.getResponseCode() === 200 ? String(r.getContentText() || '') : null;
+  } catch (err) { return null; }
+}
+function mmcCheck_(b) {
+  if (!portalAdmin_(b && b.sb)) return json_({ ok: false, reason: 'noaccess' });
+  var no = String(b.mmc_no == null ? '' : b.mmc_no).replace(/\D/g, '').replace(/^0+/, '');
+  if (!no || no.length > 8) return json_({ ok: false, reason: 'badnumber' });
+  var cache = CacheService.getScriptCache(), last = 0;
+  try { last = Number(cache.get('mmc-gap')) || 0; } catch (e0) { last = 0; }
+  if (Date.now() - last < MMC_GAP_MS) return json_({ ok: false, reason: 'wait' });
+  try { cache.put('mmc-gap', String(Date.now()), 60); } catch (e1) {}
+
+  var source = MMC_REGISTER + '/search/registeredDoctor?tindakanSiasatan=4&full=' + no;
+  for (var k = 0; k < MMC_KINDS.length; k++) {
+    var kind = MMC_KINDS[k];
+    var page = mmcGet_(MMC_REGISTER + '/search/registeredDoctor?tindakanSiasatan=' + kind[1] + '&' + kind[0] + '=' + no);
+    if (page === null) return json_({ ok: false, reason: 'unreachable' });
+    if (page.indexOf('searchRegisteredDoctor') < 0 && page.indexOf('id="viewDoktor"') < 0) return json_({ ok: false, reason: 'unreadable' });
+    var ids = [], re = /viewDoctor\/(\d{1,9})\/search/g, hit;
+    while ((hit = re.exec(page))) if (ids.indexOf(hit[1]) < 0) ids.push(hit[1]);
+    if (!ids.length) {
+      if (!/No records found/i.test(page)) return json_({ ok: false, reason: 'unreadable' });
+      continue;
+    }
+    if (ids.length > 3) return json_({ ok: false, reason: 'unreadable' });
+    for (var i = 0; i < ids.length; i++) {
+      var d = mmcGet_(MMC_REGISTER + '/viewDoctor/' + ids[i] + '/search');
+      if (d === null) return json_({ ok: false, reason: 'unreachable' });
+      var name = mmcField_(d, 'full-name'), held = mmcField_(d, kind[2]).replace(/\D/g, '').replace(/^0+/, '');
+      if (!name || !held) return json_({ ok: false, reason: 'unreadable' });
+      if (held !== no) continue;
+      /* the practising certificates, newest first as the register lists them: the year and the place of the latest */
+      var apc = '', place = '', body = d.match(/<tbody>([\s\S]*?)<\/tbody>/);
+      (body ? body[1].split(/<tr[^>]*>/).slice(1) : []).forEach(function (tr) {
+        var td = tr.split(/<td[^>]*>/).slice(1).map(function (x) { return x.split('</td>')[0]; });
+        var y = td.length >= 4 ? mmcText_(td[1]) : '';
+        if (/^(19|20)\d\d$/.test(y) && (!apc || Number(y) > Number(apc))) { apc = y; place = mmcText_(td[3]); }
+      });
+      if (kind[0] === 'provisional') source = MMC_REGISTER + '/search/registeredDoctor?tindakanSiasatan=5&provisional=' + no;
+      return json_({ ok: true, result: 'found', kind: kind[0], reg_no: no, name: name.slice(0, 160),
+        qualification: mmcField_(d, 'qualification').slice(0, 160), graduated: mmcField_(d, 'graduated-of').slice(0, 160),
+        apc_year: apc ? Number(apc) : null, place: place.slice(0, 300), source: source });
+    }
+    /* rows came back but none carries this very number: not an answer either way */
+    return json_({ ok: false, reason: 'unreadable' });
+  }
+  return json_({ ok: true, result: 'not_found', reg_no: no, source: source });
+}
+
 /* Where a visitor checks on a request that has not been decided yet, without
    needing a token they do not have. Says only whether it is pending, which is
    what they asked and nothing more. */
@@ -1201,6 +1282,7 @@ function doPost(e) {
       case 'products': return myraProducts_(b);
       case 'ai.config': return aiConfig_(b);
       case 'ai.read':   return aiRead_(b);
+      case 'mmc.check': return mmcCheck_(b);
       case 'sync.enable': return syncAction_(b, 'enable');
       case 'sync.off':    return syncAction_(b, 'off');
       case 'sync.now':    return syncAction_(b, 'now');
