@@ -6,9 +6,30 @@ import { useAuth } from '../auth/AuthProvider';
    this page: the menu only draws what the database will also answer. */
 export type DoctorStatus = 'pending' | 'approved' | 'declined' | 'off';
 export interface Credentials { display_name: string; qualifications: string; specialty: string; mmc_no: string; apc_year: number | null; bio: string; photo: string | null }
+/** What the MMC register said about the number a doctor entered, or what an admin saw there by hand. A note for
+    the admin who decides; patients are never shown it. */
+export interface MmcCheck {
+  how: 'register' | 'hand'; result: 'found' | 'not_found' | 'unknown'; reg_no?: string; by?: string;
+  kind?: 'full' | 'provisional'; name?: string; qualification?: string; graduated?: string; apc_year?: number; place?: string; note?: string;
+}
 export interface DoctorRow extends Credentials {
   id: string; status: DoctorStatus; clinic_id: string | null; clinic_note: string;
   verified: boolean; verified_at: string | null; published: Credentials | null; requested_at: string;
+  mmc_check?: MmcCheck | null; mmc_checked_at?: string | null;
+}
+/* The Malaysian Medical Council's public register ("Search for Registered Doctor"). */
+const MMC_REGISTER = 'https://merits.mmc.gov.my/search/registeredDoctor';
+/** The digits of a registration number as the register holds it ('' when there are none). */
+export function mmcDigits(no: string): string { const d = (no || '').replace(/\D/g, '').replace(/^0+/, ''); return d.length <= 8 ? d : ''; }
+/** The register's own search page, already asking for this number where it has one. */
+export function mmcRegisterUrl(no: string): string { const d = mmcDigits(no); return d ? `${MMC_REGISTER}?tindakanSiasatan=4&full=${d}` : MMC_REGISTER; }
+/** Is the name on the register the name the doctor entered, titles and spelling of "bin / binti" aside? A hint
+    for the admin's eye, never a decision. */
+export function sameName(entered: string, register: string): boolean {
+  const norm = (x: string) => (x || '').toUpperCase().replace(/[^A-Z ]/g, ' ').split(/\s+/)
+    .filter(w => w && !/^(DR|DOKTOR|PROF|PROFESOR|PROFESSOR|MADYA|ASSOC|DATO|DATUK|DATIN|HJ|HAJI|HAJJAH|HJH|BIN|BINTI|BT|BTE|B|A|L|P|AL|AP|S|O|D)$/.test(w)).join(' ');
+  const a = norm(entered), b = norm(register);
+  return a !== '' && a === b;
 }
 export interface Clinic { id: string; name: string; address: string; state: string; phone: string; active: boolean }
 /** What a patient is shown of a doctor: only what the doctor entered and an admin verified. */

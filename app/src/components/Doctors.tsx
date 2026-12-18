@@ -87,6 +87,8 @@ export function TicketClinic({ enrolmentId, canChange, staff }: { enrolmentId: s
   if (!link && dir.clinics.length === 0) return null;
   const clinic = link ? dir.clinics.find(c => c.id === link.clinic_id) : null;
   const doc = link?.doctor_id ? dir.cards.find(c => c.id === link.doctor_id && c.clinic_id === link.clinic_id) : null;
+  /* no doctor named on the ticket: the patient is still shown who the clinic's verified doctors are */
+  const at = link ? dir.cards.filter(c => c.clinic_id === link.clinic_id) : [];
   async function save(c: Care) {
     setBusy(true); setErr('');
     const m = await saveCare(enrolmentId, c);
@@ -101,6 +103,10 @@ export function TicketClinic({ enrolmentId, canChange, staff }: { enrolmentId: s
         <div className="grid gap-2">
           <p className="text-sm"><span className="text-ink-soft">{ms ? 'Klinik' : 'Clinic'}: </span><b>{clinic ? `${clinic.name}${clinic.state ? `, ${clinic.state}` : ''}` : (ms ? 'Klinik ini tidak lagi disenaraikan' : 'This clinic is no longer listed')}</b></p>
           {doc && <div className="max-w-md">{<DoctorCard d={doc} clinic={doc.clinic_name} verifiedAt={doc.verified_at} />}</div>}
+          {!doc && clinic && at.length > 0 && <div data-testid="clinic-doctors">
+            <p className="mb-1 text-sm text-ink-soft">{ms ? 'Doktor klinik ini yang telah disahkan oleh FACERINNA:' : 'The doctors of this clinic whom FACERINNA has verified:'}</p>
+            <div className="grid gap-2 sm:grid-cols-2 [&>*]:min-w-0">{at.map(c => <div key={c.id} data-doctor={c.id}>{asCard(c)}</div>)}</div>
+          </div>}
           <p className="text-sm text-ink-soft">{staff
             ? (ms ? 'Doktor klinik ini yang berdaftar dengan FACERINNA boleh melihat rekod tiket ini.' : 'The doctors of this clinic who are registered with FACERINNA can see this ticket\'s record.')
             : (ms ? 'Doktor klinik ini yang berdaftar dengan FACERINNA boleh melihat rekod kajian anda pada tiket ini. Anda boleh mengubah atau membuangnya.' : 'The doctors of this clinic who are registered with FACERINNA can see your study record on this ticket. You can change or remove this.')}</p>

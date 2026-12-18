@@ -523,7 +523,8 @@ begin
     select count(*) into n from public.fx_studies; r := r || E'\n' || t || ' reads the studies table (want 0): ' || n;
     select count(*) into n from public.fx_items; r := r || E'\n' || t || ' reads staff work and products (want 0): ' || n;
     select count(*) into n from public.fx_profiles; r := r || E'\n' || t || ' reads member profiles (want 1, their own): ' || n;
-    select count(*) into n from public.fx_people; r := r || E'\n' || t || ' reads the people list (want 0): ' || n;
+    begin select count(*) into n from public.fx_people; r := r || E'\n' || t || ' reads the people list (want 0 or refused): ' || n;
+    exception when insufficient_privilege then r := r || E'\n' || t || ' reads the people list (want 0 or refused): refused'; end;
     select count(*) into n from public.fx_doctor_invites; r := r || E'\n' || t || ' reads doctor invitations (want 0): ' || n;
     select (public.fx_is_staff() or public.fx_can('case_studies') or public.fx_is_admin())::text into t; r := r || E'\n  ...counts as staff or admin (want false): ' || t;
     execute 'reset role';
