@@ -11,13 +11,16 @@
    It replaces vault-code.test.mjs, which drove the old page's "sign in with a code" gate in a browser: that
    gate is no longer published, so there is nothing left for it to protect here.
 
+   The two benchmark addresses are checked here too. Those pages are for FACERINNA staff and admins only and are
+   shown inside the portal from its database; in this repository each folder holds nothing but a small notice.
+
    --no-browser skips the two checks that need Chromium (the workflow has none installed). */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { ROOT } from './paths.mjs';
-import { FOLDER, MARK, check, movedPage } from './reports-moved.mjs';
+import { FOLDER, MARK, STAFF_FOLDERS, STAFF_MARK, check, movedPage, retire, staffPage } from './reports-moved.mjs';
 
 let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PASS  ' : '  FAIL  ') + l + (!ok && x !== undefined ? '  -> ' + JSON.stringify(x) : '')); };
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -45,6 +48,36 @@ chk('the synced files in the repository are left exactly as they were', JSON.str
 const env = { ...process.env }; delete env.CI; delete env.GITHUB_ACTIONS;
 chk('outside the workflow it refuses to rewrite the checkout', run(['--in-place'], env).code === 2 && JSON.stringify(before) === JSON.stringify(Object.fromEntries(fs.readdirSync(path.join(ROOT, FOLDER)).map(f => [f, fs.statSync(path.join(ROOT, FOLDER, f)).size]))));
 chk('--check fails on the old page and passes on the retired one', run(['--check']).code === 1 && run(['--check', tmp]).code === 0);
+
+console.log('\nthe two addresses that are for staff only now');
+for (const f of STAFF_FOLDERS) {
+  const dir = path.join(ROOT, f), files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  chk(f + ': the repository holds only the notice, exactly as the tool writes it', JSON.stringify(files) === '["index.html"]' && read(f + '/index.html') === staffPage('../') && check(dir, staffPage).length === 0, files);
+  chk(f + ': and that is what is published', fs.existsSync(path.join(tmp, f, 'index.html')) && fs.readFileSync(path.join(tmp, f, 'index.html'), 'utf8') === staffPage('../') && fs.readdirSync(path.join(tmp, f)).length === 1);
+}
+const notice = staffPage('../');
+chk('the notice says the page moved into the portal and is for FACERINNA staff, in English and in Bahasa Malaysia', /This page has moved into the FACERINNA portal/.test(notice) && /It is for FACERINNA staff\./.test(notice) && /telah dipindahkan ke dalam portal FACERINNA/.test(notice) && /Ia untuk staf FACERINNA\./.test(notice));
+chk('it links to the reports in the portal and sends nobody there by itself', /<a class="go" href="\.\.\/portal\/#\/reports">/.test(notice) && !/http-equiv="refresh"/.test(notice));
+chk('it asks search engines not to keep it', /<meta name="robots" content="noindex, nofollow">/.test(notice) && notice.includes(STAFF_MARK));
+chk('it is small and carries no script and nothing of the page that was there', notice.length < 4000 && !/<script/i.test(notice) && !/benchmark|brand|competitor/i.test(notice) && !/\u2014/.test(notice));
+{ /* should the other repository copy a page back into the folder, the published tree still holds only the notice */
+  const back = fs.mkdtempSync(path.join(os.tmpdir(), 'fx-back-')), dir = path.join(back, STAFF_FOLDERS[0]);
+  fs.mkdirSync(path.join(dir, 'deep'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><title>stub</title><script>var STUB_PAGE = 1;</script>');
+  fs.writeFileSync(path.join(dir, 'deep', 'again.html'), '<p>stub</p>'); fs.writeFileSync(path.join(dir, 'data.json'), '{}');
+  const live = check(dir, staffPage);
+  const r = retire(dir, staffPage);
+  chk('a page copied back into a staff-only folder is caught by the check, and the publish step turns it back into the notice', live.length === 3 && check(dir, staffPage).length === 0 && r.removed.length === 1 && !/STUB_PAGE/.test(fs.readFileSync(path.join(dir, 'index.html'), 'utf8')) && /href="\.\.\/\.\.\/portal\/#\/reports"/.test(fs.readFileSync(path.join(dir, 'deep', 'again.html'), 'utf8')), { live, r });
+  fs.rmSync(back, { recursive: true, force: true });
+}
+{
+  const GONE = /facerinna-efficacy-benchmark|facerinna-benchmark-anon/;
+  const here = ['app/home/page.html', 'privacy.html', 'terms.html', 'cookies.html', 'sw.js', 'events/index.html', 'admin.html', 'manifest.webmanifest', 'sitemap.xml', 'robots.txt'].filter(f => fs.existsSync(path.join(ROOT, f)) && GONE.test(read(f)));
+  chk('the offline list and the site\'s own pages do not name either address', here.length === 0, here);
+  const srcs = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(tsx?|css|html)$/.test(e.name) && GONE.test(fs.readFileSync(p, 'utf8'))) srcs.push(path.relative(ROOT, p)); } })(path.join(ROOT, 'app/src'));
+  chk('the portal and the main page sources do not link to either address', srcs.length === 0, srcs);
+  if (fs.existsSync(path.join(ROOT, 'portal/assets'))) chk('the built portal does not link to either address', !fs.readdirSync(path.join(ROOT, 'portal/assets')).some(f => /\.(js|css)$/.test(f) && GONE.test(read('portal/assets/' + f))));
+}
 
 console.log('\nthe workflows');
 const pagesYml = read('.github/workflows/pages.yml'), verifyYml = read('.github/workflows/verify.yml');
@@ -76,6 +109,11 @@ if (!process.argv.includes('--no-browser')) {
     const m = await p.evaluate(() => ({ h1: document.querySelector('h1').textContent, over: document.documentElement.scrollWidth - innerWidth, go: document.querySelector('a.go').getBoundingClientRect().height, href: document.querySelector('a.go').href }));
     chk(`${name}: the page reads, fits, and its button goes to the portal`, /inside the FACERINNA portal/.test(m.h1) && m.over <= 0 && m.go >= 44 && /\/portal\/#\/reports$/.test(m.href) && errs.length === 0, m);
     chk(`${name}: it asks nothing of any server`, asked.length === 0, asked);
+    for (const f of STAFF_FOLDERS) {
+      await p.goto('file://' + path.join(ROOT, f, 'index.html'), { waitUntil: 'load' });
+      const s = await p.evaluate(() => ({ h1: document.querySelector('h1').textContent, body: document.body.innerText, over: document.documentElement.scrollWidth - innerWidth, go: document.querySelector('a.go').getBoundingClientRect().height, href: document.querySelector('a.go').href, scripts: document.scripts.length, frames: document.querySelectorAll('iframe').length }));
+      chk(`${name}: /${f}/ shows the notice, fits, and its button goes to the portal`, /moved into the FACERINNA portal/.test(s.h1) && /for FACERINNA staff/.test(s.body) && s.over <= 0 && s.go >= 44 && /\/portal\/#\/reports$/.test(s.href) && s.scripts === 0 && s.frames === 0 && errs.length === 0 && asked.length === 0, s);
+    }
     await c.close();
   }
   await b.close();

@@ -10,7 +10,7 @@
  * day to day you should not need to, because pages are fetched from the
  * network first and everything else is revalidated in the background.
  */
-const VERSION = 'facerinna-2026-12-18a';
+const VERSION = 'facerinna-2026-12-18b';
 
 /* How long a page load waits on the network before falling back to the
    stored copy. This is time to first byte, not the whole download -- fetch()
@@ -63,7 +63,6 @@ const CORE = [
   './fx-visit.js',
   './fx-games.js',
   './events/index.html',
-  './facerinna-efficacy-benchmark/index.html',
   './hero-banner.webp',
   './fonts/fraunces-variable.woff2',
   './fonts/inter-300.woff2',

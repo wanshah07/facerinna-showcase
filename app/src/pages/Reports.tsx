@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowUpRight, FileText, FlaskConical, Lock, Package, Search } from 'lucide-react';
+import { ArrowLeft, FileText, FlaskConical, Lock, Package, Search } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
@@ -18,9 +18,10 @@ import { Empty, Note, Page, Spinner } from '../components/ui';
 /* the comparison chart and the glossary are fetched only when one of them is opened */
 const Compare = lazy(() => import('./ReportsExtras').then(m => ({ default: m.Compare })));
 const Glossary = lazy(() => import('./ReportsExtras').then(m => ({ default: m.Glossary })));
-/* The two benchmark pages are plain pages of the site, beside the portal. They are not under the retired reports
-   address, so they open as they always have; the way to them is shown only to someone who may read the reports. */
-const SITE = new URL('../', location.origin + location.pathname).href;
+/* The two benchmark pages are for FACERINNA staff and admins only: not for a member an admin has let into the
+   reports, and not for a doctor. The tab is not drawn for anyone else, so its code is never fetched and the
+   stored pages are never asked for; the database refuses them in any case (fx_private_pages). */
+const Benchmark = lazy(() => import('./ReportsBenchmark').then(m => ({ default: m.Benchmark })));
 type Tab = 'products' | 'compare' | 'glossary' | 'benchmark';
 
 type State = 'asking' | 'open' | 'noaccess' | 'old' | 'down';
@@ -59,7 +60,7 @@ export default function Reports() {
     <Page title={title} wide
       aside={isAdmin && state === 'open' ? <Link className="btn-ghost" to="/reports/edit" data-testid="reports-edit-link">{tt('Add, edit or remove reports', 'Tambah, ubah atau buang laporan')}</Link> : undefined}>
       {state === 'asking' && <Spinner label={tt('Opening the reports', 'Membuka laporan')} />}
-      {state === 'open' && view && <Viewer view={view} ms={ms} />}
+      {state === 'open' && view && <Viewer view={view} ms={ms} staff={isStaff} />}
       {state === 'noaccess' && <div data-testid="reports-locked"><Note tone="warn">{tt(
         'The test reports are open to FACERINNA staff, and to anyone else only when an admin allows it. Please ask a FACERINNA admin to give you access.',
         'Laporan ujian dibuka untuk staf FACERINNA, dan untuk orang lain hanya dengan kebenaran admin. Sila minta admin FACERINNA memberi anda akses.')}</Note></div>}
@@ -70,11 +71,12 @@ export default function Reports() {
   );
 }
 
-function Viewer({ view, ms }: { view: VaultView; ms: boolean }) {
+function Viewer({ view, ms, staff }: { view: VaultView; ms: boolean; staff: boolean }) {
   const tt = (en: string, my: string) => (ms ? my : en);
   const [sp, setSp] = useSearchParams();
-  const [q, setQ] = useState(''); const [series, setSeries] = useState(''); const [lab, setLab] = useState(''); const [tab, setTab] = useState<Tab>('products');
-  const tabs: [Tab, string][] = [['products', tt('Products', 'Produk')], ['compare', tt('Compare', 'Banding')], ['glossary', tt('Glossary', 'Glosari')], ['benchmark', tt('Benchmark', 'Penanda aras')]];
+  const [q, setQ] = useState(''); const [series, setSeries] = useState(''); const [lab, setLab] = useState(''); const [chosen, setTab] = useState<Tab>('products');
+  const tabs: [Tab, string][] = [['products', tt('Products', 'Produk')], ['compare', tt('Compare', 'Banding')], ['glossary', tt('Glossary', 'Glosari')], ...(staff ? [['benchmark', tt('Benchmark', 'Penanda aras')] as [Tab, string]] : [])];
+  const tab: Tab = chosen === 'benchmark' && !staff ? 'products' : chosen;
   const picked = sp.get('p') || ''; const item = picked ? view.items.find(x => x.key === picked) ?? null : null;
   const pick = (key: string) => { setSp(key ? { p: key } : {}); window.scrollTo({ top: 0 }); };
   const needle = q.trim().toLowerCase();
@@ -100,7 +102,7 @@ function Viewer({ view, ms }: { view: VaultView; ms: boolean }) {
         </div>
         {tab === 'compare' && <Suspense fallback={<Spinner />}><Compare view={view} ms={ms} onPick={pick} /></Suspense>}
         {tab === 'glossary' && <Suspense fallback={<Spinner />}><Glossary ms={ms} /></Suspense>}
-        {tab === 'benchmark' && <Benchmark ms={ms} />}
+        {tab === 'benchmark' && staff && <Suspense fallback={<Spinner />}><Benchmark ms={ms} /></Suspense>}
         {tab === 'products' && <>
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 basis-56">
@@ -143,34 +145,6 @@ function Viewer({ view, ms }: { view: VaultView; ms: boolean }) {
         </>}
       </>)}
     </div>
-  );
-}
-
-/** The way to the two benchmark pages: the same figures set beside what other brands publish. */
-function Benchmark({ ms }: { ms: boolean }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
-  const cards = [
-    { id: 'anon', href: `${SITE}facerinna-benchmark-anon/`, tone: 'border-emerald-200 bg-emerald-50 text-emerald-800', badge: tt('Shareable: no brand named', 'Boleh dikongsi: tiada jenama dinamakan'), name: tt('Anonymised benchmark', 'Penanda aras tanpa nama jenama') },
-    { id: 'named', href: `${SITE}facerinna-efficacy-benchmark/`, tone: 'border-rose-200 bg-rose-50 text-rose-800', badge: tt('Healthcare professionals only: brands named', 'Untuk profesional kesihatan sahaja: jenama dinamakan'), name: tt('Named benchmark', 'Penanda aras dengan nama jenama') },
-  ];
-  return (
-    <section className="grid gap-4" data-testid="reports-benchmark">
-      <div>
-        <h2 className="font-display text-lg font-semibold text-ink">{tt('Competitor benchmark', 'Penanda aras pesaing')}</h2>
-        <p className="text-sm text-ink-soft">{tt('The instrument figures from these reports, set beside what other brands publish, every bar with its source. Two copies of the same page: choose by who will receive it. Each opens in a new tab.',
-          'Angka instrumen daripada laporan ini, diletakkan di sisi apa yang diterbitkan oleh jenama lain, setiap bar dengan sumbernya. Dua salinan halaman yang sama: pilih mengikut siapa penerimanya. Setiap satu dibuka dalam tab baharu.')}</p>
-      </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        {cards.map(c => <a key={c.id} href={c.href} target="_blank" rel="noopener" data-benchmark={c.id}
-          className="card group flex flex-col gap-3 p-5 no-underline transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-deep motion-reduce:transition-none motion-reduce:hover:translate-y-0">
-          <span className="flex items-start justify-between gap-3">
-            <span className={`inline-flex min-w-0 rounded-full border px-3 py-1 text-xs font-semibold ${c.tone}`}>{c.badge}</span>
-            <ArrowUpRight className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
-          </span>
-          <span className="break-words font-display text-lg font-semibold text-ink">{c.name}</span>
-        </a>)}
-      </div>
-    </section>
   );
 }
 

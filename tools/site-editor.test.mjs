@@ -78,6 +78,8 @@ function vaultEdit(q) {
 let notJoined = false;
 let notes = [];
 let testi = [];   // testimonials: rows of fx_testimonials
+/* the pages only staff and admins may open (fx_private_pages), every request for them, and whether the member is an approved doctor */
+let priv = {}, asDoctor = false; const privAsked = [];
 let askedFor = false;
 let marks = [], stopAt = null;
 /* the study experience: the two optional consents, the products a participant tests, their photographs */
@@ -122,6 +124,18 @@ async function db(route) {
   const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
   const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(body) });
   if (m === 'OPTIONS') return send({});
+  if (p === '/rest/v1/fx_private_pages') {
+    const key = (u.searchParams.get('key') || '').replace('eq.', '');
+    privAsked.push([m, asRole, key]);
+    if (asRole !== 'admin' && asRole !== 'staff') return send([]);   // what the database answers a member, a doctor included
+    if (m === 'POST') {
+      if (asRole !== 'admin') return send({ code: '42501', message: 'new row violates row-level security policy for table "fx_private_pages"' }, 403);
+      const row = JSON.parse(req.postData() || '{}'); priv[row.key] = { html: row.html, updated_at: '2026-12-10T00:00:00Z' };
+      writes.push(['private-page', row.key, row.html.length, u.searchParams.get('on_conflict')]); return send([], 201);
+    }
+    return send(priv[key] ? [priv[key]] : []);
+  }
+  if (p === '/rest/v1/fx_doctors') return send(asDoctor ? [{ user_id: UID, status: 'approved' }] : []);
   if (p === '/rest/v1/fx_people') {
     const kind = (u.searchParams.get('kind') || '').replace('eq.', '');
     if (m === 'HEAD') return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'content-range', 'content-range': '*/' + people.filter(x => x.kind === kind).length } });
@@ -1044,6 +1058,7 @@ console.log('\nthe test reports, read inside the portal');
     skus: [{ no: 1, code: 'T001', sku: 'Test cream', series: 'Test series', aliases: 'Cream X', reportCount: 1 }, { no: 2, code: 'T002', sku: 'Test serum', series: 'Test series', aliases: '', reportCount: 1 }, { no: 3, code: 'T003', sku: 'Test toner', series: 'Second series', aliases: '', reportCount: 0 }],
     thumbs: [{ name: 'Test cream', code: 'T001', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w800', reportUrl: '', claimsUrl: '' }, { name: 'Test serum', code: 'T002', img: 'javascript:void(0)', reportUrl: '', claimsUrl: '' }] };
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  priv = {}; privAsked.length = 0;
   const r = await open('/portal/#/reports', { signedIn: true });
   await r.c.route('https://drive.google.com/thumbnail**', q => q.fulfill({ contentType: 'image/png', body: PNG }));
   await until(() => r.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
@@ -1073,10 +1088,10 @@ console.log('\nthe test reports, read inside the portal');
   chk('browse by laboratory', await until(() => r.p.locator('[data-sku]').evaluateAll(l => l.length === 1 && l[0].dataset.sku === 'T002')));
   await r.p.selectOption('[data-testid="reports-lab"]', '');
 
-  /* the comparison chart, the parameter glossary and the benchmark links: the three parts of the earlier page, each its own tab */
+  /* the comparison chart, the parameter glossary and the benchmark: the three parts of the earlier page, each its own tab */
   const mainJs = () => r.p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /\/portal\/assets\/.*\.js/.test(n)).length);
   const jsBefore = await mainJs();
-  chk('the reports open on the products, with Compare, Glossary and Benchmark one tap away', JSON.stringify(await r.p.locator('[data-reports-tab]').evaluateAll(l => l.map(e => e.dataset.reportsTab + ':' + e.getAttribute('aria-pressed')))) === JSON.stringify(['products:true', 'compare:false', 'glossary:false', 'benchmark:false']) && await r.p.locator('[data-testid="reports-compare"], [data-testid="reports-glossary"], [data-testid="reports-benchmark"]').count() === 0);
+  chk('the reports open on the products, with Compare, Glossary and Benchmark one tap away', JSON.stringify(await r.p.locator('[data-reports-tab]').evaluateAll(l => l.map(e => e.dataset.reportsTab + ':' + e.getAttribute('aria-pressed')))) === JSON.stringify(['products:true', 'compare:false', 'glossary:false', 'benchmark:false']) && await r.p.locator('[data-testid="reports-compare"], [data-testid="reports-glossary"], [data-testid="reports-benchmark"]').count() === 0 && privAsked.length === 0);
   await r.p.click('[data-reports-tab="compare"]');
   await until(() => r.p.locator('[data-testid="compare-chart"] [data-compare-row]').count().then(n => n > 0));
   chk('...the chart and the glossary are fetched only when one is opened', await mainJs() > jsBefore, { before: jsBefore, after: await mainJs() });
@@ -1118,11 +1133,66 @@ console.log('\nthe test reports, read inside the portal');
   chk('choosing a parameter opens it', await until(() => r.p.getAttribute('[data-testid="glossary-detail"]', 'data-param-open').then(c => c === 'SPF')) && /ISO 24444/.test(await r.p.textContent('[data-testid="glossary-detail"]')) && await r.p.getAttribute('[data-param="SPF"]', 'aria-pressed') === 'true');
   chk('the glossary holds no row of any report', !/LAB\/\d|Instrument claim|Test cream/.test(await r.p.textContent('[data-testid="reports-glossary"]')));
 
+  /* The benchmark: two whole pages kept in the database for staff and admins only, shown in a frame that is given
+     no origin. The pages here are made up; the real ones are never in a test. Each says what it could reach. */
+  const STUB = kind => `<!doctype html><html><head><title>Stub ${kind}</title></head><body><h1 id="t">Stub ${kind} page</h1><p id="o"></p><script>
+var out = {};
+try { out.origin = String(self.origin); } catch (e) { out.origin = 'threw'; }
+try { out.store = localStorage.getItem('fx.portal.auth') ? 'read' : 'empty'; } catch (e) { out.store = 'refused'; }
+try { out.parent = parent.document.title ? 'read' : 'empty'; } catch (e) { out.parent = 'refused'; }
+try { out.top = String(top.location.href).length ? 'read' : 'empty'; } catch (e) { out.top = 'refused'; }
+try { history.replaceState(null, '', '#x'); out.hist = 'quiet'; } catch (e) { out.hist = 'threw'; }
+fetch('https://stub.invalid/leak').then(function () { out.net = 'sent'; }, function () { out.net = 'blocked'; }).then(function () { document.getElementById('o').textContent = JSON.stringify(out); });
+</script></body></html>`;
+  const leaks = []; r.p.on('request', q => { if (/stub\.invalid/.test(q.url())) leaks.push(q.url()); });
+  const frame = () => r.p.frameLocator('[data-testid="benchmark-frame"]');
+  const said = () => r.p.locator('[data-testid="benchmark-said"]').textContent();
+  const pagesSaved = () => writes.filter(w => w[0] === 'private-page');
   await r.p.click('[data-reports-tab="benchmark"]');
-  await until(() => r.p.locator('[data-testid="reports-benchmark"] a').count().then(n => n === 2));
-  const bench = await r.p.locator('[data-testid="reports-benchmark"] a').evaluateAll(l => l.map(a => ({ id: a.dataset.benchmark, path: new URL(a.href).pathname, same: new URL(a.href).origin === location.origin, target: a.target, rel: a.rel, text: a.textContent })));
-  chk('the benchmark tab links the two benchmark pages, each in a new tab and labelled for who may receive it', bench[0].id === 'anon' && bench[0].path === '/facerinna-benchmark-anon/' && /no brand named/.test(bench[0].text) && bench[1].id === 'named' && bench[1].path === '/facerinna-efficacy-benchmark/' && /Healthcare professionals only/.test(bench[1].text) && bench.every(b => b.same && b.target === '_blank' && /noopener/.test(b.rel)), bench);
-  chk('...both pages are in the site, outside the address that was retired', fs.existsSync(ROOT + 'facerinna-benchmark-anon/index.html') && fs.existsSync(ROOT + 'facerinna-efficacy-benchmark/index.html') && bench.every(b => !/facerinna-test-reports-claims/.test(b.path)));
+  await until(() => r.p.locator('[data-testid="benchmark-none"]').count().then(n => n === 1));
+  chk('the benchmark asks the database for one page, the anonymised one first, and only once the tab is opened', JSON.stringify(privAsked) === JSON.stringify([['GET', 'admin', 'benchmark_anon']]) && JSON.stringify(await r.p.locator('[data-benchmark]').evaluateAll(l => l.map(e => e.dataset.benchmark + ':' + e.getAttribute('aria-pressed')))) === JSON.stringify(['anon:true', 'named:false']), privAsked);
+  chk('with nothing stored yet it says so plainly, and shows no frame', /Nothing is stored for this page yet/.test(await r.p.textContent('[data-testid="benchmark-none"]')) && await r.p.locator('iframe').count() === 0 && await r.p.locator('[data-testid="benchmark-download"]').count() === 0);
+  chk('it says who it is for', /For FACERINNA staff and admins only\. Doctors, members and the public cannot open it\./.test(await r.p.textContent('[data-testid="benchmark-staff-only"]')));
+  chk('it links to neither old address and opens nothing in a tab of its own', await r.p.locator('[data-testid="reports-benchmark"] a').count() === 0);
+  writes.length = 0;
+  await r.p.setInputFiles('[data-testid="benchmark-file"]', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('<!doctype html><p>x</p>') });
+  chk('an admin replacing a page: a file that is not .html is refused', await until(() => said().then(t => /Choose an \.html file/.test(t), () => false)) && pagesSaved().length === 0);
+  await r.p.setInputFiles('[data-testid="benchmark-file"]', { name: 'big.html', mimeType: 'text/html', buffer: Buffer.concat([Buffer.from('<!doctype html>'), Buffer.alloc(1024 * 1024, 0x20)]) });
+  chk('...a file over 1 MB is refused, with its size', await until(() => said().then(t => /That file is 1,024 KB\. A stored page can be 1 MB at most/.test(t), () => false)) && pagesSaved().length === 0, await said());
+  await r.p.setInputFiles('[data-testid="benchmark-file"]', { name: 'words.html', mimeType: 'text/html', buffer: Buffer.from('only words') });
+  chk('...a file that is not a web page is refused', await until(() => said().then(t => /does not look like a web page/.test(t), () => false)) && pagesSaved().length === 0);
+  const asks = [];
+  r.p.once('dialog', d => { asks.push(d.message()); d.dismiss(); });
+  await r.p.setInputFiles('[data-testid="benchmark-file"]', { name: 'stub-anon.html', mimeType: 'text/html', buffer: Buffer.from(STUB('anon')) });
+  await until(() => asks.length === 1); await sleep(300);
+  chk('...it asks first, naming the copy, the file and its size, and saying no saves nothing', /Replace the Anonymised page with "stub-anon\.html" \(1 KB\)\?/.test(asks[0] || '') && pagesSaved().length === 0 && await r.p.locator('[data-testid="benchmark-none"]').count() === 1, asks);
+  r.p.once('dialog', d => { asks.push(d.message()); d.accept(); });
+  await r.p.setInputFiles('[data-testid="benchmark-file"]', { name: 'stub-anon.html', mimeType: 'text/html', buffer: Buffer.from(STUB('anon')) });
+  await until(() => r.p.locator('[data-testid="benchmark-frame"]').count().then(n => n === 1));
+  chk('...saying yes saves that one page, exactly as it was in the file, and shows it', JSON.stringify(pagesSaved()) === JSON.stringify([['private-page', 'benchmark_anon', STUB('anon').length, 'key']]) && priv.benchmark_anon.html === STUB('anon') && /^Saved\./.test((await said()).trim()) && await until(() => frame().locator('#t').textContent().then(t => t === 'Stub anon page', () => false)), pagesSaved());
+  const fr = await r.p.locator('[data-testid="benchmark-frame"]').evaluate(f => ({ sandbox: f.getAttribute('sandbox'), src: f.getAttribute('src'), doc: f.srcdoc.length, title: f.title, same: (() => { try { return !!f.contentDocument; } catch (e) { return false; } })() }));
+  chk('the stored page is shown in a frame that may run script and is given no origin: sandbox is allow-scripts, nothing more', fr.sandbox === 'allow-scripts' && fr.src === null && fr.doc > STUB('anon').length && fr.same === false && /Anonymised/.test(fr.title), fr);
+  await until(() => frame().locator('#o').textContent().then(t => /"net"/.test(t), () => false));
+  const reach = JSON.parse(await frame().locator('#o').textContent());
+  chk('...inside it the page cannot read the portal\'s sign-in, its storage, the portal page or its address', reach.origin === 'null' && reach.store === 'refused' && reach.parent === 'refused' && reach.top === 'refused' && await r.p.evaluate(() => !!localStorage.getItem('fx.portal.auth')), reach);
+  chk('...it can load or send nothing, and rewriting its own address does not stop its script', reach.net === 'blocked' && leaks.length === 0 && reach.hist === 'quiet', { reach, leaks });
+  const [dl] = await Promise.all([r.p.waitForEvent('download'), r.p.click('[data-testid="benchmark-download"]')]);
+  chk('an admin can download the stored copy, byte for byte', dl.suggestedFilename() === 'benchmark-anonymised.html' && fs.readFileSync(await dl.path(), 'utf8') === STUB('anon'), dl.suggestedFilename());
+  await r.p.click('[data-benchmark="named"]');
+  await until(() => r.p.locator('[data-testid="benchmark-none"]').count().then(n => n === 1));
+  chk('the switch to Named asks for that page alone; replacing one copy did not store the other', privAsked.filter(q => q[2] === 'benchmark').length === 1 && await r.p.locator('iframe').count() === 0 && /Other brands are named/.test(await r.p.textContent('[data-testid="benchmark-kind-note"]')), privAsked);
+  r.p.once('dialog', d => { asks.push(d.message()); d.accept(); });
+  await r.p.setInputFiles('[data-testid="benchmark-file"]', { name: 'stub-named.htm', mimeType: 'text/html', buffer: Buffer.from(STUB('named')) });
+  chk('...and Named is replaced on its own', await until(() => frame().locator('#t').textContent().then(t => t === 'Stub named page', () => false)) && /Replace the Named page/.test(asks[2] || '') && priv.benchmark.html === STUB('named') && priv.benchmark_anon.html === STUB('anon'), asks);
+  await r.p.click('[data-benchmark="anon"]');
+  chk('switching back shows the anonymised page again', await until(() => frame().locator('#t').textContent().then(t => t === 'Stub anon page', () => false)) && await r.p.getAttribute('[data-benchmark="anon"]', 'aria-pressed') === 'true');
+  await frame().locator('#t').evaluate(e => { e.dataset.kept = '1'; });
+  await r.p.click('[data-testid="benchmark-full"]');
+  const fullBox = await r.p.locator('[data-testid="benchmark-stage"]').evaluate(e => { const b = e.getBoundingClientRect(); return { full: e.dataset.full, x: Math.round(b.left), y: Math.round(b.top), w: Math.round(innerWidth - b.width), h: Math.round(innerHeight - b.height), top: document.elementFromPoint(innerWidth / 2, innerHeight / 2).tagName }; });
+  chk('"Open full screen" gives the page the whole window, without loading it again', fullBox.full === '1' && fullBox.x === 0 && fullBox.y === 0 && fullBox.w === 0 && fullBox.h === 0 && fullBox.top === 'IFRAME' && /Close full screen/.test(await r.p.textContent('[data-testid="benchmark-full"]')) && await frame().locator('#t').getAttribute('data-kept') === '1', fullBox);
+  await r.p.focus('[data-testid="benchmark-full"]'); await r.p.keyboard.press('Escape');
+  chk('...and Escape or the same button puts it back', await until(() => r.p.getAttribute('[data-testid="benchmark-stage"]', 'data-full').then(v => v === '0')) && /Open full screen/.test(await r.p.textContent('[data-testid="benchmark-full"]')) && await frame().locator('#t').getAttribute('data-kept') === '1');
+  chk('neither page is in the site any more: each old address holds only the small notice', ['facerinna-benchmark-anon', 'facerinna-efficacy-benchmark'].every(f => { const t = fs.readFileSync(ROOT + f + '/index.html', 'utf8'); return fs.readdirSync(ROOT + f).length === 1 && t.length < 4000 && /This page has moved into the FACERINNA portal/.test(t) && /It is for FACERINNA staff\./.test(t) && /href="\.\.\/portal\/#\/reports"/.test(t) && /noindex/.test(t) && !/<script/i.test(t); }));
   await r.p.evaluate(() => { localStorage.setItem('fx.portal.lang', 'ms'); }); await r.p.reload();
   await until(() => r.p.locator('[data-reports-tab]').count().then(n => n === 4));
   await r.p.click('[data-reports-tab="glossary"]'); await until(() => r.p.locator('[data-param]').count().then(n => n > 0));
@@ -1130,9 +1200,9 @@ console.log('\nthe test reports, read inside the portal');
   const glosBm = await r.p.textContent('[data-testid="reports-glossary"]');
   await r.p.click('[data-reports-tab="compare"]'); await until(() => r.p.locator('[data-compare-row]').count().then(n => n === 3));
   const cmpBm = await r.p.textContent('[data-testid="reports-compare"]');
-  await r.p.click('[data-reports-tab="benchmark"]');
+  await r.p.click('[data-reports-tab="benchmark"]'); await until(() => r.p.locator('[data-testid="benchmark-frame"]').count().then(n => n === 1));
   const benBm = await r.p.textContent('[data-testid="reports-benchmark"]');
-  chk('in Bahasa Malaysia the three parts speak Bahasa Malaysia', /Glosari parameter/.test(glosBm) && /Kehilangan air transepidermis/.test(glosBm) && /Lebih rendah lebih baik/.test(glosBm) && /Bandingkan bukti/.test(cmpBm) && /3 laporan merentas 3 produk, tertinggi 1/.test(cmpBm) && /Penanda aras pesaing/.test(benBm) && /tiada jenama dinamakan/.test(benBm) && !/[\u2014]/.test(glosBm + cmpBm + benBm), (glosBm + cmpBm + benBm).slice(0, 300));
+  chk('in Bahasa Malaysia the three parts speak Bahasa Malaysia', /Glosari parameter/.test(glosBm) && /Kehilangan air transepidermis/.test(glosBm) && /Lebih rendah lebih baik/.test(glosBm) && /Bandingkan bukti/.test(cmpBm) && /3 laporan merentas 3 produk, tertinggi 1/.test(cmpBm) && /Penanda aras pesaing/.test(benBm) && /Untuk staf dan admin FACERINNA sahaja/.test(benBm) && /Tiada jenama lain dinamakan/.test(benBm) && /Buka skrin penuh/.test(benBm) && /Ganti halaman ini/.test(benBm) && !/[\u2014]/.test(glosBm + cmpBm + benBm), (glosBm + cmpBm + benBm).slice(0, 300));
   await r.p.evaluate(() => { localStorage.removeItem('fx.portal.lang'); }); await r.p.reload();
   await until(() => r.p.locator('[data-sku]').count().then(n => n === 4));
   await r.p.setViewportSize({ width: 390, height: 844 });
@@ -1142,7 +1212,7 @@ console.log('\nthe test reports, read inside the portal');
     if (t === 'compare') await until(() => r.p.locator('[data-compare-row]').count().then(n => n === 3));
     fits.push(await r.p.evaluate(t => ({ t, over: document.documentElement.scrollWidth - innerWidth, out: [...document.querySelectorAll(`[data-testid="reports-${t}"] *`)].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length, tap: Math.min(...[...document.querySelectorAll('[data-reports-tab], [data-compare-by], [data-param], [data-benchmark]')].map(e => e.getBoundingClientRect().height)) }), t));
   }
-  chk('on a phone the chart, the glossary and the benchmark links fit the screen', fits.every(f => f.over <= 0 && f.out === 0 && f.tap >= 36), fits);
+  chk('on a phone the chart, the glossary and the benchmark fit the screen', fits.every(f => f.over <= 0 && f.out === 0 && f.tap >= 36), fits);
   await r.p.setViewportSize({ width: 1280, height: 900 });
   await r.p.click('[data-reports-tab="products"]'); await until(() => r.p.locator('[data-sku]').count().then(n => n === 4));
 
@@ -1187,20 +1257,52 @@ console.log('\nthe test reports, read inside the portal');
   const built = fs.readdirSync(ROOT + 'portal/assets').filter(f => /\.(js|css)$/.test(f)).map(f => fs.readFileSync(ROOT + 'portal/assets/' + f, 'utf8')).join('\n') + fs.readFileSync(ROOT + 'portal/index.html', 'utf8');
   const entry = (fs.readFileSync(ROOT + 'portal/index.html', 'utf8').match(/assets\/(index-[\w-]+\.js)/) || [])[1];
   chk('the glossary and the chart are a part of their own, not in the script every portal page loads', !!entry && !/Sebumeter|reports-compare/.test(fs.readFileSync(ROOT + 'portal/assets/' + entry, 'utf8')) && /Sebumeter/.test(built) && /reports-compare/.test(built), entry);
+  chk('the portal build holds neither benchmark page and no link to their old addresses: only the part that shows a stored one, on its own', !/facerinna-efficacy-benchmark|facerinna-benchmark-anon/.test(built) && !/Stub (anon|named) page/.test(built) && JSON.stringify(fs.readdirSync(ROOT + 'portal/assets').filter(f => /\.js$/.test(f) && /fx_private_pages/.test(fs.readFileSync(ROOT + 'portal/assets/' + f, 'utf8'))).map(f => f.replace(/-[\w-]{8}\.js$/, ''))) === '["ReportsBenchmark"]');
   chk('the portal build holds no workbook address, no report row and no link to the old page', !/docs\.google\.com\/spreadsheets\/d\/[\w-]{20,}/.test(built) && !/drive\.google\.com\/(file|thumbnail)/.test(built) && !/facerinna-test-reports-claims/.test(built) && !/SNAP_(REPORTS|SERIES|SKUS|THUMBS)/.test(built));
 
-  asRole = 'public'; vaultAsked.length = 0;
+  asRole = 'public'; vaultAsked.length = 0; privAsked.length = 0;
   const g = await open('/portal/#/reports', { signedIn: true });
   await until(() => g.p.locator('[data-testid="reports-locked"]').count().then(n => n > 0));
   chk('a guest nobody has allowed is told to ask an admin, and the script is not even asked', await g.p.locator('[data-testid="reports-locked"]').count() === 1 && await g.p.locator('[data-testid="reports-open"]').count() === 0 && vaultAsked.length === 0);
   chk('...and it is not on their menu', await g.p.locator('a[href="#/reports"]').count() === 0);
+  chk('...no benchmark for them either: no tab, and the stored pages are never asked for', await g.p.locator('[data-reports-tab="benchmark"], [data-testid="reports-benchmark"], iframe').count() === 0 && privAsked.length === 0, privAsked);
   await g.c.close();
 
+  /* The benchmark is for staff and admins only. A member an admin has let into the reports still reads the reports,
+     and so does a doctor (a member whose profile role is still "public", with an approved row in fx_doctors): neither
+     is shown the Benchmark tab, its code is not fetched for them, and the stored pages are never asked for. */
+  const tabsOf = pg => pg.locator('[data-reports-tab]').evaluateAll(l => l.map(e => e.dataset.reportsTab));
+  const benchJs = pg => pg.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /ReportsBenchmark/.test(n)).length);
   myVault = true;
-  const a = await open('/portal/#/reports', { signedIn: true });
-  await until(() => a.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
-  chk('a guest an admin has allowed reads the reports, with no way in to change them', await a.p.locator('[data-sku]').count() === 4 && await a.p.locator('a[href="#/reports"]').count() >= 1 && await a.p.locator('[data-testid="reports-edit-link"]').count() === 0);
-  await a.c.close();
+  for (const [who, doctor] of [['a member an admin has allowed', false], ['a doctor', true]]) {
+    asDoctor = doctor; privAsked.length = 0;
+    const a = await open('/portal/#/reports', { signedIn: true });
+    await until(() => a.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
+    if (!doctor) chk('a guest an admin has allowed reads the reports, with no way in to change them', await a.p.locator('[data-sku]').count() === 4 && await a.p.locator('a[href="#/reports"]').count() >= 1 && await a.p.locator('[data-testid="reports-edit-link"]').count() === 0);
+    await a.p.click('[data-reports-tab="glossary"]'); await until(() => a.p.locator('[data-param]').count().then(n => n > 0));
+    await a.p.click('[data-reports-tab="compare"]'); await until(() => a.p.locator('[data-compare-row]').count().then(n => n > 0));
+    chk(`${who} sees Products, Compare and Glossary, and no Benchmark tab`, JSON.stringify(await tabsOf(a.p)) === JSON.stringify(['products', 'compare', 'glossary']) && await a.p.locator('[data-testid="reports-benchmark"], iframe').count() === 0, await tabsOf(a.p));
+    chk('...the page never asks for the stored pages, and the code that would is not fetched', privAsked.length === 0 && await benchJs(a.p) === 0 && a.errs.length === 0, { privAsked, js: await benchJs(a.p), err: a.errs[0] });
+    await a.c.close();
+  }
+  asDoctor = false; myVault = false;
+
+  /* staff who are not admins: they read both pages, and have no way to replace or download one */
+  asRole = 'staff'; privAsked.length = 0; writes.length = 0;
+  const sf = await open('/portal/#/reports', { signedIn: true });
+  await until(() => sf.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
+  chk('staff see the Benchmark tab', JSON.stringify(await tabsOf(sf.p)) === JSON.stringify(['products', 'compare', 'glossary', 'benchmark']) && privAsked.length === 0 && await benchJs(sf.p) === 0, await tabsOf(sf.p));
+  await sf.p.click('[data-reports-tab="benchmark"]');
+  await until(() => sf.p.frameLocator('[data-testid="benchmark-frame"]').locator('#t').textContent().then(t => t === 'Stub anon page', () => false));
+  const sfr = await sf.p.locator('[data-testid="benchmark-frame"]').evaluate(f => ({ sandbox: f.getAttribute('sandbox'), list: [...f.sandbox].join(' '), src: f.getAttribute('src'), same: (() => { try { return !!f.contentDocument; } catch (e) { return false; } })() }));
+  chk('...and the page opens for them in the frame, sandboxed with scripts allowed and no same-origin', sfr.sandbox === 'allow-scripts' && sfr.list === 'allow-scripts' && !/allow-same-origin/.test(sfr.sandbox) && sfr.src === null && sfr.same === false && await benchJs(sf.p) === 1, sfr);
+  await sf.p.click('[data-benchmark="named"]');
+  chk('...both copies, by the switch', await until(() => sf.p.frameLocator('[data-testid="benchmark-frame"]').locator('#t').textContent().then(t => t === 'Stub named page', () => false)) && JSON.stringify(privAsked) === JSON.stringify([['GET', 'staff', 'benchmark_anon'], ['GET', 'staff', 'benchmark']]), privAsked);
+  chk('...with no way to replace or download a page: that is for admins', await sf.p.locator('[data-testid="benchmark-admin"], [data-testid="benchmark-replace"], [data-testid="benchmark-download"], [data-testid="benchmark-file"]').count() === 0 && writes.filter(w => w[0] === 'private-page').length === 0 && sf.errs.length === 0, sf.errs[0]);
+  delete priv.benchmark;
+  await sf.p.click('[data-benchmark="anon"]'); await until(() => sf.p.locator('[data-testid="benchmark-frame"]').count().then(n => n === 1)); await sf.p.click('[data-benchmark="named"]');
+  chk('...and a page that is not stored says an admin can upload it', await until(() => sf.p.locator('[data-testid="benchmark-none"]').count().then(n => n === 1)) && /A FACERINNA admin can upload it/.test(await sf.p.textContent('[data-testid="benchmark-none"]')));
+  await sf.c.close(); asRole = 'public'; myVault = true; priv = {}; privAsked.length = 0;
   vaultSays = { ok: false, reason: 'noaccess' }; vaultAsked.length = 0;
   const n = await open('/portal/#/reports', { signedIn: true });
   await until(() => n.p.locator('[data-testid="reports-locked"]').count().then(x => x > 0));

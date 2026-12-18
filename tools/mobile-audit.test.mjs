@@ -42,9 +42,9 @@ const ALL=[
 const VIEWS=FULL ? ALL : [ALL[0],ALL[2],ALL[3],ALL[5],ALL[7],ALL[9],ALL[12],ALL[15]];
 
 const GAMES=['lab-run','deep-lab','match-lab','pack-match','shelf-shot','facy-run'];
-/* The vault and the two benchmark pages are written in wanshah07/facerinna and copied here (the
-   "Refresh the moved pages" commits), so a fix made here is overwritten by the next copy: they are
-   looked at there, not here. */
+/* The vault is written in wanshah07/facerinna and copied here (the "Refresh the moved pages" commits),
+   so a fix made here is overwritten by the next copy: it is looked at there, not here. The two benchmark
+   pages are not published any more (staff only, inside the portal); their addresses hold a small notice. */
 const SITE=['index.html','admin.html','privacy.html','terms.html','cookies.html','redeem.html','scan.html','sign.html','uv-card.html','lucky-wheel.html','events/index.html'];
 
 const T={'.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.webmanifest':'application/manifest+json','.svg':'image/svg+xml'};
