@@ -55,7 +55,23 @@
  *   such restriction and no domain to verify. setUp reports your remaining
  *   quota so the number is never a guess.
  *
- * HOW A PERSON GETS IN (since 24 Sept 2026)
+ * HOW A PERSON GETS IN (since 18 Dec 2026): THROUGH THE PORTAL
+ *   The reports are read inside the FACERINNA portal, at PORTAL_REPORTS_URL,
+ *   and nowhere else: the old standalone page is retired and only sends
+ *   people to the portal. FACERINNA staff and admins open them once signed in.
+ *   Anyone else needs a portal admin to tick "May open Test reports and
+ *   claims" for their account under Members. The portal asks this script for
+ *   a session with the person's own sign-in (action `portal`), and this script
+ *   asks the portal whether they may; it has the last word.
+ *
+ *   Approving a row in the request list therefore no longer lets anybody in
+ *   by itself. It mails the person to say: sign in to the portal with this
+ *   address, and an admin will switch the reports on for you. The notice to
+ *   you says the same. The actions the old page used (`request`, `code`,
+ *   `redeem`, `check`, and `data` with a token minted that way) still answer,
+ *   so nothing that calls them breaks, but no published page calls them.
+ *
+ * HOW IT WORKED BEFORE (24 Sept to 18 Dec 2026)
  *   Approving a row mails them to say so -- no link in it. On the vault page
  *   they type their email, get a six-digit code, type it once, and that
  *   device stays signed in. Any device, the same way, once each. There is no
@@ -93,11 +109,12 @@ function sheetId_() {
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-14';
+var SCRIPT_VERSION = '2026-12-19';
 
-/* Where an approved link should land. Must be the vault page's real address,
-   because the link in the email is built from it. */
-var VAULT_URL = 'https://my.facerinna.com/facerinna-test-reports-claims/';
+/* Where the reports are read: inside the portal, behind its sign-in. The approval mail sends people here.
+   VAULT_URL is the old name for the same thing, kept so nothing that reads it breaks. */
+var PORTAL_REPORTS_URL = 'https://my.facerinna.com/portal/#/reports';
+var VAULT_URL = PORTAL_REPORTS_URL;
 
 /* The reports workbook is found BY NAME, in the Drive of the account this
    script runs as, and never written here. Two reasons. The workbook this
@@ -288,9 +305,13 @@ function noticeBody_(name, email, org, key) {
       'so a mail scanner following these links decides nothing.</p>';
   }
 
-  body += '<p style="color:#667;font-size:13px">You can also set the row\'s ' +
+  body += '<p><b>Approving here does not open the reports by itself.</b> They are ' +
+          'read inside the portal now. After you approve, the person is mailed to ' +
+          'sign in to the portal; then, in the portal under <b>Members</b>, tick ' +
+          '<b>May open Test reports and claims</b> on their account.</p>' +
+          '<p style="color:#667;font-size:13px">You can also set the row\'s ' +
           '<b>status</b> to <b>approved</b> by hand in the "' + esc_(REQ_TAB) +
-          '" tab. Either way the link is mailed to them on its own.</p>' +
+          '" tab. Either way they are mailed on their own.</p>' +
           '<p><a href="https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit">' +
           'Open the request list</a></p>';
   return body;
@@ -371,16 +392,18 @@ function sendApprovalsImpl_() {
       MailApp.sendEmail({
         to: email,
         name: FROM_NAME,
-        subject: 'You can now open the FACERINNA test report vault',
+        subject: 'Your request to read the FACERINNA test reports is approved',
         htmlBody:
           '<p>Hello ' + esc_(name) + ',</p>' +
           '<p>Your request to read the FACERINNA test reports and claims has been ' +
           'approved.</p>' +
-          '<p><b>To sign in:</b> open <a href="' + VAULT_URL + '">' + esc_(VAULT_URL) + '</a>, ' +
-          'choose <i>Sign in with a code</i> and enter ' + esc_(email) + '. We email you a ' +
-          'six-digit code; type it in and you are in.</p>' +
-          '<p>Each phone or computer asks for a code once. After that it stays signed ' +
-          'in -- no link to keep, nothing to type again.</p>' +
+          '<p><b>The reports are now read inside the FACERINNA portal.</b> Please sign ' +
+          'in (or sign up) at <a href="' + PORTAL_REPORTS_URL + '">' + esc_(PORTAL_REPORTS_URL) +
+          '</a> with this address, ' + esc_(email) + '.</p>' +
+          '<p>A FACERINNA admin then switches the reports on for your portal account. ' +
+          'Once that is done you will find them under <i>Test reports</i> in the portal ' +
+          'menu. If you have signed in and cannot see them yet, reply to this mail and ' +
+          'we will switch them on.</p>' +
           '<p style="color:#667;font-size:13px">Access is granted to you personally and ' +
           'can be withdrawn. FACERINNA Regulatory Affairs</p>'
       });
@@ -1340,7 +1363,8 @@ function decideFromPage(key, decision) {
   /* Not left to the five-minute timer: you pressed a button and are watching
      the page, so the mail should be gone before you look away. */
   sendApprovals_();
-  return 'Approved. ' + found.email + ' has been emailed how to sign in.';
+  return 'Approved. ' + found.email + ' has been emailed how to sign in to the portal. ' +
+         'Now tick "May open Test reports and claims" for them under Members in the portal.';
 }
 
 /* Shaped like a UUID or it is not one of ours. Checked before the value is
