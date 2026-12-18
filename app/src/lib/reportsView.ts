@@ -59,3 +59,40 @@ export function buildView(raw: VaultRaw): VaultView {
 const REPORT_TEXT = (r: VReport) => [r.code, r.sku, r.reportNo, r.lab, r.date, r.subject, r.param, r.claimsInstrument, r.claimsPanel, r.claimsOther, r.genericClaims, r.disclaimer].join('\n').toLowerCase();
 export const reportHas = (r: VReport, q: string) => !q || REPORT_TEXT(r).includes(q);
 export const itemHas = (it: VItem, q: string) => !q || [it.name, it.code, it.aliases, it.series, ...it.variants].join('\n').toLowerCase().includes(q) || it.reports.some(r => reportHas(r, q));
+
+/* The comparison chart: one measure, how many test reports stand behind a product, a laboratory or a series.
+   Counted from the rows the script answered, never written down here. */
+export type CompareBy = 'product' | 'lab' | 'series';
+export type CompareRow = { key: string; name: string; value: number; products: number; series: string; itemKey: string };
+export type Compare = { rows: CompareRow[]; total: number; max: number; merged: string[][]; unplaced: number };
+/* one laboratory spelled two ways ("Co. Ltd." and "Co., Ltd.") is one bar: grouped without punctuation and case */
+const labKey = (x: string) => x.toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
+
+export function compareRows(view: VaultView, by: CompareBy, series = ''): Compare {
+  const rows: CompareRow[] = []; const merged: string[][] = [];
+  if (by === 'product') {
+    for (const it of view.items) if (it.reports.length && (!series || it.series === series)) rows.push({ key: it.key, name: it.name, value: it.reports.length, products: 1, series: it.series, itemKey: it.key });
+  } else if (by === 'series') {
+    for (const name of view.seriesNames) {
+      const its = view.items.filter(x => x.series === name); const value = its.reduce((t, x) => t + x.reports.length, 0);
+      if (value) rows.push({ key: name, name, value, products: its.length, series: '', itemKey: '' });
+    }
+  } else {
+    const groups = new Map<string, { spell: Map<string, number>; count: number; items: Set<string> }>();
+    for (const it of view.items) for (const r of it.reports) {
+      if (!r.lab) continue; const k = labKey(r.lab);
+      const g = groups.get(k) ?? { spell: new Map(), count: 0, items: new Set() }; groups.set(k, g);
+      g.spell.set(r.lab, (g.spell.get(r.lab) ?? 0) + 1); g.count++; g.items.add(it.key);
+    }
+    for (const [k, g] of groups) {
+      const spell = [...g.spell.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]);
+      if (spell.length > 1) merged.push(spell);
+      rows.push({ key: k, name: spell[0], value: g.count, products: g.items.size, series: '', itemKey: '' });
+    }
+  }
+  rows.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name));
+  const total = rows.reduce((t, r) => t + r.value, 0);
+  /* reports that fall in no bar (no laboratory written, or a product in no series); a series filter leaves the rest out on purpose */
+  const unplaced = by === 'product' && series ? 0 : Math.max(0, view.reportCount - total);
+  return { rows, total, max: rows.reduce((m, r) => Math.max(m, r.value), 0), merged, unplaced };
+}

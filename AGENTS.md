@@ -50,7 +50,10 @@ reports script at run time, never in a build). The folder `facerinna-test-report
 here from another repository and is never edited here, but it is not what is published: the Pages workflow
 runs `tools/reports-moved.mjs`, which replaces every page under it, in the published tree, with a small page
 that sends the visitor to `/portal/#/reports`. Do not link to the old address and do not put it back in
-`sw.js`; `tools/reports-moved.test.mjs` checks both.
+`sw.js`; `tools/reports-moved.test.mjs` checks both. The page's comparison chart counts the rows the script
+answers; its parameter glossary (`app/src/lib/reportGlossary.ts`) is general reference, never a result; both
+load only when opened. The two benchmark pages (`facerinna-efficacy-benchmark/`, `facerinna-benchmark-anon/`)
+are separate synced folders that are not retired: the reports page links to them, nothing else in the portal does.
 
 ## Rules that are not negotiable
 
