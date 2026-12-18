@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound, UserRoundCheck } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang } from '../lib/i18n';
 import { getContent } from '../lib/content';
@@ -9,6 +9,8 @@ import { Note } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
 import Overview from '../admin/Overview';
 import { useNeedsTwoStep } from '../components/TwoStep';
+import { StaffAccess } from '../components/StaffAccess';
+import { usePendingStaff } from '../lib/pending';
 
 function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title: string; note: string }) {
   return (
@@ -21,7 +23,7 @@ function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title:
 
 export default function Home() {
   const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const invited = useMyStudy(); const { t, lang } = useLang();
-  const needsTwoStep = useNeedsTwoStep();
+  const needsTwoStep = useNeedsTwoStep(); const pending = usePendingStaff();
   const [welcome, setWelcome] = useState('');
   /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the
      participants who have said they may stop */
@@ -41,9 +43,10 @@ export default function Home() {
       <div className="eyebrow mb-2">FACERINNA</div>
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
       {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
-      {profile?.wants_staff && profile.role === 'public' && <div className="mt-4 max-w-2xl"><Note>{t('staffWait')}</Note></div>}
+      {profile?.wants_staff && profile.role === 'public' && <div className="mt-4"><StaffAccess waitingOnly /></div>}
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : 'Your admin account is protected by its password alone. '}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : 'Set up two-step login'}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : ' (two minutes, with an authenticator app on your phone).'}</Note></div>}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="home-tiles">
+        {isAdmin && pending > 0 && <Tile to="/admin/members" icon={<UserRoundCheck className="h-5 w-5" aria-hidden />} title={ms ? `${pending} orang menunggu kelulusan kakitangan` : `${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval`} note={ms ? 'Mereka mendaftar sebagai kakitangan. Luluskan atau tolak di bawah Ahli.' : 'They signed up as staff. Approve or decline them under Members.'} />}
         {due > 0 && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${due} borang menunggu anda` : `${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`} note={ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : 'Your visit day has come. Fill them in under your ticket.'} />}
         {stopping > 0 && <Tile to="/admin/case-studies" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`} note="They have told us so in the portal. Open their record and get in touch." />}
         {session && invited && !isStaff && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
