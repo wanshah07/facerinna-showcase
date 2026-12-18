@@ -203,6 +203,9 @@ async function db(route) {
 const b = await chromium.launch();
 async function open(url, { signedIn = false, init } = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  /* The stub's dates are fixed (a study started 1 Dec 2026, a visit due on the 15th...), so every page's clock starts
+     at 10 Dec 2026 and runs on from there: the suite gives the same answers whatever day it is run. */
+  await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
   if (signedIn) await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   if (init) await c.addInitScript(init);
   const errs = [];
