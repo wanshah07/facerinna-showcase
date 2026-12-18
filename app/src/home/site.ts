@@ -108,6 +108,57 @@ function subscribeForm() {
   });
 }
 
+/* What people say. Only testimonials an admin approved in the portal are read, through one function of the portal's
+   database that hands out what is safe to show (stars, words, the name as the person chose it, product, month):
+   never who wrote it. The average and the count come from the database, over every approved testimonial, and are
+   never worked out or padded here. None approved, or no answer: the section stays off. Everything is set as text. */
+const TM_FIRST = 6;
+function testimonials(on) {
+  const sec = document.getElementById('testimonials'); if (!sec || !on || sec.dataset.on) return; sec.dataset.on = '1';
+  const base = typeof window.__PORTAL_DB === 'string' ? window.__PORTAL_DB : DB;
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  fetch(base + '/rest/v1/rpc/fx_testimonials_public', { method: 'POST', signal: ctl.signal,
+    headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_limit: 24 }) })
+    .then(r => (r.ok ? r.json() : null)).then(j => drawTestimonials(sec, j)).catch(() => {}).finally(() => clearTimeout(t));
+}
+function tmStars(n) {
+  const s = document.createElement('span'); s.className = 'tm-stars'; s.setAttribute('role', 'img'); s.setAttribute('aria-label', n + ' out of 5 stars');
+  for (let i = 1; i <= 5; i++) { const x = document.createElement('span'); x.setAttribute('aria-hidden', 'true'); x.textContent = '★'; if (i <= n) x.className = 'on'; s.appendChild(x); }
+  return s;
+}
+function drawTestimonials(sec, j) {
+  const grid = document.getElementById('tmGrid'), avg = document.getElementById('tmAvg'), more = document.getElementById('tmMore');
+  const str = (v, max) => (typeof v === 'string' ? v : '').slice(0, max);
+  const items = (j && Array.isArray(j.items) ? j.items : [])
+    .map(r => ({ rating: Math.round(Number(r && r.rating)), body: str(r && r.body, 600).trim(), name: str(r && r.name, 80).trim(), product: str(r && r.product, 120).trim(), month: str(r && r.month, 7) }))
+    .filter(r => r.body && r.rating >= 1 && r.rating <= 5);
+  const count = Math.round(Number(j && j.count)), mean = j && j.average != null ? Number(j.average) : NaN;
+  if (!grid || !items.length || !(count >= items.length)) return;
+  grid.textContent = '';
+  items.forEach((r, i) => {
+    const li = document.createElement('li'); li.className = 'tm-card'; if (i >= TM_FIRST) li.hidden = true;
+    li.appendChild(tmStars(r.rating));
+    const p = document.createElement('p'); p.className = 'tm-body'; p.textContent = r.body; li.appendChild(p);
+    const by = document.createElement('p'); by.className = 'tm-by';
+    const who = document.createElement('b'); who.textContent = r.name || 'Anonymous'; by.appendChild(who);
+    const m = /^(\d{4})-(\d{2})$/.exec(r.month);
+    const when = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString('en-MY', { month: 'long', year: 'numeric' }) : '';
+    for (const bit of [r.product, when]) if (bit) by.appendChild(document.createTextNode(' · ' + bit));
+    li.appendChild(by); grid.appendChild(li);
+  });
+  if (avg && mean >= 1 && mean <= 5) {
+    avg.textContent = ''; avg.appendChild(tmStars(Math.round(mean)));
+    const fig = document.createElement('span'); fig.textContent = mean.toFixed(1) + ' out of 5'; avg.appendChild(fig);
+    const n = document.createElement('small'); n.textContent = 'from ' + count + (count === 1 ? ' testimonial' : ' testimonials'); avg.appendChild(n);
+    avg.hidden = false;
+  }
+  if (more) {
+    more.hidden = items.length <= TM_FIRST;
+    more.onclick = () => { grid.querySelectorAll('.tm-card[hidden]').forEach(li => { li.hidden = false; }); more.hidden = true; };
+  }
+  sec.hidden = false;
+}
+
 /** Headings, lines, hidden sections, the footer's contact and any extra sections. */
 export function applyText() {
   const all = window.__FX_SITE || {};
@@ -150,6 +201,8 @@ export function applyText() {
   const sub = document.getElementById('subscribe');
   if (sub && all.subscribe && all.subscribe.hidden !== true) sub.hidden = false;
   subscribeForm();
+  // What people say: the same, and only while there is an approved testimonial to show.
+  testimonials(!!all.testimonials && all.testimonials.hidden !== true);
 
   if (site('hero').hideSlides === true) document.querySelectorAll('#top .hero-stage').forEach(el => { el.hidden = true; el.style.display = 'none'; });
   if (site('range').hideShelf === true) document.querySelectorAll('#range .shelf-wrap, #range .shelf-tools').forEach(el => { el.hidden = true; el.style.display = 'none'; });

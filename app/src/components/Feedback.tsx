@@ -3,6 +3,13 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { Note, Spinner, fmtDate } from './ui';
+import { Chips, Guide, type Choice } from './ui/choices';
+
+/* Ready answers for a quick note. They are written into the note as plain words, in the participant's language. */
+const SKIN: Choice[] = [['better', 'Better', 'Lebih baik'], ['same', 'About the same', 'Lebih kurang sama'], ['worse', 'Worse', 'Lebih teruk']];
+const USED: Choice[] = [['daily', 'Every day', 'Setiap hari'], ['most', 'Most days', 'Kebanyakan hari'], ['some', 'Some days', 'Beberapa hari'], ['none', 'Not at all', 'Tidak langsung']];
+const FEEL: Choice[] = [['comfortable', 'Comfortable', 'Selesa'], ['sticky', 'Sticky or heavy', 'Melekit atau berat'], ['dry', 'Drying', 'Mengeringkan'], ['stings', 'Stings or itches', 'Pedih atau gatal']];
+const said = (o: Choice[], v: string[], ms: boolean) => o.filter(x => v.includes(x[0])).map(x => x[ms ? 2 : 1]).join(', ');
 
 interface Row { id: string; body: string; created_at: string; updated_at: string }
 
@@ -12,17 +19,20 @@ interface Row { id: string; body: string; created_at: string; updated_at: string
 export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }: { enrolmentId: string; canWrite: boolean; canRemove?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms';
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const [text, setText] = useState(''); const [edit, setEdit] = useState<{ id: string; body: string } | null>(null);
+  const [text, setText] = useState(''); const [skin, setSkin] = useState<string[]>([]); const [used, setUsed] = useState<string[]>([]); const [feel, setFeel] = useState<string[]>([]); const [edit, setEdit] = useState<{ id: string; body: string } | null>(null);
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_feedback').select('id,body,created_at,updated_at').eq('enrolment_id', enrolmentId).order('created_at', { ascending: false });
     if (error) setErr(message(error)); else setRows(data as Row[]);
   }, [enrolmentId]);
   useEffect(() => { void load(); }, [load]);
   async function add(e: FormEvent) {
-    e.preventDefault(); if (!text.trim()) return; setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_feedback').insert({ enrolment_id: enrolmentId, body: text.trim() });
-    setBusy(false); if (error) setErr(message(error)); else { setText(''); void load(); }
+    e.preventDefault(); if (!body) return; setBusy(true); setErr('');
+    const { error } = await supabase.from('fx_feedback').insert({ enrolment_id: enrolmentId, body });
+    setBusy(false); if (error) setErr(message(error)); else { setText(''); setSkin([]); setUsed([]); setFeel([]); void load(); }
   }
+  /* what is ticked, then what is typed; a note with only typed words is kept exactly as typed */
+  const body = [skin.length ? `${ms ? 'Kulit saya' : 'My skin'}: ${said(SKIN, skin, ms)}` : '', used.length ? `${ms ? 'Saya guna produk' : 'I used the product'}: ${said(USED, used, ms)}` : '',
+    feel.length ? `${ms ? 'Rasa pada kulit' : 'How it feels'}: ${said(FEEL, feel, ms)}` : '', text.trim()].filter(Boolean).join('\n').slice(0, 4000);
   async function save() {
     if (!edit || !edit.body.trim()) return; setBusy(true); setErr('');
     const { error } = await supabase.from('fx_feedback').update({ body: edit.body.trim() }).eq('id', edit.id);
@@ -36,16 +46,20 @@ export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }
   return (
     <div className="grid gap-3" data-testid="feedback">
       {canWrite && (
-        <form onSubmit={add} className="grid gap-2">
-          <label className="sr-only" htmlFor={`fb-${enrolmentId}`}>{ms ? 'Maklum balas anda' : 'Your feedback'}</label>
-          <textarea id={`fb-${enrolmentId}`} className="field" rows={3} maxLength={4000} value={text} onChange={e => setText(e.target.value)}
+        <form onSubmit={add} className="grid gap-3">
+          <Guide>{ms ? 'Kurang seminit. Tekan jawapan yang sesuai; tiada jawapan yang salah. Anda boleh mengubah atau membuang nota selepas menambahnya.' : 'Under a minute. Tap what fits; there are no wrong answers. You can change or remove a note after you add it.'}</Guide>
+          <Chips ms={ms} testid="fb-skin" legend={ms ? 'Bagaimana kulit anda sejak nota terakhir?' : 'How is your skin since your last note?'} options={SKIN} value={skin} onChange={setSkin} />
+          <Chips ms={ms} testid="fb-used" legend={ms ? 'Berapa kerap anda menggunakan produk?' : 'How often did you use the product?'} options={USED} value={used} onChange={setUsed} />
+          <Chips ms={ms} multi testid="fb-feel" legend={ms ? 'Bagaimana rasanya pada kulit? Pilih semua yang berkenaan' : 'How does it feel on your skin? Choose all that apply'} options={FEEL} value={feel} onChange={setFeel} />
+          <label className="label !mb-0" htmlFor={`fb-${enrolmentId}`}>{ms ? 'Ada apa-apa lagi? (pilihan)' : 'Anything to add? (optional)'}</label>
+          <textarea id={`fb-${enrolmentId}`} className="field" rows={2} maxLength={4000} value={text} onChange={e => setText(e.target.value)}
             placeholder={ms ? 'Contoh: Minggu 2. Kulit terasa kurang kering pada waktu pagi. Tiada kemerahan.' : 'For example: Week 2. My skin feels less dry in the morning. No redness.'} />
-          <div><button className="btn !py-2" disabled={busy || !text.trim()}>{ms ? 'Tambah maklum balas' : 'Add feedback'}</button></div>
+          <div><button className="btn !py-2" disabled={busy || !body}>{ms ? 'Tambah maklum balas' : 'Add feedback'}</button></div>
         </form>
       )}
       {err && <Note tone="error">{err}</Note>}
       {!rows && !err && <Spinner label={ms ? 'Memuatkan' : 'Loading'} />}
-      {rows && rows.length === 0 && <p className="text-sm text-ink-soft">{canWrite ? (ms ? 'Belum ada maklum balas. Tulis yang pertama di atas.' : 'No feedback yet. Write your first note above.') : 'No feedback from the patient yet.'}</p>}
+      {rows && rows.length === 0 && <p className="text-sm text-ink-soft">{canWrite ? (ms ? 'Belum ada maklum balas. Tambah yang pertama di atas.' : 'No feedback yet. Add your first note above.') : 'No feedback from the patient yet.'}</p>}
       {rows && rows.length > 0 && (
         <ul className="grid gap-2">{rows.map(r => (
           <li key={r.id} className="rounded-xl border border-line bg-white p-3" data-feedback={r.id}>

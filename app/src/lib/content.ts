@@ -28,3 +28,26 @@ export function usePdpa(lang: 'en' | 'ms') {
   }, [lang]);
   return { pdpa, error };
 }
+
+/** The two optional consents (testimonial; photos and video for social media): each has its own wording and its
+    own version, edited under Admin > Content. A consent with no wording or no version is not offered. */
+export type ConsentKind = 'testimonial' | 'media';
+export interface ConsentText { text: string; version: string; ready: boolean }
+export const CONSENT_KINDS: ConsentKind[] = ['testimonial', 'media'];
+export function useConsentTexts(lang: 'en' | 'ms'): Record<ConsentKind, ConsentText> | null {
+  const [c, setC] = useState<Record<ConsentKind, ConsentText> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const none = { text: '', version: '', ready: false };
+    getContent(CONSENT_KINDS.flatMap(k => [`consent.${k}_version`, `consent.${k}_en`, `consent.${k}_ms`])).then(v => {
+      if (!alive) return;
+      const one = (k: ConsentKind): ConsentText => {
+        const text = String(v[`consent.${k}_${lang}`] || v[`consent.${k}_en`] || '').trim(); const version = String(v[`consent.${k}_version`] ?? '').trim();
+        return { text, version, ready: Boolean(text && version && String(v[`consent.${k}_en`] ?? '').trim()) };
+      };
+      setC({ testimonial: one('testimonial'), media: one('media') });
+    }).catch(() => alive && setC({ testimonial: none, media: none }));
+    return () => { alive = false; };
+  }, [lang]);
+  return c;
+}

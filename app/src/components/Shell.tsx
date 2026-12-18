@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, Star } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
-import Reports from '../pages/Reports';
 import { TwoStepGate } from './TwoStep';
 import { SEGMENTS } from '../lib/segments';
 import { supabase } from '../lib/supabase';
@@ -68,6 +67,7 @@ function useItems(): Item[] {
     { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: adminGroup, show: can('case_studies') },
     { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : `, ${pending} waiting for staff approval` },
     { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: adminGroup, show: can('content') },
+    { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : 'Review testimonials', icon: Star, group: adminGroup, show: can('content') },
     { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: adminGroup, show: can('content') },
     { to: '/admin/booth', label: ms ? 'Kawalan booth' : 'Booth controls', icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
@@ -75,6 +75,7 @@ function useItems(): Item[] {
     { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
     { to: '/admin/activity', label: ms ? 'Aktiviti' : 'Activity', icon: Activity, group: 'admin', show: isAdmin },
     { to: '/admin/scripts', label: ms ? 'Skrip' : 'Scripts', icon: Server, group: 'admin', show: isAdmin },
+    { to: '/testimonials', label: ms ? 'Testimoni' : 'Testimonials', icon: Star, group: 'account', show: true },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
@@ -156,8 +157,6 @@ function Workspace() {
   const { profile, isAdmin, isStaff, signOut } = useAuth(); const { t } = useLang();
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
-  const onReports = loc.pathname === '/reports'; const [reportsUp, setReportsUp] = useState(false);
-  useEffect(() => { if (onReports) setReportsUp(true); }, [onReports]);
   const who = profile?.full_name || profile?.email || '';
   const { lang } = useLang();
   const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew'
@@ -190,9 +189,7 @@ function Workspace() {
             <button type="button" onClick={signOut} className="btn-ghost !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('logout')}</span><span className="sr-only sm:hidden">{t('logout')}</span></button>
           </div>
         </header>
-        {/* Once opened, the test reports stay loaded behind the other pages for the rest of the visit, so going
-            back to them is instant: their page is only hidden, never thrown away. */}
-        <main>{(onReports || reportsUp) && <div style={{ display: onReports ? 'block' : 'none' }}><Reports /></div>}{!onReports && <Outlet />}</main>
+        <main><Outlet /></main>
       </div>
     </div>
   );
