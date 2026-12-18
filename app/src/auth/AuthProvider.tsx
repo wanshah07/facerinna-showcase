@@ -3,13 +3,13 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { Area, Profile } from '../lib/types';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
-import { forgetSheets } from '../lib/sheetCache';
 
-/* Logging out leaves nothing of this person in the tab: the workbook copies, and the booth session the booth
+/* Logging out leaves nothing of this person in the tab: the booth session the booth
    pages keep for the tab (so the next person to log in here does not inherit it). */
 function leaveNothing() {
-  forgetSheets();
   try { sessionStorage.removeItem('fx.admin.token'); } catch { /* nothing kept */ }
+  /* a tab open since before the workbooks went may still hold a copy of one: that goes too */
+  try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith('fx.sheet.')) sessionStorage.removeItem(k); } } catch { /* nothing kept */ }
 }
 
 interface AuthState {
