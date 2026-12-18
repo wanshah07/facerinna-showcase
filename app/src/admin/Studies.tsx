@@ -13,6 +13,7 @@ import Assessments from '../components/Assessments';
 import StudyFiles, { type StudyFile } from '../components/StudyFiles';
 import { INSTRUMENTS } from '../lib/instruments';
 import { useLang } from '../lib/i18n';
+import { TicketClinic } from '../components/Doctors';
 
 /* Bahasa Malaysia for the case study admin. Statuses stay stored in English; only their names are shown in BM. */
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
@@ -129,6 +130,7 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
           <p className="mt-1 text-amber-900">{tt('Get in touch with them. Their ticket is unchanged until they withdraw.', 'Hubungi mereka. Tiket mereka tidak berubah sehingga mereka menarik diri.')}</p>
           <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>{tt('Mark as dealt with (then Save)', 'Tanda sebagai sudah diuruskan (kemudian Simpan)')}</button>
         </div>}
+        <TicketClinic enrolmentId={e.id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
         <div className="mt-4 border-t border-line pt-3" data-testid="patient-products">
           <h3 className="mb-2 font-semibold">{tt('Product being tested', 'Produk yang diuji')}</h3>
           <ProductPicker ms={ms} products={siteProducts ?? []} value={prods} onChange={setProds} />
