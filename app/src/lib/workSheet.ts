@@ -83,7 +83,7 @@ function sheetXml(widths: number[], dateCols: boolean[], rows: { cells: Out[]; k
 /** What the example row holds: plainly an example, and never saved (see `isExample`). */
 export function exampleRow(cfg: SheetCfg, cols: Col[], today = new Date()): Out[] {
   const start = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) + 30 * 86400000);
-  const v: Record<Field, Out> = { id: EXAMPLE, title: `${EXAMPLE} (delete this row): name of the ${cfg.one}`, category: 'Example type', status: cfg.statuses[0], starts_on: start, ends_on: new Date(start.getTime() + 86400000),
+  const v: Record<Field, Out> = { id: EXAMPLE, title: `${EXAMPLE} (delete this row): name of the ${cfg.one}`, category: (c => (c?.strict && c.list ? c.list[0] : 'Example type'))(cols.find(x => x.field === 'category')), status: cfg.statuses[0], starts_on: start, ends_on: new Date(start.getTime() + 86400000),
     when_note: '9am to 4pm', place: 'Example: clinic name, city, or Online', owner_name: 'Example: name of the person', summary: 'Example: what it is for and what is needed.', links: 'Slides | https://example.com/slides' };
   return cols.map(c => v[c.field]);
 }
