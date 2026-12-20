@@ -7,6 +7,8 @@ import { curLang, z } from './i18n';
    Secret keys never appear in this repository. */
 export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) || 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';
+/** The project's public key, which a direct call to a server function sends in the apikey header beside the caller's sign-in. */
+export const SUPABASE_KEY = KEY;
 
 /* Where confirmation and password e-mails bring a person back to. Always this portal, never another site. */
 export const PORTAL_URL = `${location.origin}${import.meta.env.BASE_URL}`;

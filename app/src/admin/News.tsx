@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Send } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { BOOTH_API } from '../lib/booth';
+import { jobPost } from '../lib/jobs';
 import { Note, fmtDate } from '../components/ui';
 import { useLang, z } from '../lib/i18n';
 
@@ -26,8 +26,8 @@ export default function NewsBox({ total }: { total: number }) {
     try {
       const sb = (await supabase.auth.getSession()).data.session?.access_token;
       if (!sb) throw new Error(tt('Not signed in.', 'Belum log masuk.'));
-      const r = await fetch(BOOTH_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'news.send', sb, news: id }) });
-      const j = await r.json() as { ok?: boolean; sent?: number; left?: boolean; error?: string };
+      /* the booth script, or the fx-mail function once an admin has switched mail over (lib/jobs.ts) */
+      const j = await jobPost<{ ok?: boolean; sent?: number; left?: boolean; error?: string }>('mail', { action: 'news.send', sb, news: id });
       if (j.ok !== true) throw new Error(j.error === 'unknown action' ? tt('The booth script does not know news yet. Paste tools/booth-admin.gs over it and deploy a new version.', 'Skrip booth belum mengenali berita. Tampal tools/booth-admin.gs ke atasnya dan deploy versi baharu.') : (j.error || tt('The news could not be sent.', 'Berita tidak dapat dihantar.')));
       setMsg({ ok: true, text: ms ? `${j.sent ?? 0} dihantar.${j.left ? ' Ada yang masih menunggu: had e-mel hari ini telah habis. Tekan Hantar lagi esok untuk meneruskan.' : ''}` : z(`${j.sent ?? 0} sent.${j.left ? ' Some are still waiting: the day\'s mail allowance ran out. Press Send again tomorrow to carry on.' : ''}`) });
     } catch (e) { setMsg({ ok: false, text: message(e) }); }

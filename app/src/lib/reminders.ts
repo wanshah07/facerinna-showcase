@@ -1,9 +1,9 @@
 import { supabase } from './supabase';
-import { BOOTH_API } from './booth';
+import { jobPost } from './jobs';
 
-/* Visit reminders. The portal says who is due (fx_due_reminders, for case study staff only) and the booth
-   script, which can send mail, sends them: asked with this person's own sign-in, so it gets the same answer the
-   portal would give them and no other. */
+/* Visit reminders. The portal says who is due (fx_due_reminders, for case study staff only) and the mail job
+   (the booth script, or the fx-mail function once an admin has switched it over: lib/jobs.ts) sends them: asked
+   with this person's own sign-in, so it gets the same answer the portal would give them and no other. */
 export interface Due { enrolment_id: string; ticket: string; study_title: string; visit: number; due_on: string }
 
 export async function dueReminders(): Promise<Due[]> {
@@ -15,9 +15,8 @@ export async function dueReminders(): Promise<Due[]> {
 
 export async function sendReminders(): Promise<{ sent: number; left: number }> {
   const sb = (await supabase.auth.getSession()).data.session?.access_token;
-  if (!sb || !BOOTH_API) throw new Error('Not signed in.');
-  const r = await fetch(BOOTH_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'study.remind', sb }) });
-  const j = await r.json() as { ok?: boolean; sent?: number; left?: number; error?: string };
+  if (!sb) throw new Error('Not signed in.');
+  const j = await jobPost<{ ok?: boolean; sent?: number; left?: number; error?: string }>('mail', { action: 'study.remind', sb });
   if (j.ok !== true) throw new Error(j.error === 'unknown action' ? 'The booth script does not know reminders yet. Paste tools/booth-admin.gs over it and deploy a new version.' : (j.error || 'The reminders could not be sent.'));
   return { sent: Number(j.sent) || 0, left: Number(j.left) || 0 };
 }
