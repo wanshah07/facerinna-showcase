@@ -1806,7 +1806,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   {
     console.log('\nthe retirement checklist on the Scripts page');
     const keepRoutes = { ...jobRoutes }, keepVersion = fnVersion;
-    jobRoutes = { mail: 'functions', mmc: 'functions', reader: 'scripts' }; fnVersion = '2026-12-20b'; fnDown = []; fnAsked.length = 0; writes.length = 0;
+    jobRoutes = { mail: 'functions', mmc: 'functions', reader: 'scripts' }; fnVersion = keepVersion; fnDown = []; fnAsked.length = 0; writes.length = 0;
     const rt = await open('/portal/#/admin/scripts', { signedIn: true });
     await until(() => rt.p.locator('[data-testid="retirement"] [data-check][data-on="yes"]').count().then(n => n === 2));
     const card = rt.p.locator('[data-testid="retirement"]');
