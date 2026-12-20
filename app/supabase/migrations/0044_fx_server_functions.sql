@@ -2,8 +2,11 @@
 -- this migration: every job stays on its script until an admin switches it on the Scripts page.
 --
 -- This migration only ADDS:
---   1. three settings rows for the functions (none public):
---        jobs.routes       which jobs go to a Supabase function instead of a Google Apps Script; all "scripts"
+--   1. three settings rows for the functions:
+--        jobs.routes       which jobs go to a Supabase function instead of a Google Apps Script; all "scripts".
+--                          PUBLIC, like uploads.drive_url: it says only where a job is sent, and every page that
+--                          sends one must read it, including a participant's My tickets page and the sign-in
+--                          flow, which are not staff. Only an admin may change it.
 --        reader.base_url   the AI reader's service address and
 --        reader.model      model, kept here once the reader job runs as a function (the key is a function
 --                          secret, AI_API_KEY, and is never in this database)
@@ -16,13 +19,13 @@
 
 -- 1. The settings. Empty or default means "as before": the portal falls back to the scripts.
 insert into public.fx_content (key, value, is_public) values
-  ('jobs.routes', '{"mail":"scripts","mmc":"scripts","reader":"scripts"}'::jsonb, false),
+  ('jobs.routes', '{"mail":"scripts","mmc":"scripts","reader":"scripts"}'::jsonb, true),
   ('reader.base_url', to_jsonb(''::text), false),
   ('reader.model', to_jsonb(''::text), false)
 on conflict (key) do nothing;
 
--- The same guard as in 0014, with the three keys above added to the admin-only list. Unlike the two keys from
--- 0014 these need not stay public (they never were), so only the deletion and the value are guarded.
+-- The same guard as in 0014, with the three keys above added to the admin-only list: jobs.routes must stay public
+-- (every page reads it) and the two reader rows must stay private; none may be removed.
 create or replace function public.fx_protect_content_keys() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
@@ -38,7 +41,8 @@ begin
   end if;
   if old.key in ('jobs.routes', 'reader.base_url', 'reader.model') then
     if tg_op = 'DELETE' then raise exception 'This setting cannot be removed. Set it back instead.'; end if;
-    if new.is_public then raise exception 'This setting is not public.'; end if;
+    if old.key = 'jobs.routes' and not new.is_public then raise exception 'This setting must stay readable: every page reads which route a job takes.'; end if;
+    if old.key <> 'jobs.routes' and new.is_public then raise exception 'This setting is not public.'; end if;
     if new.value is distinct from old.value and auth.uid() is not null and not public.fx_is_admin() then
       raise exception 'Only an admin can change this setting.';
     end if;
@@ -115,8 +119,12 @@ begin
     (ad, 'admin.fn@test.invalid', 'Test Admin Fn', 'admin', '{}'), (sf, 'staff.fn@test.invalid', 'Test Staff Fn', 'staff', '{content}')
     on conflict (id) do update set role = excluded.role, areas = excluded.areas;
 
-  select count(*) into n from public.fx_content where key in ('jobs.routes', 'reader.base_url', 'reader.model') and is_public = false;
-  r := r || (case when n = 3 then 'ok the three settings exist and are not public' else 'FAIL settings missing' end)::text;
+  select count(*) into n from public.fx_content where (key = 'jobs.routes' and is_public) or (key in ('reader.base_url', 'reader.model') and not is_public);
+  r := r || (case when n = 3 then 'ok the three settings exist, the routes public and the reader rows not' else 'FAIL settings missing or wrongly public ' || n end)::text;
+  set local role anon;
+  select count(*) into n from public.fx_content where key in ('jobs.routes', 'reader.base_url', 'reader.model');
+  reset role;
+  r := r || (case when n = 1 then 'ok a visitor reads the routes and nothing else of these' else 'FAIL anon read ' || n end)::text;
   select value into v from public.fx_content where key = 'jobs.routes';
   r := r || (case when v = '{"mail":"scripts","mmc":"scripts","reader":"scripts"}'::jsonb then 'ok every job starts on its script' else 'FAIL default routes ' || v::text end)::text;
 
@@ -152,6 +160,14 @@ begin
     reset role;
   exception when others then failed := true; reset role; end;
   r := r || (case when failed or exists (select 1 from public.fx_content where key = 'reader.model') then 'ok the settings cannot be removed' else 'FAIL a setting was removed' end)::text;
+  perform set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated', 'aal', 'aal1')::text, true);
+  failed := false;
+  begin
+    set local role authenticated;
+    update public.fx_content set is_public = false where key = 'jobs.routes';
+    reset role;
+  exception when others then failed := true; reset role; end;
+  r := r || (case when failed or (select is_public from public.fx_content where key = 'jobs.routes') then 'ok the routes cannot be hidden' else 'FAIL routes hidden' end)::text;
 
   -- d. a request, as the function files it (service role: no JWT claims), then read by an admin and not by staff
   perform set_config('request.jwt.claims', '', true);

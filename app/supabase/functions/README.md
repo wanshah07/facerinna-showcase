@@ -61,7 +61,7 @@ consumer Gmail account sends a few hundred mails a day at most; the functions ca
 4. On the portal's Scripts page, press **Try** beside each function: it should answer with today's version. Press
    **Send me a test mail** beside `fx-mail`: a plain mail arrives at your own address if the Gmail secrets are right.
 5. Switch a job over: Scripts page > Server functions > the job's **Route** > *Function ...*. The change is saved
-   for everyone at once (`jobs.routes` in `fx_content`; admin only). To go back, choose *Script (as before)*.
+   for everyone at once (`jobs.routes` in `fx_content`: readable by every page, since a participant's own page sends mail too, and changed by an admin only). To go back, choose *Script (as before)*.
 
    - **Portal mail** (`fx-mail`): reminders, news and the stop notice start going out from the Gmail account.
    - **MMC register check** (`fx-mmc-check`): "Check with MMC" beside a doctor request asks the function.
