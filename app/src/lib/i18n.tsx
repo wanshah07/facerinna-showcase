@@ -99,7 +99,6 @@ const D = {
   cPdpa: ['I have read and understood the notice above, and I agree to my personal data being used as it describes.', 'Saya telah membaca dan memahami notis di atas, dan saya bersetuju data peribadi saya digunakan seperti yang dinyatakan.'],
   cSensitive: ['I give my explicit consent for information about my skin and health to be used for this case study.', 'Saya memberi persetujuan nyata supaya maklumat tentang kulit dan kesihatan saya digunakan untuk kajian kes ini.'],
   cPhotos: ['I agree to photographs of the skin area being taken and kept to assess my progress in this case study.', 'Saya bersetuju gambar bahagian kulit diambil dan disimpan untuk menilai perkembangan saya dalam kajian kes ini.'],
-  cPublish: ['Optional: FACERINNA may show my photographs and results without my name for education and marketing.', 'Pilihan: FACERINNA boleh menunjukkan gambar dan keputusan saya tanpa nama saya untuk tujuan pendidikan dan pemasaran.'],
   required: ['required', 'wajib'],
   sign: ['Sign: type your full name exactly as above', 'Tandatangan: taip nama penuh anda tepat seperti di atas'],
   signMismatch: ['This must match your full name above.', 'Ini mesti sama dengan nama penuh anda di atas.'],
