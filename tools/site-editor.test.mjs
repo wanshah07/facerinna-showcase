@@ -164,7 +164,10 @@ async function db(route) {
     }
     return send(priv[key] ? [priv[key]] : []);
   }
-  if (p === '/rest/v1/fx_doctors') return send(asDoctor ? [{ user_id: UID, status: 'approved' }] : []);
+  /* only while a test stands in as a doctor, and only for reading: every other request for the doctors table (the
+     admin's list, a doctor saving their credentials) goes on to the doctors stand-in further down. The row is keyed
+     by id, as the table is. */
+  if (asDoctor && m === 'GET' && p === '/rest/v1/fx_doctors') return send([{ id: UID, status: 'approved' }]);
   if (p === '/rest/v1/fx_people') {
     const kind = (u.searchParams.get('kind') || '').replace('eq.', '');
     if (m === 'HEAD') return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'content-range', 'content-range': '*/' + people.filter(x => x.kind === kind).length } });
