@@ -8,6 +8,7 @@ import { SCRIPT_FILES, SCRIPT_VERSIONS, ping, type Ping, type ScriptKey } from '
 import { FN_OF, FUNCTIONS, FUNCTION_VERSION, JOBS, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
 import { message } from '../lib/supabase';
 import { daily, type Daily } from '../lib/products';
+import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
 import { Badge, Note, Page } from '../components/ui';
 
 /* Whether each of the portal's three Apps Scripts answers, and whether it is the version this portal expects;
@@ -37,8 +38,10 @@ export default function Scripts() {
   const [routes, setRoutesState] = useState<Record<Job, Route> | null>(null); const [saving, setSaving] = useState<Job | ''>('');
   const [fnRes, setFnRes] = useState<Partial<Record<Fn, FnPing | 'trying'>>>({}); const [mailTest, setMailTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [err, setErr] = useState('');
+  const [bk, setBk] = useState<BackupSummary | { why: string } | null>(null);
   const run = useCallback(async () => {
-    setBusy(true); setRes({});
+    setBusy(true); setRes({}); setBk(null);
+    void backupLog().then(rows => setBk(summarise(rows))).catch(e => setBk({ why: String(e?.message ?? e) }));
     const sheetUrl = String((await getContent(['activation.sheet_url']).catch(() => ({} as Record<string, unknown>)))['activation.sheet_url'] ?? '');
     const urls: Record<ScriptKey, string> = { vault: VAULT_API, booth: BOOTH_API, sheet: sheetUrl };
     await Promise.all((Object.keys(urls) as ScriptKey[]).map(async k => { const p = await ping(urls[k], k); setRes(r => ({ ...r, [k]: p })); }));
@@ -119,6 +122,41 @@ export default function Scripts() {
         {!day ? <p className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</p> : 'why' in day ? <p className="text-ink-soft">{tt('Not known: the reports script did not say.', 'Tidak diketahui: skrip laporan tidak menyatakan.')}</p>
           : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}
       </section>
+      <Backups bk={bk} ms={ms} tt={tt} />
     </Page>
+  );
+}
+
+/* The nightly backup to the owner's Google Drive, as fx_backup_log tells it (counts and dates, never data). */
+function Backups({ bk, ms, tt }: { bk: BackupSummary | { why: string } | null; ms: boolean; tt: (en: string, my: string) => string }) {
+  const when = (iso: string) => new Date(iso).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' });
+  const state = !bk ? 'checking' : 'why' in bk ? 'unknown' : bk.state;
+  const badge = state === 'ok' ? <Badge tone="green">{tt('completed', 'selesai')}</Badge> : state === 'failed' ? <Badge tone="red">{tt('did not complete', 'tidak selesai')}</Badge>
+    : state === 'stale' ? <Badge tone="amber">{tt('older than two days', 'lebih dua hari')}</Badge> : state === 'none' ? <Badge tone="slate">{tt('none yet', 'belum ada')}</Badge> : null;
+  const row = (r: BackupRow) => (
+    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 sm:grid-cols-[auto_1fr_auto_1fr]">
+      <dt className="text-ink-mute">{tt('Last run', 'Larian terakhir')}</dt><dd>{when(r.at)}{r.backup_date && <span className="text-ink-mute"> ({r.backup_date})</span>}</dd>
+      <dt className="text-ink-mute">{tt('Size written', 'Saiz ditulis')}</dt><dd className="font-mono" data-testid="backup-size">{humanBytes(r.bytes)}</dd>
+      <dt className="text-ink-mute">{tt('Tables', 'Jadual')}</dt><dd className="font-mono">{r.tables ?? '-'}</dd>
+      <dt className="text-ink-mute">{tt('Rows', 'Baris')}</dt><dd className="font-mono">{r.rows ?? '-'}</dd>
+      <dt className="text-ink-mute">{tt('Files', 'Fail')}</dt><dd className="font-mono">{r.files ?? '-'}</dd>
+      <dt className="text-ink-mute">{tt('Script version', 'Versi skrip')}</dt><dd className="font-mono">{r.script_version ?? '-'}</dd>
+    </dl>);
+  return (
+    <section className="card mt-4 p-4 text-sm" data-testid="backups" data-state={state}>
+      <h2 className="flex flex-wrap items-center gap-2 font-semibold">{tt('Backups', 'Sandaran')}{badge}</h2>
+      <p className="text-ink-soft">{tt('Every night a copy of every table and every stored file goes to the owner\'s Google Drive, made by tools/backup.gs through the fx-backup function. What it reported last:',
+        'Setiap malam, salinan setiap jadual dan setiap fail simpanan dihantar ke Google Drive pemilik, dibuat oleh tools/backup.gs melalui fungsi fx-backup. Laporan terakhirnya:')}</p>
+      {!bk ? <p className="mt-2 text-ink-mute">{tt('Checking the backup log…', 'Menyemak rekod sandaran…')}</p>
+        : 'why' in bk ? <p className="mt-2 text-ink-soft">{tt('Not known: the backup log could not be read.', 'Tidak diketahui: rekod sandaran tidak dapat dibaca.')}</p>
+        : !bk.last ? <p className="mt-2 text-ink-soft">{tt('No backup has reported yet. Set up tools/backup.gs (its header says how) and run it once.', 'Belum ada sandaran yang melapor. Sediakan tools/backup.gs (bahagian atasnya menerangkan caranya) dan jalankan sekali.')}</p>
+        : <>
+          {bk.state === 'failed' && <p className="mt-2 text-rose-700" data-testid="backup-note">{tt('did not complete', 'tidak selesai')}{bk.last.note ? `: ${bk.last.note}` : ''}</p>}
+          {bk.state === 'stale' && <p className="mt-2 text-amber-800">{tt('The last completed backup is more than two days old. Check the Apps Script project and your mail.', 'Sandaran terakhir yang selesai sudah lebih dua hari. Semak projek Apps Script dan e-mel anda.')}</p>}
+          {bk.lastOk && <><h3 className="mt-3 font-semibold">{tt('Last completed backup', 'Sandaran terakhir yang selesai')}</h3>{row(bk.lastOk)}</>}
+          {bk.last && bk.last.ok !== true && bk.lastOk?.id !== bk.last.id && <><h3 className="mt-3 font-semibold">{tt('Last run', 'Larian terakhir')}</h3>{row(bk.last)}</>}
+          {bk.started && <p className="mt-2 text-ink-mute">{tt('Last started', 'Mula terakhir')}: {when(bk.started.at)}</p>}
+        </>}
+    </section>
   );
 }
