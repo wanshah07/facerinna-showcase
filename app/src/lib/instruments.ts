@@ -1,3 +1,4 @@
+import { zDay } from './i18n';
 /* The assessment forms a case study can use. A study ticks which ones apply (fx_studies.instruments); each is
    filled in once per visit, by the patient or by the assessor, and kept in fx_assessments.
 
@@ -136,10 +137,10 @@ export const INSTRUMENTS: readonly Instrument[] = [
 export const instrument = (key: string) => INSTRUMENTS.find(i => i.key === key);
 
 /** "Day 0", "Day 14": the visit's name, and the date it falls on for this patient. */
-export const visitName = (d: number, ms = false) => `${ms ? 'Hari' : z('Day')} ${d}`;
+export const visitName = (d: number, ms = false) => `${ms ? `Hari ${d}` : zDay(d)}`;
 export function visitDate(startedOn: string | null | undefined, d: number): string | null {
   if (!startedOn) return null;
   const t = new Date(startedOn + 'T00:00:00Z'); if (Number.isNaN(t.getTime())) return null;
   t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10);
-}import { z } from './i18n';
+}
 

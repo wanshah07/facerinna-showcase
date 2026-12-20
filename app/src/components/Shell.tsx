@@ -123,7 +123,7 @@ function PortalSearch() {
     ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: w.category, end: w.status })),
   ];
   return <ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : z('Search pages or work')} label={lang === 'ms' ? 'Cari dalam portal' : z('Search the portal')}
-    foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : ['Ctrl+K to search', 'Esc to close']}
+    foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : [z('Ctrl+K to search'), z('Esc to close')]}
     onPick={a => { const [kind, ...rest] = a.id.split(':'); if (kind === 'page') go(rest.join(':')); else { const to = rest.slice(1).join(':'); go(to.endsWith('/seg/') ? '/work/activation' : to); } }} />;
 }
 

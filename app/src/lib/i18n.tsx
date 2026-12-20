@@ -39,6 +39,8 @@ export function z(en: string): string {
 export function pick<T>(en: T, my: T, zh?: T): T { return CUR === 'ms' ? my : CUR === 'zh' && zh !== undefined ? zh : en; }
 /** A pair kept as [English, Bahasa Malaysia]: the one for the language in use (Chinese by way of the English). */
 export const two = (l: readonly [string, string, ...unknown[]]): string => (CUR === 'ms' ? l[1] || l[0] : z(l[0]));
+/** "Day 14" of a study, for English or Chinese (Bahasa Malaysia is written where it is used). */
+export const zDay = (d: number | string): string => (CUR === 'zh' ? `第 ${d} 天` : `Day ${d}`);
 /** The locale for dates and month names. */
 export const dateLocale = () => (CUR === 'ms' ? 'ms-MY' : CUR === 'zh' ? 'zh-CN' : 'en-MY');
 const D = {

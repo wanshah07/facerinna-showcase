@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, z } from '../lib/i18n';
+import { useLang, z, zDay } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
@@ -60,7 +60,7 @@ export default function CaseStudies() {
               {/* the study itself, as the team wrote it: only the parts that are filled in */}
               <dl className="mt-3 grid gap-2 text-sm" data-testid="study-protocol">
                 {([[ms ? 'Objektif' : z('Objective'), study.objective], [ms ? 'Produk' : z('Product'), study.products], [ms ? 'Tempoh' : z('Duration'), study.duration],
-                  [ms ? 'Lawatan' : z('Visits'), (study.visits ?? []).length > 1 ? study.visits.map(d => `${ms ? 'Hari' : z('Day')} ${d}`).join(', ') : ''],
+                  [ms ? 'Lawatan' : z('Visits'), (study.visits ?? []).length > 1 ? study.visits.map(d => `${ms ? `Hari ${d}` : zDay(d)}`).join(', ') : ''],
                   [ms ? 'Kaedah' : z('How the study is done'), study.methodology], [ms ? 'Kelulusan etika' : z('Ethics approval'), study.ethics],
                   [ms ? 'Penaja dan rakan kerjasama' : z('Sponsor and collaborators'), study.sponsors], [ms ? 'Penilai' : z('Assessors'), study.assessors]] as [string, string][])
                   .filter(([, v]) => v && v.trim()).map(([k, v]) => <div key={k}><dt className="text-xs font-bold uppercase tracking-wide text-ink-mute">{k}</dt><dd className="whitespace-pre-line">{v}</dd></div>)}
