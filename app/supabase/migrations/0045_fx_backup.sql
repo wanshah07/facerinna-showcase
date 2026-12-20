@@ -92,7 +92,7 @@ begin
   select count(*) into n from public.fx_backup_tables() t where t.name = 'fx_backup_log';
   r := r || (case when n = 1 then 'ok the log itself is in the list' else 'FAIL log table missing from list' end)::text;
   select count(*) into n from public.fx_backup_files();
-  r := r || 'ok files listed (' || n || ')'::text;
+  r := r || ('ok files listed (' || n || ')')::text;
   insert into public.fx_backup_log (action, caller) values ('manifest', 'self-check');
   insert into public.fx_backup_log (action, ok, backup_date, tables, rows, files, bytes, script_version, caller)
     values ('report', true, current_date, 40, 1234, 5, 67890, 'self-check', 'self-check');
@@ -100,20 +100,20 @@ begin
   r := r || (case when n = 2 then 'ok service role writes the log' else 'FAIL service role write' end)::text;
   begin
     insert into public.fx_backup_log (action, caller) values ('other', 'self-check');
-    r := r || 'FAIL an unknown action was accepted'::text;
-  exception when check_violation then r := r || 'ok only manifest and report'::text; end;
+    r := r || ('FAIL an unknown action was accepted')::text;
+  exception when check_violation then r := r || ('ok only manifest and report')::text; end;
   reset role;
 
   -- a visitor is refused outright
   set local role anon;
   begin
     select count(*) into n from public.fx_backup_log;
-    r := r || 'FAIL visitor read the log'::text;
-  exception when insufficient_privilege then r := r || 'ok visitor refused'::text; end;
+    r := r || ('FAIL visitor read the log')::text;
+  exception when insufficient_privilege then r := r || ('ok visitor refused')::text; end;
   begin
     select count(*) into n from public.fx_backup_tables();
-    r := r || 'FAIL visitor listed tables'::text;
-  exception when insufficient_privilege then r := r || 'ok visitor cannot list tables'::text; end;
+    r := r || ('FAIL visitor listed tables')::text;
+  exception when insufficient_privilege then r := r || ('ok visitor cannot list tables')::text; end;
   reset role;
 
   -- staff read nothing and cannot call the listings
@@ -123,12 +123,12 @@ begin
   r := r || (case when n = 0 then 'ok staff read 0 rows' else 'FAIL staff read ' || n end)::text;
   begin
     select count(*) into n from public.fx_backup_files();
-    r := r || 'FAIL staff listed files'::text;
-  exception when insufficient_privilege then r := r || 'ok staff cannot list files'::text; end;
+    r := r || ('FAIL staff listed files')::text;
+  exception when insufficient_privilege then r := r || ('ok staff cannot list files')::text; end;
   begin
     insert into public.fx_backup_log (action, caller) values ('manifest', 'staff');
-    r := r || 'FAIL staff wrote the log'::text;
-  exception when insufficient_privilege then r := r || 'ok staff cannot write'::text; end;
+    r := r || ('FAIL staff wrote the log')::text;
+  exception when insufficient_privilege then r := r || ('ok staff cannot write')::text; end;
   reset role;
 
   -- an admin reads, and cannot write
@@ -138,12 +138,12 @@ begin
   r := r || (case when n = 2 and b = 67890 then 'ok admin reads the two rows' else 'FAIL admin read ' || n end)::text;
   begin
     insert into public.fx_backup_log (action, caller) values ('manifest', 'admin');
-    r := r || 'FAIL admin wrote the log'::text;
-  exception when insufficient_privilege then r := r || 'ok admin cannot write'::text; end;
+    r := r || ('FAIL admin wrote the log')::text;
+  exception when insufficient_privilege then r := r || ('ok admin cannot write')::text; end;
   begin
     delete from public.fx_backup_log where caller = 'self-check';
-    r := r || 'FAIL admin removed rows'::text;
-  exception when insufficient_privilege then r := r || 'ok admin cannot remove'::text; end;
+    r := r || ('FAIL admin removed rows')::text;
+  exception when insufficient_privilege then r := r || ('ok admin cannot remove')::text; end;
   reset role;
 
   raise exception 'RESULTS %', array_to_string(r, ' | ');
