@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
@@ -13,6 +13,7 @@ import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
 import { useDoctor } from '../lib/doctor';
 import { usePendingStaff } from '../lib/pending';
+import { useInboxCount } from '../lib/inbox';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -46,7 +47,7 @@ function Count({ i }: { i: Item }) {
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
   const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor } = useDoctor();
-  const pending = usePendingStaff();
+  const pending = usePendingStaff(); const waiting = useInboxCount();
   /* only an admin has an Admin section: what staff are given to manage sits with their other work */
   const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
@@ -68,6 +69,8 @@ function useItems(): Item[] {
     { to: '/products', label: ms ? 'Produk' : z('Products'), icon: Package, group: isStaff ? 'work' : 'study', show: isStaff || profile?.products === true, img: '../products/5-b5-intensive-barrier-cream.webp' },
     { to: '/team', label: ms ? 'Pasukan' : z('Team'), icon: Users, group: 'work', show: isStaff },
     { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : z('Overview'), icon: LayoutDashboard, group: 'admin', show: isAdmin },
+    /* everything waiting for an admin's decision, counted: staff, doctors, testimonials, study access */
+    { to: '/admin/inbox', label: ms ? 'Menunggu anda' : z('Waiting for you'), icon: Inbox, group: 'admin', show: isAdmin, count: waiting, countLabel: ms ? `, ${waiting} menunggu keputusan anda` : z(`, ${waiting} waiting for your decision`) },
     { to: '/admin/case-studies', label: ms ? 'Kajian kes' : z('Case studies'), icon: ClipboardList, group: adminGroup, show: can('case_studies') },
     { to: '/admin/members', label: ms ? 'Ahli' : z('Members'), icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : z(`, ${pending} waiting for staff approval`) },
     { to: '/admin/content', label: ms ? 'Kandungan' : z('Content'), icon: FileText, group: adminGroup, show: can('content') },
@@ -80,6 +83,7 @@ function useItems(): Item[] {
     { to: '/admin/activity', label: ms ? 'Aktiviti' : z('Activity'), icon: Activity, group: 'admin', show: isAdmin },
     { to: '/admin/scripts', label: ms ? 'Skrip' : z('Scripts'), icon: Server, group: 'admin', show: isAdmin },
     { to: '/testimonials', label: ms ? 'Testimoni' : z('Testimonials'), icon: Star, group: 'account', show: true },
+    { to: '/guide', label: ms ? 'Panduan' : z('Guide'), icon: BookOpen, group: 'account', show: true },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
