@@ -1,24 +1,28 @@
 import { useState } from 'react';
-import { Camera, MessageSquareQuote } from 'lucide-react';
+import { Camera, Images, MessageSquareQuote } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, two, z } from '../lib/i18n';
-import { CONSENT_KINDS, useConsentTexts, ZH_LEGAL_NOTE, type ConsentKind } from '../lib/content';
+import { CONSENT_KINDS, photoUse, useConsentTexts, ZH_LEGAL_NOTE, type ConsentKind } from '../lib/content';
 import type { MyTicket } from '../lib/types';
 import { Badge, Note, fmtDate } from './ui';
 
-export interface ExtraConsents { testimonial: boolean; named: boolean; media: boolean }
+export interface ExtraConsents { testimonial: boolean; named: boolean; publish: boolean; media: boolean }
 
 const WORDS = {
   testimonial: {
     title: ['Using my testimonial', 'Menggunakan testimoni saya'],
     tick: ['Yes, FACERINNA may use my testimonial.', 'Ya, FACERINNA boleh menggunakan testimoni saya.'],
   },
+  publish: {
+    title: ['My study photos and results, without my name', 'Gambar dan keputusan kajian saya, tanpa nama saya'],
+    tick: ['Yes, FACERINNA may show my study photos and results without my name.', 'Ya, FACERINNA boleh menunjukkan gambar dan keputusan kajian saya tanpa nama saya.'],
+  },
   media: {
-    title: ['Photos and video for social media', 'Gambar dan video untuk media sosial'],
-    tick: ['Yes, FACERINNA may photograph or film me, and use my before-and-after photos, for social media and marketing.', 'Ya, FACERINNA boleh mengambil gambar atau merakam video saya, dan menggunakan gambar sebelum dan selepas saya, untuk media sosial dan pemasaran.'],
+    title: ['Content shooting: photos and video of me', 'Penggambaran kandungan: gambar dan video saya'],
+    tick: ['Yes, FACERINNA may photograph or film me at a content shooting, and use that content.', 'Ya, FACERINNA boleh mengambil gambar atau merakam video saya dalam sesi penggambaran kandungan, dan menggunakan kandungan itu.'],
   },
 } as const;
-const Icon = { testimonial: MessageSquareQuote, media: Camera };
+const Icon = { testimonial: MessageSquareQuote, publish: Images, media: Camera };
 
 function NameChoice({ named, onChange, ms, group }: { named: boolean; onChange: (v: boolean) => void; ms: boolean; group: string }) {
   return (
@@ -33,14 +37,14 @@ function NameChoice({ named, onChange, ms, group }: { named: boolean; onChange: 
   );
 }
 
-/** At joining: the two optional permissions, each with its own wording and its own tick. Nothing here is required. */
+/** At joining: the optional permissions, each with its own wording and its own tick. Nothing here is required. */
 export function ExtraConsentFields({ value, onChange }: { value: ExtraConsents; onChange: (v: ExtraConsents) => void }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const texts = useConsentTexts(lang);
   if (!texts || !CONSENT_KINDS.some(k => texts[k].ready)) return null;
   return (
     <div className="grid gap-3 border-t border-line pt-4" data-testid="extra-consents">
-      <div><h3 className="font-semibold">{ms ? 'Dua kebenaran pilihan' : z('Two optional permissions')}</h3>
-        <p className="text-sm text-ink-soft">{ms ? 'Setiap satu adalah berasingan dan tidak diperlukan untuk menyertai kajian. Anda boleh mengubahnya kemudian pada tiket anda.' : z('Each one is separate, and neither is needed to take part. You can change them later on your ticket.')}</p></div>
+      <div><h3 className="font-semibold">{ms ? 'Kebenaran pilihan' : z('Optional permissions')}</h3>
+        <p className="text-sm text-ink-soft">{ms ? 'Setiap satu adalah berasingan dan tiada satu pun diperlukan untuk menyertai kajian. Anda boleh mengubahnya kemudian pada tiket anda.' : z('Each one is separate, and none is needed to take part. You can change them later on your ticket.')}</p></div>
       {CONSENT_KINDS.filter(k => texts[k].ready).map(k => { const on = value[k]; const I = Icon[k]; return (
         <div key={k} className={`rounded-xl border p-3 ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`} data-consent={k}>
           <p className="flex items-center gap-2 font-semibold"><I className="h-4 w-4 text-brand-deep" aria-hidden />{two(WORDS[k].title)} <span className="text-xs font-bold uppercase text-ink-mute">{ms ? 'pilihan' : z('optional')}</span></p>
@@ -57,8 +61,10 @@ export function ExtraConsentFields({ value, onChange }: { value: ExtraConsents; 
   );
 }
 
-/** On the ticket: what the participant answered to each of the two permissions, and the way to change it. Giving
-    or withdrawing goes through fx_set_consent(), which records the answer, the wording's version and the time. */
+/** On the ticket: what the participant answered to each of the optional permissions, and the way to change it. Giving
+    or withdrawing goes through fx_set_consent(), which records the answer, the wording's version and the time.
+    A yes given before the three were set apart (the old join form's tick; the earlier, wider social media wording)
+    stays as it was agreed: it is shown with the wording it was given under, and can be withdrawn like any other. */
 export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket; onChanged: () => void }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const texts = useConsentTexts(lang);
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [read, setRead] = useState<ConsentKind | null>(null);
@@ -72,25 +78,33 @@ export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket
     if (error) setErr(message(error)); else onChanged();
   }
   if (!texts) return null;
-  const state = (k: ConsentKind) => ({ on: Boolean(k === 'testimonial' ? ticket.consent_testimonial : ticket.consent_media), at: (k === 'testimonial' ? ticket.consent_testimonial_at : ticket.consent_media_at) ?? null,
-    version: (k === 'testimonial' ? ticket.consent_testimonial_version : ticket.consent_media_version) ?? '' });
+  const use = photoUse(ticket);
+  const state = (k: ConsentKind) => ({ on: Boolean(k === 'testimonial' ? ticket.consent_testimonial : k === 'publish' ? ticket.consent_publish : ticket.consent_media),
+    at: (k === 'testimonial' ? ticket.consent_testimonial_at : k === 'publish' ? ticket.consent_publish_at : ticket.consent_media_at) ?? null,
+    version: (k === 'testimonial' ? ticket.consent_testimonial_version : k === 'publish' ? ticket.consent_publish_version : ticket.consent_media_version) ?? '',
+    earlier: k === 'publish' ? use.unnamedEarlier : k === 'media' ? use.earlierMedia : false });
   return (
     <div className="grid gap-3" data-testid="ticket-consents">
-      <p className="text-sm text-ink-soft">{ms ? 'Dua kebenaran ini adalah pilihan dan berasingan daripada penyertaan anda. Anda boleh memberi atau menarik baliknya pada bila-bila masa.' : z('These two permissions are optional and separate from taking part. You can give or withdraw each one at any time.')}</p>
+      <p className="text-sm text-ink-soft">{ms ? 'Kebenaran ini adalah pilihan dan berasingan daripada penyertaan anda. Anda boleh memberi atau menarik balik setiap satu pada bila-bila masa.' : z('These permissions are optional and separate from taking part. You can give or withdraw each one at any time.')}</p>
       {err && <Note tone="error">{err}</Note>}
-      {CONSENT_KINDS.map(k => { const s = state(k); const I = Icon[k]; const can = texts[k].ready && open; return (
-        <div key={k} className="rounded-xl border border-line bg-white p-3" data-consent={k} data-on={s.on}>
+      {CONSENT_KINDS.map(k => { const s = state(k); const I = Icon[k]; const can = texts[k].ready && open; const wording = s.earlier ? texts[k].earlier : texts[k].text; return (
+        <div key={k} className="rounded-xl border border-line bg-white p-3" data-consent={k} data-on={s.on} data-earlier={s.earlier}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 font-semibold"><I className="h-4 w-4 text-brand-deep" aria-hidden />{two(WORDS[k].title)}</p>
             <Badge tone={s.on ? 'green' : 'slate'}>{s.on ? (ms ? 'Diberi' : z('Given')) : (ms ? 'Tidak diberi' : z('Not given'))}</Badge>
           </div>
           <p className="mt-1 text-sm text-ink-soft">{s.at
             ? `${s.on ? (ms ? 'Anda bersetuju pada' : z('You agreed on')) : (ms ? 'Anda menjawab tidak pada' : z('You said no on'))} ${fmtDate(s.at)}${s.version ? ` (${ms ? 'versi' : z('version')} ${s.version})` : ''}${s.on && k === 'testimonial' ? (ticket.consent_testimonial_named ? (ms ? ', dengan nama anda.' : z(', with your name.')) : (ms ? ', tanpa nama anda.' : z(', without your name.'))) : '.'}`
+            : s.on ? (ms ? 'Anda bersetuju semasa menyertai kajian.' : z('You agreed when you joined.'))
+            : k === 'publish' ? (ms ? 'Anda tidak memberi kebenaran ini.' : z('You have not given this permission.'))
             : (ms ? 'Anda belum ditanya tentang ini.' : z('You have not been asked about this yet.'))}</p>
-          {k === 'media' && !s.on && <p className="mt-1 text-sm text-ink-soft">{ms ? 'Gambar anda disimpan untuk rekod kajian sahaja.' : z('Your photos are kept for the study record only.')}</p>}
-          {texts[k].text && <button type="button" className="mt-1 min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" aria-expanded={read === k} onClick={() => setRead(r => r === k ? null : k)}>{read === k ? (ms ? 'Sembunyikan teks' : z('Hide the wording')) : (ms ? 'Baca teks kebenaran' : z('Read the wording'))}</button>}
-          {read === k && texts[k].fallback && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
-          {read === k && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={texts[k].fallback ? 'en' : undefined}>{texts[k].text}</p>}
+          {s.earlier && <p className="mt-1 text-sm text-ink-soft" data-testid={`consent-earlier-${k}`}>{k === 'publish'
+            ? (ms ? 'Anda bersetuju di bawah teks terdahulu pada borang penyertaan. Kebenaran itu kekal tepat seperti yang anda persetujui. Jika anda menarik baliknya dan memberinya semula, teks semasa akan terpakai.' : z('You agreed under the earlier wording on the join form. It stays exactly as you agreed it. If you withdraw it and give it again, the current wording applies.'))
+            : (ms ? 'Anda bersetuju di bawah teks terdahulu, yang juga meliputi gambar sebelum dan selepas yang anda tambah dalam kajian ini. Kebenaran itu kekal tepat seperti yang anda persetujui. Jika anda menarik baliknya dan memberinya semula, teks semasa akan terpakai: ia hanya untuk penggambaran kandungan.' : z('You agreed under the earlier wording, which also covers the before-and-after photos you added in this study. It stays exactly as you agreed it. If you withdraw it and give it again, the current wording applies: it is for a content shooting only.'))}</p>}
+          {k === 'publish' && !use.any && <p className="mt-1 text-sm text-ink-soft">{ms ? 'Gambar anda disimpan untuk rekod kajian sahaja.' : z('Your photos are kept for the study record only.')}</p>}
+          {wording && <button type="button" className="mt-1 min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" aria-expanded={read === k} onClick={() => setRead(r => r === k ? null : k)}>{read === k ? (ms ? 'Sembunyikan teks' : z('Hide the wording')) : (ms ? 'Baca teks kebenaran' : z('Read the wording'))}</button>}
+          {read === k && !s.earlier && texts[k].fallback && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
+          {read === k && wording && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={!s.earlier && texts[k].fallback ? 'en' : undefined} data-testid={`consent-wording-${k}`}>{wording}</p>}
           {s.on
             ? <div className="mt-2"><button type="button" className="btn-ghost min-h-[2.75rem] !py-2 text-sm text-rose-700" disabled={busy === k} onClick={() => set(k, false)} data-testid={`consent-withdraw-${k}`}>{ms ? 'Tarik balik kebenaran' : z('Withdraw permission')}</button></div>
             : can && <div className="mt-2 grid gap-2">

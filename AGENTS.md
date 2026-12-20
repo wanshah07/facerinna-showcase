@@ -84,7 +84,7 @@ Chinese is drawn with the reader's system font (a CJK stack after the page's own
   later, when one of those languages is chosen (English does nothing). Changing the language reloads the page. Words an admin
   typed in the Main page editor are not in the table, so they stay as typed, unless the admin filled in that field's Bahasa
   Malaysia or Chinese version (`data.tr.ms` / `data.tr.zh`, only for a section's own headings and lines, not for list rows).
-- **Legal texts are never translated in code.** The PDPA notice and the two consent wordings live in `fx_content`
+- **Legal texts are never translated in code.** The PDPA notice and the three optional consent wordings (testimonial, photos and results without the name, content shooting) live in `fx_content`
   (`pdpa.notice_en/_ms/_zh`, `consent.*_en/_ms/_zh`). A `_zh` row is filled only with an approved Chinese version, by an admin,
   under Content. While it is empty, a person reading in Chinese is shown the English wording with one line in Chinese saying
   so, and `fx_enrol` records `consent_lang = 'en'` (migration `0041_fx_lang_zh.sql`).
