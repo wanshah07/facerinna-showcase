@@ -48,8 +48,10 @@ const SHAPES = [
   ['a Google app password', /(['"`])[a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}\1/g],
   ['a Google app password', /(?:app[_ -]?pass(?:word)?|smtp[_ -]?pass(?:word)?|gmail[_ -]?pass(?:word)?)\w*['"`]?\s*[:=]\s*['"`][a-z]{16}['"`]/gi],
 ];
-/* a value that says it is a stand-in (a test fixture) is not a secret */
-const STAND_IN = /test|example|placeholder|dummy|fake|xxxx/i;
+/* a value that says it is a stand-in (a test fixture) is not a secret: it has to SAY so at its start, or be a run
+   of x's, or sit in a test file. A real key that happens to contain "test" somewhere inside still counts. */
+const STAND_IN = new RegExp('^(?:["\'`]|s' + 'k-|sb_sec' + 'ret_|gh[pousr]_|github_p' + 'at_)*(?:test|example|placeholder|dummy|fake)|^["\'`]?x{8,}["\'`]?$', 'i');
+const TEST_FILE = /(^|\/)(tests?|__tests__|fixtures?)\/|\.test\.[cm]?[jt]sx?$|\.spec\.[cm]?[jt]sx?$/;
 const SECRET_NAMES = /(^|\/)(\.env(\.[\w.-]+)?|id_(rsa|dsa|ecdsa|ed25519)|credentials[\w.-]*\.json|service[_-]?account[\w.-]*\.json|client_secret[\w.-]*\.json|\.npmrc|\.netrc)$|\.(pem|p12|pfx|keystore|jks)$/i;
 const NAME_OK = /(^|\/)\.env\.(example|sample|template)$/i;
 
@@ -58,10 +60,11 @@ function jwtRole(token) {
 }
 
 /** the secret rules one line breaks: a list of rule names */
-export function secretsIn(line) {
+export function secretsIn(line, file = '') {
   const hits = [];
   for (const m of line.matchAll(JWT)) if (jwtRole(m[0]) === 'service_' + 'role') hits.push('a Supabase service-role key');
-  for (const [rule, re] of SHAPES) for (const m of line.matchAll(re)) if (!STAND_IN.test(m[0])) hits.push(rule);
+  const fixture = TEST_FILE.test(file);
+  for (const [rule, re] of SHAPES) for (const m of line.matchAll(re)) if (!(fixture || STAND_IN.test(m[0]))) hits.push(rule);
   return hits;
 }
 export const secretName = file => SECRET_NAMES.test(file) && !NAME_OK.test(file);
@@ -70,17 +73,21 @@ export const secretName = file => SECRET_NAMES.test(file) && !NAME_OK.test(file)
 /* (a published form, forms/d/e/..., is an address made for the public and is left alone) */
 const ID_IN_ADDRESS = new RegExp('(?:docs\\.google\\.com/(?:(?:spreadsheets|document|presentation)/d/(?:e/)?|forms/d/(?!e/))'
   + '|drive\\.google\\.com/(?:file/d/|drive/(?:u/\\d+/)?folders/|open\\?id=|uc\\?(?:[^"\'\\s]*&)?id=))([' + B64 + ']{20,})', 'g');
-/* an id on its own: 44 characters starting with 1 (a workbook) or 33 (a Drive file or folder), with a digit, a
-   capital and a small letter, and not part of a longer run of such characters (so not a piece of an image) */
-const EDGE = '[A-Za-z0-9_\\-/+=.]';
-const ID_ALONE = new RegExp('(?<!' + EDGE + ')1[' + B64 + ']{43}(?!' + EDGE + ')|(?<!' + EDGE + ')1[' + B64 + ']{32}(?!' + EDGE + ')', 'g');
+/* an id on its own: 44 characters (a workbook) or 33 (a Drive file or folder), with a digit, a capital and a
+   small letter, and not part of a longer run of such characters (so not a piece of an image). Google says an id
+   is an opaque string, so no first character is assumed. */
+/* It must stand as a value of its own: quoted, or with nothing but space around it. Minified code is full of
+   long runs of letters between brackets and commas, and those are not ids. */
+const ID_ALONE = new RegExp('(?<=^|[\\s"\'`])[' + B64 + ']{44}(?=$|[\\s"\'`,;])|(?<=^|[\\s"\'`])[' + B64 + ']{33}(?=$|[\\s"\'`,;])', 'g');
 const mixed = s => /[0-9]/.test(s.slice(1)) && /[A-Z]/.test(s) && /[a-z]/.test(s);
+/* an id is a random string: eight letters of one case in a row make it a name (MOZ_WEBGL_compressed_texture_s3tc) */
+const wordy = s => /[a-z]{8,}|[A-Z]{8,}/.test(s);
 
 /** the Google ids on one line */
 export function idsIn(line) {
   const ids = new Set();
   for (const m of line.matchAll(ID_IN_ADDRESS)) ids.add(m[1]);
-  for (const m of line.matchAll(ID_ALONE)) if (mixed(m[0])) ids.add(m[0]);
+  for (const m of line.matchAll(ID_ALONE)) if (mixed(m[0]) && !wordy(m[0])) ids.add(m[0]);
   return [...ids];
 }
 export const mark = id => crypto.createHash('sha256').update(id).digest('hex').slice(0, 12);
@@ -136,7 +143,7 @@ export function scan(files, read, allowed = IDS_ALLOWED) {
     if (text === null) continue;
     const ok = allowed[file] || [];
     text.split('\n').forEach((line, i) => {
-      for (const rule of secretsIn(line)) problems.push([file, i + 1, 'looks like ' + rule]);
+      for (const rule of secretsIn(line, file)) problems.push([file, i + 1, 'looks like ' + rule]);
       for (const id of idsIn(line)) if (!ok.includes(mark(id))) problems.push([file, i + 1, 'a Google Sheets or Drive id (mark ' + mark(id) + ')']);
     });
   }
@@ -165,9 +172,12 @@ export function selfTest() {
   chk('...and ordinary files are not', !secretName('app/.env.example') && !secretName('tools/environment.mjs') && !secretName('index.html'));
   chk('a workbook id in an address is caught', idsIn('https://docs.google.com/spreadsheets/d/' + anId + '/edit').length === 1);
   chk('a workbook id on its own is caught', idsIn("var BOOK = '" + anId + "';").length === 1);
+  chk('...whatever its first character', idsIn("var BOOK = 'Q" + anId.slice(1) + "';").length === 1 && idsIn("id: 'z" + anId.slice(1, 33) + "'").length === 1);
+  chk('a real-shaped key with "test" inside it is still caught, and one that says it is a stand-in is not', secretsIn('key: ' + sk + 'proj-Ab12Cd34testEf56Gh78Ij90Kl12x').length === 1 && secretsIn('key: ' + sk + 'test-Ab12Cd34Ef56Gh78Ij90Kl12Mn34x').length === 0);
+  chk('...and in a test file any shape is a fixture', secretsIn('key: ' + sk + 'proj-Ab12Cd34Ef56Gh78Ij90Kl12', 'tools/x.test.mjs').length === 0);
   chk('a published form is left alone, a form\'s editing address is not', idsIn('https://docs.google.com/forms/d/e/1FAIpQL' + anId + '/viewform').length === 0 && idsIn('https://docs.google.com/forms/d/' + anId + '/edit').length === 1);
   chk('a Drive folder id is caught', idsIn('https://drive.google.com/drive/folders/' + anId.slice(0, 33)).length === 1);
-  chk('a placeholder, a long run of letters and an image are not', idsIn('https://docs.google.com/spreadsheets/d/x/edit ' + '1'.repeat(44) + ' data:image/png;base64,' + anId + anId).length === 0);
+  chk('a placeholder, a long run of letters, an image and a token in minified code are not', idsIn('https://docs.google.com/spreadsheets/d/x/edit ' + '1'.repeat(44) + ' data:image/png;base64,' + anId + anId + ' f(' + anId + ',e) "MOZ_WEBGL_compressed_texture_s3tc"').length === 0);
   chk('the moved notice passes', benchProblem('index.html', notice.length, notice.toString()) === null);
   chk('a big page in a benchmark folder fails', benchProblem('index.html', 300000, NOTICE_SAYS) !== null);
   chk('a small page without the notice fails', benchProblem('index.html', 900, '<h1>Benchmark</h1>') !== null);
