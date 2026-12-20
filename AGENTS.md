@@ -52,8 +52,21 @@ runs `tools/reports-moved.mjs`, which replaces every page under it, in the publi
 that sends the visitor to `/portal/#/reports`. Do not link to the old address and do not put it back in
 `sw.js`; `tools/reports-moved.test.mjs` checks both. The page's comparison chart counts the rows the script
 answers; its parameter glossary (`app/src/lib/reportGlossary.ts`) is general reference, never a result; both
-load only when opened. The two benchmark pages (`facerinna-efficacy-benchmark/`, `facerinna-benchmark-anon/`)
-are separate synced folders that are not retired: the reports page links to them, nothing else in the portal does.
+load only when opened.
+
+**The two benchmark pages are for FACERINNA staff and admins only: not doctors, not members, not the public.**
+They are not on the public site and not in this repository. Each is one row of `fx_private_pages`
+(`app/supabase/migrations/0040_fx_private_pages.sql`: active staff and admins read, only an admin writes, a
+visitor is refused), and the reports page shows it in its Benchmark tab (`app/src/pages/ReportsBenchmark.tsx`),
+which is drawn only for staff and admins, inside a frame with `sandbox="allow-scripts"` and never
+`allow-same-origin`, so the stored page cannot reach the portal's sign-in. An admin uploads or replaces a page
+from that tab. Never commit either page, never put one in `sw.js`, a build or a test, and never open one in a
+tab of its own from the portal. Their old addresses (`facerinna-efficacy-benchmark/`,
+`facerinna-benchmark-anon/`) hold only a small notice, written by `staffPage()` in `tools/reports-moved.mjs`.
+The publisher in the other repository used to copy the real pages into those two folders ("Refresh the moved
+pages" commits): if it ever does again, the same publish step turns them back into the notice in the published
+tree and `tools/reports-moved.test.mjs` fails on the checkout, but the page would be in this public repository's
+history again, so the copy must be stopped in the other repository, not worked around here.
 
 ## Rules that are not negotiable
 
