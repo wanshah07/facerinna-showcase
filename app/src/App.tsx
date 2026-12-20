@@ -39,8 +39,9 @@ import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
 
-/* opened now and then, so it is its own file, fetched when first opened */
+/* opened now and then, so each is its own file, fetched when first opened */
 const Inbox = lazy(() => import('./admin/Inbox'));
+const Guide = lazy(() => import('./pages/Guide'));
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function SegmentPage() {
@@ -95,6 +96,7 @@ function Routed() {
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
         <Route path="testimonials" element={<Private><Testimonials /></Private>} />
+        <Route path="guide" element={<Private><Suspense fallback={<Spinner />}><Guide /></Suspense></Private>} />
         <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
