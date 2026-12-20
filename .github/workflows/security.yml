@@ -1,0 +1,73 @@
+name: Security and accessibility
+
+# Two checks that look at what the site ships, not at what a change touches:
+#   audit          known weaknesses in the dependencies the SITE uses (root and app/), by npm's own audit. Fails only on a
+#                  high or critical advisory in a production dependency that is not accepted, with a reason and a date to
+#                  look again, in tools/audit-accepted.json. Development tools are reported and never fail it.
+#   accessibility  axe-core on the main page, the portal sign-in and the privacy notice, at phone and desk width, through
+#                  the Playwright already used for the other checks. Fails only on a NEW serious or critical finding;
+#                  the ones known today are in tools/a11y-baseline.json, each a problem to fix.
+# Weekly (Monday morning, Kuala Lumpur), on every pull request, and by hand. Neither reads or sends any data.
+on:
+  pull_request:
+  schedule:
+    - cron: '23 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # npm reads package-lock.json: nothing is installed for this.
+      - name: How the audit decides
+        run: node tools/audit-gate.test.mjs
+      - name: High or critical advisories in production dependencies
+        run: node tools/audit-gate.mjs
+
+  accessibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+      - name: Install Playwright and axe-core (the versions in package-lock.json)
+        id: pw
+        run: |
+          npm ci --no-audit --no-fund
+          echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Keep the browser between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      - name: Install Chromium for that version
+        run: npx playwright install --with-deps chromium
+      - name: Build the portal and the main page
+        run: |
+          cd app
+          npm ci --no-audit --no-fund
+          npm run build
+          test -s ../portal/index.html
+          test -s ../index.html
+      - name: New serious or critical accessibility findings
+        env:
+          TEST_PORT: 8362
+        run: node tools/a11y-axe.mjs

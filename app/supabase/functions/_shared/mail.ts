@@ -17,12 +17,18 @@
    Supabase function and nowhere else.) The first deployed test of the account is `test` on fx-mail: the Scripts
    page has a button for it. */
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+import { recordFailure } from './failures.ts';
 
-export interface Mail { to: string; subject: string; text: string; fromName?: string; replyTo?: string }
+/** `job` and `kind` say which function and which mail this is, for the failure record (fx_job_failures): when the
+    server cannot send it, that is noted (no address, no text) and the daily check counts them. */
+export interface Mail { to: string; subject: string; text: string; fromName?: string; replyTo?: string; job?: string; kind?: string }
 
 export const MAIL_USER = (Deno.env.get('GMAIL_USER') ?? '').trim().toLowerCase();
 const MAIL_PASS = Deno.env.get('GMAIL_APP_PASSWORD') ?? '';
 export const NOTIFY_TO = (Deno.env.get('MAIL_NOTIFY_TO') ?? '').trim().toLowerCase() || MAIL_USER;
+/** MAIL_NOTIFY_TO as the owner set it (one address, or several separated by commas), empty when unset: unlike NOTIFY_TO it
+    does not fall back to the sending account, so a caller can fall back to the admins' own addresses instead. */
+export const NOTIFY_SET = (Deno.env.get('MAIL_NOTIFY_TO') ?? '').trim().toLowerCase();
 
 export const mailReady = () => !!MAIL_USER && !!MAIL_PASS;
 
@@ -69,6 +75,7 @@ export async function sendMail(m: Mail): Promise<void> {
     /* a dead connection is thrown away so the next call opens a fresh one */
     try { await c.close(); } catch { /* already closed */ }
     client = null;
+    await recordFailure(m.job ?? 'mail', m.kind ?? 'mail', err);
     throw err;
   }
 }

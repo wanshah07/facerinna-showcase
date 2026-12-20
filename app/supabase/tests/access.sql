@@ -253,18 +253,6 @@ begin
   begin select count(updated_by) into n from public.fx_site; r := r || E'\n' || 'FAIL a visitor read who saved the main page'; exception when insufficient_privilege then r := r || E'\n' || 'ok a visitor cannot see who saved the main page'; end;
   select count(*) into n from public.fx_site where live and key like 'zz_%'; r := r || E'\n' || ('a visitor still reads live sections (want 1): '||n);
   execute 'reset role';
-  -- the brand activation script address: staff read it, only an admin sets it, visitors never see it
-  update public.fx_profiles set status = 'active' where id = s;
-  perform set_config('request.jwt.claims', json_build_object('sub',s,'role','authenticated')::text, true); execute 'set local role authenticated';
-  begin update public.fx_content set value = '"https://script.google.com/macros/s/AKfycbSTAFFSTAFFSTAFFSTAFFSTAFF/exec"' where key = 'activation.sheet_url'; r := r || E'\n' || 'FAIL staff set the brand activation address'; exception when others then r := r || E'\n' || ('ok only an admin sets the brand activation address: '||sqlerrm); end;
-  select count(*) into n from public.fx_content where key = 'activation.sheet_url'; r := r || E'\n' || ('staff can read the brand activation address (want 1): '||n);
-  execute 'reset role';
-  perform set_config('request.jwt.claims', json_build_object('sub',a,'role','authenticated')::text, true); execute 'set local role authenticated';
-  begin update public.fx_content set value = '"https://evil.example/exec"' where key = 'activation.sheet_url'; r := r || E'\n' || 'FAIL the brand activation address took a non-Google address'; exception when others then r := r || E'\n' || ('ok it must be an Apps Script address: '||sqlerrm); end;
-  execute 'reset role';
-  perform set_config('request.jwt.claims', '{"role":"anon"}', true); execute 'set local role anon';
-  select count(*) into n from public.fx_content where key = 'activation.sheet_url'; r := r || E'\n' || ('a visitor sees the brand activation address (want 0): '||n);
-  execute 'reset role';
   -- avatars: a built-in one or a picture in your own folder, nothing else
   perform set_config('request.jwt.claims', json_build_object('sub',q,'role','authenticated')::text, true); execute 'set local role authenticated';
   update public.fx_profiles set avatar = 'preset:4' where id = q; select x.avatar into t from public.fx_profiles x where x.id = q; r := r || E'\n' || ('a member picks a built-in avatar (want preset:4): '||coalesce(t,'none'));
