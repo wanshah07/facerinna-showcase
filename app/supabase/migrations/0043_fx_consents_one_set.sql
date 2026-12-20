@@ -343,7 +343,7 @@ begin
   select value #>> '{}' into t from public.fx_content where key = 'consent.media_version';
   r := r || (case when t is distinct from (select value #>> '{}' from public.fx_content where key = 'consent.media_v1_version') then 'ok the media version moved on' else 'FAIL media version unchanged' end)::text;
   select count(*) into n from public.fx_content where key = 'pdpa.version';
-  r := r || 'note pdpa.version is not touched by this migration (rows: ' || n || ')';
+  r := r || ('note pdpa.version is not touched by this migration (rows: ' || n || ')')::text;
 
   -- two tickets as they stood before: written with the guard off, exactly as step 1 of the migration found them
   alter table public.fx_enrolments disable trigger fx_guard_enrolment;
@@ -375,10 +375,10 @@ begin
   -- someone else cannot give, and staff-style writes cannot add, a consent
   perform set_config('request.jwt.claims', json_build_object('sub', pb, 'role', 'authenticated', 'aal', 'aal1')::text, true);
   set local role authenticated;
-  begin perform public.fx_set_consent(ea, 'publish', true); r := r || 'FAIL another member changed a consent'::text;
-  exception when others then r := r || 'ok another member cannot change a consent'::text; end;
-  begin perform public.fx_set_consent(eb, 'something', true); r := r || 'FAIL unknown kind accepted'::text;
-  exception when others then r := r || 'ok an unknown kind is refused'::text; end;
+  begin perform public.fx_set_consent(ea, 'publish', true); r := r || ('FAIL another member changed a consent')::text;
+  exception when others then r := r || ('ok another member cannot change a consent')::text; end;
+  begin perform public.fx_set_consent(eb, 'something', true); r := r || ('FAIL unknown kind accepted')::text;
+  exception when others then r := r || ('ok an unknown kind is refused')::text; end;
   reset role;
   update public.fx_enrolments set consent_publish = true, consent_media = true, consent_media_covers_photos = true where id = eb;
   select * into row_ from public.fx_enrolments where id = eb;
@@ -443,8 +443,8 @@ begin
   r := r || (case when row_.status = 'withdrawn' and not row_.consent_publish and not row_.consent_testimonial and not row_.consent_media and not row_.consent_media_covers_photos
     then 'ok withdrawing from the study ends all three' else 'FAIL study withdrawal' end)::text;
   set local role authenticated;
-  begin perform public.fx_set_consent(ec, 'publish', true); r := r || 'FAIL a consent was added to a closed ticket'::text;
-  exception when others then r := r || 'ok nothing can be added to a closed ticket'::text; end;
+  begin perform public.fx_set_consent(ec, 'publish', true); r := r || ('FAIL a consent was added to a closed ticket')::text;
+  exception when others then r := r || ('ok nothing can be added to a closed ticket')::text; end;
   reset role;
 
   raise exception 'RESULTS %', array_to_string(r, ' | ');
