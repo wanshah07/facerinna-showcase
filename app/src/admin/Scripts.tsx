@@ -5,20 +5,38 @@ import { getContent } from '../lib/content';
 import { BOOTH_API } from '../lib/booth';
 import { VAULT_API } from '../lib/vault';
 import { SCRIPT_FILES, SCRIPT_VERSIONS, ping, type Ping, type ScriptKey } from '../lib/scripts';
+import { FN_OF, FUNCTIONS, FUNCTION_VERSION, JOBS, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
+import { message } from '../lib/supabase';
 import { daily, type Daily } from '../lib/products';
-import { Badge, Page } from '../components/ui';
+import { Badge, Note, Page } from '../components/ui';
 
-/* Whether each of the portal's three Apps Scripts answers, and whether it is the version this portal expects. */
+/* Whether each of the portal's three Apps Scripts answers, and whether it is the version this portal expects;
+   and, below, the server functions that can take their jobs over, with the switch for each job. */
 const NAMES: Record<ScriptKey, [string, string, string, string]> = {
   vault: ['Reports script', 'Skrip laporan', 'Test reports, report editing, the AI reader, the product list from MYRA.', 'Laporan ujian, penyuntingan laporan, pembaca AI, senarai produk daripada MYRA.'],
   booth: ['Booth script', 'Skrip booth', 'Booth controls, games and scores, case study e-mails, visit reminders, news to subscribers.', 'Kawalan booth, permainan dan markah, e-mel kajian kes, peringatan lawatan, berita kepada pelanggan.'],
   sheet: ['Workbook script', 'Skrip buku kerja', 'Brand activation, Events and Training workbooks inside the portal.', 'Buku kerja Aktivasi jenama, Acara dan Latihan dalam portal.'],
+};
+/* each job: what it is, which script does it today, which function can */
+const JOB_NAMES: Record<Job, [string, string, string, string]> = {
+  mail: ['Portal mail', 'E-mel portal', 'Visit reminders, news to subscribers, the notice when a participant may stop. Today: the booth script. Function: fx-mail, from the system Gmail account.', 'Peringatan lawatan, berita kepada pelanggan, notis apabila peserta mungkin berhenti. Hari ini: skrip booth. Fungsi: fx-mail, daripada akaun Gmail sistem.'],
+  mmc: ['MMC register check', 'Semakan daftar MPM', 'Check with MMC beside a doctor request. Today: the reports script. Function: fx-mmc-check.', 'Semak dengan MPM di sebelah permintaan doktor. Hari ini: skrip laporan. Fungsi: fx-mmc-check.'],
+  reader: ['AI reader', 'Pembaca AI', 'Reading an uploaded test report. Today: the reports script. Function: fx-reader, with the key as a function secret.', 'Membaca laporan ujian yang dimuat naik. Hari ini: skrip laporan. Fungsi: fx-reader, dengan kunci sebagai rahsia fungsi.'],
+};
+const FN_NOTE: Record<Fn, [string, string]> = {
+  'fx-mail': ['Mail from the system Gmail account over SMTP.', 'E-mel daripada akaun Gmail sistem melalui SMTP.'],
+  'fx-mmc-check': ['The MMC register, looked up server-side.', 'Daftar MPM, dicari di pelayan.'],
+  'fx-reader': ['The AI reader for test reports.', 'Pembaca AI untuk laporan ujian.'],
+  'fx-vault-access': ['Requests to read the test reports, and their mails. Decided under Members, Access requests.', 'Permintaan membaca laporan ujian, dan e-melnya. Diputuskan di bawah Ahli, Permintaan akses.'],
 };
 
 export default function Scripts() {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [res, setRes] = useState<Partial<Record<ScriptKey, Ping>>>({}); const [busy, setBusy] = useState(false);
   const [day, setDay] = useState<Daily | { why: string } | null>(null);
+  const [routes, setRoutesState] = useState<Record<Job, Route> | null>(null); const [saving, setSaving] = useState<Job | ''>('');
+  const [fnRes, setFnRes] = useState<Partial<Record<Fn, FnPing | 'trying'>>>({}); const [mailTest, setMailTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [err, setErr] = useState('');
   const run = useCallback(async () => {
     setBusy(true); setRes({});
     const sheetUrl = String((await getContent(['activation.sheet_url']).catch(() => ({} as Record<string, unknown>)))['activation.sheet_url'] ?? '');
@@ -26,11 +44,32 @@ export default function Scripts() {
     await Promise.all((Object.keys(urls) as ScriptKey[]).map(async k => { const p = await ping(urls[k], k); setRes(r => ({ ...r, [k]: p })); }));
     setDay(await daily('status')); setBusy(false);
   }, []);
-  useEffect(() => { void run(); }, [run]);
+  useEffect(() => { void run(); void getRoutes(true).then(setRoutesState); }, [run]);
+  async function choose(job: Job, route: Route) {
+    if (!routes) return;
+    const next = { ...routes, [job]: route }; setSaving(job); setErr('');
+    try { await setRoutes(next); setRoutesState(next); } catch (e) { setErr(message(e)); }
+    setSaving('');
+  }
+  async function tryFn(fn: Fn) { setFnRes(r => ({ ...r, [fn]: 'trying' })); const p = await pingFn(fn); setFnRes(r => ({ ...r, [fn]: p })); }
+  async function testMail() {
+    setMailTest(null);
+    try {
+      const j = await fnPost<{ ok?: boolean; reason?: string; detail?: string }>('fx-mail', { action: 'test' });
+      setMailTest(j.ok === true ? { ok: true, text: tt('A test mail was sent to your own address. Check your inbox.', 'E-mel ujian telah dihantar ke alamat anda sendiri. Semak peti masuk anda.') }
+        : { ok: false, text: (j.reason === 'notset' ? tt('The function has no mail account yet: set GMAIL_USER and GMAIL_APP_PASSWORD as function secrets.', 'Fungsi belum mempunyai akaun e-mel: tetapkan GMAIL_USER dan GMAIL_APP_PASSWORD sebagai rahsia fungsi.')
+          : j.reason === 'noaccess' ? tt('Only an admin can send the test mail.', 'Hanya admin boleh menghantar e-mel ujian.')
+          : tt('The mail could not be sent.', 'E-mel tidak dapat dihantar.')) + (j.detail ? ` (${j.detail})` : '') });
+    } catch { setMailTest({ ok: false, text: tt('The function did not answer. Is it deployed?', 'Fungsi tidak menjawab. Adakah ia telah dideploy?') }); }
+  }
   const badge = (p?: Ping) => !p ? <Badge tone="slate">{tt('checking…', 'menyemak…')}</Badge>
     : p.state === 'ok' ? <Badge tone="green">{tt('up to date', 'terkini')}</Badge>
     : p.state === 'old' ? <Badge tone="amber">{tt('older version', 'versi lama')}</Badge>
     : p.state === 'unset' ? <Badge tone="slate">{tt('not connected', 'belum disambung')}</Badge>
+    : <Badge tone="red">{tt('no answer', 'tiada jawapan')}</Badge>;
+  const fnBadge = (p?: FnPing | 'trying') => !p ? null : p === 'trying' ? <Badge tone="slate">{tt('trying…', 'mencuba…')}</Badge>
+    : p.state === 'ok' ? <Badge tone="green">{tt('answers', 'menjawab')}</Badge>
+    : p.state === 'old' ? <Badge tone="amber">{tt('older deployment', 'deployment lama')}</Badge>
     : <Badge tone="red">{tt('no answer', 'tiada jawapan')}</Badge>;
   return (
     <Page title={tt('Scripts', 'Skrip')} eyebrow="Admin" aside={<button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => void run()}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button>}>
@@ -47,6 +86,35 @@ export default function Scripts() {
             <dt className="text-ink-mute">{tt('Expected', 'Dijangka')}</dt><dd className="font-mono">{SCRIPT_VERSIONS[k]}</dd>
             <dt className="text-ink-mute">{tt('Answer', 'Jawapan')}</dt><dd>{p?.ms != null ? `${(p.ms / 1000).toFixed(1)} s` : '-'}</dd></dl>
         </li>); })}</ul>
+
+      <section className="card mt-4 p-4 text-sm" data-testid="jobs">
+        <h2 className="font-semibold">{tt('Server functions', 'Fungsi pelayan')}</h2>
+        <p className="mt-1 text-ink-soft">{tt('Each job below can run as a Supabase function that deploys with the site instead of a script pasted by hand. Nothing moves until you switch a job here; switch it back the same way. Try asks a deployed function to answer, and sends nothing.',
+          'Setiap tugas di bawah boleh dijalankan sebagai fungsi Supabase yang dideploy bersama laman, bukan skrip yang ditampal secara manual. Tiada apa yang berubah sehingga anda menukar tugas di sini; tukar semula dengan cara yang sama. Cuba meminta fungsi yang telah dideploy menjawab, dan tidak menghantar apa-apa.')}</p>
+        {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
+        <ul className="mt-3 grid gap-2">{JOBS.map(j => { const r = routes?.[j]; return (
+          <li key={j} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-job={j} data-route={r ?? 'loading'}>
+            <div className="min-w-0 flex-1"><h3 className="flex flex-wrap items-center gap-2 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}
+              {r === 'functions' ? <Badge tone="blue">{tt('function', 'fungsi')} {FN_OF[j]}</Badge> : r === 'scripts' ? <Badge tone="slate">{tt('script', 'skrip')}</Badge> : <Badge tone="slate">…</Badge>}</h3>
+              <p className="text-ink-soft">{tt(JOB_NAMES[j][2], JOB_NAMES[j][3])}</p></div>
+            <label className="flex items-center gap-2"><span className="text-ink-mute">{tt('Route', 'Laluan')}</span>
+              <select className="field !w-auto !py-1.5" aria-label={tt(`Route for ${JOB_NAMES[j][0]}`, `Laluan untuk ${JOB_NAMES[j][1]}`)} value={r ?? 'scripts'} disabled={!routes || saving === j} onChange={e => void choose(j, e.target.value as Route)} data-testid={`route-${j}`}>
+                <option value="scripts">{tt('Script (as before)', 'Skrip (seperti sebelum ini)')}</option><option value="functions">{tt(`Function ${FN_OF[j]}`, `Fungsi ${FN_OF[j]}`)}</option></select></label>
+          </li>); })}</ul>
+        <h3 className="mt-4 font-semibold">{tt('Deployed functions', 'Fungsi yang dideploy')}</h3>
+        <ul className="mt-2 grid gap-2">{FUNCTIONS.map(fn => { const p = fnRes[fn]; return (
+          <li key={fn} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-fn={fn} data-state={!p ? 'idle' : p === 'trying' ? 'trying' : p.state}>
+            <div className="min-w-0 flex-1"><h4 className="flex flex-wrap items-center gap-2 font-mono font-semibold">{fn}{fnBadge(p)}</h4><p className="text-ink-soft">{tt(FN_NOTE[fn][0], FN_NOTE[fn][1])}</p>
+              {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${FUNCTION_VERSION}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${FUNCTION_VERSION}. Deploy semula.`)}</p>}
+              {p && p !== 'trying' && p.state === 'down' && <p className="mt-1 text-rose-700">{tt('No answer. Deploy it (see app/supabase/functions/README.md), then try again.', 'Tiada jawapan. Deploy (lihat app/supabase/functions/README.md), kemudian cuba lagi.')}</p>}</div>
+            <dl className="grid grid-cols-[auto_auto] gap-x-3"><dt className="text-ink-mute">{tt('Version', 'Versi')}</dt><dd className="font-mono">{p && p !== 'trying' ? p.version ?? '-' : '-'}</dd>
+              <dt className="text-ink-mute">{tt('Answer', 'Jawapan')}</dt><dd>{p && p !== 'trying' && p.ms != null ? `${(p.ms / 1000).toFixed(1)} s` : '-'}</dd></dl>
+            <div className="flex gap-2"><button type="button" className="btn-ghost !py-1.5" disabled={p === 'trying'} onClick={() => void tryFn(fn)} data-testid={`try-${fn}`}>{tt('Try', 'Cuba')}</button>
+              {fn === 'fx-mail' && <button type="button" className="btn-ghost !py-1.5" onClick={() => void testMail()} data-testid="mail-test">{tt('Send me a test mail', 'Hantar e-mel ujian kepada saya')}</button>}</div>
+          </li>); })}</ul>
+        {mailTest && <div className="mt-2" data-testid="mail-test-said"><Note tone={mailTest.ok ? 'ok' : 'error'}>{mailTest.text}</Note></div>}
+      </section>
+
       <section className="card mt-4 p-4 text-sm" data-testid="scripts-daily"><h2 className="font-semibold">{tt('Daily product update from MYRA', 'Kemas kini produk harian daripada MYRA')}</h2>
         {!day ? <p className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</p> : 'why' in day ? <p className="text-ink-soft">{tt('Not known: the reports script did not say.', 'Tidak diketahui: skrip laporan tidak menyatakan.')}</p>
           : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}

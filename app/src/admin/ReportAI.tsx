@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ScanText, Settings2, Upload } from 'lucide-react';
 import { useLang, z } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
-import { vaultPost } from '../lib/vault';
+import { jobPost } from '../lib/jobs';
 import { readReport } from '../lib/reportRead';
 import { Note } from '../components/ui';
 
@@ -10,8 +10,11 @@ import { Note } from '../components/ui';
    saved in the reports script and nowhere else. The key can be typed in here but never read back: only its last
    four characters are shown. An uploaded report is turned into text (or page pictures, for a scan) in this
    browser, sent through the script to that service, and what comes back fills the Add form for the admin to
-   check against the report. Nothing is saved by reading. */
-type Conf = { baseUrl: string; model: string; hasKey: boolean; keyEnd: string };
+   check against the report. Nothing is saved by reading.
+   Once an admin has switched the reader job over to the fx-reader function (Scripts page), the address and model
+   are saved in the portal's settings and the key is a function secret (AI_API_KEY) set in the Supabase dashboard:
+   the function answers keyWhere 'secret' and the key field here says so instead of taking a key. */
+type Conf = { baseUrl: string; model: string; hasKey: boolean; keyEnd: string; keyWhere?: 'secret' };
 const WHY: Record<string, [string, string]> = {
   noaccess: ['Only a portal admin can use the AI reader.', 'Hanya admin portal boleh menggunakan pembaca AI.'],
   notset: ['Set the AI address, model and key first, under AI settings.', 'Tetapkan alamat, model dan kunci AI dahulu, di bawah Tetapan AI.'],
@@ -23,6 +26,8 @@ const WHY: Record<string, [string, string]> = {
   refused: ['The AI service refused the request.', 'Perkhidmatan AI menolak permintaan.'],
   noanswer: ['The AI did not return a row. Try again, or try another model.', 'AI tidak memulangkan baris. Cuba lagi, atau cuba model lain.'],
   old: ['The reports script does not know the AI reader yet. Paste tools/vault-access.gs over it and deploy a new version.', 'Skrip laporan belum mengenali pembaca AI. Tampal tools/vault-access.gs ke atasnya dan deploy versi baharu.'],
+  keyinsecret: ['The key is not saved here: set it as the function secret AI_API_KEY in the Supabase dashboard, then save the address and model with this field empty.', 'Kunci tidak disimpan di sini: tetapkannya sebagai rahsia fungsi AI_API_KEY dalam papan pemuka Supabase, kemudian simpan alamat dan model dengan medan ini kosong.'],
+  signedout: ['Your sign-in has expired. Log in again.', 'Log masuk anda telah tamat. Log masuk semula.'],
 };
 type Ans = { ok?: boolean; reason?: string; error?: string; status?: number; detail?: string };
 
@@ -35,20 +40,22 @@ export default function ReportAI({ onRow }: { onRow: (row: Record<string, string
   const token = async () => (await supabase.auth.getSession()).data.session?.access_token ?? '';
   async function load(set?: Record<string, string>) {
     try {
-      const j = await vaultPost<Ans & Partial<Conf>>({ action: 'ai.config', sb: await token(), ...(set ? { set } : {}) });
+      const j = await jobPost<Ans & Partial<Conf>>('reader', { action: 'ai.config', sb: await token(), ...(set ? { set } : {}) });
       if (j.ok !== true) { setMsg({ ok: false, text: why(j) }); return false; }
-      const c = { baseUrl: j.baseUrl ?? '', model: j.model ?? '', hasKey: j.hasKey === true, keyEnd: j.keyEnd ?? '' };
+      const c = { baseUrl: j.baseUrl ?? '', model: j.model ?? '', hasKey: j.hasKey === true, keyEnd: j.keyEnd ?? '', ...(j.keyWhere === 'secret' ? { keyWhere: 'secret' as const } : {}) };
       setConf(c); setF({ baseUrl: c.baseUrl, model: c.model, key: '' }); return true;
     } catch { setMsg({ ok: false, text: tt('The reports script did not answer.', 'Skrip laporan tidak menjawab.') }); return false; }
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, []);
-  async function save() { setBusy('save'); setMsg(null); if (await load({ baseUrl: f.baseUrl, model: f.model, key: f.key })) { setMsg({ ok: true, text: tt('Settings saved.', 'Tetapan disimpan.') }); setOpen(false); } setBusy(''); }
+  const inSecret = conf?.keyWhere === 'secret';
+  /* with the key in a function secret, only the address and model are sent; a key typed anyway is refused by the function */
+  async function save() { setBusy('save'); setMsg(null); if (await load({ baseUrl: f.baseUrl, model: f.model, ...(inSecret && !f.key ? {} : { key: f.key }) })) { setMsg({ ok: true, text: tt('Settings saved.', 'Tetapan disimpan.') }); setOpen(false); } setBusy(''); }
   async function read(file: File) {
     setBusy('read'); setMsg(null);
     try {
       const r = await readReport(file);
-      const j = await vaultPost<Ans & { row?: Record<string, string> }>({ action: 'ai.read', sb: await token(), name: r.name, text: r.text, images: r.images });
+      const j = await jobPost<Ans & { row?: Record<string, string> }>('reader', { action: 'ai.read', sb: await token(), name: r.name, text: r.text, images: r.images });
       if (j.ok !== true || !j.row) { setMsg({ ok: false, text: why(j) }); setBusy(''); return; }
       onRow(j.row, r.name);
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
@@ -73,8 +80,12 @@ export default function ReportAI({ onRow }: { onRow: (row: Record<string, string
           <p className="mt-1 text-xs text-ink-mute">{tt('The address your AI provider gives for its API, usually ending in /v1. It must accept the "chat completions" form.', 'Alamat API yang diberikan oleh pembekal AI anda, biasanya berakhir dengan /v1. Ia mesti menerima bentuk "chat completions".')}</p></div>
         <div><label className="label" htmlFor="ai-model">{tt('Model', 'Model')}</label><input id="ai-model" className="field font-mono !text-sm" maxLength={120} placeholder={tt('the model name from your provider', 'nama model daripada pembekal anda')} value={f.model} onChange={e => setF({ ...f, model: e.target.value })} />
           <p className="mt-1 text-xs text-ink-mute">{tt('For scanned reports choose a model that can read pictures.', 'Untuk laporan imbasan pilih model yang boleh membaca gambar.')}</p></div>
-        <div><label className="label" htmlFor="ai-key">{tt('API key', 'Kunci API')}</label><input id="ai-key" type="password" autoComplete="off" className="field font-mono !text-sm" maxLength={400} placeholder={conf?.hasKey ? tt(`saved, ends in ${conf.keyEnd}: leave empty to keep it`, `disimpan, berakhir dengan ${conf.keyEnd}: biarkan kosong untuk kekal`) : tt('paste the key', 'tampal kunci')} value={f.key} onChange={e => setF({ ...f, key: e.target.value })} />
-          <p className="mt-1 text-xs text-ink-mute">{tt('Kept in the reports script only. It is never shown again. Type a single - to remove it.', 'Disimpan dalam skrip laporan sahaja. Ia tidak dipaparkan lagi. Taip satu - untuk membuangnya.')}</p></div>
+        <div><label className="label" htmlFor="ai-key">{tt('API key', 'Kunci API')}</label>
+          {inSecret
+            ? <p className="field !text-sm text-ink-soft" id="ai-key" data-testid="ai-key-secret">{conf?.hasKey ? tt(`Set as the function secret AI_API_KEY, ends in ${conf.keyEnd}.`, `Ditetapkan sebagai rahsia fungsi AI_API_KEY, berakhir dengan ${conf.keyEnd}.`) : tt('Not set yet: add the function secret AI_API_KEY in the Supabase dashboard.', 'Belum ditetapkan: tambah rahsia fungsi AI_API_KEY dalam papan pemuka Supabase.')}</p>
+            : <input id="ai-key" type="password" autoComplete="off" className="field font-mono !text-sm" maxLength={400} placeholder={conf?.hasKey ? tt(`saved, ends in ${conf.keyEnd}: leave empty to keep it`, `disimpan, berakhir dengan ${conf.keyEnd}: biarkan kosong untuk kekal`) : tt('paste the key', 'tampal kunci')} value={f.key} onChange={e => setF({ ...f, key: e.target.value })} />}
+          <p className="mt-1 text-xs text-ink-mute">{inSecret ? tt('The key lives in the Supabase dashboard (Edge Functions, Secrets), never in the portal or the database.', 'Kunci disimpan dalam papan pemuka Supabase (Edge Functions, Secrets), bukan dalam portal atau pangkalan data.')
+            : tt('Kept in the reports script only. It is never shown again. Type a single - to remove it.', 'Disimpan dalam skrip laporan sahaja. Ia tidak dipaparkan lagi. Taip satu - untuk membuangnya.')}</p></div>
         <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="btn-ghost" onClick={() => setOpen(false)}>{tt('Close', 'Tutup')}</button><button className="btn" disabled={!!busy} data-testid="ai-save">{busy === 'save' ? tt('Saving…', 'Menyimpan…') : tt('Save settings', 'Simpan tetapan')}</button></div>
       </form>}
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
