@@ -1,5 +1,5 @@
 import { HashRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { FinishJoin, Forgot, Login, NewPassword, Signup } from './auth/AuthPages';
 import { LangProvider, useLang } from './lib/i18n';
@@ -38,6 +38,9 @@ import People from './work/People';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
+
+/* opened now and then, so it is its own file, fetched when first opened */
+const Inbox = lazy(() => import('./admin/Inbox'));
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function SegmentPage() {
@@ -109,6 +112,7 @@ function Routed() {
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
+          <Route path="inbox" element={<Gate adminOnly><Suspense fallback={<Spinner />}><Inbox /></Suspense></Gate>} />
           <Route path="activity" element={<Gate adminOnly><Activity /></Gate>} />
           <Route path="scripts" element={<Gate adminOnly><Scripts /></Gate>} />
           <Route path="subscribers" element={<Gate adminOnly><Subscribers /></Gate>} />
