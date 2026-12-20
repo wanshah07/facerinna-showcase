@@ -8,6 +8,7 @@ import { FN_OF, FUNCTIONS, FUNCTION_VERSION, JOBS, fnPost, getRoutes, pingFn, se
 import { message } from '../lib/supabase';
 import { daily, type Daily } from '../lib/products';
 import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
+import { digestState, sendDigestNow, setDigestOn, type DigestAnswer, type DigestState } from '../lib/digest';
 import { Badge, Note, Page } from '../components/ui';
 
 /* Whether each of the portal's two Apps Scripts answers, and whether it is the version this portal expects;
@@ -37,8 +38,10 @@ export default function Scripts() {
   const [fnRes, setFnRes] = useState<Partial<Record<Fn, FnPing | 'trying'>>>({}); const [mailTest, setMailTest] = useState<{ ok: boolean; text: string } | null>(null);
   const [err, setErr] = useState('');
   const [bk, setBk] = useState<BackupSummary | { why: string } | null>(null);
+  const [dg, setDg] = useState<DigestState | { why: string } | null>(null);
   const run = useCallback(async () => {
-    setBusy(true); setRes({}); setBk(null);
+    setBusy(true); setRes({}); setBk(null); setDg(null);
+    void digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }));
     void backupLog().then(rows => setBk(summarise(rows))).catch(e => setBk({ why: String(e?.message ?? e) }));
     const urls: Record<ScriptKey, string> = { vault: VAULT_API, booth: BOOTH_API };
     await Promise.all((Object.keys(urls) as ScriptKey[]).map(async k => { const p = await ping(urls[k], k); setRes(r => ({ ...r, [k]: p })); }));
@@ -118,6 +121,7 @@ export default function Scripts() {
           : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}
       </section>
       <Backups bk={bk} ms={ms} tt={tt} />
+      <DailyMail dg={dg} ms={ms} tt={tt} reload={() => digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }))} />
     </Page>
   );
 }
@@ -152,6 +156,59 @@ function Backups({ bk, ms, tt }: { bk: BackupSummary | { why: string } | null; m
           {bk.last && bk.last.ok !== true && bk.lastOk?.id !== bk.last.id && <><h3 className="mt-3 font-semibold">{tt('Last run', 'Larian terakhir')}</h3>{row(bk.last)}</>}
           {bk.started && <p className="mt-2 text-ink-mute">{tt('Last started', 'Mula terakhir')}: {when(bk.started.at)}</p>}
         </>}
+    </section>
+  );
+}
+
+/* The daily "waiting for you" mail to the admins: the switch (off until an admin turns it on), when one last went, how many
+   mails could not be sent lately, and a button to send one now. The mail holds counts only, never a name or a request. */
+function DailyMail({ dg, ms, tt, reload }: { dg: DigestState | { why: string } | null; ms: boolean; tt: (en: string, my: string) => string; reload: () => Promise<void> }) {
+  const [saving, setSaving] = useState(false); const [sending, setSending] = useState(false); const [shown, setShown] = useState<boolean | null>(null);
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const when = (iso: string) => new Date(iso).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' });
+  const known = dg && !('why' in dg) ? dg : null;
+  async function flip(on: boolean) {
+    setSaving(true); setSaid(null); setShown(on);
+    try { await setDigestOn(on); setSaid({ ok: true, text: on ? tt('The daily mail is on. It goes out once a day, only when something is waiting or something is wrong.', 'E-mel harian dihidupkan. Ia dihantar sekali sehari, hanya apabila ada yang menunggu atau ada yang tidak kena.') : tt('The daily mail is off.', 'E-mel harian dimatikan.') }); }
+    catch (e) { setSaid({ ok: false, text: message(e) }); }
+    await reload(); setSaving(false); setShown(null);
+  }
+  async function now() {
+    setSending(true); setSaid(null);
+    try {
+      const j: DigestAnswer = await sendDigestNow();
+      setSaid(j.sent === true ? { ok: true, text: tt(`A digest was sent: ${j.total ?? 0} waiting, to ${j.recipients ?? 0} address(es).`, `Ringkasan dihantar: ${j.total ?? 0} menunggu, kepada ${j.recipients ?? 0} alamat.`) }
+        : j.ok === true && j.reason === 'nothing' ? { ok: true, text: tt('Nothing is waiting and nothing is wrong, so no mail was sent.', 'Tiada apa yang menunggu dan tiada yang tidak kena, jadi tiada e-mel dihantar.') }
+        : { ok: false, text: j.reason === 'notset' ? tt('The function has no mail account yet: set GMAIL_USER and GMAIL_APP_PASSWORD as function secrets.', 'Fungsi belum mempunyai akaun e-mel: tetapkan GMAIL_USER dan GMAIL_APP_PASSWORD sebagai rahsia fungsi.')
+          : j.reason === 'noaccess' || j.reason === 'signedout' ? tt('Only an admin can send it.', 'Hanya admin boleh menghantarnya.')
+          : j.reason === 'counts' ? tt('The counts could not be read. Has migration 0047 been run?', 'Bilangan tidak dapat dibaca. Adakah migrasi 0047 telah dijalankan?')
+          : tt('The mail could not be sent.', 'E-mel tidak dapat dihantar.') });
+    } catch { setSaid({ ok: false, text: tt('The function did not answer. Is it deployed?', 'Fungsi tidak menjawab. Adakah ia telah dideploy?') }); }
+    setSending(false); void reload();
+  }
+  return (
+    <section className="card mt-4 p-4 text-sm" data-testid="digest" data-state={!dg ? 'checking' : known ? (known.on === null ? 'unset' : known.on ? 'on' : 'off') : 'unknown'}>
+      <h2 className="flex flex-wrap items-center gap-2 font-semibold">{tt('Daily mail', 'E-mel harian')}
+        {known && (known.on === true ? <Badge tone="green">{tt('on', 'hidup')}</Badge> : known.on === false ? <Badge tone="slate">{tt('off', 'mati')}</Badge> : <Badge tone="amber">{tt('not set up', 'belum disediakan')}</Badge>)}</h2>
+      <p className="text-ink-soft">{tt('Once a day, one plain mail to the admins says how many requests wait in Waiting for you (counts only: no names, no details). It also says when mails could not be sent three or more times in a day, or no backup completed in 36 hours. Nothing is sent when nothing waits and nothing is wrong. The daily call comes from tools/digest-trigger.gs.',
+        'Sekali sehari, satu e-mel ringkas kepada admin menyatakan berapa permintaan menunggu di Menunggu anda (bilangan sahaja: tiada nama, tiada butiran). Ia juga memberitahu apabila e-mel tidak dapat dihantar tiga kali atau lebih dalam sehari, atau tiada sandaran yang selesai dalam 36 jam. Tiada apa dihantar apabila tiada yang menunggu dan tiada yang tidak kena. Panggilan harian datang daripada tools/digest-trigger.gs.')}</p>
+      {!dg ? <p className="mt-2 text-ink-mute">{tt('Checking…', 'Menyemak…')}</p>
+        : !known ? <p className="mt-2 text-ink-soft">{tt('Not known: the settings could not be read.', 'Tidak diketahui: tetapan tidak dapat dibaca.')}</p>
+        : <>
+          {known.on === null ? <p className="mt-2 text-amber-800" data-testid="digest-unset">{tt('The setting is not there yet: run migration 0047, then check again.', 'Tetapan belum ada: jalankan migrasi 0047, kemudian semak semula.')}</p>
+            : <label className="mt-3 flex items-center gap-2 font-semibold"><input type="checkbox" checked={shown ?? known.on} disabled={saving} onChange={e => void flip(e.target.checked)} data-testid="digest-switch" />{tt('Send the daily mail', 'Hantar e-mel harian')}</label>}
+          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+            <dt className="text-ink-mute">{tt('Last digest sent', 'Ringkasan terakhir dihantar')}</dt>
+            <dd data-testid="digest-last">{known.last ? <>{when(known.last.at)} <span className="text-ink-mute">({known.last.kind === 'alert' ? tt('alert only', 'amaran sahaja') : tt(`${known.last.total} waiting`, `${known.last.total} menunggu`)}, {known.last.via === 'manual' ? tt('sent by an admin', 'dihantar oleh admin') : tt('daily', 'harian')})</span></> : tt('never', 'belum pernah')}</dd>
+            <dt className="text-ink-mute">{tt('Mails that failed in the last 24 hours', 'E-mel gagal dalam 24 jam lepas')}</dt>
+            <dd className={known.failures !== null && known.failures >= 3 ? 'font-semibold text-rose-700' : ''} data-testid="digest-failures">{known.failures ?? '-'}</dd>
+          </dl>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="button" className="btn-ghost !py-1.5" disabled={sending} onClick={() => void now()} data-testid="digest-now">{sending ? tt('Sending…', 'Menghantar…') : tt('Send a digest now', 'Hantar ringkasan sekarang')}</button>
+            <span className="text-ink-mute">{tt('Goes to the admin addresses at once, even while the switch is off.', 'Dihantar kepada alamat admin serta-merta, walaupun suis dimatikan.')}</span>
+          </div>
+        </>}
+      {said && <div className="mt-2" data-testid="digest-said"><Note tone={said.ok ? 'ok' : 'error'}>{said.text}</Note></div>}
     </section>
   );
 }

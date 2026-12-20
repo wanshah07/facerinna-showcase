@@ -1874,6 +1874,75 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sn.c.close(); backupRows = BK_OK;
 }
 
+console.log('\ndaily mail: the switch (off to begin with), the last digest sent, Send a digest now');
+{
+  /* stand-in routes for this block only, asked before the suite's own: the switch row, the digest log, the failure count and the digest action of fx-mail */
+  const dg = { on: false, row: true, last: null, fails: 0, saves: [], asked: [], answer: { ok: true, sent: true, kind: 'digest', total: 4, recipients: 2 } };
+  const dgRoute = async route => {
+    const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
+    const one = /vnd\.pgrst\.object/.test(req.headers()['accept'] || '');
+    const send = (body, status = 200, headers = {}) => route.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', ...headers }, body: JSON.stringify(body) });
+    if (m === 'OPTIONS') return send({});
+    if (p === '/rest/v1/fx_content' && u.searchParams.get('key') === 'eq.digest.on') {
+      if (m === 'PATCH') { const v = JSON.parse(req.postData() || '{}').value; dg.saves.push(v); if (!dg.row) return send([]); dg.on = v; return send([{ key: 'digest.on' }]); }
+      return send(dg.row ? (one ? { value: dg.on } : [{ value: dg.on }]) : (one ? null : []));
+    }
+    if (p === '/rest/v1/fx_digest_log') return send(dg.last ? [dg.last] : []);
+    if (p === '/rest/v1/fx_job_failures') return m === 'HEAD' ? route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'content-range', 'content-range': `*/${dg.fails}` } }) : send([]);
+    if (p === '/functions/v1/fx-mail') { let q = {}; try { q = JSON.parse(req.postData() || '{}'); } catch (e) {} if (q.action === 'digest') { dg.asked.push({ body: q, auth: req.headers()['authorization'] || '' }); return send(dg.answer); } }
+    return route.fallback();
+  };
+  const scripts = async () => { const o = await open('/portal/#/admin/scripts', { signedIn: true }); await o.c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', dgRoute);
+    await o.p.click('button:has-text("Check again")'); return o; };
+
+  /* the setting is there and off: nothing goes live until an admin turns it on */
+  let o = await scripts();
+  await until(() => o.p.locator('[data-testid="digest"][data-state="off"]').count().then(n => n === 1));
+  const t0 = await o.p.textContent('[data-testid="digest"]');
+  chk('the Daily mail card starts off, says so, and offers the switch unticked', await o.p.locator('[data-testid="digest"][data-state="off"]').count() === 1 && /\boff\b/.test(t0) && await o.p.locator('[data-testid="digest-switch"]').isChecked() === false, t0);
+  chk('...never sent yet, no failures, and the page words have no em dash', /never/.test(await o.p.textContent('[data-testid="digest-last"]')) && (await o.p.textContent('[data-testid="digest-failures"]')) === '0' && !/[\u2014\u2013]/.test(t0));
+  chk('nothing was asked of the function just by opening the page', dg.asked.length === 0 && dg.saves.length === 0);
+  await o.p.check('[data-testid="digest-switch"]');
+  await until(() => dg.saves.length === 1);
+  chk('ticking the switch saves true to digest.on, and the card turns on', dg.saves[0] === true && await until(() => o.p.locator('[data-testid="digest"][data-state="on"]').count().then(n => n === 1)) && /on\./.test(await o.p.textContent('[data-testid="digest-said"]') + '.'), dg.saves);
+  await o.p.uncheck('[data-testid="digest-switch"]');
+  chk('unticking saves false', await until(() => dg.saves.length === 2 && dg.saves[1] === false) && await until(() => o.p.locator('[data-testid="digest"][data-state="off"]').count().then(n => n === 1)));
+
+  /* Send a digest now: the admin's own sign-in goes to the function, and what came back is said */
+  await o.p.click('[data-testid="digest-now"]');
+  await until(() => o.p.locator('[data-testid="digest-said"]').filter({ hasText: 'A digest was sent' }).count().then(n => n === 1));
+  chk('Send a digest now asks fx-mail for the digest with the admin\'s own sign-in (and no key), and says how many were waiting and where it went', dg.asked.length === 1 && dg.asked[0].body.action === 'digest' && dg.asked[0].auth === 'Bearer ' + JWT && /4 waiting, to 2 address/.test(await o.p.textContent('[data-testid="digest-said"]')), dg.asked);
+  dg.answer = { ok: true, sent: false, reason: 'nothing', total: 0 };
+  await o.p.click('[data-testid="digest-now"]');
+  await until(() => o.p.locator('[data-testid="digest-said"]').filter({ hasText: 'no mail was sent' }).count().then(n => n === 1));
+  chk('when nothing waits and nothing is wrong, it says no mail was sent', /Nothing is waiting and nothing is wrong/.test(await o.p.textContent('[data-testid="digest-said"]')));
+  dg.answer = { ok: false, reason: 'notset' };
+  await o.p.click('[data-testid="digest-now"]');
+  await until(() => o.p.locator('[data-testid="digest-said"]').filter({ hasText: 'GMAIL_USER' }).count().then(n => n === 1));
+  chk('a mail account that is not set up is named, as the test mail does', /GMAIL_APP_PASSWORD/.test(await o.p.textContent('[data-testid="digest-said"]')));
+  chk('the card, the switch and the button: no page errors', o.errs.length === 0, o.errs[0]);
+  await o.c.close();
+
+  /* the last digest sent, and failures: three or more is shown as a problem */
+  Object.assign(dg, { on: true, last: { at: '2026-12-09T00:05:00Z', kind: 'digest', via: 'schedule', total: 7, recipients: 2, ok: true }, fails: 4, answer: { ok: true, sent: true, kind: 'alert', total: 0, recipients: 1 } });
+  o = await scripts();
+  await until(() => o.p.locator('[data-testid="digest"][data-state="on"]').count().then(n => n === 1));
+  const t1 = await o.p.textContent('[data-testid="digest"]');
+  chk('on: the switch is ticked and the last digest sent is shown with its date, how many waited and that it was the daily one', await o.p.locator('[data-testid="digest-switch"]').isChecked() && /9 Dec 2026/.test(await o.p.textContent('[data-testid="digest-last"]')) && /7 waiting, daily/.test(await o.p.textContent('[data-testid="digest-last"]')), t1);
+  chk('four failed mails in the day are shown, in red', (await o.p.textContent('[data-testid="digest-failures"]')) === '4' && /text-rose-700/.test(await o.p.getAttribute('[data-testid="digest-failures"]', 'class')));
+  await o.p.click('[data-testid="digest-now"]');
+  await until(() => o.p.locator('[data-testid="digest-said"]').filter({ hasText: 'A digest was sent' }).count().then(n => n === 1));
+  chk('an alert sent by hand is reported the same way', /0 waiting, to 1 address/.test(await o.p.textContent('[data-testid="digest-said"]')));
+  await o.c.close();
+
+  /* before migration 0047 the setting is not there: the card says so and offers no switch */
+  Object.assign(dg, { row: false, last: null, fails: 0 });
+  o = await scripts();
+  await until(() => o.p.locator('[data-testid="digest"][data-state="unset"]').count().then(n => n === 1));
+  chk('without the setting the card says to run migration 0047 and has no switch, and the page has no errors', /migration 0047/.test(await o.p.textContent('[data-testid="digest-unset"]')) && await o.p.locator('[data-testid="digest-switch"]').count() === 0 && o.errs.length === 0, o.errs[0]);
+  await o.c.close();
+}
+
 console.log('\nEvents and Training by spreadsheet: a template to fill, an upload that shows what it would do first');
 {
   /* every record and row below is made up for the test */
