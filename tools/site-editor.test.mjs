@@ -93,7 +93,7 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-19';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20b', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20c', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
@@ -1786,7 +1786,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-20b'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-20c'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));

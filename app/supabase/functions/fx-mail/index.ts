@@ -8,6 +8,13 @@
    Body: {action:'doctor.invite', email}        an admin: the invitation to the doctor workspace, to an address an
                                                 admin has invited (the invite row is read here; the address in the
                                                 body only names which row). Stamps fx_doctor_invites.mailed_at.
+   Body: {action:'digest'}                      the daily "waiting for you" mail to the admins (counts only, plus an alert
+                                                when 3 or more mails failed in 24 hours or no backup completed in 36 hours).
+                                                Two ways in, neither a normal sign-in call: the header x-digest-key (the
+                                                secret FX_DIGEST_KEY, sent by tools/digest-trigger.gs once a day) runs it
+                                                as the schedule, which does nothing while the admin's switch is off or when
+                                                a mail went in the last 20 hours; an admin's own sign-in runs it at once
+                                                ("Send a digest now"). Nothing is sent when nothing waits and nothing is wrong.
    Body: {action:'ping'}                        {ok:true, fn, version}
 
    Who may: the database decides, exactly as it did for the script. Each job asks the portal's own functions AS
@@ -17,6 +24,9 @@
 import { serveJson, json, refuse, oneLine } from '../_shared/http.ts';
 import { tokenOf, whoIs, rpc, isAdmin, asCaller, asService } from '../_shared/auth.ts';
 import { sendMail, closeMail, cleanEmail, mailReady, NOTIFY_TO } from '../_shared/mail.ts';
+import { noAddress } from '../_shared/failures.ts';
+import { sameKey, callerAddress, paused, wrongTry } from '../_shared/key.ts';
+import { runDigest } from '../_shared/digest.ts';
 import { VERSION } from '../_shared/version.ts';
 
 const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
@@ -29,6 +39,7 @@ const STOP_GAP_MS = 6 * 3600000;
    many, and the record in the portal is the same either way */
 const stopTold = new Map<string, number>();
 const UUID = /^[0-9a-f-]{36}$/;
+const DIGEST_KEY = Deno.env.get('FX_DIGEST_KEY') ?? '';
 
 type Enrol = { ticket?: string; study_title?: string; stop_intent_at?: string | null; status?: string };
 type Due = { enrolment_id?: string; email?: string; study_title?: string; visit?: number };
@@ -46,7 +57,7 @@ async function studyStop(token: string): Promise<Record<string, unknown>> {
     if (Date.now() - last < STOP_GAP_MS) continue;
     const title = oneLine(x.study_title || 'a case study', 120).replace(/[<>&"]/g, '');
     try {
-      await sendMail({ to, fromName: 'FACERINNA Portal', subject: `A case study participant may stop: ${ticket}`,
+      await sendMail({ to, fromName: 'FACERINNA Portal', subject: `A case study participant may stop: ${ticket}`, job: 'fx-mail', kind: 'study.stop',
         text: `The participant holding ticket ${ticket} in ${title} has said in the portal that they are thinking of stopping.\n\n` +
           'They have not withdrawn. Open the portal, Admin, Case studies, and their record to see what they wrote and get in touch.\n\n' +
           'This mail carries no personal details on purpose.' });
@@ -69,7 +80,7 @@ async function studyRemind(token: string): Promise<Record<string, unknown>> {
     const marked = await rpc<boolean>(token, 'fx_mark_reminded', { p_enrolment: x.enrolment_id, p_visit: visit });
     if (marked === undefined) { left++; continue; }
     try {
-      await sendMail({ to, fromName: 'FACERINNA Portal', subject: `Your Day ${visit} visit: please fill in your forms`,
+      await sendMail({ to, fromName: 'FACERINNA Portal', subject: `Your Day ${visit} visit: please fill in your forms`, job: 'fx-mail', kind: 'study.remind',
         text: `Hello,\n\nDay ${visit} of ${title} has come. Please log in to the FACERINNA portal and fill in your forms for this visit, and add your photograph if one is asked for.\n\n` +
           `Open My tickets: ${PORTAL_MY}\n\n` +
           `Helo. Hari ${visit} bagi ${title} telah tiba. Sila log masuk ke portal FACERINNA dan isi borang anda untuk lawatan ini.\n\n` +
@@ -92,7 +103,7 @@ async function newsSend(token: string, news: string): Promise<Record<string, unk
     const ms = x.lang === 'ms';
     const link = `${UNSUB_URL}?k=${key}`;
     try {
-      await sendMail({ to, fromName: 'FACERINNA Malaysia', subject: oneLine(x.subject, 150),
+      await sendMail({ to, fromName: 'FACERINNA Malaysia', subject: oneLine(x.subject, 150), job: 'fx-mail', kind: 'news.send',
         text: String(x.body ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim() + '\n\n' +
           (ms ? 'Anda menerima e-mel ini kerana anda melanggan berita FACERINNA di my.facerinna.com. Berhenti melanggan: '
               : 'You receive this because you subscribed to FACERINNA news at my.facerinna.com. Unsubscribe: ') + link });
@@ -118,9 +129,6 @@ function inviteText(clinic: string): { subject: string; text: string } {
   };
 }
 
-/* What an error from the mail server may say, with any address in it taken out: no address is ever logged. */
-const noAddress = (s: string) => oneLine(s, 160).replace(/[^\s@<>"']+@[^\s@<>"']+/g, '[address]');
-
 async function doctorInvite(token: string, emailIn: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!(await isAdmin(token))) return { status: 403, body: { ok: false, reason: 'noaccess' } };
   const email = cleanEmail(emailIn);
@@ -136,7 +144,7 @@ async function doctorInvite(token: string, emailIn: unknown): Promise<{ status: 
   const clinic = oneLine(Array.isArray(cl) && cl[0]?.name ? cl[0].name : 'your clinic', 160).replace(/[<>]/g, '');
   const m = inviteText(clinic);
   try {
-    await sendMail({ to: email, fromName: 'FACERINNA Malaysia', subject: m.subject, text: m.text });
+    await sendMail({ to: email, fromName: 'FACERINNA Malaysia', subject: m.subject, text: m.text, job: 'fx-mail', kind: 'doctor.invite' });
   } catch (err) {
     console.error(`fx-mail doctor.invite: ${err instanceof Error ? noAddress(err.message) : 'send failed'}`);
     return { status: 502, body: { ok: false, reason: 'sendfail' } };
@@ -153,8 +161,37 @@ async function doctorInvite(token: string, emailIn: unknown): Promise<{ status: 
   return { status: 200, body: { ok: true, sent: 1, mailed_at: at } };
 }
 
+/* The daily mail. Either the timer (header x-digest-key, compared in constant time with FX_DIGEST_KEY; wrong tries are
+   counted per address and the address is paused for a while) or an admin's own sign-in. */
+async function digestCall(req: Request, body: Record<string, unknown>): Promise<Response> {
+  try {
+    const given = req.headers.get('x-digest-key') ?? '';
+    let via: 'schedule' | 'manual';
+    if (given) {
+      const ip = callerAddress(req);
+      if (paused(ip)) return refuse(req, 'slow', 429);
+      if (!(await sameKey(given, DIGEST_KEY))) {
+        const blocked = wrongTry(ip);
+        console.warn(`fx-mail digest: wrong key${blocked ? ', address paused' : ''}`);
+        await new Promise(r => setTimeout(r, 500));
+        return refuse(req, 'wrongkey', blocked ? 429 : 401);
+      }
+      via = 'schedule';
+    } else {
+      const token = tokenOf(req, body);
+      if (!token) return refuse(req, 'signedout', 401, { error: 'signed out' });
+      if (!(await isAdmin(token))) return refuse(req, 'noaccess', 403);
+      via = 'manual';
+    }
+    if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
+    const r = await runDigest(via);
+    return json(req, r, r.ok ? 200 : 502);
+  } finally { await closeMail(); }
+}
+
 serveJson('fx-mail', VERSION, async (req, body) => {
   const action = String(body.action ?? '');
+  if (action === 'digest') return digestCall(req, body);
   const token = tokenOf(req, body);
   if (!token) return refuse(req, 'signedout', 401, { error: 'signed out' });
   if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
@@ -168,7 +205,7 @@ serveJson('fx-mail', VERSION, async (req, body) => {
         const me = await whoIs(token);
         if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
         try {
-          await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: 'FACERINNA portal mail test',
+          await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: 'FACERINNA portal mail test', job: 'fx-mail', kind: 'test',
             text: 'This is a test mail from the FACERINNA portal. If you are reading it, the portal can send mail from its own account.\n\n' +
               'Ini ialah e-mel ujian daripada portal FACERINNA. Jika anda membacanya, portal boleh menghantar e-mel daripada akaunnya sendiri.' });
         } catch (err) {
