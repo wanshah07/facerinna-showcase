@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, type Key, z, zDay } from '../lib/i18n';
-import { getContent } from '../lib/content';
+import { getContent, type PhotoUse } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 
 interface Upload { id: string; enrolment_id: string; kind: 'before' | 'progress' | 'after' | 'result'; path: string | null; drive_id: string | null; caption: string; note: string; created_at: string; visit?: number | null }
@@ -113,9 +113,10 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
 }
 
 /** The photographs and results on one ticket. The subject adds their own, and may remove them at any time (also after withdrawing); staff only look.
-    `mediaConsent` is the participant's own answer about social media use: without it every photograph here is for the
-    study record only, and the page says so to whoever is looking (`staff` words it for the study team). */
-export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits, mediaConsent, staff = false }: { enrolmentId: string; canAdd: boolean; canRemove?: boolean; visits?: number[]; mediaConsent?: boolean; staff?: boolean }) {
+    `use` is what the participant's own answers allow for these photographs (photoUse() in lib/content): with no yes
+    every photograph here is for the study record only, and the page says so to whoever is looking (`staff` words it
+    for the study team, and names which permission, under which wording, allows what). */
+export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits, use, staff = false }: { enrolmentId: string; canAdd: boolean; canRemove?: boolean; visits?: number[]; use?: PhotoUse; staff?: boolean }) {
   const { t, lang } = useLang();
   const [rows, setRows] = useState<Upload[] | null>(null); const [urls, setUrls] = useState<Record<string, string>>({});
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
@@ -213,14 +214,18 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
   return (
     <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-uploads={enrolmentId}>
       {err && <Note tone="error">{err}</Note>}
-      {mediaConsent !== undefined && (staff
-        ? <div data-testid="photo-use" data-media={mediaConsent}><Note tone={mediaConsent ? 'ok' : 'warn'}>{mediaConsent
-            ? (ms ? 'Peserta ini telah memberi kebenaran untuk gambar digunakan dalam media sosial dan pemasaran. Semak semula sebelum setiap penggunaan: kebenaran boleh ditarik balik pada bila-bila masa.' : z('This participant has given permission for their photos to be used for social media and marketing. Check again before each use: the permission can be withdrawn at any time.'))
-            : (ms ? 'Untuk rekod kajian sahaja. Peserta ini tidak memberi kebenaran media sosial: gambar ini tidak boleh digunakan di luar kajian.' : z('Study record only. This participant has not given the social media permission: these photos must not be used outside the study.'))}</Note></div>
-        : <div className="rounded-xl border border-line bg-white p-3 text-sm" data-testid="photo-use" data-media={mediaConsent}>
-            <p>{mediaConsent
-              ? (ms ? 'Anda telah memberi kebenaran untuk gambar ini digunakan dalam media sosial dan pemasaran FACERINNA. Anda boleh menarik baliknya pada bila-bila masa.' : z('You have given permission for these photos to be used in FACERINNA social media and marketing. You can withdraw it at any time.'))
-              : (ms ? 'Gambar ini untuk rekod kajian sahaja. Hanya anda dan pasukan kajian kes FACERINNA boleh melihatnya. Ia tidak digunakan dalam media sosial melainkan anda sendiri memberi kebenaran itu.' : z('These photos are for the study record only. Only you and the FACERINNA case study team can see them. They are not used on social media unless you give that permission yourself.'))}</p>
+      {use !== undefined && (staff
+        ? <div data-testid="photo-use" data-media={use.any} data-unnamed={use.unnamed} data-earlier-media={use.earlierMedia}><Note tone={use.any ? 'ok' : 'warn'}>{use.any
+            ? <>{use.unnamed && <span className="block">{use.unnamedEarlier
+                  ? (ms ? 'Peserta ini bersetuju pada borang penyertaan (teks terdahulu) supaya gambar dan keputusan ditunjukkan tanpa nama, untuk pendidikan dan pemasaran.' : z('This participant agreed on the join form (earlier wording) to their photos and results being shown without their name, for education and marketing.'))
+                  : (ms ? 'Peserta ini telah memberi kebenaran supaya gambar dan keputusan kajian ditunjukkan tanpa nama.' : z('This participant has given permission for their study photos and results to be shown without their name.'))}</span>}
+                {use.earlierMedia && <span className="block">{ms ? 'Peserta ini bersetuju di bawah teks media sosial terdahulu, yang meliputi penggunaan gambar ini dalam media sosial dan pemasaran.' : z('This participant agreed under the earlier social media wording, which covers the use of these photos for social media and marketing.')}</span>}
+                <span className="block">{ms ? 'Baca teks yang dipersetujui dan semak semula sebelum setiap penggunaan: kebenaran boleh ditarik balik pada bila-bila masa.' : z('Read the wording that was agreed and check again before each use: the permission can be withdrawn at any time.')}</span></>
+            : (ms ? 'Untuk rekod kajian sahaja. Peserta ini tidak memberi kebenaran untuk gambar ditunjukkan: gambar ini tidak boleh digunakan di luar kajian.' : z('Study record only. This participant has not given permission for their photos to be shown: these photos must not be used outside the study.'))}</Note></div>
+        : <div className="rounded-xl border border-line bg-white p-3 text-sm" data-testid="photo-use" data-media={use.any}>
+            <p>{use.any
+              ? (ms ? 'Anda telah memberi kebenaran untuk gambar ini ditunjukkan di luar kajian. Lihat kebenaran pilihan anda untuk apa yang anda persetujui. Anda boleh menarik baliknya pada bila-bila masa.' : z('You have given permission for these photos to be shown outside the study. See your optional permissions for what you agreed to. You can withdraw it at any time.'))
+              : (ms ? 'Gambar ini untuk rekod kajian sahaja. Ia hanya dilihat oleh anda, pasukan kajian kes FACERINNA dan, jika tiket anda dikaitkan dengan sebuah klinik, doktor klinik itu yang telah diluluskan. Ia tidak ditunjukkan di luar kajian melainkan anda sendiri memberi kebenaran itu.' : z('These photos are for the study record only. They are seen only by you, the FACERINNA case study team and, if your ticket is linked to a clinic, that clinic\'s approved doctors. They are not shown outside the study unless you give that permission yourself.'))}</p>
             <button type="button" className="mt-1 min-h-[2.75rem] font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={toPermissions}>{ms ? 'Lihat kebenaran pilihan anda' : z('See your optional permissions')}</button>
           </div>)}
       {canAdd && (

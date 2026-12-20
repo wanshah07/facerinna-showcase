@@ -1,6 +1,7 @@
 import { supabase } from '../lib/supabase';
 import { INSTRUMENTS, visitName, visitDate } from '../lib/instruments';
 import type { Enrolment, Study } from '../lib/types';
+import { photoUse } from '../lib/content';
 
 /* One participant's record on paper, for the study file or the sponsor: the visits with every form's total, the
    list of photographs and results, and the participant's own feedback. Without their name and contact unless the
@@ -34,11 +35,12 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   if (withName) { pair('Name', e.full_name); pair('E-mail', e.email ?? ''); pair('Phone', e.phone ?? ''); }
   pair('Status', e.status); pair('Joined', day(e.consented_at)); pair('Day 0', day(e.started_on ?? e.consented_at.slice(0, 10)));
   pair('Born', String(e.birth_year ?? '')); pair('Gender', e.gender ?? ''); pair('Skin type', e.skin_type ?? ''); pair('Concerns', (e.concerns ?? []).join(', '));
-  pair('Show without name', e.consent_publish ? 'agreed' : 'not agreed');
-  /* the two optional permissions, each on its own line: the answer, the wording's version, and when */
+  /* the optional permissions, each on its own line: the answer, the wording's version, and when */
+  const use = photoUse(e);
   const said = (on: boolean | undefined, at: string | null | undefined, ver: string | null | undefined, extra = '') => !at ? 'not asked' : `${on ? 'YES' : 'no'}${on && extra ? ` (${extra})` : ''} · ${day(at)} · wording ${ver || '-'}`;
   pair('Testimonial use', said(e.consent_testimonial, e.consent_testimonial_at, e.consent_testimonial_version, e.consent_testimonial_named ? 'with their name' : 'without their name'));
-  pair('Photos and video for social media', said(e.consent_media, e.consent_media_at, e.consent_media_version));
+  pair('Photos and results without name', e.consent_publish_at ? said(e.consent_publish, e.consent_publish_at, e.consent_publish_version, use.unnamedEarlier ? 'earlier wording of the join form: for education and marketing' : '') : e.consent_publish ? 'YES (at joining, earlier wording of the join form: for education and marketing)' : 'no yes on record');
+  pair('Content shooting', said(e.consent_media, e.consent_media_at, e.consent_media_version, use.earlierMedia ? 'earlier wording: also covers the study photos, for social media and marketing' : ''));
   pair('Product tested (chosen by the participant)', (e.products ?? []).join(', ') + ((e.products ?? []).length && e.products_locked ? ' (confirmed by the team)' : ''));
   if (e.withdrawn_at) pair('Withdrew', day(e.withdrawn_at));
   if (study?.products) pair('Product named by the study', study.products);
@@ -57,7 +59,7 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   if (!files.length) el('p', 'None added.').className = 'm';
   else { const ul = el('ul'); files.forEach(x => el('li', `${day(x.created_at)} · ${x.kind}${x.caption ? ` · ${x.caption}` : ''}${x.note ? ` · ${x.note}` : ''}`, ul)); }
   el('p', 'The photographs themselves are kept in the portal; this lists them.').className = 'm';
-  el('p', e.consent_media ? 'Use of photographs: the participant has agreed to social media and marketing use. Check the portal again before each use; the permission can be withdrawn.' : 'Use of photographs: STUDY RECORD ONLY. The participant has not agreed to social media or marketing use.').className = 'm';
+  el('p', use.any ? `Use of photographs: the participant has agreed${use.unnamed ? (use.unnamedEarlier ? ' to their photographs and results being shown without their name, for education and marketing (earlier wording of the join form)' : ' to their study photographs and results being shown without their name') : ''}${use.unnamed && use.earlierMedia ? ', and' : ''}${use.earlierMedia ? ' to social media and marketing use under the earlier social media wording' : ''}. Read the wording that was agreed and check the portal again before each use; the permission can be withdrawn.` : 'Use of photographs: STUDY RECORD ONLY. The participant has not agreed to their photographs being shown.').className = 'm';
 
   el('h2', 'Feedback from the participant');
   el('p', e.consent_testimonial ? `Use as a testimonial: the participant has agreed, ${e.consent_testimonial_named ? 'with' : 'without'} their name. Check the portal again before each use; the permission can be withdrawn.` : 'Use as a testimonial: NOT AGREED. These words are for the study record only.').className = 'm';
