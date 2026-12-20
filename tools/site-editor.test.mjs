@@ -79,7 +79,7 @@ let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; co
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
 /* brand activation records, for the segment pages: null until a test fills them */
-let segItems = null, peopleTabs = false; const people = [];
+let segItems = null; const people = [];
 /* the AI reader's settings as the reports script keeps them, and what was sent to be read */
 let aiConf = null, aiSays = null; const aiReads = [];
 function aiConfig(q) { if (q.set) { if (q.set.baseUrl != null) aiConf.baseUrl = q.set.baseUrl; if (q.set.model != null) aiConf.model = q.set.model; if (q.set.key) aiConf.key = q.set.key; }
@@ -115,38 +115,14 @@ let marks = [], stopAt = null;
 let consentOn = false, studyNames = 'Test cream', myExtra = {}, staffExtra = {}, ups = [];
 const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
-/* a stand-in for tools/activation-sheet.gs: two tabs, one with a two-row heading, a merged cell, a dropdown and a tick box */
+/* The address the workbook script used to have. The script is gone and nothing in the portal may call it: any
+   request here is counted, and the checks below want none. */
 const SHEET = 'https://script.google.com/macros/s/AKfycbTESTTESTTESTTESTTESTTEST/exec';
 const sheetCalls = [];
-let sheetDelay = 0, bookId = '', STAMP = 's1';
-const GRID = { ok: true, tab: 'Clinic Activation', rows: 4, cols: 4, frozenRows: 2, frozenCols: 1, cut: false,
-  values: [['', 'POSTING', '', ''], ['NO.', 'CLINIC', 'STATUS', 'PITCHED'], ['1', 'Test Clinic A', 'Yes', 'TRUE'], ['2', 'Test Clinic B', 'TBC', 'FALSE']],
-  kinds: [['', '', '', ''], ['', '', '', ''], ['', '', 0, 'c'], ['', '', 0, 'c']], lists: [['Yes', 'No', 'TBC']],
-  bg: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? '#4285f4' : '#ffffff')), fg: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? '#ffffff' : '#000000')),
-  bold: Array.from({ length: 4 }, (_, r) => Array(4).fill(r < 2 ? 1 : 0)), align: Array.from({ length: 4 }, () => Array(4).fill('general-left')),
-  merges: [[0, 1, 1, 3]], widths: [60, 220, 120, 100] };
-/* the listing tabs People reads: one heading row, then people (a consent statement in the wrong column must not show) */
-const PGRID = tab => ({ ok: true, tab, rows: 3, cols: 6, frozenRows: 1, frozenCols: 0, cut: false,
-  values: [['No.', 'Name', 'Tel.', 'Hospital / Clinic Name', 'Address', 'State'],
-    ['1', tab === 'Pharmacy list' ? 'Book Pharmacist' : 'Dr Book One', '60123456789', 'Book Hospital', '1, Jalan Test,\n47100 Puchong', 'Selangor'],
-    ['2', 'Dr Book Two', 'I have read the Personal Data Protection Notice', 'I have read the Personal Data Protection Notice', '', '']],
-  kinds: [], lists: [], bg: [], fg: [], bold: [], align: [], merges: [], widths: [] });
-const PTABS = ['Consultant Dermatologist Listing', 'Pharmacy list', 'Note'];
+let bookId = '';
 async function sheet(route) {
-  const b = JSON.parse(route.request().postData() || '{}'); sheetCalls.push(b);
-  const send = o => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(o) });
-  if (b.token !== JWT) return send({ ok: false, error: 'signed out' });
-  if (sheetDelay) await sleep(sheetDelay);
-  const TABS = [{ name: 'Clinic Activation', rows: 4, cols: 4 }, { name: 'Note', rows: 0, cols: 0 }, ...(peopleTabs ? [{ name: 'Consultant Dermatologist Listing', rows: 4, cols: 4 }, { name: 'Pharmacy list', rows: 4, cols: 4 }] : [])];
-  if (b.action === 'open') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS, grid: b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false, stamp: STAMP } : (b.have === STAMP && !b.force ? { ok: true, same: true, tab: GRID.tab, stamp: STAMP } : { ...GRID, stamp: STAMP }) });
-  if (b.action === 'read' && b.have === STAMP && !b.force) return send({ ok: true, same: true, tab: b.tab, stamp: STAMP });
-  if (b.action === 'tabs') return send({ ok: true, title: 'Test book', url: 'https://docs.google.com/spreadsheets/d/x/edit', tabs: TABS });
-  if (b.action === 'read' && peopleTabs && PTABS.includes(b.tab)) return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : PGRID(b.tab));
-  if (b.action === 'read') return send(b.tab === 'Note' ? { ok: true, tab: 'Note', rows: 0, cols: 0, values: [], frozenRows: 0, frozenCols: 0, cut: false } : GRID);
-  if (b.action === 'write' && peopleTabs && PTABS.includes(b.tab)) return send({ ok: true, now: String(b.value) });
-  if (b.action === 'write') { GRID.values[b.row - 1][b.col - 1] = b.value === true ? 'TRUE' : b.value === false ? 'FALSE' : String(b.value); return send({ ok: true, now: GRID.values[b.row - 1][b.col - 1] }); }
-  if (b.action === 'append') return send({ ok: true, row: 5 });
-  return send({ ok: false, error: 'unknown action' });
+  let b = {}; try { b = JSON.parse(route.request().postData() || '{}'); } catch (e) {} sheetCalls.push(b);
+  return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ ok: false, error: 'gone' }) });
 }
 async function db(route) {
   const req = route.request(), u = new URL(req.url()), p = u.pathname, m = req.method();
@@ -256,7 +232,6 @@ async function db(route) {
     skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
     consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01', ...staffExtra }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
-  if (p === '/rest/v1/fx_content' && m === 'PATCH' && u.searchParams.get('key') === 'eq.people.tabs') { writes.push(['people-tabs', JSON.parse(req.postData() || '{}').value]); return send([]); }
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items' && evItems) {
@@ -1734,13 +1709,14 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await g.c.close(); myFactors = [];
 
   const want = JSON.parse(fs.readFileSync(ROOT + 'app/src/lib/scripts.ts', 'utf8').match(/SCRIPT_VERSIONS = (\{[^}]+\})/)[1].replace(/(\w+):/g, '"$1":').replace(/'/g, '"'));
-  const have = Object.fromEntries([['vault', 'vault-access'], ['booth', 'booth-admin'], ['sheet', 'activation-sheet']].map(([k, f]) => [k, fs.readFileSync(ROOT + 'tools/' + f + '.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/)[1]]));
+  const have = Object.fromEntries([['vault', 'vault-access'], ['booth', 'booth-admin']].map(([k, f]) => [k, fs.readFileSync(ROOT + 'tools/' + f + '.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/)[1]]));
   chk('the versions the portal expects are the versions in the script files', JSON.stringify(want) === JSON.stringify(have), { want, have });
   pingVersion = '2026-01-01';
   const sc = await open('/portal/#/admin/scripts', { signedIn: true });
   await until(() => sc.p.locator('[data-script="vault"][data-state="old"]').count().then(n => n === 1));
   chk('the Scripts page says a script left on an older version, and which file to paste', await sc.p.locator('[data-script="vault"][data-state="old"]').count() === 1 && /tools\/vault-access\.gs/.test(await sc.p.textContent('[data-script="vault"]')));
-  chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
+  chk('...and one that does not answer', await until(() => sc.p.locator('[data-script="booth"][data-state="down"]').count().then(n => n === 1), 25000));
+  chk('the Scripts page lists the two scripts the portal uses, and no workbook script', await sc.p.locator('[data-script]').count() === 2 && await sc.p.locator('[data-script="sheet"]').count() === 0 && !fs.existsSync(ROOT + 'tools/activation-sheet.gs'));
   chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
   await sc.c.close(); pingVersion = '2026-12-19';
 }
