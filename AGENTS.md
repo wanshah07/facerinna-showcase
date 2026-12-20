@@ -152,6 +152,13 @@ node tools/booth-board.test.mjs      # and the rest of tools/*.test.mjs
 python tools/qr-test.py              # needs libzbar0 + tools/requirements.txt
 ```
 
+On every pull request and every push to `main`, `.github/workflows/verify.yml` builds the site and runs, in
+Chromium: `tools/site-editor.test.mjs` (the portal, against a stand-in database), `tools/layout-sweep.test.mjs`,
+and the lighter page suites (mobile-render, overflow-layout, booth-config, contact, sw-fresh, reports-moved,
+vault-access). Any failed check fails the pull request, and each job keeps its log as an artifact. The same
+commands run here: `cd app && npm run build`, then `TEST_PORT=8341 node tools/site-editor.test.mjs`. The other
+suites in `tools/` are still run by hand.
+
 Browser tests resolve files relative to the checkout, so they run from any cwd.
 On this machine the shared Chromium lives at `/opt/data/lib/playwright-browsers`
 (Python) and `/opt/data/lib/playwright-lemo` (Node, for the Lemo renderer);
