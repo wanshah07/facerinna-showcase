@@ -34,8 +34,8 @@ export default function Join() {
   const [f, setF] = useState({ full_name: profile?.full_name ?? '', phone: profile?.phone ?? '', birth_year: '', gender: '', state: '', skin_type: '',
     concerns: [] as string[], concern_note: '', pregnant_or_nursing: '',
     how_long: [] as string[], areas: [] as string[], treat: [] as string[], treat_other: '', allergy: [] as string[], allergy_other: '', products: [] as string[],
-    consent_testimonial: false, consent_testimonial_named: false, consent_media: false,
-    consent_pdpa: false, consent_sensitive: false, consent_photos: false, consent_publish: false, signature: '' });
+    consent_testimonial: false, consent_testimonial_named: false, consent_show_unnamed: false, consent_media: false,
+    consent_pdpa: false, consent_sensitive: false, consent_photos: false, signature: '' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [ticket, setTicket] = useState('');
   const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
   const [care, setCare] = useState<Care>({ clinic: '', doctor: '' });   // the clinic and doctor, if the patient names one
@@ -51,7 +51,7 @@ export default function Join() {
   const age = f.birth_year.length === 4 ? year - Number(f.birth_year) : null;
   const sigOk = f.signature.trim().length > 0 && same(f.signature, f.full_name);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
-  const tick = (k: 'consent_pdpa' | 'consent_sensitive' | 'consent_photos' | 'consent_publish') => (e: { target: { checked: boolean } }) => setF(v => ({ ...v, [k]: e.target.checked }));
+  const tick = (k: 'consent_pdpa' | 'consent_sensitive' | 'consent_photos') => (e: { target: { checked: boolean } }) => setF(v => ({ ...v, [k]: e.target.checked }));
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr('');
@@ -95,7 +95,7 @@ export default function Join() {
   if (!study || study.status !== 'open' || !pdpa?.ready) return <Page title={t('caseStudies')}><Note tone="warn">{t('noStudies')}</Note></Page>;
 
   const Req = () => <span className="ml-1 text-xs font-bold uppercase text-rose-700">{t('required')}</span>;
-  const consent = (k: 'consent_pdpa' | 'consent_sensitive' | 'consent_photos' | 'consent_publish', label: Key, required: boolean) => (
+  const consent = (k: 'consent_pdpa' | 'consent_sensitive' | 'consent_photos', label: Key, required: boolean) => (
     <label className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 ${f[k] ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
       <input type="checkbox" checked={f[k]} onChange={tick(k)} required={required} className="mt-0.5 h-5 w-5 shrink-0 accent-[#276AA5]" />
       <span className="text-[15px]">{t(label)}{required && <Req />}</span>
@@ -153,9 +153,8 @@ export default function Join() {
           {consent('consent_pdpa', 'cPdpa', true)}
           {consent('consent_sensitive', 'cSensitive', true)}
           {consent('consent_photos', 'cPhotos', true)}
-          {consent('consent_publish', 'cPublish', false)}
-          <ExtraConsentFields value={{ testimonial: f.consent_testimonial, named: f.consent_testimonial_named, media: f.consent_media }}
-            onChange={v => setF(x => ({ ...x, consent_testimonial: v.testimonial, consent_testimonial_named: v.named, consent_media: v.media }))} />
+          <ExtraConsentFields value={{ testimonial: f.consent_testimonial, named: f.consent_testimonial_named, publish: f.consent_show_unnamed, media: f.consent_media }}
+            onChange={v => setF(x => ({ ...x, consent_testimonial: v.testimonial, consent_testimonial_named: v.named, consent_show_unnamed: v.publish, consent_media: v.media }))} />
           <div>
             <label className="label" htmlFor="j-sign">{t('sign')}</label>
             <input id="j-sign" className="field font-display text-lg italic" placeholder={lang === 'ms' ? 'Taip nama penuh anda sebagai tandatangan' : z('Type your full name as your signature')} required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
