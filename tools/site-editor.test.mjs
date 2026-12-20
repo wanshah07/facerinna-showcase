@@ -2699,6 +2699,8 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   chk('...the admin\'s own words stay as typed where no Bahasa Malaysia version was written', (await mainText(m.p, '[data-site="clinic.title"]')) === 'Words the admin typed' && (await mainText(m.p, '[data-site="clinic.intro"]')).length > 10 && !CJK.test(await mainText(m.p, '[data-site="clinic.intro"]')));
   await m.p.fill('#subEmail', 'reader@test.invalid'); await m.p.check('#subAgree'); writes.length = 0; await m.p.click('#subGo');
   await until(() => writes.some(w => w[0] === 'subscribe'));
+  /* the thank-you line replaces the busy label a moment after the answer comes back: wait for it, do not read at once */
+  await until(async () => /Terima kasih/.test(await mainText(m.p, '#subSay')));
   chk('a subscriber is kept with the language they were reading', (writes.find(w => w[0] === 'subscribe') || [])[1]?.p_lang === 'ms' && /Terima kasih/.test(await mainText(m.p, '#subSay')), await mainText(m.p, '#subSay'));
   chk('main page: no errors in any language', m.errs.length === 0, m.errs[0]);
 
