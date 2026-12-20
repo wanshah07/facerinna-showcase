@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { fnPost } from '../lib/jobs';
 import { useLang, z } from '../lib/i18n';
+import { refreshInbox } from '../lib/inbox';
 import { Badge, Note, fmtDate } from '../components/ui';
 
 /* Requests from outside to read the test reports and claims: the rows of fx_vault_requests (migration 0044),
@@ -28,7 +29,7 @@ export default function AccessRequests() {
       setMsg({ ok: true, text: approve ? (j.told ? tt('Approved and mailed. Once they have signed up, tick "May open Test reports and claims" on their account below.', 'Diluluskan dan dihantar e-mel. Setelah mereka mendaftar, tandakan "Boleh buka Laporan ujian dan tuntutan" pada akaun mereka di bawah.')
         : tt('Approved, but the mail did not go: press Approve again to send it.', 'Diluluskan, tetapi e-mel tidak dihantar: tekan Lulus sekali lagi untuk menghantarnya.')) : tt('Declined. They are sent nothing.', 'Ditolak. Tiada apa yang dihantar kepada mereka.') });
     } catch (e) { setMsg({ ok: false, text: message(e) }); }
-    setBusy(''); void load();
+    setBusy(''); void load(); refreshInbox();
   }
   if (!rows || rows.length === 0) return null;
   const STATUS: Record<Req['status'], [string, string]> = { pending: ['waiting', 'menunggu'], approved: ['approved', 'diluluskan'], declined: ['declined', 'ditolak'] };
