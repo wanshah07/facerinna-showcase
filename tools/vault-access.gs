@@ -1,3 +1,14 @@
+/* OWNER: ONE SCRIPT PROPERTY TO ADD BEFORE YOU REDEPLOY THIS VERSION (2026-12-20)
+ *   The pack-shot workbook id used to be written in this file. It is now read from Script Properties.
+ *   1. script.google.com -> the vault access project -> Project Settings (gear) -> Script properties.
+ *   2. Add script property:  name THUMBS_BOOK_ID   value = the id of the pack-shot workbook
+ *      (the long text between /d/ and /edit in its address; pasting the whole address also works).
+ *   3. Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy.
+ *   Until step 2 is done, reading the reports fails with "THUMBS_BOOK_ID is not set in Script Properties".
+ *   Check: open the Scripts page in the portal; the vault script should say version 2026-12-20, and the
+ *   Test reports page should load with its pack shots.
+ */
+
 /* FACERINNA vault access — request, approve in the sheet, read the reports.
  *
  * WHAT IT IS FOR
@@ -109,7 +120,7 @@ function sheetId_() {
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-19';
+var SCRIPT_VERSION = '2026-12-20';
 
 /* Where the reports are read: inside the portal, behind its sign-in. The approval mail sends people here.
    VAULT_URL is the old name for the same thing, kept so nothing that reads it breaks. */
@@ -132,8 +143,16 @@ var VAULT_URL = PORTAL_REPORTS_URL;
 var REPORTS_TITLE = 'FACERINNA Vault Reports';
 var REPORT_TABS = { reports: 'Reports', series: 'Series', skus: 'SKUs' };
 
-/* The pack-shot book is unchanged and still addressed by id and tab gid. */
-var THUMBS_BOOK  = '1F1zDeTnSrfZ7j7bIu7FfiHRW0eoXu3_n4NjFAmnWBfE';
+/* The pack-shot book is addressed by id and tab gid. The id is not written in this public file: it lives in
+   Script Properties under THUMBS_BOOK_ID (Project Settings -> Script properties). Read when the pack shots
+   are read, so the error below names the property that is missing. */
+function thumbsBookId_() {
+  var id = PropertiesService.getScriptProperties().getProperty('THUMBS_BOOK_ID');
+  if (!id) throw new Error('THUMBS_BOOK_ID is not set in Script Properties (Project Settings -> Script properties). It is the id of the pack-shot workbook.');
+  /* the whole address pasted in place of the id is the commonest slip: take the id out of it */
+  var m = String(id).match(/\/d\/([A-Za-z0-9_-]{20,})/);
+  return m ? m[1] : String(id).trim();
+}
 var GIDS = { thumbs: 524451717 };
 
 /* A signed-in device stays signed in until the row says otherwise -- a
@@ -1236,7 +1255,7 @@ function readVault_() {
    Claims URL, pointing at internal Drive and Canva documents; those are not
    read here and must never be. */
 function readThumbs_() {
-  var rows = grid_(THUMBS_BOOK, GIDS.thumbs);
+  var rows = grid_(thumbsBookId_(), GIDS.thumbs);
   var hi = -1;
   for (var i = 0; i < rows.length; i++) {
     for (var j = 0; j < rows[i].length; j++) {

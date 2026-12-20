@@ -12,6 +12,8 @@ const REQ = { name:'Vault requests', rows: [] };
 /* The id the script reads from Script Properties. A placeholder in the repo:
    the real id is a secret and lives in the deployed script's properties. */
 const BOOK_ID = 'ADMIN-WORKBOOK-ID-PLACEHOLDER';
+/* the pack-shot book is read from the script property THUMBS_BOOK_ID: a made-up id, injected the same way */
+const THUMBS_ID = 'TEST-THUMBS-BOOK-EXAMPLE';
 const books = {
   [BOOK_ID]: { byName: { 'Vault requests': REQ } },
   'REBUILT-REPORTS-BOOK': { byName: {
@@ -27,7 +29,7 @@ const books = {
                  ['1','Ceramide B5','a; b','gc','dd']] },
      SKUs:   { grid: [['No.','Code','SKU','Series','Aliases','Reports'],
                  ['1','FMS004','B5','Ceramide B5','none','4']] } } },
-  '1F1zDeTnSrfZ7j7bIu7FfiHRW0eoXu3_n4NjFAmnWBfE': { byGid: {
+  [THUMBS_ID]: { byGid: {
      524451717: [['junk'],
                  ['Product Name','SKU Code','Image URL','Test Report URL','Claims URL'],
                  ['B5 MOISTURIZER','FMS004',
@@ -217,6 +219,7 @@ const PropertiesService = { getScriptProperties: () => ({
   deleteProperty: k => { delete PROPS[k]; } }) };
 /* The script reads its workbook id from here now, not from source. */
 PROPS['ADMIN_WORKBOOK_ID'] = BOOK_ID;
+PROPS['THUMBS_BOOK_ID'] = THUMBS_ID;
 const Session = { getScriptTimeZone: () => 'UTC',
                   getEffectiveUser: () => ({ getEmail: () => 'owner@facerinna.test' }) };
 const Logger = { log(){} };
@@ -627,7 +630,7 @@ check('when the remembered book is gone it searches again and reads the newest m
       moved.ok === true && moved.reports.length === 3 && PROPS['reports-book'] === 'NEWER-REPORTS-BOOK', moved);
 
 console.log('\na workbook that will not open');
-REFUSE_OPEN.add('1F1zDeTnSrfZ7j7bIu7FfiHRW0eoXu3_n4NjFAmnWBfE');
+REFUSE_OPEN.add(THUMBS_ID);
 FETCHED.length = 0;
 const viaCsv = call({action:'data', token:back.token});
 check('a book openById refuses is read through its CSV export instead',
@@ -643,7 +646,7 @@ const failed = call({action:'data', token:back.token});
 check('with no reports book it says readfail -- not unknown, not revoked',
       failed.ok === false && failed.reason === 'readfail', failed);
 check('...and the answer names no workbook, since the page must never carry one',
-      !/1F1zDe|1J9QAO|REPORTS-BOOK|spreadsheets\/d\//.test(JSON.stringify(failed)));
+      !/TEST-THUMBS|ADMIN-WORKBOOK|REPORTS-BOOK|spreadsheets\/d\//.test(JSON.stringify(failed)));
 check('checkWorkbooks says why, for the owner in the editor',
       /NOT READABLE/.test(m.checkWorkbooks()) && /no Google Sheet titled "FACERINNA Vault Reports"/.test(m.checkWorkbooks()));
 keep.forEach(f => DRIVE_FILES.push(f));
@@ -654,6 +657,18 @@ books['NEWER-REPORTS-BOOK'] = { byName: { Reports:{grid:[['No.'],['1','A','B','C
 const okMsg = m.checkWorkbooks();
 check('...and says OK, naming the book it read, once there is one again',
       /^OK: reports 1/.test(okMsg) && /from "FACERINNA Vault Reports v2"/.test(okMsg), okMsg);
+
+console.log('\nthe pack-shot book id comes from Script Properties');
+{
+  const saved = PROPS['THUMBS_BOOK_ID']; delete PROPS['THUMBS_BOOK_ID'];
+  let msg = ''; try { m.readVault_(); } catch (e) { msg = String(e && e.message || e); }
+  check('without THUMBS_BOOK_ID the read fails with a message that names the property', /THUMBS_BOOK_ID is not set in Script Properties/.test(msg), msg);
+  PROPS['THUMBS_BOOK_ID'] = 'https://docs.google.com/spreadsheets/d/' + THUMBS_ID + '/edit';
+  let again = null; try { again = m.readVault_(); } catch (e) { again = { err: String(e) }; }
+  check('a whole address pasted in place of the id still finds the book', again && Array.isArray(again.thumbs) && again.thumbs.length === 1, again);
+  PROPS['THUMBS_BOOK_ID'] = saved;
+  check('the script source carries no pack-shot book id', !/THUMBS_BOOK\s*=\s*'/.test(src));
+}
 
 console.log('\nwhat a failure tells the caller');
 {
