@@ -1,0 +1,80 @@
+# Server functions for the FACERINNA portal
+
+Supabase Edge Functions (Deno) that take over jobs the portal used to hand to Google Apps Scripts pasted and
+redeployed by hand. They deploy with the site, and **nothing moves until an admin switches a job over** on the
+portal's Scripts page (Admin > Scripts > Server functions). Each job can be switched back the same way; the
+scripts (`tools/*.gs`) are untouched and keep working meanwhile.
+
+| Function | Replaces | Who may call |
+|---|---|---|
+| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test` | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` is admin only |
+| `fx-mmc-check` | `mmc.check` in the reports script: a doctor's number against the MMC register | admin |
+| `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
+| `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
+
+Shared code is in `_shared/` (CORS and JSON answers, the caller's sign-in and role checks through the portal's
+own `fx_is_admin` / `fx_is_staff` / `fx_can`, Gmail over SMTP, the settings table). Every function answers
+`{action:"ping"}` (or a plain GET) with `{ok:true, fn, version}`; the version is `_shared/version.ts` and the
+portal expects at least `FUNCTION_VERSION` in `app/src/lib/jobs.ts`.
+
+What stays on the scripts: everything that reads a Google Sheet or Drive (the reports rows, report editing,
+the product list from MYRA, the daily registry update, the workbook script). A function has no Google account.
+
+## Secrets (names only; values are entered in the Supabase dashboard, never in this repository)
+
+Dashboard: Project > Edge Functions > Secrets (or `supabase secrets set NAME=value --project-ref hjnqcunyjfnpnunkiacw`).
+
+| Name | For | Notes |
+|---|---|---|
+| `GMAIL_USER` | fx-mail, fx-vault-access | the Gmail address the mail is sent from |
+| `GMAIL_APP_PASSWORD` | fx-mail, fx-vault-access | an app password for that account (Google Account > Security > 2-Step Verification > App passwords), not the account password; the account needs 2-step verification on |
+| `MAIL_NOTIFY_TO` | fx-mail, fx-vault-access | optional: where team notices go (a participant may stop, somebody asked for the reports); unset means `GMAIL_USER` itself |
+| `AI_API_KEY` | fx-reader | the AI service's key; the service address and model are set in the portal (AI settings) and kept in `fx_content` |
+
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set on every function by Supabase itself.
+The service role key is used only by `fx-vault-access`, to write request rows after its own checks.
+
+Mail goes out over SMTP to `smtp.gmail.com` port 465 with TLS (the platform blocks 25 and 587, not 465). A
+consumer Gmail account sends a few hundred mails a day at most; the functions cap one call at 30 reminders and
+80 news mails, as the script did, and say how many are left.
+
+## Deploy
+
+1. Apply migration `app/supabase/migrations/0044_fx_server_functions.sql` (the settings rows, the
+   `fx_vault_requests` table). Then run its self-check block by hand in the SQL editor and read the RESULTS line.
+2. Set the secrets above.
+3. Deploy the four functions **with JWT verification off at the gateway**: the functions verify the caller's
+   sign-in themselves (the portal's publishable key is not a JWT, so the gateway check would refuse every call).
+
+   With the Supabase CLI, from `app/`:
+
+   ```sh
+   supabase functions deploy fx-mail         --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
+   supabase functions deploy fx-mmc-check    --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
+   supabase functions deploy fx-reader       --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
+   supabase functions deploy fx-vault-access --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
+   ```
+
+   (The CLI looks for `supabase/functions/<name>/index.ts` under the working directory, which is why `app/` is the
+   place to run it from. With the Supabase MCP `deploy_edge_function` tool, send `index.ts` together with the
+   `_shared/*.ts` files it imports, keeping the `../_shared/` paths, and set `verify_jwt` to false.)
+4. On the portal's Scripts page, press **Try** beside each function: it should answer with today's version. Press
+   **Send me a test mail** beside `fx-mail`: a plain mail arrives at your own address if the Gmail secrets are right.
+5. Switch a job over: Scripts page > Server functions > the job's **Route** > *Function ...*. The change is saved
+   for everyone at once (`jobs.routes` in `fx_content`; admin only). To go back, choose *Script (as before)*.
+
+   - **Portal mail** (`fx-mail`): reminders, news and the stop notice start going out from the Gmail account.
+   - **MMC register check** (`fx-mmc-check`): "Check with MMC" beside a doctor request asks the function.
+   - **AI reader** (`fx-reader`): open Test reports > Edit > AI settings once, enter the address and model again
+     (they are now kept in the portal's settings, not in the script) and leave the key field, which now says the
+     key is the secret `AI_API_KEY`.
+
+   `fx-vault-access` has no switch: the portal's Access requests panel (Members) always speaks to the function,
+   and appears once the table holds a request. The sheet's request tab is not read by the portal at all.
+
+## Local check
+
+`deno check fx-mail/index.ts` (and the other three) from this folder type-checks each function. No network is
+needed beyond fetching the pinned SMTP library (`https://deno.land/x/denomailer@1.6.0`). `supabase functions serve`
+runs them locally with `--env-file` for the secrets; the portal's `jobs.ts` points at `SUPABASE_URL/functions/v1`,
+so a local run needs `VITE_SUPABASE_URL` set to the local gateway.
