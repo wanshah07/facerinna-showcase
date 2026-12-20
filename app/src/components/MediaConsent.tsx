@@ -68,6 +68,7 @@ export function ExtraConsentFields({ value, onChange }: { value: ExtraConsents; 
 export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket; onChanged: () => void }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const texts = useConsentTexts(lang);
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [read, setRead] = useState<ConsentKind | null>(null);
+  const [readOld, setReadOld] = useState<ConsentKind | null>(null);
   const [named, setNamed] = useState(Boolean(ticket.consent_testimonial_named));
   const open = ticket.status !== 'withdrawn' && ticket.status !== 'declined';
   async function set(k: ConsentKind, on: boolean, withName = false) {
@@ -89,7 +90,7 @@ export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket
     <div className="grid gap-3" data-testid="ticket-consents">
       <p className="text-sm text-ink-soft">{ms ? 'Kebenaran ini adalah pilihan dan berasingan daripada penyertaan anda. Anda boleh memberi atau menarik balik setiap satu pada bila-bila masa.' : z('These permissions are optional and separate from taking part. You can give or withdraw each one at any time.')}</p>
       {err && <Note tone="error">{err}</Note>}
-      {CONSENT_KINDS.map(k => { const s = state(k); const I = Icon[k]; const can = texts[k].ready && open; const wording = s.earlier ? texts[k].earlier : texts[k].text; return (
+      {CONSENT_KINDS.map(k => { const s = state(k); const I = Icon[k]; const can = texts[k].ready && open; const shownEarlier = s.earlier && s.on; const wording = shownEarlier ? texts[k].earlier : texts[k].text; return (
         <div key={k} className="rounded-xl border border-line bg-white p-3" data-consent={k} data-on={s.on} data-earlier={s.earlier}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-center gap-2 font-semibold"><I className="h-4 w-4 text-brand-deep" aria-hidden />{two(WORDS[k].title)}</p>
@@ -100,13 +101,19 @@ export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket
             : s.on ? (ms ? 'Anda bersetuju semasa menyertai kajian.' : z('You agreed when you joined.'))
             : k === 'publish' ? (ms ? 'Anda tidak memberi kebenaran ini.' : z('You have not given this permission.'))
             : (ms ? 'Anda belum ditanya tentang ini.' : z('You have not been asked about this yet.'))}</p>
-          {s.earlier && <p className="mt-1 text-sm text-ink-soft" data-testid={`consent-earlier-${k}`}>{k === 'publish'
+          {s.earlier && !s.on && <div className="mt-1 text-sm text-ink-soft" data-testid={`consent-earlier-withdrawn-${k}`}>
+            <p>{ms ? 'Anda telah menarik balik kebenaran ini. Ia diberi di bawah teks terdahulu, dan rekod anda mengekalkan teks itu. Jika anda memberinya semula, teks semasa akan terpakai.' : z('You withdrew this permission. It was given under the earlier wording, and your record keeps that wording. If you give it again, the current wording applies.')}</p>
+            {texts[k].earlier && <button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" aria-expanded={readOld === k} onClick={() => setReadOld(r => r === k ? null : k)}>{readOld === k ? (ms ? 'Sembunyikan teks terdahulu' : z('Hide the earlier wording')) : (ms ? 'Baca teks terdahulu' : z('Read the earlier wording'))}</button>}
+            {readOld === k && texts[k].earlierFallback && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
+            {readOld === k && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={texts[k].earlierFallback ? 'en' : undefined} data-testid={`consent-earlier-wording-${k}`}>{texts[k].earlier}</p>}
+          </div>}
+          {shownEarlier && <p className="mt-1 text-sm text-ink-soft" data-testid={`consent-earlier-${k}`}>{k === 'publish'
             ? (ms ? 'Anda bersetuju di bawah teks terdahulu pada borang penyertaan. Kebenaran itu kekal tepat seperti yang anda persetujui. Jika anda menarik baliknya dan memberinya semula, teks semasa akan terpakai.' : z('You agreed under the earlier wording on the join form. It stays exactly as you agreed it. If you withdraw it and give it again, the current wording applies.'))
             : (ms ? 'Anda bersetuju di bawah teks terdahulu, yang juga meliputi gambar sebelum dan selepas yang anda tambah dalam kajian ini. Kebenaran itu kekal tepat seperti yang anda persetujui. Jika anda menarik baliknya dan memberinya semula, teks semasa akan terpakai: ia hanya untuk penggambaran kandungan.' : z('You agreed under the earlier wording, which also covers the before-and-after photos you added in this study. It stays exactly as you agreed it. If you withdraw it and give it again, the current wording applies: it is for a content shooting only.'))}</p>}
           {k === 'publish' && !use.any && <p className="mt-1 text-sm text-ink-soft">{ms ? 'Gambar anda disimpan untuk rekod kajian sahaja.' : z('Your photos are kept for the study record only.')}</p>}
           {wording && <button type="button" className="mt-1 min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" aria-expanded={read === k} onClick={() => setRead(r => r === k ? null : k)}>{read === k ? (ms ? 'Sembunyikan teks' : z('Hide the wording')) : (ms ? 'Baca teks kebenaran' : z('Read the wording'))}</button>}
-          {read === k && (s.earlier ? texts[k].earlierFallback : texts[k].fallback) && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
-          {read === k && wording && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={(s.earlier ? texts[k].earlierFallback : texts[k].fallback) ? 'en' : undefined} data-testid={`consent-wording-${k}`}>{wording}</p>}
+          {read === k && (shownEarlier ? texts[k].earlierFallback : texts[k].fallback) && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
+          {read === k && wording && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={(shownEarlier ? texts[k].earlierFallback : texts[k].fallback) ? 'en' : undefined} data-testid={`consent-wording-${k}`}>{wording}</p>}
           {s.on
             ? <div className="mt-2"><button type="button" className="btn-ghost min-h-[2.75rem] !py-2 text-sm text-rose-700" disabled={busy === k} onClick={() => set(k, false)} data-testid={`consent-withdraw-${k}`}>{ms ? 'Tarik balik kebenaran' : z('Withdraw permission')}</button></div>
             : can && <div className="mt-2 grid gap-2">
