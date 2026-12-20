@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { refreshInbox } from '../lib/inbox';
 import { Check, EyeOff, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
@@ -29,13 +30,13 @@ export default function TestimonialsAdmin() {
   async function decide(r: Testimonial, status: TStatus) {
     setBusy(r.id); setErr('');
     const { error } = await supabase.from('fx_testimonials').update({ status, mod_note: noteOf(r).trim().slice(0, 500) }).eq('id', r.id);
-    setBusy(''); if (error) setErr(message(error)); else { setNotes(n => { const c = { ...n }; delete c[r.id]; return c; }); void load(); }
+    setBusy(''); if (error) setErr(message(error)); else { setNotes(n => { const c = { ...n }; delete c[r.id]; return c; }); refreshInbox(); void load(); }
   }
   async function remove(r: Testimonial) {
     if (!confirm(tt('Remove this testimonial for good? The member\'s words are deleted. To take it off the website and keep it, use Hide.', 'Buang testimoni ini selama-lamanya? Kata-kata ahli akan dipadam. Untuk mengeluarkannya dari laman web tetapi menyimpannya, gunakan Sembunyi.'))) return;
     setBusy(r.id); setErr('');
     const { error } = await supabase.from('fx_testimonials').delete().eq('id', r.id);
-    setBusy(''); if (error) setErr(message(error)); else void load();
+    setBusy(''); if (error) setErr(message(error)); else { refreshInbox(); void load(); }
   }
 
   if (err && !rows) return <Note tone="error">{err}</Note>;

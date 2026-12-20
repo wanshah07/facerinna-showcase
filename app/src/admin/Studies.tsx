@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
 import { printPatient } from './patientSheet';
 import ProductPicker from '../components/ui/product-picker';
@@ -203,8 +204,8 @@ function Invited({ study }: { study: Study }) {
             <li key={a.user_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm">
               <span className="min-w-0 break-all"><b>{a.full_name || a.email}</b>{a.full_name && <span className="text-ink-soft"> · {a.email}</span>}</span>
               <span className="flex gap-1.5">
-                <button type="button" className="btn !px-3 !py-1.5 text-sm" onClick={async () => { const { error } = await supabase.rpc('fx_grant_access', { p_study: study.id, p_user: a.user_id }); if (error) setMsg({ ok: false, text: message(error) }); else { setMsg({ ok: true, text: tt(`Access given to ${a.email}.`, `Akses diberikan kepada ${a.email}.`) }); load(); } }}>{tt('Give access', 'Beri akses')}</button>
-                <button type="button" className="btn-ghost !px-3 !py-1.5 text-sm" onClick={async () => { const { error } = await supabase.from('fx_study_requests').delete().eq('study_id', study.id).eq('user_id', a.user_id); if (error) setMsg({ ok: false, text: message(error) }); else load(); }}>{tt('Decline', 'Tolak')}</button>
+                <button type="button" className="btn !px-3 !py-1.5 text-sm" onClick={async () => { const { error } = await supabase.rpc('fx_grant_access', { p_study: study.id, p_user: a.user_id }); if (error) setMsg({ ok: false, text: message(error) }); else { setMsg({ ok: true, text: tt(`Access given to ${a.email}.`, `Akses diberikan kepada ${a.email}.`) }); refreshInbox(); load(); } }}>{tt('Give access', 'Beri akses')}</button>
+                <button type="button" className="btn-ghost !px-3 !py-1.5 text-sm" onClick={async () => { const { error } = await supabase.from('fx_study_requests').delete().eq('study_id', study.id).eq('user_id', a.user_id); if (error) setMsg({ ok: false, text: message(error) }); else { refreshInbox(); load(); } }}>{tt('Decline', 'Tolak')}</button>
               </span>
             </li>))}</ul>
         </div>}
