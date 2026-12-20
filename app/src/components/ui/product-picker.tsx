@@ -1,3 +1,4 @@
+import { z } from '../../lib/i18n';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, Package, X } from 'lucide-react';
 import { productImg, type SiteProduct } from '../../lib/studyProducts';
@@ -47,21 +48,21 @@ export default function ProductPicker({ products, value, onChange, ms, id, disab
     else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); toggle(products[at].name); }
     else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); setOpen(false); btn.current?.focus(); }
   }
-  const label = ms ? 'Pilih produk' : 'Choose the product';
+  const label = ms ? 'Pilih produk' : z('Choose the product');
   return (
     <div ref={box} className="grid gap-2" data-testid="product-picker">
       <button ref={btn} type="button" id={base} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={`${base}-list`}
         onClick={() => { setOpen(o => !o); setAt(Math.max(0, products.findIndex(p => value.includes(p.name)))); }}
         onKeyDown={e => { if (!open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setOpen(true); } }}
         className="field flex min-h-[3rem] items-center justify-between gap-2 text-left disabled:opacity-60">
-        <span className={value.length ? 'font-semibold' : 'text-ink-mute'}>{value.length ? (ms ? `${value.length} produk dipilih` : `${value.length} ${value.length === 1 ? 'product' : 'products'} chosen`) : label}</span>
+        <span className={value.length ? 'font-semibold' : 'text-ink-mute'}>{value.length ? (ms ? `${value.length} produk dipilih` : z(`${value.length} ${value.length === 1 ? 'product' : 'products'} chosen`)) : label}</span>
         <ChevronDown className={`h-5 w-5 shrink-0 text-ink-soft transition ${open ? 'rotate-180' : ''}`} aria-hidden />
       </button>
       {open && (<div className="rounded-xl border border-brand bg-white p-1 shadow-card">
         <ul ref={list} id={`${base}-list`} role="listbox" aria-multiselectable="true" aria-label={label} tabIndex={0} onKeyDown={keys}
           aria-activedescendant={products.length ? `${base}-o${at}` : undefined}
           className="scroll-thin max-h-72 overflow-y-auto rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/25">
-          {products.length === 0 && <li role="option" aria-selected={false} aria-disabled className="px-3 py-3 text-sm text-ink-soft">{ms ? 'Senarai produk tidak dapat dimuatkan.' : 'The product list could not be loaded.'}</li>}
+          {products.length === 0 && <li role="option" aria-selected={false} aria-disabled className="px-3 py-3 text-sm text-ink-soft">{ms ? 'Senarai produk tidak dapat dimuatkan.' : z('The product list could not be loaded.')}</li>}
           {products.map((p, i) => { const on = value.includes(p.name); return (
             <li key={p.name} id={`${base}-o${i}`} role="option" aria-selected={on} data-product={p.name} onClick={() => { setAt(i); toggle(p.name); }}
               className={`flex min-h-[3.25rem] cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-[15px] ${i === at ? 'bg-brand-soft' : ''} ${on ? 'font-semibold' : ''}`}>
@@ -69,9 +70,9 @@ export default function ProductPicker({ products, value, onChange, ms, id, disab
               <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`} aria-hidden>{on && <Check className="h-4 w-4" />}</span>
             </li>); })}
         </ul>
-        <button type="button" className="btn mt-1 w-full !py-2" onClick={() => { setOpen(false); btn.current?.focus(); }}>{ms ? 'Selesai' : 'Done'}</button>
+        <button type="button" className="btn mt-1 w-full !py-2" onClick={() => { setOpen(false); btn.current?.focus(); }}>{ms ? 'Selesai' : z('Done')}</button>
       </div>)}
-      <ProductChips names={value} products={products} onRemove={disabled ? undefined : toggle} removeLabel={ms ? 'Buang' : 'Remove'} />
+      <ProductChips names={value} products={products} onRemove={disabled ? undefined : toggle} removeLabel={ms ? 'Buang' : z('Remove')} />
     </div>
   );
 }

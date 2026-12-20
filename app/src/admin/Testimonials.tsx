@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, EyeOff, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Empty, Note, Spinner, fmtDate } from '../components/ui';
 import { COLUMNS, type Testimonial, type TStatus } from '../lib/testimonials';
@@ -14,7 +14,7 @@ const TABS: TStatus[] = ['pending', 'approved', 'hidden'];
     portal; Hide takes it off again; Remove deletes it. The member's words cannot be changed, and nobody decides on
     a testimonial of their own: the database refuses both. Every decision is kept under Activity. */
 export default function TestimonialsAdmin() {
-  const { session } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { session } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [rows, setRows] = useState<Testimonial[] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState('');
   const [tab, setTab] = useState<TStatus>('pending'); const [notes, setNotes] = useState<Record<string, string>>({});
   const load = useCallback(async () => {
@@ -52,13 +52,13 @@ export default function TestimonialsAdmin() {
         {TABS.map(s => (
           <button key={s} type="button" role="tab" aria-selected={tab === s} data-tab={s} onClick={() => setTab(s)}
             className={`rounded-full px-3 py-1.5 text-sm font-semibold ${tab === s ? 'bg-brand-deep text-white' : 'border border-line bg-white text-ink-soft hover:text-ink'}`}>
-            {ms ? STATUS[s].ms : STATUS[s].en} ({counts[s]})</button>))}
+            {ms ? STATUS[s].ms : z(STATUS[s].en)} ({counts[s]})</button>))}
       </div>
       {!shown.length ? <Empty>{tab === 'pending' ? tt('Nothing is waiting for review.', 'Tiada yang menunggu semakan.') : tt('Nothing here.', 'Tiada apa-apa di sini.')}</Empty> : (
         <ul className="grid gap-3">{shown.map(r => { const mine = r.user_id === session?.user.id; return (
           <li key={r.id} className="card grid min-w-0 gap-2 bg-white p-3 sm:p-4" data-row={r.id} data-status={r.status}>
             <div className="flex flex-wrap items-center gap-2">
-              <Stars value={r.rating} ms={ms} /><Badge tone={STATUS[r.status].tone}>{ms ? STATUS[r.status].ms : STATUS[r.status].en}</Badge>
+              <Stars value={r.rating} ms={ms} /><Badge tone={STATUS[r.status].tone}>{ms ? STATUS[r.status].ms : z(STATUS[r.status].en)}</Badge>
               <span className="min-w-0 break-words text-sm font-semibold">{r.product || tt('FACERINNA in general', 'FACERINNA secara umum')}</span>
               <span className="ml-auto text-xs text-ink-mute">{fmtDate(r.created_at)}</span>
             </div>

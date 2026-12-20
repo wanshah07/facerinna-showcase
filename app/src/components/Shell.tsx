@@ -8,7 +8,7 @@ import { TwoStepGate } from './TwoStep';
 import { SEGMENTS } from '../lib/segments';
 import { supabase } from '../lib/supabase';
 import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
-import { useLang, type Key } from '../lib/i18n';
+import { useLang, LANGS, type Key, z } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
 import { useDoctor } from '../lib/doctor';
@@ -17,10 +17,10 @@ import { usePendingStaff } from '../lib/pending';
 export function LangToggle() {
   const { lang, setLang } = useLang();
   return (
-    <div className="inline-flex rounded-full border border-line bg-white p-0.5 text-xs font-bold" role="group" aria-label="Language">
-      {(['en', 'ms'] as const).map(l => (
-        <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
-          className={`rounded-full px-2.5 py-1 ${lang === l ? 'bg-brand-deep text-white' : 'text-ink-soft hover:text-ink'}`}>{l === 'en' ? 'EN' : 'BM'}</button>
+    <div className="inline-flex rounded-full border border-line bg-white p-0.5 text-xs font-bold" role="group" aria-label="Language" data-testid="lang-picker">
+      {LANGS.map(l => (
+        <button key={l.key} type="button" onClick={() => setLang(l.key)} aria-pressed={lang === l.key} lang={l.html} title={l.name} data-lang={l.key}
+          className={`whitespace-nowrap rounded-full px-2.5 py-1 ${lang === l.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:text-ink'}`}>{l.short}</button>
       ))}
     </div>
   );
@@ -56,30 +56,30 @@ function useItems(): Item[] {
     /* staff work on the studies; a ticket of their own is not part of their menu */
     { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff },
     /* the doctor workspace: their own clinic's patients, once an admin has approved them; their credentials from the day they ask */
-    { to: '/doctor/patients', label: ms ? 'Pesakit saya' : 'My patients', icon: Stethoscope, group: 'study', show: isDoctor },
-    { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : 'My credentials', icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
+    { to: '/doctor/patients', label: ms ? 'Pesakit saya' : z('My patients'), icon: Stethoscope, group: 'study', show: isDoctor },
+    { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : z('My credentials'), icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
     /* the test reports: staff and admins, and anyone an admin has allowed */
-    { to: '/reports', label: ms ? 'Laporan ujian' : 'Test reports', icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
-    { to: '/work/projects', label: ms ? 'Projek' : 'Projects', icon: FolderKanban, group: 'work', show: isStaff, img: '../docs/slide-4.webp' },
-    { to: '/work/events', label: ms ? 'Acara' : 'Events', icon: CalendarDays, group: 'work', show: isStaff, img: '../docs/slide-2.webp' },
-    { to: '/work/training', label: ms ? 'Latihan dan slaid' : 'Training and slides', icon: GraduationCap, group: 'work', show: isStaff, img: '../docs/booklet-1.webp' },
-    { to: '/work/activation', label: ms ? 'Aktivasi jenama' : 'Brand activation', icon: Megaphone, group: 'work', show: isStaff, img: '../hero-banner-1100.webp' },
-    ...SEGMENTS.map(sg => ({ to: `/work/seg/${sg.key}`, label: ms ? sg.ms : sg.label, icon: SEG_ICON[sg.key] ?? Megaphone, group: 'work' as const, show: isStaff, img: sg.img })),
-    { to: '/products', label: ms ? 'Produk' : 'Products', icon: Package, group: isStaff ? 'work' : 'study', show: isStaff || profile?.products === true, img: '../products/5-b5-intensive-barrier-cream.webp' },
-    { to: '/team', label: ms ? 'Pasukan' : 'Team', icon: Users, group: 'work', show: isStaff },
-    { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : 'Overview', icon: LayoutDashboard, group: 'admin', show: isAdmin },
-    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : 'Case studies', icon: ClipboardList, group: adminGroup, show: can('case_studies') },
-    { to: '/admin/members', label: ms ? 'Ahli' : 'Members', icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : `, ${pending} waiting for staff approval` },
-    { to: '/admin/content', label: ms ? 'Kandungan' : 'Content', icon: FileText, group: adminGroup, show: can('content') },
-    { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : 'Review testimonials', icon: Star, group: adminGroup, show: can('content') },
-    { to: '/admin/site', label: ms ? 'Laman utama' : 'Main page', icon: PanelsTopLeft, group: adminGroup, show: can('content') },
-    { to: '/admin/booth', label: ms ? 'Kawalan booth' : 'Booth controls', icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
+    { to: '/reports', label: ms ? 'Laporan ujian' : z('Test reports'), icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
+    { to: '/work/projects', label: ms ? 'Projek' : z('Projects'), icon: FolderKanban, group: 'work', show: isStaff, img: '../docs/slide-4.webp' },
+    { to: '/work/events', label: ms ? 'Acara' : z('Events'), icon: CalendarDays, group: 'work', show: isStaff, img: '../docs/slide-2.webp' },
+    { to: '/work/training', label: ms ? 'Latihan dan slaid' : z('Training and slides'), icon: GraduationCap, group: 'work', show: isStaff, img: '../docs/booklet-1.webp' },
+    { to: '/work/activation', label: ms ? 'Aktivasi jenama' : z('Brand activation'), icon: Megaphone, group: 'work', show: isStaff, img: '../hero-banner-1100.webp' },
+    ...SEGMENTS.map(sg => ({ to: `/work/seg/${sg.key}`, label: ms ? sg.ms : z(sg.label), icon: SEG_ICON[sg.key] ?? Megaphone, group: 'work' as const, show: isStaff, img: sg.img })),
+    { to: '/products', label: ms ? 'Produk' : z('Products'), icon: Package, group: isStaff ? 'work' : 'study', show: isStaff || profile?.products === true, img: '../products/5-b5-intensive-barrier-cream.webp' },
+    { to: '/team', label: ms ? 'Pasukan' : z('Team'), icon: Users, group: 'work', show: isStaff },
+    { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : z('Overview'), icon: LayoutDashboard, group: 'admin', show: isAdmin },
+    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : z('Case studies'), icon: ClipboardList, group: adminGroup, show: can('case_studies') },
+    { to: '/admin/members', label: ms ? 'Ahli' : z('Members'), icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : z(`, ${pending} waiting for staff approval`) },
+    { to: '/admin/content', label: ms ? 'Kandungan' : z('Content'), icon: FileText, group: adminGroup, show: can('content') },
+    { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : z('Review testimonials'), icon: Star, group: adminGroup, show: can('content') },
+    { to: '/admin/site', label: ms ? 'Laman utama' : z('Main page'), icon: PanelsTopLeft, group: adminGroup, show: can('content') },
+    { to: '/admin/booth', label: ms ? 'Kawalan booth' : z('Booth controls'), icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
     { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
-    { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : 'Subscribers', icon: Mail, group: 'admin', show: isAdmin },
-    { to: '/admin/activity', label: ms ? 'Aktiviti' : 'Activity', icon: Activity, group: 'admin', show: isAdmin },
-    { to: '/admin/scripts', label: ms ? 'Skrip' : 'Scripts', icon: Server, group: 'admin', show: isAdmin },
-    { to: '/testimonials', label: ms ? 'Testimoni' : 'Testimonials', icon: Star, group: 'account', show: true },
+    { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : z('Subscribers'), icon: Mail, group: 'admin', show: isAdmin },
+    { to: '/admin/activity', label: ms ? 'Aktiviti' : z('Activity'), icon: Activity, group: 'admin', show: isAdmin },
+    { to: '/admin/scripts', label: ms ? 'Skrip' : z('Scripts'), icon: Server, group: 'admin', show: isAdmin },
+    { to: '/testimonials', label: ms ? 'Testimoni' : z('Testimonials'), icon: Star, group: 'account', show: true },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
@@ -119,10 +119,10 @@ function PortalSearch() {
   const load = () => { if (isStaff && !work) supabase.from('fx_items').select('id,kind,title,category,status').order('updated_at', { ascending: false }).limit(400).then(({ data }) => setWork((data ?? []) as never)); };
   const PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/products' };
   const actions: Action[] = [
-    ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : 'Page' })),
+    ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : z('Page') })),
     ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: w.category, end: w.status })),
   ];
-  return <ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : 'Search pages or work'} label={lang === 'ms' ? 'Cari dalam portal' : 'Search the portal'}
+  return <ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : z('Search pages or work')} label={lang === 'ms' ? 'Cari dalam portal' : z('Search the portal')}
     foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : ['Ctrl+K to search', 'Esc to close']}
     onPick={a => { const [kind, ...rest] = a.id.split(':'); if (kind === 'page') go(rest.join(':')); else { const to = rest.slice(1).join(':'); go(to.endsWith('/seg/') ? '/work/activation' : to); } }} />;
 }
@@ -150,7 +150,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="border-t border-line px-4 py-3 text-xs text-ink-soft">
         <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-3.5 w-3.5" aria-hidden />{t('backToSite')}</a>
-        <p className="mt-1.5 flex gap-3"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : 'Privacy'}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : 'Terms'}</a></p>
+        <p className="mt-1.5 flex gap-3"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : z('Privacy')}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : z('Terms')}</a></p>
       </div>
     </div>
   );
@@ -164,8 +164,8 @@ function Workspace() {
   const who = profile?.full_name || profile?.email || '';
   const { lang } = useLang(); const { isDoctor } = useDoctor();
   const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew'
-    : isDoctor ? (lang === 'ms' ? 'Doktor' : 'Doctor')
-    : profile?.wants_staff ? (lang === 'ms' ? 'Tetamu · menunggu kelulusan kakitangan' : 'Guest · staff access pending') : lang === 'ms' ? 'Tetamu' : 'Guest';
+    : isDoctor ? (lang === 'ms' ? 'Doktor' : z('Doctor'))
+    : profile?.wants_staff ? (lang === 'ms' ? 'Tetamu · menunggu kelulusan kakitangan' : z('Guest · staff access pending')) : lang === 'ms' ? 'Tetamu' : z('Guest');
   return (
     <div className="flex min-h-screen">
       <aside className="glass sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line lg:block"><Sidebar /></aside>
@@ -226,7 +226,7 @@ function Front({ children }: { children: ReactNode }) {
       <footer className="border-t border-line bg-white/70">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-ink-soft">
           <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-4 w-4" aria-hidden />{t('backToSite')}</a>
-          <span className="flex gap-4"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : 'Privacy'}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : 'Terms'}</a></span>
+          <span className="flex gap-4"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : z('Privacy')}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : z('Terms')}</a></span>
         </div>
       </footer>
     </div>

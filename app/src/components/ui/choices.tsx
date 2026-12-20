@@ -1,3 +1,4 @@
+import { z } from '../../lib/i18n';
 import { useId, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 
@@ -21,7 +22,7 @@ export function Chips({ legend, options, value, onChange, multi = false, ms, nam
           <label key={v} data-value={v} className={`flex min-h-[2.75rem] cursor-pointer items-center rounded-full border px-4 py-2 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-brand/40 ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft hover:border-brand'}`}>
             <input type={multi ? 'checkbox' : 'radio'} name={group} className="sr-only" checked={on}
               onChange={() => onChange(multi ? (on ? value.filter(x => x !== v) : [...value, v]) : [v])}
-              onClick={() => { if (!multi && on && clearable) onChange([]); }} />{ms ? my : en}
+              onClick={() => { if (!multi && on && clearable) onChange([]); }} />{ms ? my : z(en)}
           </label>); })}
       </div>
     </fieldset>

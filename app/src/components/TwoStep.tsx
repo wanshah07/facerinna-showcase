@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
 import { Note } from './ui';
 
@@ -14,7 +14,7 @@ const six = (v: string) => v.replace(/\D/g, '').slice(0, 6);
 
 /** Asks for the code when this session still needs it. Covers the whole portal until it is given. */
 export function TwoStepGate({ children }: { children: ReactNode }) {
-  const { session, signOut } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { session, signOut } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [need, setNeed] = useState<string | null>(null); const [code, setCode] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!session) { setNeed(null); return; } let live = true;
@@ -50,7 +50,7 @@ export function TwoStepGate({ children }: { children: ReactNode }) {
 
 /** On the Account page: switch two-step login on or off. Shown to admins. */
 export function TwoStepCard() {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [factors, setFactors] = useState<Factor[] | null>(null); const [setup, setSetup] = useState<{ id: string; qr: string; secret: string } | null>(null);
   const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const load = useCallback(async () => { const f = await supabase.auth.mfa.listFactors(); setFactors(((f.data?.all ?? []) as Factor[]).filter(x => x.status === 'verified')); }, []);

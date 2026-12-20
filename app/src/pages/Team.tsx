@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { Page, Spinner } from '../components/ui';
 
 /* The team: every active FACERINNA staff member and admin, as a card each, with the face they chose, whether they
@@ -21,17 +21,17 @@ export default function Team() {
   const closed = ['Done', 'Final', 'Cancelled', 'On hold', 'Archived', 'Discontinued'];
   const load = (id: string) => { const mine = (work ?? []).filter(w => (w.assignees ?? []).includes(id) && !closed.includes(w.status)); return { open: mine.length, late: mine.filter(w => w.ends_on && w.ends_on < day).length }; };
   return (
-    <Page title={ms ? 'Pasukan' : 'Team'} eyebrow="FACERINNA" wide>
-      <p className="-mt-2 mb-4 text-sm text-ink-soft">{ms ? 'Kakitangan dan admin FACERINNA yang aktif, dan kerja terbuka atas nama mereka.' : 'The active FACERINNA staff and admins, and the open work on each name.'}</p>
-      {!list.length ? <Spinner label={ms ? 'Memuatkan' : 'Loading'} /> : (
+    <Page title={ms ? 'Pasukan' : z('Team')} eyebrow="FACERINNA" wide>
+      <p className="-mt-2 mb-4 text-sm text-ink-soft">{ms ? 'Kakitangan dan admin FACERINNA yang aktif, dan kerja terbuka atas nama mereka.' : z('The active FACERINNA staff and admins, and the open work on each name.')}</p>
+      {!list.length ? <Spinner label={ms ? 'Memuatkan' : z('Loading')} /> : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" data-testid="team">
           {list.map(p => { const l = load(p.id); return (
             <li key={p.id} className="card flex flex-col items-center gap-2 p-5 text-center transition hover:border-brand">
               <Avatar name={p.name} avatar={p.avatar} size={84} online={online.has(p.id)} />
               <h2 className="min-w-0 break-words font-semibold leading-tight">{p.name}</h2>
-              <p className="text-sm text-ink-soft">{p.role === 'admin' ? 'Admin' : ms ? 'Kakitangan FACERINNA' : 'FACERINNA staff'}</p>
-              <p className="mt-auto border-t border-line pt-2 text-xs text-ink-mute">{online.has(p.id) ? (ms ? 'Dalam portal sekarang' : 'In the portal now') : (ms ? 'Tidak dalam portal' : 'Not in the portal')}
-                <span className="block">{l.open} {ms ? 'kerja terbuka' : 'open'}{l.late ? <b className="text-rose-700"> · {l.late} {ms ? 'lewat' : 'late'}</b> : null}</span></p>
+              <p className="text-sm text-ink-soft">{p.role === 'admin' ? 'Admin' : ms ? 'Kakitangan FACERINNA' : z('FACERINNA staff')}</p>
+              <p className="mt-auto border-t border-line pt-2 text-xs text-ink-mute">{online.has(p.id) ? (ms ? 'Dalam portal sekarang' : z('In the portal now')) : (ms ? 'Tidak dalam portal' : z('Not in the portal'))}
+                <span className="block">{l.open} {ms ? 'kerja terbuka' : z('open')}{l.late ? <b className="text-rose-700"> · {l.late} {ms ? 'lewat' : z('late')}</b> : null}</span></p>
             </li>); })}
         </ul>)}
     </Page>

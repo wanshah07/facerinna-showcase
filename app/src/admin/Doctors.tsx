@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ExternalLink, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { STATES } from '../lib/types';
 import { draftChanged, forgetDoctors, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
 import { vaultPost } from '../lib/vault';
 import { Badge, Note, fmtDate } from '../components/ui';
 import { DoctorCard } from '../components/Doctors';
 
-function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : en) }; }
+function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
 interface Who { id: string; email: string | null; full_name: string | null }
 interface Invite { email: string; clinic_id: string; created_at: string }
 const STATUS_MS: Record<DoctorStatus, string> = { pending: 'menunggu', approved: 'diluluskan', declined: 'ditolak', off: 'dimatikan' };
@@ -155,7 +155,7 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
           <div className="truncate text-sm text-ink-soft">{who?.email} · {tt('asked on', 'memohon pada')} {fmtDate(d.requested_at)}</div>
           {d.clinic_note && <div className="mt-1 break-words text-sm"><span className="text-ink-soft">{tt('Clinic as they wrote it', 'Klinik seperti yang ditulis')}: </span>{d.clinic_note}</div>}
         </div>
-        <div className="flex gap-1.5"><Badge tone={TONE[d.status]}>{ms ? STATUS_MS[d.status] : d.status}</Badge>{d.verified && <Badge tone="green">{tt('verified', 'disahkan')}</Badge>}</div>
+        <div className="flex gap-1.5"><Badge tone={TONE[d.status]}>{ms ? STATUS_MS[d.status] : z(d.status)}</Badge>{d.verified && <Badge tone="green">{tt('verified', 'disahkan')}</Badge>}</div>
       </div>
       <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('What the doctor entered (draft)', 'Apa yang doktor masukkan (draf)')}</p><DoctorCard d={d} /></div>

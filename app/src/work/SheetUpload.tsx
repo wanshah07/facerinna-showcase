@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { Note } from '../components/ui';
 import { buildBook, columns, exampleRow, plan, readFile, recordRow, removalRefused, type Action, type Existing, type Plan, type SheetCfg } from '../lib/workSheet';
@@ -15,7 +15,7 @@ const FIELDS = 'id,kind,source_key,title,category,status,starts_on,ends_on,when_
 export default function SheetUpload({ kind, slug, cfg, toMs, cats, scope, statusOf, isAdmin, onSaved }: { kind: 'event' | 'training' | 'activation'; slug: string; cfg: SheetCfg; toMs: (en: string) => string; cats: string[];
   /** a page of brand activation records of its own groups: only those are read, written or removed */
   scope?: string[]; statusOf?: (status: string) => string; isAdmin: boolean; onSaved: () => void }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const cols = useMemo(() => columns(cfg, toMs, cats, scope), [cfg, toMs, cats, scope]);
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
   const [pre, setPre] = useState<{ file: string; plan: Plan } | null>(null); const [remove, setRemove] = useState(false);
@@ -87,7 +87,7 @@ export default function SheetUpload({ kind, slug, cfg, toMs, cats, scope, status
   }
 
   const COUNT: [Action, string, string][] = [['new', tt('New', 'Baharu'), 'text-emerald-700'], ['changed', tt('Changed', 'Berubah'), 'text-brand-deep'], ['same', tt('Unchanged', 'Tidak berubah'), 'text-ink-soft'], ['skip', tt('To be skipped', 'Akan dilangkau'), 'text-amber-800']];
-  const label = (f: string) => { const c = cols.find(x => x.field === f); return c ? (ms ? c.ms : c.en) : f; };
+  const label = (f: string) => { const c = cols.find(x => x.field === f); return c ? (ms ? c.ms : z(c.en)) : f; };
   return (
     <div className="mb-4 grid gap-2" data-testid="sheet-upload">
       <div className="flex flex-wrap items-center gap-2">
@@ -107,7 +107,7 @@ export default function SheetUpload({ kind, slug, cfg, toMs, cats, scope, status
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="sheet-counts">{COUNT.map(([k, l, c]) => <li key={k} className="card p-3" data-count={k}><div className={`text-2xl font-bold ${c}`}>{p.counts[k]}</div><div className="font-semibold">{l}</div></li>)}</ul>
           {problems.length > 0 && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3" data-testid="sheet-problems">
             <h3 className="font-semibold text-amber-900">{tt('These rows have a problem and will be skipped. Correct them in the file and upload it again.', 'Baris ini mempunyai masalah dan akan dilangkau. Betulkan dalam fail dan muat naik semula.')}</h3>
-            <ul className="mt-1 grid gap-0.5 text-amber-900">{problems.map(r => <li key={r.line} data-problem={r.line}><b>{tt('Row', 'Baris')} {r.line}</b>{r.title ? ` (${r.title.slice(0, 60)})` : ''}: {r.problems.map(x => (ms ? x.ms : x.en)).join(' ')}</li>)}</ul>
+            <ul className="mt-1 grid gap-0.5 text-amber-900">{problems.map(r => <li key={r.line} data-problem={r.line}><b>{tt('Row', 'Baris')} {r.line}</b>{r.title ? ` (${r.title.slice(0, 60)})` : ''}: {r.problems.map(x => (ms ? x.ms : z(x.en))).join(' ')}</li>)}</ul>
           </div>}
           {p.rows.some(r => r.example) && <p className="text-ink-mute">{tt('The example row is skipped.', 'Baris contoh dilangkau.')}</p>}
           {p.counts.new + p.counts.changed > 0 && <div className="card max-h-[40vh] overflow-auto"><table className="w-full text-left text-sm" data-testid="sheet-rows">

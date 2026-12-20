@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
 import { Empty, Note, Page, Spinner } from '../components/ui';
@@ -50,7 +50,7 @@ const WHY: Record<string, [string, string]> = {
 
 export default function ReportsEdit() {
   const { isAdmin, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const uid = profile?.id ?? '';
   const [data, setData] = useState<Data | null>(null); const [state, setState] = useState<'loading' | 'ready' | 'down' | 'noaccess'>('loading');
   const [tab, setTab] = useState<TabKey>('reports'); const [q, setQ] = useState('');

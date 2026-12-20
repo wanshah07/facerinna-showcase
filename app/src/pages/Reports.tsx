@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 're
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, FileText, FlaskConical, Lock, Package, Search } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
 import { buildView, itemHas, parseList, reportHas, type VItem, type VReport, type VSeries, type VaultRaw, type VaultView } from '../lib/reportsView';
 import { Empty, Note, Page, Spinner } from '../components/ui';
@@ -40,7 +40,7 @@ async function read(uid: string, fresh: boolean): Promise<{ state: State; view?:
 
 export default function Reports() {
   const { isStaff, isAdmin, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const allowed = isStaff || profile?.vault === true;
   const uid = profile?.id ?? '';
   const held = allowed && kept && kept.uid === uid ? kept.view : null;
@@ -72,7 +72,7 @@ export default function Reports() {
 }
 
 function Viewer({ view, ms, staff }: { view: VaultView; ms: boolean; staff: boolean }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const [sp, setSp] = useSearchParams();
   const [q, setQ] = useState(''); const [series, setSeries] = useState(''); const [lab, setLab] = useState(''); const [chosen, setTab] = useState<Tab>('products');
   const tabs: [Tab, string][] = [['products', tt('Products', 'Produk')], ['compare', tt('Compare', 'Banding')], ['glossary', tt('Glossary', 'Glosari')], ...(staff ? [['benchmark', tt('Benchmark', 'Penanda aras')] as [Tab, string]] : [])];
@@ -177,7 +177,7 @@ function Lines({ label, text }: { label: string; text: string }) {
 }
 
 function ReportCard({ r, ms, of }: { r: VReport; ms: boolean; of?: ReactNode }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const claims = r.claimsInstrument || r.claimsPanel || r.claimsOther;
   return (
     <article className="card grid gap-3 p-4 sm:p-5" data-report={r.reportNo || String(r.no)}>
@@ -210,7 +210,7 @@ function ReportCard({ r, ms, of }: { r: VReport; ms: boolean; of?: ReactNode }) 
 }
 
 function SeriesBlock({ series, ms, children }: { series: VSeries; ms: boolean; children?: ReactNode }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   return (
     <section className="card grid gap-3 p-4 sm:p-5" data-testid="series-claims" data-series-of={series.series}>
       <div><div className="eyebrow mb-1">{tt('Series', 'Siri')}</div><h3 className="break-words font-display text-lg font-semibold text-ink">{series.series}</h3></div>
@@ -225,7 +225,7 @@ function SeriesBlock({ series, ms, children }: { series: VSeries; ms: boolean; c
 }
 
 function Detail({ item, series, siblings, onPick, ms }: { item: VItem; series: VSeries | null; siblings: VItem[]; onPick: (key: string) => void; ms: boolean }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   return (
     <div className="grid gap-4" data-testid="reports-product" data-product={item.code || item.name}>
       <div><button type="button" className="btn-ghost" onClick={() => onPick('')} data-testid="reports-back"><ArrowLeft className="h-4 w-4" aria-hidden />{tt('All products', 'Semua produk')}</button></div>

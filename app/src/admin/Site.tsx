@@ -7,8 +7,8 @@ import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Spinner } from '../components/ui';
 import { BoothFrame } from './Booth';
-import { SECTIONS, SETTINGS, cleanSection, type Field, type Opt, type Section, type SiteData } from '../site/schema';
-import { useLang } from '../lib/i18n';
+import { SECTIONS, SETTINGS, TR_LANGS, TR_NAMES, cleanSection, type Field, type Opt, type Section, type SiteData, type TrLang } from '../site/schema';
+import { useLang, z } from '../lib/i18n';
 
 /* The main page, section by section, from the hero to the footer. Each section starts from what the page
    shows today (read from the page's own code at build time), and nothing reaches the public page until the
@@ -25,7 +25,7 @@ function forgetMainPageCopy() { try { localStorage.removeItem('fx.site.v1'); } c
 function useBm() {
   const { lang } = useLang(); const ms = lang === 'ms';
   return {
-    ms, tt: (en: string, my: string) => (ms ? my : en),
+    ms, tt: (en: string, my: string) => (ms ? my : z(en)),
     lab: (x: { label: string; ms?: string }) => (ms ? x.ms ?? x.label : x.label),
     opt: (o: Opt) => (ms ? o[2] ?? o[1] : o[1]),
   };
@@ -96,6 +96,10 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [toast, setToast] = useState<'hidden' | 'initial' | 'loading' | 'success'>('hidden'); const { ms, tt, lab } = useBm();
   const set = (k: string, v: unknown) => { onDirty(true); setToast('initial'); setData(d => ({ ...d, [k]: v })); };
+  /* the same field in the page's other languages: data.tr[lang][field] */
+  type Tr = Partial<Record<TrLang, Record<string, string>>>;
+  const trOf = (l: TrLang, k: string) => ((data.tr as Tr | undefined)?.[l]?.[k]) ?? '';
+  const setTr = (l: TrLang, k: string, v: string) => { const tr = (data.tr as Tr | undefined) ?? {}; set('tr', { ...tr, [l]: { ...(tr[l] ?? {}), [k]: v } }); };
 
   async function save(live: boolean) {
     setBusy(true); setMsg(null); setToast(t => (t === 'hidden' ? t : 'loading'));
@@ -108,7 +112,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
     setMsg({ ok: true, text: live ? tt('Saved. It is on the main page now.', 'Disimpan. Ia kini dipaparkan di laman utama.') : tt('Saved as a draft. The main page still shows what it showed before.', 'Disimpan sebagai draf. Laman utama masih memaparkan apa yang dipaparkan sebelum ini.') });
   }
   async function reset() {
-    if (!confirm(ms ? `Kembalikan "${lab(sec)}" kepada apa yang ditunjukkan oleh kod halaman itu sendiri? Apa yang disimpan di sini akan dibuang.` : `Put "${sec.label}" back to what the page's own code shows? What was saved here is removed.`)) return;
+    if (!confirm(ms ? `Kembalikan "${lab(sec)}" kepada apa yang ditunjukkan oleh kod halaman itu sendiri? Apa yang disimpan di sini akan dibuang.` : z(`Put "${sec.label}" back to what the page's own code shows? What was saved here is removed.`))) return;
     setBusy(true); setMsg(null);
     const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
     setBusy(false);
@@ -142,7 +146,20 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
       </div>
 
       <div className="card grid gap-4 p-4">
-        {sec.fields.map(f => <FieldEdit key={f.k} f={f} value={data[f.k]} onChange={v => set(f.k, v)} sec={sec.key} />)}
+        {sec.fields.map(f => <div key={f.k} className="grid gap-1.5">
+          <FieldEdit f={f} value={data[f.k]} onChange={v => set(f.k, v)} sec={sec.key} />
+          {(f.type === 'text' || f.type === 'textarea') && f.site === true && (
+            <details className="rounded-xl border border-line/70 bg-page/40 px-3 py-2" data-testid={`site-tr-${f.k}`} open={TR_LANGS.some(l => trOf(l, f.k))}>
+              <summary className="cursor-pointer text-xs font-semibold text-ink-soft">{tt('In Bahasa Malaysia and Chinese (optional)', 'Dalam Bahasa Malaysia dan bahasa Cina (pilihan)')}</summary>
+              <p className="mt-1 text-xs text-ink-mute">{tt('Shown to visitors who read the main page in that language. Left empty, they see the text above.', 'Dipaparkan kepada pelawat yang membaca laman utama dalam bahasa itu. Jika dibiarkan kosong, mereka melihat teks di atas.')}</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {TR_LANGS.map(l => <div key={l}><label className="label !text-xs" htmlFor={`tr-${sec.key}-${f.k}-${l}`} lang={l === 'zh' ? 'zh-Hans' : l}>{TR_NAMES[l]}</label>
+                  {f.type === 'textarea'
+                    ? <textarea id={`tr-${sec.key}-${f.k}-${l}`} className="field !text-sm" rows={2} maxLength={f.max} lang={l === 'zh' ? 'zh-Hans' : l} value={trOf(l, f.k)} onChange={e => setTr(l, f.k, e.target.value)} data-tr={`${f.k}.${l}`} />
+                    : <input id={`tr-${sec.key}-${f.k}-${l}`} className="field !text-sm" maxLength={f.max} lang={l === 'zh' ? 'zh-Hans' : l} value={trOf(l, f.k)} onChange={e => setTr(l, f.k, e.target.value)} data-tr={`${f.k}.${l}`} />}</div>)}
+              </div>
+            </details>)}
+        </div>)}
       </div>
 
       {/* the floating reminder: Save keeps the section as it is (live stays live, a draft stays a draft) */}
@@ -202,7 +219,7 @@ function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onCh
       return (
         <div>{label}
           <textarea id={id} className="field" rows={Math.max(2, list.length + 1)} value={list.join('\n')} onChange={e => onChange(e.target.value.split('\n').slice(0, f.max ?? 12))} data-field={f.k} />
-          <p className="mt-1 text-xs text-ink-mute">{ms ? `Satu setiap baris${f.max ? `, sehingga ${f.max}` : ''}.` : `One per line${f.max ? `, up to ${f.max}` : ''}.`}</p>
+          <p className="mt-1 text-xs text-ink-mute">{ms ? `Satu setiap baris${f.max ? `, sehingga ${f.max}` : ''}.` : z(`One per line${f.max ? `, up to ${f.max}` : ''}.`)}</p>
         </div>
       );
     }
@@ -254,12 +271,12 @@ function Spin_({ f, value, onChange, sec, label }: { f: Extract<Field, { type: '
   async function upload(files: File[]) {
     setErr('');
     const list = files.slice().sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-    if (list.length < min || list.length > max) { setErr(ms ? `Sila pilih antara ${min} dan ${max} gambar untuk satu pusingan penuh: ${list.length} dipilih.` : `Between ${min} and ${max} pictures for one full turn, please: ${list.length} chosen.`); return; }
+    if (list.length < min || list.length > max) { setErr(ms ? `Sila pilih antara ${min} dan ${max} gambar untuk satu pusingan penuh: ${list.length} dipilih.` : z(`Between ${min} and ${max} pictures for one full turn, please: ${list.length} chosen.`)); return; }
     if (list.some(x => !/^image\/(jpeg|png|webp)$/.test(x.type))) { setErr(tt('JPEG, PNG or WebP pictures only, please.', 'Gambar JPEG, PNG atau WebP sahaja.')); return; }
     if (list.some(x => x.size > 2 * 1024 * 1024)) { setErr(tt('Each picture up to 2 MB, please: a turn is many pictures, so keep them light (about 1200 pixels tall is plenty).', 'Setiap gambar sehingga 2 MB: satu pusingan ada banyak gambar, jadi pastikan ia ringan (tinggi kira-kira 1200 piksel sudah cukup).')); return; }
     const stamp = Date.now().toString(36); const out: string[] = [];
     for (let i = 0; i < list.length; i++) {
-      setBusy(ms ? `Memuat naik ${i + 1} daripada ${list.length}…` : `Uploading ${i + 1} of ${list.length}…`);
+      setBusy(ms ? `Memuat naik ${i + 1} daripada ${list.length}…` : z(`Uploading ${i + 1} of ${list.length}…`));
       const ext = list[i].type === 'image/png' ? 'png' : list[i].type === 'image/webp' ? 'webp' : 'jpg';
       const path = `${sec}/spin-${stamp}/${String(i + 1).padStart(3, '0')}.${ext}`;
       const { error } = await supabase.storage.from(BUCKET).upload(path, list[i], { contentType: list[i].type, upsert: false });
@@ -274,7 +291,7 @@ function Spin_({ f, value, onChange, sec, label }: { f: Extract<Field, { type: '
       <div className="flex flex-wrap items-center gap-3">
         {n > 0 && <img src={abs(shown)} alt="" className="h-20 w-20 rounded-lg border border-line bg-page object-contain" />}
         {n > 1 && <input type="range" min={0} max={n - 1} value={Math.min(at, n - 1)} onChange={e => setAt(Number(e.target.value))} className="w-40" aria-label={tt('Turn the pack to check the order', 'Pusing pek untuk menyemak urutan')} />}
-        <span className="text-sm text-ink-soft" data-spin-count>{n ? (ms ? `${n} gambar` : `${n} pictures`) : tt('No turntable photos yet', 'Belum ada foto meja putar')}</span>
+        <span className="text-sm text-ink-soft" data-spin-count>{n ? (ms ? `${n} gambar` : z(`${n} pictures`)) : tt('No turntable photos yet', 'Belum ada foto meja putar')}</span>
         <label className={`btn-ghost cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
           <Upload size={16} aria-hidden /> {busy || (n ? tt('Replace them all', 'Ganti semuanya') : tt('Upload the photos', 'Muat naik foto'))}
           <input type="file" multiple className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={e => { const x = Array.from(e.target.files ?? []); e.target.value = ''; if (x.length) void upload(x); }} />
@@ -325,7 +342,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
         <span>{lab(f)} <span className="font-normal text-ink-mute">({value.length}){value.some(r => r.off === true) ? `, ${value.filter(r => r.off === true).length} ${tt('hidden', 'disembunyikan')}` : ''}</span></span>
       </legend>
       <div className="-mt-1 flex justify-end">
-        <div className="inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={ms ? `Tunjukkan ${lab(f).toLowerCase()} sebagai` : `Show ${f.label.toLowerCase()} as`}>
+        <div className="inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={ms ? `Tunjukkan ${lab(f).toLowerCase()} sebagai` : z(`Show ${f.label.toLowerCase()} as`)}>
           {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table']] as const).map(([v, Icon, label]) => (
             <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view-btn={v}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}><Icon size={14} aria-hidden />{label === 'Cards' ? tt('Cards', 'Kad') : tt('Table', 'Jadual')}</button>
@@ -378,7 +395,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
           {f.item.map(g => <FieldEdit key={g.k} f={g} value={value[open][g.k]} sec={sec} onChange={v => onChange(value.map((r, k) => (k === open ? { ...r, [g.k]: v } : r)))} />)}
         </div>
       )}
-      <div><button type="button" className="btn-ghost" disabled={full} onClick={add} data-testid={`add-${f.k}`}><Plus size={16} aria-hidden /> {tt('Add', 'Tambah')} {full ? (ms ? `(sehingga ${f.max})` : `(up to ${f.max})`) : ''}</button></div>
+      <div><button type="button" className="btn-ghost" disabled={full} onClick={add} data-testid={`add-${f.k}`}><Plus size={16} aria-hidden /> {tt('Add', 'Tambah')} {full ? (ms ? `(sehingga ${f.max})` : z(`(up to ${f.max})`)) : ''}</button></div>
     </fieldset>
   );
 }
