@@ -1,0 +1,129 @@
+/* The daily "waiting for you" mail and the failure record, without a network, a database or a mail server.
+
+   The function code (app/supabase/functions/_shared) is imported as it is. Three things are stood in: the Deno
+   environment variables, the SMTP library (so a "sent" mail is a line in a list here), and fetch (a small stand-in for the
+   few database calls the digest makes). Nothing here is a real person: every address ends in .invalid. */
+import { register } from 'node:module';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ROOT } from './paths.mjs';
+
+let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PASS  ' : '  FAIL  ') + l + (!ok && x !== undefined ? '  -> ' + JSON.stringify(x) : '')); };
+
+/* the SMTP library the functions import by address is swapped for one that only records what it was asked to send */
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function resolve(spec, ctx, next) {
+    if (spec.startsWith('https://deno.land/x/denomailer')) return { url: 'data:text/javascript,' + encodeURIComponent("export class SMTPClient { constructor(o){ globalThis.__smtp.opened.push(o.connection.hostname); } async send(m){ if (globalThis.__smtp.fail) throw new Error(globalThis.__smtp.fail); globalThis.__smtp.sent.push(m); } async close(){} }"), shortCircuit: true };
+    return next(spec, ctx);
+  }`));
+globalThis.__smtp = { opened: [], sent: [], fail: '' };
+const env = { SUPABASE_URL: 'https://db.test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-stand-in', SUPABASE_ANON_KEY: 'anon-stand-in', GMAIL_USER: 'system@test.invalid', GMAIL_APP_PASSWORD: 'stand-in' };
+globalThis.Deno = { env: { get: k => env[k] }, serve() {} };
+
+/* the database */
+const db = { digestOn: true, recent: false, counts: null, countsStatus: 200, admins: [{ email: 'admin.one@test.invalid' }, { email: 'Admin.Two@test.invalid' }], logs: [], failures: [], pruned: 0 };
+globalThis.fetch = async (url, init = {}) => {
+  const u = new URL(url), p = u.pathname.replace('/rest/v1/', ''), m = init.method || 'GET';
+  const ok = (b, s = 200) => new Response(b === undefined ? null : JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
+  if (init.headers?.apikey !== 'service-stand-in') return ok({ message: 'service role expected' }, 401);
+  if (p === 'fx_content' && m === 'GET') return ok([{ value: db.digestOn }]);
+  if (p === 'fx_digest_log' && m === 'GET') return ok(db.recent ? [{ id: 1 }] : []);
+  if (p === 'fx_digest_log' && m === 'POST') { db.logs.push(JSON.parse(init.body)); return ok(undefined, 201); }
+  if (p === 'rpc/fx_digest_counts') return db.countsStatus === 200 ? ok(db.counts) : ok({ message: 'no function' }, db.countsStatus);
+  if (p === 'fx_profiles') return ok(db.admins);
+  if (p === 'fx_job_failures' && m === 'DELETE') { db.pruned++; return ok(undefined, 204); }
+  if (p === 'fx_job_failures' && m === 'POST') { db.failures.push(JSON.parse(init.body)); return ok(undefined, 201); }
+  return ok({ message: 'unexpected ' + m + ' ' + p }, 500);
+};
+
+const FN = pathToFileURL(path.join(ROOT, 'app/supabase/functions/_shared')).href + '/';
+const text = await import(FN + 'digest-text.ts');
+const { runDigest } = await import(FN + 'digest.ts');
+const { recordFailure, noAddress } = await import(FN + 'failures.ts');
+const quiet = { log() {}, warn() {}, error() {} }; Object.assign(console, { warn: quiet.warn, error: quiet.error });
+
+const ZERO = { staff: 0, doctor: 0, clinic: 0, testimonial: 0, study: 0, report: 0, failures: 0, backup_hours: 5 };
+const C = o => ({ ...ZERO, ...o });
+
+console.log('\nwhat the counts say');
+{
+  chk('a good answer is read', text.readCounts(C({ staff: 2 })).staff === 2);
+  chk('a missing or negative count is refused', text.readCounts({ ...ZERO, staff: undefined }) === null && text.readCounts(C({ study: -1 })) === null && text.readCounts('x') === null && text.readCounts(null) === null);
+  chk('no backup ever (null hours) is read as such', text.readCounts(C({ backup_hours: null })).backup_hours === null);
+  chk('hours that are not a number are refused', text.readCounts(C({ backup_hours: 'soon' })) === null);
+  chk('nothing waiting and nothing wrong: no mail', text.composeDigest(C({})) === null);
+  chk('two failures are not a problem, three are', text.composeDigest(C({ failures: 2 })) === null && text.composeDigest(C({ failures: 3 })) !== null);
+  chk('35 hours since a backup is fine, 36 is not', text.composeDigest(C({ backup_hours: 35 })) === null && text.composeDigest(C({ backup_hours: 36 })) !== null);
+  chk('a backup that never reported is a problem', text.composeDigest(C({ backup_hours: null })) !== null);
+}
+
+console.log('\nthe mail');
+{
+  const m = text.composeDigest(C({ staff: 2, doctor: 1, report: 4, study: 0 }));
+  chk('it is a digest, with the total in the subject, in both languages', m.kind === 'digest' && /7 waiting for you/.test(m.subject) && /7 menunggu anda/.test(m.subject), m.subject);
+  chk('each non-zero kind is listed with its count, the zero ones are not', /Staff access: 2/.test(m.text) && /Doctor and assessor requests: 1/.test(m.text) && /Test report access: 4/.test(m.text) && !/Case study access: 0/.test(m.text) && !/Proposed clinics/.test(m.text));
+  chk('Bahasa Malaysia follows English, with the same counts', m.text.indexOf('Hello,') < m.text.indexOf('Helo,') && /Akses kakitangan: 2/.test(m.text) && /Akses laporan ujian: 4/.test(m.text));
+  chk('it carries the inbox link', m.text.includes('https://my.facerinna.com/portal/#/admin/inbox'));
+  chk('no dash of the long kinds anywhere, no address, no Indonesian word for the language', !/[\u2013\u2014]/.test(m.subject + m.text) && !/@/.test(m.text) && !/Indonesia/i.test(m.text));
+  chk('plain text: no markup', !/<[a-z/!]/i.test(m.text));
+  chk('a subject one mail line long is kept whole (the sender cuts at 150)', m.subject.length <= 150 && !/\n/.test(m.subject));
+  const a = text.composeDigest(C({ failures: 4, backup_hours: 41 }));
+  chk('only a problem: an alert, no inbox link, both problems named, hours and count right', a.kind === 'alert' && /needs attention/.test(a.subject) && !/Open Waiting/.test(a.text) && /4 mails could not be sent/.test(a.text) && /41 hours ago/.test(a.text) && /4 e-mel tidak dapat dihantar/.test(a.text) && /41 jam lalu/.test(a.text), a.text);
+  const both = text.composeDigest(C({ testimonial: 1, failures: 3 }));
+  chk('waiting and a problem: one mail with both', both.kind === 'digest' && /needs attention/.test(both.subject) && /Testimonials to review: 1/.test(both.text) && /Needs attention:/.test(both.text));
+  chk('no backup yet is worded as such', /No completed backup has been recorded yet/.test(text.composeDigest(C({ backup_hours: null })).text));
+}
+
+console.log('\nrunning it');
+{
+  const reset = (o = {}) => { Object.assign(db, { digestOn: true, recent: false, counts: C({ staff: 2, report: 1 }), countsStatus: 200, admins: [{ email: 'admin.one@test.invalid' }, { email: 'Admin.Two@test.invalid' }], logs: [], failures: [], pruned: 0 }, o); globalThis.__smtp.sent.length = 0; globalThis.__smtp.fail = ''; };
+  reset({ digestOn: false });
+  let r = await runDigest('schedule');
+  chk('the schedule does nothing while the switch is off', r.ok && !r.sent && r.reason === 'off' && globalThis.__smtp.sent.length === 0 && db.logs.length === 0, r);
+  reset({ recent: true });
+  r = await runDigest('schedule');
+  chk('...or when a mail went in the last 20 hours', r.ok && !r.sent && r.reason === 'recent' && globalThis.__smtp.sent.length === 0, r);
+  r = await runDigest('manual');
+  chk('an admin\'s own press ignores both', r.sent && globalThis.__smtp.sent.length === 2, r);
+  reset({ digestOn: false });
+  r = await runDigest('manual');
+  chk('...the switch too', r.sent === true && r.total === 3, r);
+  reset();
+  r = await runDigest('schedule');
+  chk('switched on and nothing recent: one mail to each admin, from the system account, plain text', r.ok && r.sent && r.recipients === 2 && globalThis.__smtp.sent.length === 2
+    && globalThis.__smtp.sent.map(x => x.to).sort().join() === 'admin.one@test.invalid,admin.two@test.invalid' && /system@test\.invalid/.test(globalThis.__smtp.sent[0].from), [r, globalThis.__smtp.sent.map(x => x.to)]);
+  chk('the log row has the date, the counts and no name', db.logs.length === 1 && db.logs[0].kind === 'digest' && db.logs[0].via === 'schedule' && db.logs[0].total === 3 && db.logs[0].counts.staff === 2 && db.logs[0].ok === true && db.logs[0].recipients === 2 && !/@/.test(JSON.stringify(db.logs[0])), db.logs);
+  chk('old failure rows are cleared', db.pruned === 1);
+  reset({ counts: C({}) });
+  r = await runDigest('schedule');
+  chk('nothing waiting and nothing wrong: nothing sent, nothing logged', r.ok && !r.sent && r.reason === 'nothing' && globalThis.__smtp.sent.length === 0 && db.logs.length === 0, r);
+  reset({ counts: C({ failures: 5 }) });
+  r = await runDigest('schedule');
+  chk('only a problem: a short alert goes, logged as an alert', r.sent && r.kind === 'alert' && db.logs[0].kind === 'alert' && db.logs[0].total === 0 && db.logs[0].counts.failures === 5);
+  reset({ countsStatus: 404 });
+  r = await runDigest('schedule');
+  chk('counts that cannot be read (the migration is not applied): an error, no mail', !r.ok && r.reason === 'counts' && globalThis.__smtp.sent.length === 0, r);
+  reset({ counts: { staff: 'many' } });
+  r = await runDigest('schedule');
+  chk('an answer of the wrong shape is refused too', !r.ok && r.reason === 'counts');
+  reset(); globalThis.__smtp.fail = 'connection closed by someone@test.invalid';
+  r = await runDigest('schedule');
+  chk('when every send fails: not ok, logged as not sent, and each failure is recorded without the address', !r.ok && r.reason === 'sendfail' && db.logs[0].ok === false && db.logs[0].recipients === 0 && db.failures.length === 2
+    && db.failures.every(f => f.job === 'fx-mail' && f.kind === 'digest' && !/@/.test(f.reason) && /\[address\]/.test(f.reason)), [r, db.failures]);
+  reset({ admins: [] });
+  r = await runDigest('manual');
+  chk('with no admin address at all the notice address (the system account) is the last resort', r.sent && globalThis.__smtp.sent.length === 1 && globalThis.__smtp.sent[0].to === 'system@test.invalid', globalThis.__smtp.sent.map(x => x.to));
+}
+
+console.log('\nthe failure record');
+{
+  db.failures.length = 0; globalThis.__smtp.fail = '';
+  await recordFailure('fx-mail', 'news.send', new Error('550 no such user nobody@test.invalid, try "Test Person" <test.person@test.invalid>'));
+  const f = db.failures[0];
+  chk('one row: job, kind, reason; no address kept', db.failures.length === 1 && Object.keys(f).sort().join() === 'job,kind,reason' && f.job === 'fx-mail' && f.kind === 'news.send' && !/@/.test(f.reason) && /\[address\]/.test(f.reason), f);
+  chk('the reason is cut to what the table takes (200)', (await (async () => { db.failures.length = 0; await recordFailure('fx-mail', 'x', new Error('e'.repeat(900))); return db.failures[0].reason.length <= 200; })()));
+  chk('a stray @ is taken out as well', !/@/.test(noAddress('weird @ thing and @handle')));
+  chk('a database that refuses the row does not break the caller', await (async () => { const f0 = globalThis.fetch; globalThis.fetch = async () => new Response('no', { status: 500 }); try { await recordFailure('fx-mail', 'x', new Error('e')); return true; } catch { return false; } finally { globalThis.fetch = f0; } })());
+}
+
+console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);

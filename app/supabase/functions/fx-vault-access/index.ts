@@ -56,7 +56,7 @@ async function request(b: Record<string, unknown>): Promise<[number, Record<stri
   const to = cleanEmail(NOTIFY_TO);
   if (to && mailReady()) {
     try {
-      await sendMail({ to, fromName: FROM_NAME, subject: `Vault access requested: ${name}`,
+      await sendMail({ to, fromName: FROM_NAME, subject: `Vault access requested: ${name}`, job: 'fx-vault-access', kind: 'request',
         text: `${name} asked to read the FACERINNA test reports.\n${email}${org ? '\n' + org : ''}\n\n` +
           'Approving does not open the reports by itself. They are read inside the portal now. After you approve, the person is mailed to ' +
           'sign in to the portal; then, in the portal under Members, tick "May open Test reports and claims" on their account.\n\n' +
@@ -95,7 +95,7 @@ async function decide(b: Record<string, unknown>, approve: boolean, by: string):
   let told = false;
   if (mailReady()) {
     try {
-      await sendMail({ to: row.email, fromName: FROM_NAME, subject: 'Your request to read the FACERINNA test reports is approved',
+      await sendMail({ to: row.email, fromName: FROM_NAME, subject: 'Your request to read the FACERINNA test reports is approved', job: 'fx-vault-access', kind: 'approve',
         text: `Hello ${row.name},\n\nYour request to read the FACERINNA test reports and claims has been approved.\n\n` +
           `The reports are now read inside the FACERINNA portal. Please sign in (or sign up) at ${PORTAL_REPORTS_URL} with this address, ${row.email}.\n\n` +
           'A FACERINNA admin then switches the reports on for your portal account. Once that is done you will find them under Test reports in the portal menu. ' +

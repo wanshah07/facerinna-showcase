@@ -7,7 +7,7 @@ scripts (`tools/*.gs`) are untouched and keep working meanwhile.
 
 | Function | Replaces | Who may call |
 |---|---|---|
-| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test`, and `doctor.invite` (the invitation to the doctor workspace, sent when an admin presses Invite or Send again under Doctors and clinics) | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` and `doctor.invite` are admin only |
+| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test`, and `doctor.invite` (the invitation to the doctor workspace, sent when an admin presses Invite or Send again under Doctors and clinics) | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` and `doctor.invite` are admin only. `digest` (the daily "waiting for you" mail, see below) is called with the secret header `x-digest-key` by `tools/digest-trigger.gs`, or by an admin's own sign-in for Send a digest now |
 | `fx-mmc-check` | `mmc.check` in the reports script: a doctor's number against the MMC register | admin |
 | `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
 | `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
@@ -30,12 +30,34 @@ Dashboard: Project > Edge Functions > Secrets (or `supabase secrets set NAME=val
 | `GMAIL_USER` | fx-mail, fx-vault-access | the Gmail address the mail is sent from |
 | `GMAIL_APP_PASSWORD` | fx-mail, fx-vault-access | an app password for that account (Google Account > Security > 2-Step Verification > App passwords), not the account password; the account needs 2-step verification on |
 | `MAIL_NOTIFY_TO` | fx-mail, fx-vault-access | optional: where team notices go (a participant may stop, somebody asked for the reports); unset means `GMAIL_USER` itself |
+| `FX_DIGEST_KEY` | fx-mail (`digest`) | 64 random hex characters (`openssl rand -hex 32`); the same value goes in the Script Properties of `tools/digest-trigger.gs` as `FX_DIGEST_KEY`. Compared in constant time; unset or shorter than 32 characters it opens nothing |
 | `AI_API_KEY` | fx-reader | the AI service's key; the service address and model are set in the portal (AI settings) and kept in `fx_content` |
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set on every function by Supabase itself.
 The service role key is used only by `fx-vault-access`, to write request rows after its own checks, by `fx-erase`, to delete stored files and the sign-in account of a person an admin has erased (after the admin's own typed confirmation), and by `fx-mail` to
 stamp when an invitation e-mail went (`fx_doctor_invites.mailed_at`, migration 0046), after checking the caller is an admin
-and reading the invite row as them.
+and reading the invite row as them; and, by every function that sends mail, to note a failed send (`fx_job_failures`), and by
+`fx-mail` `digest` to count and log (counts only, migration 0047).
+
+## The daily mail and the failure record
+
+`fx-mail` action `digest` (code in `_shared/digest.ts`, words in `_shared/digest-text.ts`) counts, with the service role and
+through `fx_digest_counts()` (migration 0047), what waits in Admin > Waiting for you (staff access, doctor and assessor requests,
+proposed clinics, testimonials, case study access, test report access) and sends ONE plain-text mail, English then Bahasa
+Malaysia, counts only, to `MAIL_NOTIFY_TO` (one address or several separated by commas) or, when that is unset, to every
+active admin, with the link to the inbox. The same mail carries two alerts when they apply: three or more mails that could
+not be sent in 24 hours (`fx_job_failures`, filled by `sendMail` in `_shared/mail.ts` with the reason stripped of any address),
+and no completed backup in 36 hours (`fx_backup_log`). Nothing is sent when nothing waits and nothing is wrong.
+
+- On the timer (header `x-digest-key`): does nothing while the admin's switch `digest.on` (Admin > Scripts > Daily mail, off to
+  begin with) is off, and nothing within 20 hours of a mail that went. One mail a day at most.
+- By an admin (Send a digest now, sign-in only, no key): sends at once, whatever the switch says.
+- Each mail that went, or could not go, is one row in `fx_digest_log` (date, counts, how many addresses); Scripts shows the last.
+
+Deploy again after migration 0047: `supabase functions deploy fx-mail --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt`
+(`fx-vault-access` too, its mails now note a failure). The daily call is made by `tools/digest-trigger.gs`, an Apps Script on
+its own timer, because it needs nothing from the database (no extension, no key stored in it): its header says how to set it up.
+`node tools/digest.test.mjs` runs the whole decision against stand-ins, with no network.
 
 Mail goes out over SMTP to `smtp.gmail.com` port 465 with TLS (the platform blocks 25 and 587, not 465). A
 consumer Gmail account sends a few hundred mails a day at most; the functions cap one call at 30 reminders and

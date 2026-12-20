@@ -143,3 +143,8 @@ jobs:
           node tools/reports-moved.mjs --to "$RUNNER_TEMP/published"
           node tools/reports-moved.mjs --check "$RUNNER_TEMP/published"
           node tools/reports-moved.test.mjs --no-browser
+      - name: Server functions type-check, and the daily mail without a network
+        run: |
+          node tools/fn-check.mjs
+          node tools/digest.test.mjs
+          node tools/digest-trigger-gs.test.mjs

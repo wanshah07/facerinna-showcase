@@ -1,0 +1,46 @@
+name: Uptime
+
+# Every 30 minutes: the main page and the portal's sign-in must answer 200 and still look like themselves (a marker
+# in the page). When one does not, the run fails and GitHub e-mails the person who last changed this schedule. It is
+# cheap on purpose: no checkout, no build, a few small requests, nothing kept. A failure is retried twice, 20 seconds
+# apart, before it counts, so one slow answer does not wake anyone.
+#
+# Note: GitHub switches scheduled workflows off after 60 days without a push to the repository; a push (or "Run
+# workflow" below) turns them back on. It reads only public addresses and sends no data.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The main page and the portal answer
+        run: |
+          check() {
+            url="$1"; shift
+            for attempt in 1 2 3; do
+              code=$(curl -sS -L --max-time 20 -o "$RUNNER_TEMP/page" -w '%{http_code}' "$url" || true)
+              missing=""
+              if [ "$code" = 200 ]; then
+                for marker in "$@"; do grep -qF -- "$marker" "$RUNNER_TEMP/page" || missing="$missing [$marker]"; done
+                if [ -z "$missing" ]; then echo "ok  $url"; return 0; fi
+              fi
+              echo "attempt $attempt: $url answered ${code:-nothing}${missing:+, page lacks$missing}"
+              [ "$attempt" -lt 3 ] && sleep 20
+            done
+            echo "::error title=Site check failed::$url did not answer 200 with its expected content${missing:+ (missing$missing)}"
+            return 1
+          }
+          bad=0
+          check 'https://my.facerinna.com/' '<title>FACERINNA Malaysia Official Website</title>' 'id="gameRing"' || bad=1
+          check 'https://my.facerinna.com/portal/' '<title>FACERINNA Portal</title>' 'id="root"' || bad=1
+          exit $bad
