@@ -11,10 +11,12 @@ type W = { line1: string; line2: string; body: string };
 export default function Content() {
   const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
   const tt = (en: string, my: string) => (ms ? my : z(en));
-  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; mv: string; men: string; mms: string }>(null);
+  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; mv: string; men: string; mms: string; zh: string; tzh: string; mzh: string; hasZh: boolean }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms']).then(v => setC({
+    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh']).then(v => setC({
+      /* the Chinese wordings have a place only once the database has been given their rows (migration 0041) */
+      zh: String(v['pdpa.notice_zh'] ?? ''), tzh: String(v['consent.testimonial_zh'] ?? ''), mzh: String(v['consent.media_zh'] ?? ''), hasZh: 'pdpa.notice_zh' in v && 'consent.testimonial_zh' in v && 'consent.media_zh' in v,
       tv: String(v['consent.testimonial_version'] ?? ''), ten: String(v['consent.testimonial_en'] ?? ''), tms: String(v['consent.testimonial_ms'] ?? ''), mv: String(v['consent.media_version'] ?? ''), men: String(v['consent.media_en'] ?? ''), mms: String(v['consent.media_ms'] ?? ''),
       welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
@@ -33,6 +35,7 @@ export default function Content() {
       { key: 'pdpa.notice_en', value: c!.en }, { key: 'pdpa.notice_ms', value: c!.ms },
       { key: 'consent.testimonial_version', value: c!.tv.trim() }, { key: 'consent.testimonial_en', value: c!.ten.trim() }, { key: 'consent.testimonial_ms', value: c!.tms.trim() },
       { key: 'consent.media_version', value: c!.mv.trim() }, { key: 'consent.media_en', value: c!.men.trim() }, { key: 'consent.media_ms', value: c!.mms.trim() },
+      ...(c!.hasZh ? [{ key: 'pdpa.notice_zh', value: c!.zh.trim() }, { key: 'consent.testimonial_zh', value: c!.tzh.trim() }, { key: 'consent.media_zh', value: c!.mzh.trim() }] : []),
       ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }, { key: 'auth.turnstile_site_key', value: c!.turnstile.trim() }] : []),
     ];
     const { error } = await supabase.from('fx_content').upsert(rows);
@@ -80,6 +83,8 @@ export default function Content() {
               : <textarea id={`ct-${l}`} className="field font-mono !text-sm" rows={14} required value={c[l]} onChange={e => setC(v => v && ({ ...v, [l]: e.target.value }))} />}
           </div>
         ))}
+        {c.hasZh && <div><label className="label" htmlFor="ct-zh" lang="zh-Hans">中文（简体）</label>
+          <textarea id="ct-zh" className="field font-mono !text-sm" rows={8} lang="zh-Hans" value={c.zh} onChange={e => setC(v => v && ({ ...v, zh: e.target.value }))} data-testid="pdpa-zh" /><p className="mt-1 text-xs text-ink-mute" data-testid="zh-legal-hint">{tt('Paste a Chinese version here only once it has been approved. Left empty, a person reading the portal in Chinese is shown the English wording, with a line in Chinese saying the official wording is in English, and their consent is recorded as given on the English.', 'Tampal versi bahasa Cina di sini hanya selepas ia diluluskan. Jika dibiarkan kosong, orang yang membaca portal dalam bahasa Cina ditunjukkan teks bahasa Inggeris, dengan satu baris dalam bahasa Cina yang menyatakan teks rasmi adalah dalam bahasa Inggeris, dan persetujuan mereka direkodkan atas teks bahasa Inggeris.')}</p></div>}
       </section>
       <section className="card grid gap-3 p-4" data-testid="consent-edit">
         <h2 className="font-semibold">{tt('Optional permissions: testimonial, and photos and video for social media', 'Kebenaran pilihan: testimoni, serta gambar dan video untuk media sosial')}</h2>
@@ -90,6 +95,7 @@ export default function Content() {
             <div className="max-w-xs"><label className="label" htmlFor={`cs-${k}-v`}>{tt('Version', 'Versi')}</label><input id={`cs-${k}-v`} className="field" maxLength={60} value={c[`${k}v`]} onChange={e => setC(v => v && ({ ...v, [`${k}v`]: e.target.value }))} /></div>
             <div><label className="label" htmlFor={`cs-${k}-en`}>{tt('English', 'Bahasa Inggeris')}</label><textarea id={`cs-${k}-en`} className="field !text-sm" rows={7} maxLength={4000} value={c[`${k}en`]} onChange={e => setC(v => v && ({ ...v, [`${k}en`]: e.target.value }))} /></div>
             <div><label className="label" htmlFor={`cs-${k}-ms`}>Bahasa Malaysia</label><textarea id={`cs-${k}-ms`} className="field !text-sm" rows={7} maxLength={4000} value={c[`${k}ms`]} onChange={e => setC(v => v && ({ ...v, [`${k}ms`]: e.target.value }))} /></div>
+            {c.hasZh && <div><label className="label" htmlFor={`cs-${k}-zh`} lang="zh-Hans">中文（简体）</label><textarea id={`cs-${k}-zh`} className="field !text-sm" rows={5} maxLength={4000} lang="zh-Hans" value={c[`${k}zh`]} onChange={e => setC(v => v && ({ ...v, [`${k}zh`]: e.target.value }))} /></div>}
           </fieldset>))}
       </section>
       {isAdmin && <section className="card grid gap-3 p-4">

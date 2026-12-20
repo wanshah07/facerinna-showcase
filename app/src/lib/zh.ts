@@ -284,7 +284,7 @@ export const ZH: Record<string, string> = {
   'Save the draft': '保存草稿', 'What patients see now': '病人目前看到的内容', 'Nothing yet: your credentials have not been verified.': '暂无：您的执业资料尚未核实。', 'Your draft': '您的草稿',
 
   /* ── Testimonials ── */
-  '# out of 5 stars': '# 星（满分 5 星）', 'No testimonial has been published yet.': '目前还没有已发布的评价。', 'out of 5': '（满分 5）',
+  '# out of # stars': '# 星（满分 # 星）', 'No testimonial has been published yet.': '目前还没有已发布的评价。', 'out of 5': '（满分 5）',
   'from # testimonial': '来自 # 则评价', 'from # testimonials': '来自 # 则评价', 'Anonymous': '匿名',
   'You already have a testimonial for this product. Withdraw it first, or choose another product.': '您已为这款产品写过评价。请先撤回，或选择其他产品。',
   'Saved. It is still waiting for review.': '已保存。仍在等待审核。',
@@ -293,7 +293,7 @@ export const ZH: Record<string, string> = {
   'Withdraw this testimonial? It is removed.': '要撤回这则评价吗？它将被删除。', 'Withdrawn. It is no longer shown anywhere.': '已撤回。它不会再显示在任何地方。',
   'Change your testimonial': '更改您的评价', 'Share your experience': '分享您的体验',
   'Tell us in your own words how FACERINNA has been for you. The FACERINNA team reads every testimonial before it is published. Please describe your own experience only: we cannot publish a statement that a product treats, cures or prevents a disease.': '请用自己的话告诉我们您使用 FACERINNA 的感受。每则评价在发布前都会由 FACERINNA 团队阅读。请只描述您自己的体验：我们不能发布声称产品可治疗、治愈或预防疾病的内容。',
-  'Your rating': '您的评分', 'Your rating, 1 to 5 stars': '您的评分，1 至 5 星', '# out of 5': '# 分（满分 5）', 'Tap a star': '请点选星星',
+  'Your rating': '您的评分', 'Your rating, 1 to 5 stars': '您的评分，1 至 5 星', '# out of #': '# 分（满分 # 分）', 'Tap a star': '请点选星星',
   '# star': '# 星', '# stars': '# 星',
   'Which product is it about? (optional)': '这是关于哪款产品？（选填）', 'FACERINNA in general': 'FACERINNA 整体',
   'One testimonial for each product, and one for FACERINNA in general.': '每款产品可写一则评价，FACERINNA 整体也可写一则。',
