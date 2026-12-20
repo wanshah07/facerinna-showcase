@@ -13,16 +13,17 @@ import { usePendingStaff } from './pending';
      testimonials       fx_testimonials      decided on Review testimonials
      study access       fx_study_requests    decided on Case studies (who may open a study)
      report access      fx_vault_requests    decided on Members (Access requests)
+     data requests      fx_data_requests     answered here: a copy of a person's data, or erasing it (migration 0048; PDPA)
    The last list is filled by the fx-vault-access function (app/supabase/functions), which took the requests over
    from the reports script's own request list. A request that reached the script instead is not in the database
    and cannot be listed: the page says so. Before migration 0044 the table does not exist, and that read is simply
    left out, so the inbox still works; likewise before 0046 for proposed clinics (fx_clinics has no review column). */
 
-export type InboxKind = 'staff' | 'doctor' | 'clinic' | 'testimonial' | 'study' | 'report';
-export interface InboxRow { kind: InboxKind; id: string; who: string; contact: string; what: string; when: string; assessor?: boolean }
+export type InboxKind = 'staff' | 'doctor' | 'clinic' | 'testimonial' | 'study' | 'report' | 'data';
+export interface InboxRow { kind: InboxKind; id: string; who: string; contact: string; what: string; when: string; assessor?: boolean; userId?: string; email?: string }
 export type Inbox = Record<InboxKind, InboxRow[]>;
 /** the order the groups are shown in */
-export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'clinic', 'testimonial', 'study', 'report'];
+export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'clinic', 'testimonial', 'study', 'report', 'data'];
 
 const text = (v: unknown, max = 300) => (typeof v === 'string' ? v : '').trim().slice(0, max);
 const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
@@ -31,7 +32,7 @@ const oldest = (a: InboxRow, b: InboxRow) => Date.parse(a.when) - Date.parse(b.w
 
 /** The four lists, oldest first. Each row is checked field by field: a row that is not waiting is left out. */
 export async function loadInbox(): Promise<Inbox> {
-  const [st, dr, te, rq, va, cl] = await Promise.all([
+  const [st, dr, te, rq, va, cl, dq] = await Promise.all([
     supabase.from('fx_profiles').select('id,email,full_name,staff_note,role,status,wants_staff,created_at').eq('wants_staff', true).eq('role', 'public').eq('status', 'active').order('created_at').limit(500),
     /* every column: the kind (doctor or assessor) arrives with migration 0046, and a list of columns would fail before it */
     supabase.from('fx_doctors').select('*').eq('status', 'pending').order('requested_at').limit(500),
@@ -41,6 +42,8 @@ export async function loadInbox(): Promise<Inbox> {
     supabase.from('fx_vault_requests').select('id,status,name,email,organisation,asked_at').eq('status', 'pending').order('asked_at').limit(500),
     /* clinics proposed by a doctor or assessor: the column arrives with migration 0046; until then this read fails, and the list is empty */
     supabase.from('fx_clinics').select('id,name,state,review,proposed_by,created_at').eq('review', 'pending').order('created_at').limit(500),
+    /* a person's request for a copy of their data, or to have it erased: the table arrives with migration 0048; until then this read fails, and the list is empty */
+    supabase.from('fx_data_requests').select('id,user_id,kind,status,created_at').eq('status', 'open').order('created_at').limit(500),
   ]);
   const failed = st.error ?? dr.error ?? te.error ?? rq.error;
   if (failed) throw failed;
@@ -49,9 +52,10 @@ export async function loadInbox(): Promise<Inbox> {
   const docs = rows(dr.data).filter(r => r.status === 'pending' && isDate(r.requested_at));
   const props = (cl.error ? [] : rows(cl.data)).filter(r => r.review === 'pending' && typeof r.name === 'string' && isDate(r.created_at));
   const asks = rows(rq.data).filter(r => typeof r.study_id === 'string' && typeof r.user_id === 'string' && isDate(r.created_at));
+  const dreqs = (dq.error ? [] : rows(dq.data)).filter(r => r.status === 'open' && typeof r.id === 'string' && ['export', 'erase_study', 'erase_account'].includes(String(r.kind)) && isDate(r.created_at));
   /* the account behind a doctor request, and the title of a study somebody asked to open */
   const [who, studies] = await Promise.all([
-    docs.length || props.length ? supabase.from('fx_profiles').select('id,email,full_name').in('id', [...new Set([...docs.map(d => String(d.id)), ...props.filter(c => typeof c.proposed_by === 'string').map(c => String(c.proposed_by))])]) : Promise.resolve({ data: [] as unknown[] }),
+    docs.length || props.length || dreqs.length ? supabase.from('fx_profiles').select('id,email,full_name').in('id', [...new Set([...docs.map(d => String(d.id)), ...props.filter(c => typeof c.proposed_by === 'string').map(c => String(c.proposed_by)), ...dreqs.filter(c => typeof c.user_id === 'string').map(c => String(c.user_id))])]) : Promise.resolve({ data: [] as unknown[] }),
     asks.length ? supabase.from('fx_studies').select('id,code,title').in('id', [...new Set(asks.map(a => String(a.study_id)))]) : Promise.resolve({ data: [] as unknown[] }),
   ]);
   const account = new Map(rows(who.data).map(r => [String(r.id), r]));
@@ -66,6 +70,9 @@ export async function loadInbox(): Promise<Inbox> {
     study: asks.map(r => { const s = study.get(String(r.study_id)); return { kind: 'study' as const, id: `${String(r.study_id)}:${String(r.user_id)}`, who: text(r.full_name, 120), contact: text(r.email, 200), what: [text(s?.code, 40), text(s?.title, 200)].filter(Boolean).join(' · '), when: r.created_at as string }; }).sort(oldest),
     report: (va.error ? [] : rows(va.data)).filter(r => r.status === 'pending' && isDate(r.asked_at))
       .map(r => ({ kind: 'report' as const, id: String(r.id), who: text(r.name, 120), contact: text(r.email, 200), what: text(r.organisation, 120), when: r.asked_at as string })).sort(oldest),
+    /* `what` is the kind of request; the page words it. A person whose account is already gone has no name to show. */
+    data: dreqs.map(r => { const a = typeof r.user_id === 'string' ? account.get(r.user_id) : undefined;
+      return { kind: 'data' as const, id: String(r.id), who: text(a?.full_name, 120), contact: text(a?.email, 200), what: String(r.kind), when: r.created_at as string, userId: typeof r.user_id === 'string' ? r.user_id : undefined, email: text(a?.email, 200) || undefined }; }).sort(oldest),
   };
 }
 export const inboxTotal = (b: Inbox) => INBOX_KINDS.reduce((n, k) => n + b[k].length, 0);
@@ -84,14 +91,15 @@ function ask(): Promise<void> {
     supabase.from('fx_study_requests').select('user_id', { count: 'exact', head: true }),
     supabase.from('fx_vault_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     supabase.from('fx_clinics').select('id', { count: 'exact', head: true }).eq('review', 'pending'),
+    supabase.from('fx_data_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
   ]).then(all => tell(all.reduce((n, r) => n + (typeof r.count === 'number' ? r.count : 0), 0)))
     .catch(() => undefined).finally(() => { asking = null; });
   return asking;
 }
-/** Called after a doctor request, a proposed clinic, a testimonial, a study request or a report access request is decided, so the menu follows at once. */
+/** Called after a doctor request, a proposed clinic, a testimonial, a study request, a report access request or a data request is decided, so the menu follows at once. */
 export function refreshInbox() { if (listeners.size) void ask(); else known = null; }
 /** The inbox page has just read the lists themselves: the menu takes its number from them. */
-export function inboxSeen(b: Inbox) { tell(b.doctor.length + b.clinic.length + b.testimonial.length + b.study.length + b.report.length); }
+export function inboxSeen(b: Inbox) { tell(b.doctor.length + b.clinic.length + b.testimonial.length + b.study.length + b.report.length + b.data.length); }
 export function useInboxCount(): number {
   const { isAdmin } = useAuth(); const staff = usePendingStaff();
   const [n, setN] = useState(isAdmin ? known ?? 0 : 0);

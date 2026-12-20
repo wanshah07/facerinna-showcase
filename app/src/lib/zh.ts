@@ -448,4 +448,18 @@ export const ZH: Record<string, string> = {
   'Open a patient': '打开病人记录',
   'Open a patient to read their details, fill in the assessor forms under "Visits and assessments", and read their feedback, photos and results.': '打开病人记录，可查看其资料，在“回访与评估”下填写评估者表格，并阅读其反馈、照片和结果。',
   'Your clinic': '您的诊所',
+  /* ── your data: asking for a copy, asking us to delete (PDPA) ── */
+  'Your data': '您的数据',
+  'You can ask for a copy of the data we hold about you, or ask us to delete it. A FACERINNA admin reads your request and answers here. Nothing is sent to anyone automatically.': '您可以要求获得我们所持有的关于您的数据副本，也可以要求我们删除这些数据。FACERINNA 管理员会阅读您的请求并在此回复。不会自动向任何人发送任何数据。',
+  'Ask for a copy of my data': '申请获取我的数据副本', 'Ask us to delete my data': '要求删除我的数据',
+  'This asks us to delete your case study data: your tickets, forms, photographs and feedback. To delete your whole account, use Account.': '这是要求我们删除您的个案研究数据：您的参与编号、表格、照片和反馈。如要删除整个账户，请使用“账户”页面。',
+  'This asks us to delete your account and the data in it, including your case study data. You would no longer be able to log in.': '这是要求我们删除您的账户及其中的数据，包括您的个案研究数据。之后您将无法再登录。',
+  'An admin reads your request first. We may keep a small record that shows you agreed to take part and when, with no name or contact details.': '管理员会先阅读您的请求。我们可能会保留一条简短记录，证明您曾同意参加及同意的时间，其中不含姓名或联系方式。',
+  'Yes, ask us to delete': '是的，请删除',
+  'Your request was sent. We will answer here.': '您的请求已发送。我们会在此回复。',
+  'Copy of my data': '我的数据副本', 'Delete my case study data': '删除我的个案研究数据', 'Delete my account and data': '删除我的账户和数据',
+  'Waiting for an answer': '等待回复', 'Declined': '已拒绝', 'Asked on': '申请日期', 'Reason:': '原因：',
+  'You have already asked for this. The answer will show here.': '您已提出过此请求。回复会显示在这里。',
+  'You have asked several times today. Please wait for our answer.': '您今天已多次提出请求。请等待我们的回复。',
+  'Unknown request.': '未知的请求。',
 };

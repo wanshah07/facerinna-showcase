@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, Inbox as InboxIcon, RefreshCw, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
-import { message } from '../lib/supabase';
+import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, Inbox as InboxIcon, RefreshCw, ShieldCheck, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
+import { message, supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
-import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, type Inbox as Lists, type InboxKind } from '../lib/inbox';
+import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, refreshInbox, type Inbox as Lists, type InboxKind, type InboxRow } from '../lib/inbox';
+import DataRights from './DataRights';
 import { refreshPendingStaff } from '../lib/pending';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 
 /* Waiting for you: every request that needs an admin's decision, grouped by kind, oldest first. This page only
    lists. Each decision is made on the page that has always made it (it has the checks that belong to it: the
    areas to open for staff, the clinic and the register check for a doctor, the moderator's note for a
-   testimonial), and the button on each row goes there. */
+   testimonial), and the button on each row goes there. The one exception is a person's request about their own data
+   (a copy, or erasing it): Complete runs the export or the two-step erase right here, and Decline needs a reason the
+   person will read. */
+
 
 type Two = [string, string];
 const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: string; go: Two; when: Two; none: Two }> = {
@@ -32,11 +36,49 @@ const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: str
   report: { icon: FileSearch, title: ['Test report access', 'Akses laporan ujian'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['asked', 'meminta pada'],
     note: ['People outside FACERINNA who asked to read the test reports and claims. Approving, under Access requests on Members, mails them to sign in; the reports open only once you tick "May open Test reports and claims" on their account.', 'Orang di luar FACERINNA yang meminta untuk membaca laporan ujian dan tuntutan. Meluluskan, di bawah Permintaan akses pada halaman Ahli, menghantar e-mel kepada mereka untuk log masuk; laporan hanya dibuka setelah anda menandakan "Boleh buka Laporan ujian dan tuntutan" pada akaun mereka.'],
     none: ['Nobody is asking to read the test reports.', 'Tiada sesiapa meminta untuk membaca laporan ujian.'] },
+  data: { icon: ShieldCheck, title: ['Personal data requests', 'Permintaan data peribadi'], to: '/admin/members', go: ['Open Members', 'Buka Ahli'], when: ['asked', 'meminta pada'],
+    note: ['Members who asked for a copy of their data, or asked us to delete it (PDPA). Complete runs the export, or the two-step erase, here. Decline needs a reason, which the person reads. Nothing is sent to anyone: you pass a copy to the person yourself.', 'Ahli yang meminta salinan data mereka, atau meminta kami memadamnya (PDPA). Selesai menjalankan eksport, atau pemadaman dua langkah, di sini. Tolak memerlukan sebab, yang dibaca oleh orang itu. Tiada apa-apa dihantar kepada sesiapa: anda sendiri memberikan salinan kepada orang itu.'],
+    none: ['Nobody is asking about their data.', 'Tiada sesiapa bertanya tentang data mereka.'] },
 };
+const ASKED: Record<string, Two> = {
+  export: ['Asked for a copy of their data', 'Meminta salinan data mereka'],
+  erase_study: ['Asked us to delete their case study data', 'Meminta kami memadamkan data kajian kes mereka'],
+  erase_account: ['Asked us to delete their data and account', 'Meminta kami memadamkan data dan akaun mereka'],
+};
+
+/** One request about a person's own data: Complete (the export, or the two-step erase) and Decline with a reason. */
+function DataAction({ r, tt, finished, onFinished }: { r: InboxRow; tt: (en: string, my: string) => string; finished: boolean; onFinished: () => void }) {
+  const [open, setOpen] = useState(false); const [declining, setDeclining] = useState(false); const [why, setWhy] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const kind = r.what as 'export' | 'erase_study' | 'erase_account';
+  async function decline() {
+    setBusy(true); setErr('');
+    const { error } = await supabase.rpc('fx_data_request_decide', { p_id: r.id, p_decision: 'declined', p_note: why.trim() });
+    setBusy(false);
+    if (error) { setErr(message(error)); return; }
+    refreshInbox(); onFinished();
+  }
+  return (
+    <div className="grid gap-2 sm:col-span-2" data-testid="data-actions">
+      {finished && <div data-testid="data-finished"><Badge tone="green">{tt('Done', 'Selesai')}</Badge></div>}
+      {!finished && <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn min-h-[2.75rem] !py-2 text-sm" disabled={!r.userId || open} onClick={() => { setOpen(true); setDeclining(false); }} data-testid="data-complete">{tt('Complete', 'Selesai')}</button>
+        <button type="button" className="btn-ghost min-h-[2.75rem] !py-2 text-sm" disabled={busy} onClick={() => { setDeclining(v => !v); setOpen(false); }} data-testid="data-decline">{tt('Decline with a reason', 'Tolak dengan sebab')}</button>
+        {!r.userId && <span className="self-center text-xs text-ink-mute">{tt('This account is already gone.', 'Akaun ini sudah tiada.')}</span>}
+      </div>}
+      {!finished && declining && <div className="grid gap-2 sm:max-w-lg">
+        <label className="label" htmlFor={`why-${r.id}`}>{tt('Why? The person will read this.', 'Mengapa? Orang itu akan membacanya.')}</label>
+        <textarea id={`why-${r.id}`} className="field" rows={3} maxLength={400} value={why} onChange={e => setWhy(e.target.value)} data-testid="data-why" />
+        <div><button type="button" className="btn !py-2 text-sm" disabled={busy || why.trim().length < 3} onClick={() => void decline()} data-testid="data-decline-send">{tt('Decline the request', 'Tolak permintaan')}</button></div>
+      </div>}
+      {err && <Note tone="error">{err}</Note>}
+      {open && r.userId && <DataRights subject={{ userId: r.userId, email: r.email ?? null }} name={r.who || r.contact} request={{ id: r.id, kind }} autorun={kind === 'export'} onDone={onFinished} />}
+    </div>
+  );
+}
 
 export default function Inbox() {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const two = (l: Two) => tt(l[0], l[1]);
-  const [lists, setLists] = useState<Lists | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [lists, setLists] = useState<Lists | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [finished, setFinished] = useState<Set<string>>(new Set());
   const load = useCallback(async () => {
     setBusy(true); setErr('');
     try { const b = await loadInbox(); setLists(b); inboxSeen(b); refreshPendingStaff(); }
@@ -65,7 +107,7 @@ export default function Inbox() {
       {total === 0 && <div className="card grid justify-items-center gap-2 px-4 py-10 text-center" data-testid="inbox-empty">
         <InboxIcon className="h-8 w-8 text-ink-mute" aria-hidden />
         <p className="font-semibold">{tt('Nothing is waiting for you.', 'Tiada apa-apa yang menunggu anda.')}</p>
-        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, proposed clinic, testimonial, case study request or test report request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, klinik cadangan, testimoni, permintaan kajian kes atau permintaan laporan ujian yang memerlukan keputusan sekarang.')}</p>
+        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, proposed clinic, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, klinik cadangan, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
       </div>}
       {INBOX_KINDS.map(k => { const g = KIND[k], list = lists[k]; if (!list.length) return null; return (
         <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
@@ -82,10 +124,12 @@ export default function Inbox() {
                   <div className="break-words font-semibold" data-who>{r.who || (k === 'testimonial' ? tt('Anonymous', 'Tanpa nama') : tt('(no name)', '(tiada nama)'))}</div>
                   {r.contact && <div className="break-words text-sm text-ink-soft">{r.contact}</div>}
                   {r.assessor && <div className="mt-0.5"><Badge tone="slate">{tt('Assessor', 'Penilai')}</Badge></div>}
-                  {r.what && <div className="mt-0.5 break-words text-sm" data-what>{r.what}</div>}
+                  {r.what && <div className="mt-0.5 break-words text-sm" data-what>{k === 'data' ? two(ASKED[r.what] ?? ['', '']) : r.what}</div>}
                   <div className="mt-0.5 text-xs text-ink-mute" data-when={r.when.slice(0, 10)}>{two(g.when)} {fmtDate(r.when)}</div>
                 </div>
-                <Link to={g.to} className="btn-ghost min-h-[2.75rem] justify-self-start !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>
+                {k === 'data'
+                  ? <DataAction r={r} tt={tt} finished={finished.has(r.id)} onFinished={() => setFinished(f => new Set(f).add(r.id))} />
+                  : <Link to={g.to} className="btn-ghost min-h-[2.75rem] justify-self-start !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>}
               </li>))}
           </ul>
         </section>); })}

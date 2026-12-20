@@ -86,6 +86,14 @@ its marker. `.github/workflows/security.yml` runs `tools/audit-gate.mjs` (npm au
 are in `tools/audit-accepted.json`, each with a reason and a date) and `tools/a11y-axe.mjs` (axe-core on three pages at two widths;
 the known findings are in `tools/a11y-baseline.json`, each a problem to fix, and only a new one fails) weekly and on every pull request.
 
+**Data subject rights (PDPA)** are admin tools, not a participant feature: an admin exports everything about a person, or erases
+their case study data or their account, from a ticket (Admin > Case studies), a member (Admin > Members) or a request in Waiting
+for you. A participant can only *ask* (Ask for a copy of my data / Ask us to delete my data, on My tickets and Account, in all
+three languages). `docs/data-map.md` lists every table and bucket that holds a person's data and what each erase does and keeps;
+when a table or bucket that holds personal data is added, add it there and to `fx_export_person` / `fx_erase_person` in the same
+change. Retention periods are the owner's decision: nothing deletes on a timer, and the consent and PDPA wordings are not changed
+by this code. Migration `0048_fx_data_rights.sql`, the function `app/supabase/functions/fx-erase/`.
+
 ## Private content: in the database, never in this repository
 
 This repository is public, and so is its history. **Private content lives only in the database.** That means:

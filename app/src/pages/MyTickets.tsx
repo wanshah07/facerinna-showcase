@@ -14,6 +14,7 @@ import { photoUse } from '../lib/content';
 import ProductPicker, { ProductChips } from '../components/ui/product-picker';
 import { Chips, asText, type Choice } from '../components/ui/choices';
 import { useSiteProducts } from '../lib/studyProducts';
+import DataRequests from '../components/DataRequests';
 
 const STOP_WHY: Choice[] = [['time', 'No time for it', 'Tiada masa'], ['reaction', 'My skin reacted', 'Kulit saya bertindak balas'], ['nochange', 'I see no change', 'Tiada perubahan'], ['away', 'Travelling or moving', 'Mengembara atau berpindah'],
   ['personal', 'Personal reasons', 'Sebab peribadi'], ['other', 'Other', 'Lain-lain']];
@@ -132,6 +133,7 @@ export default function MyTickets() {
           </article>
         ))}
       </div>
+      {rows && <DataRequests scope="tickets" />}
     </Page>
   );
 }

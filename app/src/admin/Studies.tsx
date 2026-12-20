@@ -16,6 +16,8 @@ import { INSTRUMENTS } from '../lib/instruments';
 import { useLang, z } from '../lib/i18n';
 import { TicketClinic } from '../components/Doctors';
 import { photoUse } from '../lib/content';
+import { useAuth } from '../auth/AuthProvider';
+import DataRights from './DataRights';
 
 /* Bahasa Malaysia for the case study admin. Statuses stay stored in English; only their names are shown in BM. */
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
@@ -82,11 +84,12 @@ function csv(rows: Enrolment[], code: string) {
   a.download = `${code}-patients-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | null; onClose: () => void; onSaved: () => void }) {
+function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study: Study | null; onClose: () => void; onSaved: () => void; onErased?: () => void }) {
   const [status, setStatus] = useState<EnrolStatus>(e.status); const [note, setNote] = useState(e.staff_note);
   const [day0, setDay0] = useState(e.started_on ?? ''); const [stop, setStop] = useState(e.stop_intent_at);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
   const [withName, setWithName] = useState(false); const { ms, tt, st } = useTt();
+  const { isAdmin } = useAuth(); const [rights, setRights] = useState(false); const [gone, setGone] = useState(false);
   const [prods, setProds] = useState<string[]>(e.products ?? []); const [lock, setLock] = useState(Boolean(e.products_locked)); const siteProducts = useSiteProducts(study?.products);
   const when = (x?: string | null) => x ? new Date(x).toLocaleString('en-MY') : ''; const use = photoUse(e);
   async function print() { setErr(''); try { await printPatient(e, study, withName); } catch (x) { setErr(message(x)); } }
@@ -157,9 +160,14 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
             </select></div>
           <div><label className="label" htmlFor="pt-note">{tt('Staff note (the patient never sees this)', 'Nota kakitangan (pesakit tidak akan melihatnya)')}</label><textarea id="pt-note" className="field" rows={3} maxLength={2000} placeholder={tt('e.g. Called on 3 Dec, starts on Monday. Sample posted.', 'cth. Ditelefon pada 3 Dis, mula pada hari Isnin. Sampel telah dipos.')} value={note} onChange={ev => setNote(ev.target.value)} /></div>
         </div>
+        {gone && <div className="mt-3" data-testid="patient-gone"><Note tone="warn">{tt('This person\'s case study data was erased. What is shown above is no longer held. Close this window.', 'Data kajian kes orang ini telah dipadam. Apa yang ditunjukkan di atas tidak lagi disimpan. Tutup tetingkap ini.')}</Note></div>}
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">{tt('This patient withdrew their consent. Their data must not be used for the study any more.', 'Pesakit ini telah menarik balik persetujuan. Data mereka tidak boleh digunakan untuk kajian ini lagi.')}</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
-        <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={onClose}>{tt('Close', 'Tutup')}</button>
+        {isAdmin && <div className="mt-4 border-t border-line pt-3" data-testid="patient-rights">
+          <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="patient-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
+          {rights && <div className="mt-2"><DataRights subject={{ userId: e.user_id, email: e.email, ticket: e.ticket }} name={e.ticket} onDone={() => { setGone(true); onErased?.(); }} /></div>}
+        </div>}
+        <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy || gone} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={onClose}>{tt('Close', 'Tutup')}</button>
           <span className="ml-auto inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />{tt('Include name and contact', 'Sertakan nama dan hubungan')}</label>
             <button type="button" className="btn-ghost" onClick={print}><Printer className="h-4 w-4" aria-hidden />{tt('Print or PDF', 'Cetak atau PDF')}</button></span></div>
       </div>
@@ -344,7 +352,7 @@ export default function Studies() {
         </section>
       )}
       {current && rows && rows.length > 0 && <StudyResults study={current} enrolments={rows} />}
-      {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} />}
+      {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} onErased={() => loadRows(sel)} />}
     </div>
   );
 }

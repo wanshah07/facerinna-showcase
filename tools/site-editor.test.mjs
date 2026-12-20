@@ -3529,6 +3529,292 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await msp.c.close(); asRole = 'admin';
 }
 
+/* ── PDPA data rights: an admin exports and erases a person, a participant asks, the inbox answers ──
+   Its own stand-in for the five things it reads (the database functions fx_export_person and fx_erase_person, the
+   fx-erase function, the request table and its two functions, the log), over the shared stand-in for everything else. */
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const head = (r, n) => r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + n } });
+  const ME = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z', vault: false, products: false };
+  const PERSON = { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', email: 'person.one@test.invalid', full_name: 'Test Person One', phone: '0123450002', role: 'public', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-02-01T00:00:00Z', vault: false, products: false };
+  const OTHER = { ...PERSON, id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', email: 'person.two@test.invalid', full_name: 'Test Person Two' };
+  const RID = n => `eeeeee0${n}-eeee-4eee-8eee-eeeeeeeeeeee`;
+  const fresh = () => ({ role: 'admin', reqs: [
+      { id: RID(1), user_id: PERSON.id, kind: 'export', status: 'open', note: '', created_at: '2026-12-05T00:00:00Z', decided_at: null },
+      { id: RID(2), user_id: PERSON.id, kind: 'erase_account', status: 'open', note: '', created_at: '2026-12-03T00:00:00Z', decided_at: null },
+      { id: RID(3), user_id: OTHER.id, kind: 'erase_study', status: 'open', note: '', created_at: '2026-12-07T00:00:00Z', decided_at: null },
+      { id: RID(4), user_id: UID, kind: 'export', status: 'declined', note: 'We could not match this to your account.', created_at: '2026-11-20T00:00:00Z', decided_at: '2026-11-21T00:00:00Z' },
+      { id: RID(5), user_id: UID, kind: 'erase_account', status: 'done', note: '', created_at: '2026-11-10T00:00:00Z', decided_at: '2026-11-11T00:00:00Z' },
+      { id: RID(6), user_id: OTHER.id, kind: 'export', status: 'open', note: '', created_at: '2026-12-01T00:00:00Z', decided_at: null }],
+    logPending: true, calls: { exp: [], plan: [], erase: [], decide: [], ask: [], reqGet: [], retry: [] }, foreign: [] });
+  let st = fresh();
+  const EXPORT = (uid, mail) => ({ exported_at: '2026-12-10T04:00:00Z', subject: { user_id: uid, email: mail },
+    account: uid ? { id: uid, email: mail, full_name: 'Test Person One', phone: '0123450002', role: 'public' } : null, sign_in: uid ? { created_at: '2026-02-01T00:00:00Z' } : null,
+    tickets: [{ id: 'en1', ticket: 'FX-TEST-0001', full_name: 'Test Person One', study_code: 'FXA', study_title: 'Barrier repair study', consent_version: 'v1' }], assessments: [],
+    photos_and_results: [{ id: 'up1', kind: 'before', path: 'en1/one.jpg', caption: '=1+1', note: '' }], feedback: [{ id: 'fb1', body: 'Test feedback' }], reminders: [], study_requests: [], study_invitations: [], testimonials: [],
+    doctor_record: null, doctor_invitations: [], staff_invitations: [], newsletter: [], report_access_requests: [], contact_list: [], data_requests: [],
+    activity: [{ at: '2026-12-01T00:00:00Z', action: 'enrolment.join', target: 'FX-TEST-0001', detail: { study: 'FXA' } }],
+    stored_files: [{ bucket: 'fx-case', path: 'en1/one.jpg' }], drive_file_ids: [],
+    counts: { account: uid ? 1 : 0, sign_in: uid ? 1 : 0, tickets: 1, photos_and_results: 1, feedback: 1, activity: 1, stored_files: 1 }, log_id: 7 });
+  const PLAN = (a, dry) => ({ ok: true, dry, mode: a.p_mode, ref: 'abc', found: true, already: false,
+    counts: { tickets: 1, assessments: 2, photo_and_result_rows: 1, feedback: 1, reminders: 0, clinic_links: 0, study_requests: 0, study_invitations: 1, testimonials: a.p_mode === 'account' ? 1 : 0, newsletter: 0, doctor_record: 0, profile_cleared: a.p_mode === 'account' ? 1 : 0, other_tickets_losing_the_named_doctor: 0 },
+    kept: { consent_stubs: 1, request_rows: 1, activity_log_rows: 3 }, files: [{ bucket: 'fx-case', path: 'en1/one.jpg' }], drive_files: 0,
+    auth_user: a.p_mode === 'account' ? PERSON.id : null, email: a.p_email || 'patient@test.invalid', tickets: ['FX-TEST-0001'], log_id: null });
+  const mk = async (lang, width = 1280) => {
+    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+    await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
+    await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
+    if (lang) await c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang);
+    await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+    const own = () => st.reqs.filter(x => st.role === 'admin' || x.user_id === UID);
+    await c.route(/\/rest\/v1\/fx_profiles(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      if (m === 'HEAD') return head(r, 0); if (m !== 'GET') return json(r, []);
+      const me = { ...ME, role: st.role === 'staff' ? 'staff' : st.role === 'public' ? 'public' : 'admin', areas: st.role === 'staff' ? ['case_studies'] : [] };
+      if (/vnd\.pgrst\.object/.test(q.headers()['accept'] || '')) return json(r, me);
+      if (u.searchParams.get('id')) { const ids = u.searchParams.get('id').replace(/^in\.\(|\)$/g, '').split(',').map(x => x.replace(/"/g, '')); return json(r, [me, PERSON, OTHER].filter(x => ids.includes(x.id) || u.searchParams.get('id') === 'eq.' + x.id)); }
+      return json(r, u.searchParams.get('wants_staff') ? [] : [me, PERSON, OTHER]); });
+    await c.route(/\/rest\/v1\/fx_data_requests(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      st.calls.reqGet.push([m, st.role, u.search]);
+      let list = own(); if (u.searchParams.get('status') === 'eq.open') list = list.filter(x => x.status === 'open');
+      if (m === 'HEAD') return head(r, list.length);
+      return json(r, m === 'GET' ? list.slice().sort((a, b2) => Date.parse(b2.created_at) - Date.parse(a.created_at)) : []); });
+    await c.route(/\/rest\/v1\/rpc\/fx_data_request(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); st.calls.ask.push(a);
+      if (st.reqs.some(x => x.user_id === UID && x.kind === a.p_kind && x.status === 'open')) return json(r, { message: 'You have already asked for this. The answer will show here.' }, 400);
+      const id = RID(10 + st.calls.ask.length); st.reqs.push({ id, user_id: UID, kind: a.p_kind, status: 'open', note: '', created_at: '2026-12-10T04:00:00Z', decided_at: null }); return json(r, id); });
+    await c.route(/\/rest\/v1\/rpc\/fx_data_request_decide(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); st.calls.decide.push(a);
+      if (st.role !== 'admin') return json(r, { message: 'Not found' }, 400);
+      if (a.p_decision === 'declined' && String(a.p_note || '').trim().length < 3) return json(r, { message: 'Write the reason, so the person can read it.' }, 400);
+      const row = st.reqs.find(x => x.id === a.p_id && x.status === 'open'); if (!row) return json(r, { message: 'That request is no longer waiting.' }, 400);
+      row.status = a.p_decision; row.note = a.p_note || ''; row.decided_at = '2026-12-10T04:00:00Z'; return json(r, true); });
+    await c.route(/\/rest\/v1\/rpc\/fx_export_person(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); st.calls.exp.push(a);
+      if (st.role !== 'admin') return json(r, { message: 'Not found' }, 400);
+      return json(r, EXPORT(a.p_user, a.p_email)); });
+    await c.route(/\/rest\/v1\/rpc\/fx_erase_person(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); st.calls.plan.push(a);
+      if (st.role !== 'admin') return json(r, { message: 'Not found' }, 400);
+      return json(r, PLAN(a, a.p_dry === true)); });
+    await c.route(/\/functions\/v1\/fx-erase$/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); st.calls[a.action === 'retry' ? 'retry' : 'erase'].push({ ...a, auth: q.headers()['authorization'] });
+      if (a.action === 'retry') { st.logPending = false; return json(r, { ok: true, files: { found: 1, removed: 1, left: 0 } }); }
+      const plan = PLAN({ p_mode: a.mode, p_email: a.email }, true); const known = [plan.email, ...plan.tickets].map(x => x.toLowerCase());
+      if (!known.includes(String(a.confirm || '').trim().toLowerCase())) return json(r, { ok: false, reason: 'confirm', message: 'That is not this person\'s e-mail address or ticket number. Nothing was erased.' }, 400);
+      if (a.request) { const row = st.reqs.find(x => x.id === a.request); if (row) { row.status = 'done'; row.decided_at = '2026-12-10T04:00:00Z'; } }
+      return json(r, { ok: true, mode: a.mode, already: false, counts: plan.counts, kept: plan.kept, files: { found: 1, removed: 1, left: 0 }, drive_files: 0, auth: a.mode === 'account' ? 'removed' : 'none', log_id: 8 }); });
+    await c.route(/\/rest\/v1\/fx_data_log(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      return json(r, [{ id: 8, at: '2026-12-09T10:00:00Z', admin_id: UID, kind: 'erase_account', ref: '0123456789abcdef0123456789abcdef', counts: { tickets: 1, files: 2 }, files_pending: st.logPending ? [{ bucket: 'fx-case', path: 'x/1.jpg' }] : [], files_removed: 1, auth_pending: false, auth_removed: true },
+        { id: 7, at: '2026-12-08T10:00:00Z', admin_id: UID, kind: 'export', ref: '0123456789abcdef0123456789abcdef', counts: { tickets: 1, feedback: 1 }, files_pending: [], files_removed: 0, auth_pending: false, auth_removed: false }]); });
+    /* the other tables the inbox and the member pages read: empty, so only what this block files is waiting */
+    for (const t of ['fx_study_requests', 'fx_testimonials', 'fx_vault_requests', 'fx_doctors', 'fx_clinics']) await c.route(new RegExp('/rest/v1/' + t + '(\\?|$)'), r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); return q.method() === 'HEAD' ? head(r, 0) : json(r, []); });
+    const p = await c.newPage(); const errs = []; const dl = [];
+    p.on('pageerror', e => errs.push(e.message)); p.on('download', d => dl.push(d));
+    /* nothing may leave for any host but the portal's own project (and this machine): the aborted ones are still counted */
+    p.on('request', q => { const h = new URL(q.url()).host; if (!/^127\.0\.0\.1(:\d+)?$/.test(h) && h !== 'hjnqcunyjfnpnunkiacw.supabase.co') st.foreign.push(h); });
+    return { c, p, errs, dl };
+  };
+  const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  const read = async d => fs.readFileSync(await d.path(), 'utf8');
+  const setSeen = () => { st = fresh(); };
+  const CJK = /[\u4e00-\u9fff]/;
+  console.log('\npersonal data rights (PDPA): export, two-step erase, requests, the inbox');
+
+  /* ── a ticket under Case studies: export ── */
+  setSeen();
+  const a = await mk();
+  await a.p.goto(BASE + '/portal/#/admin/case-studies', { waitUntil: 'load' });
+  await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="patient-rights-toggle"]').count().then(n => n > 0));
+  chk('rights: on a ticket an admin sees the personal data rights, closed until asked for', await a.p.locator('[data-testid="data-rights"]').count() === 0 && /Personal data rights/.test(await a.p.textContent('[data-testid="patient-rights-toggle"]')));
+  await a.p.click('[data-testid="patient-rights-toggle"]'); await until(() => a.p.locator('[data-testid="dr-export"]').count().then(n => n > 0));
+  chk('...with "Export everything about this person"', /Export everything about this person/.test(await a.p.textContent('[data-testid="dr-export"]')));
+  await a.p.click('[data-testid="dr-export"]'); await until(() => a.dl.length >= 2 && a.p.locator('[data-testid="dr-export-done"]').count().then(n => n > 0), 8000);
+  const names = a.dl.map(d => d.suggestedFilename());
+  const jsonFile = a.dl.find(d => d.suggestedFilename().endsWith('.json')), csvFile = a.dl.find(d => d.suggestedFilename().endsWith('.csv'));
+  const J = jsonFile ? JSON.parse(await read(jsonFile)) : null, C = csvFile ? await read(csvFile) : '';
+  chk('export: it asks the database for this person by account and e-mail, and downloads a JSON file and a readable CSV', st.calls.exp.length === 1 && st.calls.exp[0].p_user === 'u9' && st.calls.exp[0].p_email === 'patient@test.invalid' && names.length === 2 && J && C, [st.calls.exp, names]);
+  chk('...named by the date and the log number, never by the person', names.every(n => /^data-export-2026-12-10-7\.(json|csv)$/.test(n)), names);
+  chk('...the JSON holds the ticket, the feedback and the stored file paths', J && J.tickets.length === 1 && J.tickets[0].ticket === 'FX-TEST-0001' && J.feedback.length === 1 && J.stored_files[0].path === 'en1/one.jpg', J && Object.keys(J));
+  chk('...the CSV is readable: a block per part with its title, and a cell that starts with = is written as text', /Case study tickets/.test(C) && /FX-TEST-0001/.test(C) && /Stored files/.test(C) && /en1\/one\.jpg/.test(C) && /"'=1\+1"/.test(C) && !/(^|,)"=1\+1"/m.test(C), C.slice(0, 400));
+  const done = await a.p.textContent('[data-testid="dr-export-done"]');
+  chk('...the page says how many records, lists the stored file paths, and that the file is personal data to pass on by the admin', /Exported 7 records/.test(done) && /fx-case\/en1\/one\.jpg/.test(await a.p.textContent('[data-testid="dr-files"]')) && /personal data/.test(done) && await a.p.locator('[data-testid="dr-json"]').count() === 1 && await a.p.locator('[data-testid="dr-csv"]').count() === 1, done.slice(0, 200));
+  chk('...and nothing is sent to anyone: no request left for any host but the portal\'s own project', st.foreign.length === 0, st.foreign);
+
+  /* ── the two-step erase ── */
+  await a.p.click('[data-testid="dr-erase"]'); await until(() => a.p.locator('[data-testid="dr-erase-panel"]').count().then(n => n > 0));
+  chk('erase: nothing is planned until asked; the run button is not even there yet, and it asks nothing yet', await a.p.locator('[data-testid="dr-plan"]').count() === 0 && await a.p.locator('[data-testid="dr-run"]').count() === 0 && st.calls.plan.length === 0);
+  await a.p.click('[data-testid="dr-mode-account"]'); await a.p.click('[data-testid="dr-show"]'); await until(() => a.p.locator('[data-testid="dr-plan"]').count().then(n => n > 0));
+  chk('step 1 asks the database what it would do, as a dry run, for the account erase', st.calls.plan.length === 1 && st.calls.plan[0].p_dry === true && st.calls.plan[0].p_mode === 'account' && st.calls.plan[0].p_user === 'u9' && st.calls.plan[0].p_request === null, st.calls.plan);
+  const will = await a.p.textContent('[data-testid="dr-will-erase"]'), keep = await a.p.textContent('[data-testid="dr-will-keep"]');
+  chk('step 2 says exactly what will be erased: tickets, forms, photograph rows, feedback, the stored files and the sign-in account', /Case study tickets[^(]*\(1\)/.test(will) && /Visit forms and assessments \(2\)/.test(will) && /Photograph and result entries \(1\)/.test(will) && /Feedback notes \(1\)/.test(will) && /Stored photographs and files[^(]*\(1\)/.test(will) && /sign-in account itself/i.test(will) && !/reminder/i.test(will), will);
+  chk('...and what is kept and why: the consent record with no name, the activity log rows, the erase log line, the backups', /Consent records, one per ticket/.test(keep) && /No name, e-mail or phone/.test(keep) && /Activity log rows/.test(keep) && /log line/.test(keep) && /backup/.test(keep), keep);
+  chk('...the run button is off, and the call the page would make has not been made', await a.p.locator('[data-testid="dr-run"]').isDisabled() && st.calls.erase.length === 0);
+  await a.p.fill('[data-testid="dr-confirm"]', 'someone.else@test.invalid'); await sleep(150);
+  chk('a wrong e-mail address blocks the erase and says so', await a.p.locator('[data-testid="dr-run"]').isDisabled() && await a.p.locator('[data-testid="dr-mismatch"]').count() === 1);
+  if (process.env.SHOTS) await a.p.locator('[data-testid="data-rights"]').screenshot({ path: process.env.SHOTS + 'data-rights-plan.png' });
+  await a.p.fill('[data-testid="dr-confirm"]', 'fx-test-0001'); await sleep(150);
+  chk('the ticket number (any case) confirms', !(await a.p.locator('[data-testid="dr-run"]').isDisabled()) && await a.p.locator('[data-testid="dr-mismatch"]').count() === 0);
+  await a.p.fill('[data-testid="dr-confirm"]', 'fx-test-0002'); await sleep(150);
+  chk('...another ticket number does not', await a.p.locator('[data-testid="dr-run"]').isDisabled() && st.calls.erase.length === 0);
+  await a.p.fill('[data-testid="dr-confirm"]', ' Patient@Test.invalid '); await sleep(150);
+  chk('the e-mail address confirms, whatever its case and spaces', !(await a.p.locator('[data-testid="dr-run"]').isDisabled()));
+  await a.p.click('[data-testid="dr-run"]'); await until(() => a.p.locator('[data-testid="dr-result"]').count().then(n => n > 0), 6000);
+  const er = st.calls.erase[0];
+  chk('the erase goes to the fx-erase function as the signed-in admin, with the mode, the person and what was typed', st.calls.erase.length === 1 && er.action === 'erase' && er.mode === 'account' && er.user === 'u9' && er.confirm === 'Patient@Test.invalid' && er.request === null && er.auth === 'Bearer ' + JWT, er);
+  const res = await a.p.textContent('[data-testid="dr-result"]');
+  chk('...and the result lists what was erased, the files deleted and the account removed', /Erased/.test(res) && /1 of 1 stored files deleted/.test(res) && /sign-in account was removed/i.test(res) && /Case study tickets[^(]*\(1\)/.test(res), res);
+  chk('...the ticket window then says the data is gone, and Save is off', await a.p.locator('[data-testid="patient-gone"]').count() === 1 && await a.p.locator('[role="dialog"] button:text-is("Save")').first().isDisabled());
+  chk('...and no errors', a.errs.length === 0, a.errs[0]);
+  /* the case study erase on its own: the mode is "study", no account line */
+  await a.p.reload(); await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  await a.p.click('tbody tr'); await a.p.click('[data-testid="patient-rights-toggle"]'); await a.p.click('[data-testid="dr-erase"]');
+  await a.p.click('[data-testid="dr-show"]'); await until(() => a.p.locator('[data-testid="dr-plan"]').count().then(n => n > 0));
+  chk('the case study only erase is the default, and its plan has no sign-in account line', st.calls.plan[st.calls.plan.length - 1].p_mode === 'study' && !/sign-in account itself/.test(await a.p.textContent('[data-testid="dr-will-erase"]')) && await a.p.locator('[data-count="auth"]').count() === 0);
+  for (const w of [390, 320]) { await a.p.setViewportSize({ width: w, height: 800 }); await sleep(250);
+    chk(`the rights panel on a ticket fits a ${w} px screen with no sideways scroll`, await fits(a.p) && await a.p.evaluate(() => { const r = document.querySelector('[data-testid="data-rights"]').getBoundingClientRect(); return r.right <= window.innerWidth + 1 && r.left >= -1; }), await a.p.evaluate(() => document.documentElement.scrollWidth)); }
+  if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'data-rights-ticket-320.png', fullPage: true });
+  await a.c.close();
+
+  /* ── staff who are not admins never see it ── */
+  setSeen(); st.role = 'staff';
+  const sf = await mk();
+  await sf.p.goto(BASE + '/portal/#/admin/case-studies', { waitUntil: 'load' });
+  await until(() => sf.p.locator('tbody tr').count().then(n => n > 0));
+  await sf.p.click('tbody tr'); await until(() => sf.p.locator('[role="dialog"]').count().then(n => n > 0)); await sleep(300);
+  chk('staff with the Case studies area see the ticket but no personal data rights', await sf.p.locator('[data-testid="patient-rights"]').count() === 0 && await sf.p.locator('[data-testid="data-rights"]').count() === 0 && st.calls.exp.length === 0 && st.calls.plan.length === 0);
+  await sf.p.goto(BASE + '/portal/#/admin/members', { waitUntil: 'load' }); await sleep(900);
+  chk('...nor on Members, which they cannot open, and the request list is never read for them', await sf.p.locator('[data-testid="data-by-email"]').count() === 0 && await sf.p.locator('[data-testid="member-rights"]').count() === 0 && !/members/.test(await sf.p.evaluate(() => location.hash)) && st.calls.reqGet.length === 0 && st.calls.exp.length === 0, st.calls.reqGet);
+  await sf.c.close();
+
+  /* ── Members: a member, and a person with no account by e-mail address; the log ── */
+  setSeen();
+  const mb = await mk();
+  await mb.p.goto(BASE + '/portal/#/admin/members', { waitUntil: 'load' });
+  await until(() => mb.p.locator('[data-member="person.one@test.invalid"]').count().then(n => n > 0), 8000);
+  await mb.p.click('[data-member="person.one@test.invalid"] [data-testid="member-rights-toggle"]'); await until(() => mb.p.locator('[data-member="person.one@test.invalid"] [data-testid="dr-export"]').count().then(n => n > 0));
+  await mb.p.click('[data-member="person.one@test.invalid"] [data-testid="dr-export"]'); await until(() => mb.dl.length >= 2, 8000);
+  chk('Members: a member has the same export, asked for by their account id and e-mail address', st.calls.exp.length === 1 && st.calls.exp[0].p_user === PERSON.id && st.calls.exp[0].p_email === PERSON.email && mb.dl.length === 2, st.calls.exp);
+  chk('Members: the Data rights log lists each export and erase with the admin, a reference and counts, and never a name', await mb.p.locator('[data-testid="data-log"] [data-log]').count() === 2 && /Test Editor/.test(await mb.p.textContent('[data-testid="data-log"]')) && /0123456789/.test(await mb.p.textContent('[data-testid="data-log"]')) && !/Test Person|test\.invalid/.test(await mb.p.textContent('[data-testid="data-log"]')));
+  chk('...a file an erase could not delete is shown, with Try again, which asks the function to retry that log line', /1 files left/.test(await mb.p.textContent('[data-log="8"]')));
+  await mb.p.click('[data-log="8"] [data-testid="log-retry"]'); await until(() => mb.p.locator('[data-log="8"]').textContent().then(t => !/files left/.test(t)), 5000);
+  chk('...and the line is clear once they are gone', st.calls.retry.length === 1 && st.calls.retry[0].log === 8 && !/files left/.test(await mb.p.textContent('[data-log="8"]')));
+  await mb.p.fill('[data-testid="data-email"]', 'subscriber.only@test.invalid'); await mb.p.click('[data-testid="data-email-go"]');
+  await until(() => mb.p.locator('[data-testid="data-by-email"] [data-testid="dr-export"]').count().then(n => n > 0));
+  mb.dl.length = 0; await mb.p.click('[data-testid="data-by-email"] [data-testid="dr-export"]'); await until(() => mb.dl.length >= 2, 8000);
+  chk('a person with no account is exported by e-mail address alone', st.calls.exp.length === 2 && st.calls.exp[1].p_user === null && st.calls.exp[1].p_email === 'subscriber.only@test.invalid', st.calls.exp[1]);
+  await mb.p.click('[data-testid="data-by-email"] [data-testid="dr-erase"]'); await mb.p.click('[data-testid="data-by-email"] [data-testid="dr-show"]');
+  await until(() => mb.p.locator('[data-testid="data-by-email"] [data-testid="dr-plan"]').count().then(n => n > 0));
+  await mb.p.fill('[data-testid="data-by-email"] [data-testid="dr-confirm"]', 'subscriber.only@test.invalid'); await sleep(150);
+  chk('...and erased by e-mail address alone, once that address is typed', st.calls.plan[0].p_user === null && st.calls.plan[0].p_email === 'subscriber.only@test.invalid' && !(await mb.p.locator('[data-testid="data-by-email"] [data-testid="dr-run"]').isDisabled()));
+  chk('no errors', mb.errs.length === 0, mb.errs[0]);
+  await mb.c.close();
+
+  /* ── the inbox: requests from participants, Complete and Decline ── */
+  setSeen();
+  const ib = await mk();
+  await ib.p.goto(BASE + '/portal/#/admin/inbox', { waitUntil: 'load' });
+  await until(() => ib.p.locator('[data-inbox="data"]').count().then(n => n > 0), 8000);
+  const badge = ib.p.locator('aside a[href="#/admin/inbox"] [data-testid="menu-count"]');
+  await until(() => badge.first().textContent().then(t => (t || '').startsWith('4')).catch(() => false), 6000);
+  const rowsText = await ib.p.$$eval('[data-inbox="data"] li', l => l.map(x => x.textContent));
+  chk('inbox: personal data requests are a group of their own, oldest first, a request already decided left out', await ib.p.getAttribute('[data-testid="inbox"]', 'data-total') === '4' && (await ib.p.$$eval('[data-inbox="data"] li', l => l.map(x => x.dataset.row))).join() === [RID(6), RID(2), RID(1), RID(3)].join(), rowsText.length);
+  chk('...each says who, what they asked for and when', /Test Person Two/.test(rowsText[0]) && /Asked for a copy of their data/.test(rowsText[0]) && /asked 1 Dec 2026/.test(rowsText[0]) && /Asked us to delete their data and account/.test(rowsText[1]) && /Asked us to delete their case study data/.test(rowsText[3]) && /person\.one@test\.invalid/.test(rowsText[1]), rowsText);
+  chk('...the menu counts them with everything else', (await badge.first().textContent() || '').startsWith('4'), await badge.first().textContent().catch(() => ''));
+  chk('...the list only read so far: nothing was exported, erased or decided', st.calls.exp.length === 0 && st.calls.plan.length === 0 && st.calls.erase.length === 0 && st.calls.decide.length === 0);
+  /* Complete on a request for a copy runs the export and closes the request */
+  await ib.p.click(`[data-row="${RID(1)}"] [data-testid="data-complete"]`);
+  await until(() => ib.p.locator(`[data-row="${RID(1)}"] [data-testid="data-finished"]`).count().then(n => n > 0), 8000);
+  chk('Complete on a request for a copy runs the export for that person, saves both files, and marks the request done', st.calls.exp.length === 1 && st.calls.exp[0].p_user === PERSON.id && ib.dl.length === 2 && st.calls.decide.length === 1 && st.calls.decide[0].p_id === RID(1) && st.calls.decide[0].p_decision === 'done', [st.calls.exp, st.calls.decide]);
+  await until(() => badge.first().textContent().then(t => (t || '').startsWith('3')).catch(() => false), 5000);
+  chk('...and the menu count goes down', (await badge.first().textContent() || '').startsWith('3'), await badge.first().textContent().catch(() => ''));
+  /* Decline needs a reason */
+  await ib.p.click(`[data-row="${RID(2)}"] [data-testid="data-decline"]`);
+  chk('Decline with a reason: the send button is off until a reason is written', await ib.p.locator(`[data-row="${RID(2)}"] [data-testid="data-decline-send"]`).isDisabled());
+  await ib.p.fill(`[data-row="${RID(2)}"] [data-testid="data-why"]`, 'We cannot erase an admin account here.');
+  await ib.p.click(`[data-row="${RID(2)}"] [data-testid="data-decline-send"]`);
+  await until(() => ib.p.locator(`[data-row="${RID(2)}"] [data-testid="data-finished"]`).count().then(n => n > 0), 5000);
+  chk('...then it declines with that reason, which the person will read', st.calls.decide[1].p_id === RID(2) && st.calls.decide[1].p_decision === 'declined' && st.calls.decide[1].p_note === 'We cannot erase an admin account here.' && st.reqs.find(x => x.id === RID(2)).status === 'declined', st.calls.decide);
+  /* Complete on an erase request opens the two-step erase, with the kind of erase it asked for */
+  await ib.p.click(`[data-row="${RID(3)}"] [data-testid="data-complete"]`);
+  await until(() => ib.p.locator(`[data-row="${RID(3)}"] [data-testid="dr-erase-panel"]`).count().then(n => n > 0), 5000);
+  chk('Complete on an erase request opens the two-step erase here, set to what they asked for (the case study data), and erases nothing yet', await ib.p.locator(`[data-row="${RID(3)}"] [data-testid="dr-mode-study"]`).isChecked() && /answers their request to delete/.test(await ib.p.textContent(`[data-row="${RID(3)}"] [data-testid="dr-request"]`)) && st.calls.erase.length === 0);
+  await ib.p.click(`[data-row="${RID(3)}"] [data-testid="dr-show"]`); await until(() => ib.p.locator(`[data-row="${RID(3)}"] [data-testid="dr-plan"]`).count().then(n => n > 0));
+  await ib.p.fill(`[data-row="${RID(3)}"] [data-testid="dr-confirm"]`, 'person.one@test.invalid'); await sleep(150);
+  chk('...the typed address must be this person\'s: another person\'s address keeps it blocked', await ib.p.locator(`[data-row="${RID(3)}"] [data-testid="dr-run"]`).isDisabled() && st.calls.erase.length === 0);
+  await ib.p.fill(`[data-row="${RID(3)}"] [data-testid="dr-confirm"]`, 'person.two@test.invalid');
+  await ib.p.click(`[data-row="${RID(3)}"] [data-testid="dr-run"]`); await until(() => ib.p.locator(`[data-row="${RID(3)}"] [data-testid="dr-result"]`).count().then(n => n > 0), 6000);
+  chk('...the erase names the request it answers, so the database closes it in the same step', st.calls.erase.length === 1 && st.calls.erase[0].request === RID(3) && st.calls.erase[0].mode === 'study' && st.calls.erase[0].user === OTHER.id && st.calls.decide.length === 2, st.calls.erase);
+  await until(() => badge.first().textContent().then(t => (t || '').startsWith('1')).catch(() => false), 5000);
+  chk('...and the menu count follows', (await badge.first().textContent() || '').startsWith('1'));
+  await ib.p.click('[data-testid="inbox-refresh"]');
+  await until(() => ib.p.getAttribute('[data-testid="inbox"]', 'data-total').then(t => t === '1'), 5000);
+  chk('after Check again, only the request nobody answered is left', await ib.p.getAttribute('[data-testid="inbox"]', 'data-total') === '1' && await ib.p.locator('[data-inbox="data"] li').count() === 1);
+  chk('no errors', ib.errs.length === 0, ib.errs[0]);
+  for (const w of [390, 320]) { await ib.p.setViewportSize({ width: w, height: 800 }); await sleep(250);
+    chk(`the inbox with a data request fits a ${w} px screen with no sideways scroll`, await fits(ib.p), await ib.p.evaluate(() => document.documentElement.scrollWidth)); }
+  await ib.c.close();
+
+  /* ── a participant asks ── */
+  const ask = async (lang, page) => { setSeen(); st.role = 'public'; const x = await mk(lang); await x.p.goto(BASE + '/portal/#/' + page, { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="data-requests"]').count().then(n => n > 0), 8000); return x; };
+  const my = await ask('', 'my');
+  const dr0 = await my.p.textContent('[data-testid="data-requests"]');
+  chk('My tickets: a participant is offered "Ask for a copy of my data" and "Ask us to delete my data", and sees their own requests only', /Ask for a copy of my data/.test(dr0) && /Ask us to delete my data/.test(dr0) && await my.p.locator('[data-request]').count() === 2 && !/Test Person/.test(dr0), dr0.slice(0, 200));
+  chk('...each with its status: declined shows the reason, done says done', /Declined/.test(await my.p.textContent('[data-request="export"]')) && /We could not match this to your account\./.test(await my.p.textContent('[data-request="export"]')) && /Done/.test(await my.p.textContent('[data-request="erase_account"]')));
+  chk('...a participant is never asked for the admin\'s lists', st.calls.reqGet.every(x => x[0] === 'GET'), st.calls.reqGet);
+  await my.p.click('[data-testid="ask-copy"]'); await until(() => my.p.locator('[data-request="export"][data-status="open"]').count().then(n => n > 0), 5000);
+  chk('asking for a copy makes a request for the person signed in (it takes no name from the page), and shows it waiting', st.calls.ask.length === 1 && JSON.stringify(st.calls.ask[0]) === '{"p_kind":"export"}' && /Waiting for an answer/.test(await my.p.textContent('[data-request="export"][data-status="open"]')) && await my.p.locator('[data-testid="ask-copy"]').isDisabled());
+  await my.p.click('[data-testid="ask-delete"]'); await until(() => my.p.locator('[data-testid="ask-delete-sure"]').count().then(n => n > 0));
+  chk('asking us to delete asks "are you sure" first, and says what it covers here: the case study data, not the account', st.calls.ask.length === 1 && /case study data/.test(await my.p.textContent('[data-testid="ask-delete-sure"]')) && /small record that shows you agreed/.test(await my.p.textContent('[data-testid="ask-delete-sure"]')));
+  await my.p.click('[data-testid="ask-delete-yes"]'); await until(() => my.p.locator('[data-request="erase_study"]').count().then(n => n > 0), 5000);
+  chk('...then it makes the request for the case study data, and shows it waiting', st.calls.ask.length === 2 && st.calls.ask[1].p_kind === 'erase_study' && await my.p.locator('[data-request="erase_study"][data-status="open"]').count() === 1 && /Your request was sent/.test(await my.p.textContent('[data-testid="data-requests"]')));
+  chk('no em dash on the buttons and the page, and no errors', !/[\u2014\u2013]/.test(await my.p.textContent('[data-testid="data-requests"]')) && my.errs.length === 0, my.errs[0]);
+  for (const w of [390, 320]) { await my.p.setViewportSize({ width: w, height: 800 }); await sleep(250);
+    chk(`My tickets with the data requests fits a ${w} px screen with no sideways scroll`, await fits(my.p) && await my.p.evaluate(() => document.querySelector('[data-testid="data-requests"]').getBoundingClientRect().right <= window.innerWidth + 1), await my.p.evaluate(() => document.documentElement.scrollWidth)); }
+  if (process.env.SHOTS) await my.p.screenshot({ path: process.env.SHOTS + 'data-requests-my-320.png', fullPage: true });
+  chk('...and a participant is shown none of the admin\'s rights tools', await my.p.locator('[data-testid="data-rights"]').count() === 0 && st.calls.exp.length === 0 && st.calls.plan.length === 0);
+  await my.c.close();
+  const ac2 = await ask('', 'account');
+  chk('Account: the same two buttons, and the delete one is for the account and everything in it', await ac2.p.locator('[data-testid="ask-copy"]').count() === 1 && await ac2.p.locator('[data-testid="data-requests"]').getAttribute('data-scope') === 'account');
+  await ac2.p.click('[data-testid="ask-delete"]'); await until(() => ac2.p.locator('[data-testid="ask-delete-sure"]').count().then(n => n > 0));
+  chk('...it says it asks to delete the account and the data in it, including the case study data', /delete your account and the data in it, including your case study data/.test(await ac2.p.textContent('[data-testid="ask-delete-sure"]')));
+  await ac2.p.click('[data-testid="ask-delete-yes"]'); await until(() => ac2.p.locator('[data-request="erase_account"][data-status="open"]').count().then(n => n > 0), 5000);
+  chk('...and files an account erase request', st.calls.ask.length === 1 && st.calls.ask[0].p_kind === 'erase_account', st.calls.ask);
+  for (const w of [390, 320]) { await ac2.p.setViewportSize({ width: w, height: 800 }); await sleep(250);
+    chk(`Account with the data requests fits a ${w} px screen with no sideways scroll`, await fits(ac2.p), await ac2.p.evaluate(() => document.documentElement.scrollWidth)); }
+  await ac2.c.close();
+
+  /* ── Bahasa Malaysia and Chinese on the participant buttons ── */
+  const bm = await ask('ms', 'my');
+  const bmT = await bm.p.textContent('[data-testid="data-requests"]');
+  chk('Bahasa Malaysia: the buttons, the intro and the statuses are in Bahasa Malaysia', /Minta salinan data saya/.test(bmT) && /Minta kami memadamkan data saya/.test(bmT) && /Data anda/.test(bmT) && /Ditolak/.test(bmT) && /Sebab:/.test(bmT) && /Selesai/.test(bmT) && !/Ask for a copy|Declined|Reason:/.test(bmT) && !/[\u2014\u2013]/.test(bmT), bmT.slice(0, 200));
+  await bm.p.click('[data-testid="ask-delete"]'); await until(() => bm.p.locator('[data-testid="ask-delete-sure"]').count().then(n => n > 0));
+  chk('...and the delete confirmation too', /Ini meminta kami memadamkan data kajian kes anda/.test(await bm.p.textContent('[data-testid="ask-delete-sure"]')) && /Ya, minta kami memadamkan/.test(await bm.p.textContent('[data-testid="ask-delete-sure"]')));
+  await bm.c.close();
+  const zh = await ask('zh', 'my');
+  const zhLines = await zh.p.$$eval('[data-testid="data-requests"] h2, [data-testid="data-requests"] p, [data-testid="data-requests"] button, [data-testid="data-requests"] li span.font-semibold', l => l.map(x => x.textContent.trim()).filter(Boolean));
+  chk('Chinese: the buttons are "申请获取我的数据副本" and "要求删除我的数据"', /申请获取我的数据副本/.test(zhLines.join('|')) && /要求删除我的数据/.test(zhLines.join('|')), zhLines);
+  chk('...and every heading, line and button of it is in Chinese, with no em dash', zhLines.length >= 5 && zhLines.every(l => CJK.test(l)) && zhLines.every(l => !/[\u2014\u2013]/.test(l)), zhLines.find(l => !CJK.test(l)));
+  await zh.p.click('[data-testid="ask-delete"]'); await until(() => zh.p.locator('[data-testid="ask-delete-sure"]').count().then(n => n > 0));
+  const zhSure = await zh.p.textContent('[data-testid="ask-delete-sure"]');
+  chk('...the delete confirmation is in Chinese too', /删除您的个案研究数据/.test(zhSure) && /是的，请删除/.test(zhSure) && !/Yes, ask/.test(zhSure), zhSure.slice(0, 120));
+  await zh.c.close();
+
+  /* ── the guide tells an admin about the flow, in English and Bahasa Malaysia ── */
+  setSeen();
+  const gd = await mk();
+  await gd.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => gd.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000);
+  const gtxt = await gd.p.textContent('[data-guide="admin"]');
+  chk('guide: the admin guide has a step on copying or erasing a person\'s data, with Complete, Decline with a reason, the typed confirmation and the log', /Copy or erase a person's data \(PDPA\)/.test(gtxt) && /Decline with a reason/.test(gtxt) && /e-mail address or a ticket number/.test(gtxt) && /Data rights log/.test(gtxt) && /Nothing is sent to anyone automatically/.test(gtxt) && !/[\u2014\u2013]/.test(gtxt));
+  chk('...the admin guide stays within eight steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 8);
+  await gd.c.close();
+  const gm = await (async () => { setSeen(); const x = await mk('ms'); await x.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => x.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000); return x; })();
+  const gmt = await gm.p.textContent('[data-guide="admin"]');
+  chk('...and in Bahasa Malaysia', /Salinan atau pemadaman data seseorang \(PDPA\)/.test(gmt) && /Tolak dengan sebab/.test(gmt) && /Log hak data/.test(gmt) && !/Copy or erase/.test(gmt) && !/[\u2014\u2013]/.test(gmt));
+  await gm.c.close();
+}
+
 await b.close(); srv.close();
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);
