@@ -1,0 +1,88 @@
+{
+  "_comment": "Known serious or critical accessibility findings (axe-core), found when this check was added. Each one is a problem that should be fixed, not an approval: delete its entry when it is fixed. A rule that is not listed here, or that touches more elements than listed, fails tools/a11y-axe.mjs. Written by: node tools/a11y-axe.mjs --update",
+  "known": {
+    "main page | desk | aria-allowed-attr": {
+      "impact": "critical",
+      "count": 8,
+      "help": "Elements must only use supported ARIA attributes",
+      "why": "ARIA attribute is not allowed: aria-pressed=\"false\"",
+      "examples": [
+        "button[data-filter=\"all\"]",
+        "button[data-filter=\"Niacinamide\"]",
+        "button[data-filter=\"Salicylic Acid\"]"
+      ]
+    },
+    "main page | desk | color-contrast": {
+      "impact": "serious",
+      "count": 5,
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "why": "Element has insufficient color contrast of 4.09 (foreground color: #ecf2f7, background color: #3d79ae, font size: 8.2pt (10.944px), font weight: bold). Expected contrast ratio of 4.5:1",
+      "examples": [
+        ".cf-card[aria-roledescription=\"slide\"][role=\"group\"]:nth-child(2) > .cf-tag",
+        ".cf-card[aria-roledescription=\"slide\"][role=\"group\"]:nth-child(4) > .cf-tag",
+        "button[data-filter=\"all\"] > .rf-n"
+      ]
+    },
+    "main page | desk | label-content-name-mismatch": {
+      "impact": "serious",
+      "count": 5,
+      "help": "Elements must have their visible text as part of their accessible name",
+      "why": "Text inside the element is not included in the accessible name",
+      "examples": [
+        ".series-group[data-series=\"Niacinamide\"] > .thumb-grid > .thumb[role=\"button\"]:nth-child(2)",
+        ".series-group[data-series=\"Niacinamide\"] > .thumb-grid > .thumb[role=\"button\"]:nth-child(4)",
+        "div[data-name=\"Low pH B5 Gel Cleanser\"]"
+      ]
+    },
+    "main page | phone | aria-allowed-attr": {
+      "impact": "critical",
+      "count": 8,
+      "help": "Elements must only use supported ARIA attributes",
+      "why": "ARIA attribute is not allowed: aria-pressed=\"false\"",
+      "examples": [
+        "button[data-filter=\"all\"]",
+        "button[data-filter=\"Niacinamide\"]",
+        "button[data-filter=\"Salicylic Acid\"]"
+      ]
+    },
+    "main page | phone | color-contrast": {
+      "impact": "serious",
+      "count": 2,
+      "help": "Elements must meet minimum color contrast ratio thresholds",
+      "why": "Element has insufficient color contrast of 4.09 (foreground color: #ecf2f7, background color: #3d79ae, font size: 7.5pt (10px), font weight: bold). Expected contrast ratio of 4.5:1",
+      "examples": [
+        ".cf-card[aria-roledescription=\"slide\"][role=\"group\"]:nth-child(2) > .cf-tag",
+        "button[data-filter=\"all\"] > .rf-n"
+      ]
+    },
+    "main page | phone | label-content-name-mismatch": {
+      "impact": "serious",
+      "count": 11,
+      "help": "Elements must have their visible text as part of their accessible name",
+      "why": "Text inside the element is not included in the accessible name",
+      "examples": [
+        ".series-group[data-series=\"Niacinamide\"] > .thumb-grid > .thumb[role=\"button\"]:nth-child(2)",
+        ".series-group[data-series=\"Niacinamide\"] > .thumb-grid > .thumb[role=\"button\"]:nth-child(4)",
+        "div[data-name=\"Low pH B5 Gel Cleanser\"]"
+      ]
+    },
+    "portal sign-in | desk | label-content-name-mismatch": {
+      "impact": "serious",
+      "count": 1,
+      "help": "Elements must have their visible text as part of their accessible name",
+      "why": "Text inside the element is not included in the accessible name",
+      "examples": [
+        ".bg-white\\/90"
+      ]
+    },
+    "portal sign-in | phone | label-content-name-mismatch": {
+      "impact": "serious",
+      "count": 1,
+      "help": "Elements must have their visible text as part of their accessible name",
+      "why": "Text inside the element is not included in the accessible name",
+      "examples": [
+        ".bg-white\\/90"
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "_comment": "High or critical advisories in PRODUCTION dependencies that are accepted for now (tools/audit-gate.mjs). Each has a reason and a review_by date; after that date it fails the check again, so it cannot be forgotten. Nothing here is a fix: remove an entry when the dependency is upgraded.",
+  "accepted": [
+    {
+      "dir": "app",
+      "advisory": "GHSA-x8j4-g9rr-8j87",
+      "package": "react-router",
+      "reason": "Slow matching (ReDoS) of a route path with trailing slashes. The portal is a static single-page app with a hash router, so the only path it can be fed is the address in the visitor's own browser: the worst outcome is that visitor's own tab hanging, no server and no one else's data is involved. The fix is react-router 7, a breaking upgrade that needs its own change and a run of the portal suite.",
+      "review_by": "2027-03-31"
+    }
+  ]
+}
