@@ -70,11 +70,17 @@ consumer Gmail account sends a few hundred mails a day at most; the functions ca
      key is the secret `AI_API_KEY`.
 
    `fx-vault-access` has no switch: the portal's Access requests panel (Members) always speaks to the function,
-   and appears once the table holds a request. The sheet's request tab is not read by the portal at all.
+   and appears once the table holds a request; the admin inbox (Waiting for you) lists the waiting ones and counts
+   them on the menu. The sheet's request tab is not read by the portal at all. The portal has no form of its own
+   yet for a visitor to ask: `request` and `status` are ready for one (the same body the script's form sends), and
+   until then a request reaches the function only from a page that posts to it directly.
 
 ## Local check
 
-`deno check fx-mail/index.ts` (and the other three) from this folder type-checks each function. No network is
+`deno check fx-mail/index.ts` (and the other three) from this folder type-checks each function. Without Deno on the
+machine, `node tools/fn-check.mjs` from the repository root runs the TypeScript compiler over the same files with a
+small stand-in for the Deno globals and the SMTP library (it catches a typo or a wrong call between these files, not
+a wrong use of the runtime). No network is
 needed beyond fetching the pinned SMTP library (`https://deno.land/x/denomailer@1.6.0`). `supabase functions serve`
 runs them locally with `--env-file` for the secrets; the portal's `jobs.ts` points at `SUPABASE_URL/functions/v1`,
 so a local run needs `VITE_SUPABASE_URL` set to the local gateway.
