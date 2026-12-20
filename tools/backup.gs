@@ -145,6 +145,8 @@ function work_(cfg, root, state, started) {
       var text = r.getContentText();
       var lines = text ? text.split('\n').filter(function (l) { return l.length > 0; }) : [];
       var gz = Utilities.gzip(Utilities.newBlob(text, 'application/x-ndjson', t.name + '.jsonl'), t.name + '.jsonl.gz');
+      // the function streams the rows; a stream cut short still arrives as 200, so the count must reach what the manifest counted
+      if (t.expected !== null && t.expected !== undefined && lines.length < Number(t.expected)) throw new Error('table ' + t.name + ': got ' + lines.length + ' rows, the manifest counted ' + t.expected + ' (the answer was cut short)');
       replaceFile_(day, t.name + '.jsonl.gz', gz);
       t.rows = lines.length; t.bytes = gz.getBytes().length;
       state.rows += t.rows; state.bytes += t.bytes; state.tIdx++;

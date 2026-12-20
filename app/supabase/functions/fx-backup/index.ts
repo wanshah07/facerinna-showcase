@@ -74,7 +74,7 @@ const safeName = (s: string) => /^[a-z_][a-z0-9_]{0,62}$/.test(s);
 
 type TableRow = { name: string; pk: string[]; rows: number; bytes: number };
 type FileRow = { bucket: string; path: string; bytes: number | null; updated_at: string; mime: string | null };
-type Report = { ok?: unknown; backup_date?: unknown; tables?: unknown; rows?: unknown; files?: unknown; bytes?: unknown; script_version?: unknown; note?: unknown };
+type BackupReport = { ok?: unknown; backup_date?: unknown; tables?: unknown; rows?: unknown; files?: unknown; bytes?: unknown; script_version?: unknown; note?: unknown };
 
 const int = (v: unknown, max = Number.MAX_SAFE_INTEGER) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(Math.floor(v), max) : null);
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -95,7 +95,7 @@ async function manifest(caller: string | null): Promise<Response> {
 }
 
 async function report(body: unknown, caller: string | null): Promise<Response> {
-  const rep = (body && typeof body === 'object' && 'report' in body ? (body as { report: Report }).report : body) as Report | null;
+  const rep = (body && typeof body === 'object' && 'report' in body ? (body as { report: BackupReport }).report : body) as BackupReport | null;
   if (!rep || typeof rep !== 'object') return err(400, 'no report');
   const date = typeof rep.backup_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rep.backup_date) ? rep.backup_date : null;
   await logRow({ action: 'report', ok: typeof rep.ok === 'boolean' ? rep.ok : null, backup_date: date, tables: int(rep.tables, 1e6), rows: int(rep.rows), files: int(rep.files, 1e7),
