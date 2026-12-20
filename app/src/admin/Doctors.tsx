@@ -5,6 +5,7 @@ import { useLang, z } from '../lib/i18n';
 import { STATES } from '../lib/types';
 import { draftChanged, forgetDoctors, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
 import { vaultPost } from '../lib/vault';
+import { refreshInbox } from '../lib/inbox';
 import { Badge, Note, fmtDate } from '../components/ui';
 import { DoctorCard } from '../components/Doctors';
 
@@ -141,7 +142,7 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
     setBusy(true); setErr('');
     const { error } = await supabase.from('fx_doctors').update(patch).eq('id', d.id);
     setBusy(false);
-    if (error) setErr(message(error)); else { forgetDoctors(); onSaved(); }
+    if (error) setErr(message(error)); else { forgetDoctors(); refreshInbox(); onSaved(); }
   }
   const save = () => {
     if (status === 'approved' && !clinic) { setErr(tt('Choose the clinic this doctor belongs to before approving.', 'Pilih klinik doktor ini sebelum meluluskan.')); return; }
