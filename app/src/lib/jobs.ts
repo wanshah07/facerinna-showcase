@@ -1,4 +1,4 @@
-import { supabase, SUPABASE_URL } from './supabase';
+import { supabase, SUPABASE_URL, SUPABASE_KEY } from './supabase';
 import { VAULT_API } from './vault';
 import { BOOTH_API } from './booth';
 
@@ -64,7 +64,7 @@ export async function fnPost<T>(fn: Fn | string, body: Record<string, unknown>, 
   const ctl = new AbortController(); const stop = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(`${FUNCTIONS_URL}/${fn}`, { method: 'POST', signal: ctl.signal,
-      headers: { 'Content-Type': 'application/json', ...(sb ? { Authorization: `Bearer ${sb}` } : {}) }, body: JSON.stringify(body) });
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, ...(sb ? { Authorization: `Bearer ${sb}` } : {}) }, body: JSON.stringify(body) });
     return await r.json() as T;
   } finally { clearTimeout(stop); }
 }
