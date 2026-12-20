@@ -75,6 +75,17 @@ environment and checks a key the script keeps in Script Properties. Migration `0
 uses and `fx_backup_log`, which the Backups card on Admin > Scripts reads. `tools/restore.md` says how to put a table or file
 back. The repository holds only the names of the secrets, never a value, and the log holds counts and dates, never data.
 
+**The daily mail and the alerts.** Once a day `tools/digest-trigger.gs` (an Apps Script of its own, like the backup one) calls the
+`digest` action of `fx-mail` with a key it keeps in Script Properties (function secret `FX_DIGEST_KEY`). If an admin has switched the
+daily mail on (Admin > Scripts > Daily mail, `digest.on`, OFF until switched on) and something waits in Admin > Waiting for you, or
+three or more mails failed in 24 hours (`fx_job_failures`), or no backup completed in 36 hours (`fx_backup_log`), one plain-text mail,
+English then Bahasa Malaysia, goes to the admins: counts only, never a name or a request. `fx_digest_log` holds when and how many;
+migration `0047_fx_digest_cleanup.sql` makes the tables, all admin-read only with no browser writes. `.github/workflows/uptime.yml`
+fetches the main page and the portal sign-in every 30 minutes and fails (GitHub mails the owner) when either is not 200 or has lost
+its marker. `.github/workflows/security.yml` runs `tools/audit-gate.mjs` (npm audit on production dependencies; the accepted ones
+are in `tools/audit-accepted.json`, each with a reason and a date) and `tools/a11y-axe.mjs` (axe-core on three pages at two widths;
+the known findings are in `tools/a11y-baseline.json`, each a problem to fix, and only a new one fails) weekly and on every pull request.
+
 ## Private content: in the database, never in this repository
 
 This repository is public, and so is its history. **Private content lives only in the database.** That means:
