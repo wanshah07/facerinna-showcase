@@ -7,7 +7,7 @@ scripts (`tools/*.gs`) are untouched and keep working meanwhile.
 
 | Function | Replaces | Who may call |
 |---|---|---|
-| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test` | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` is admin only |
+| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test`, and `doctor.invite` (the invitation to the doctor workspace, sent when an admin presses Invite or Send again under Doctors and clinics) | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` and `doctor.invite` are admin only |
 | `fx-mmc-check` | `mmc.check` in the reports script: a doctor's number against the MMC register | admin |
 | `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
 | `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
@@ -32,7 +32,9 @@ Dashboard: Project > Edge Functions > Secrets (or `supabase secrets set NAME=val
 | `AI_API_KEY` | fx-reader | the AI service's key; the service address and model are set in the portal (AI settings) and kept in `fx_content` |
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set on every function by Supabase itself.
-The service role key is used only by `fx-vault-access`, to write request rows after its own checks.
+The service role key is used only by `fx-vault-access`, to write request rows after its own checks, and by `fx-mail` to
+stamp when an invitation e-mail went (`fx_doctor_invites.mailed_at`, migration 0046), after checking the caller is an admin
+and reading the invite row as them.
 
 Mail goes out over SMTP to `smtp.gmail.com` port 465 with TLS (the platform blocks 25 and 587, not 465). A
 consumer Gmail account sends a few hundred mails a day at most; the functions cap one call at 30 reminders and
