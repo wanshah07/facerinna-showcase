@@ -80,7 +80,7 @@ export function TwoStepCard() {
   const on = (factors?.length ?? 0) > 0;
   return (
     <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="two-step-card">
-      <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5" aria-hidden />{tt('Two-step login', 'Log masuk dua langkah')}{factors && <span className={`text-sm font-normal ${on ? 'text-emerald-700' : 'text-amber-700'}`}>{on ? tt('on', 'hidup') : tt('off', 'mati')}</span>}</h2>
+      <h2 className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-5 w-5" aria-hidden />{tt('Two-step login', 'Log masuk dua langkah')}{factors && <span className={`text-sm font-normal ${on ? 'text-emerald-700' : 'text-amber-700'}`}>{on ? tt('is on', 'hidup').replace(/^is /, '') : tt('is off', 'mati').replace(/^is /, '')}</span>}</h2>
       <p className="text-sm text-ink-soft">{tt('Admins can change reports, products, members and the AI key. With two-step login, a stolen password alone is not enough: the portal also asks for a code from an authenticator app on your phone.', 'Admin boleh mengubah laporan, produk, ahli dan kunci AI. Dengan log masuk dua langkah, kata laluan yang dicuri sahaja tidak mencukupi: portal juga meminta kod daripada aplikasi pengesah pada telefon anda.')}</p>
       {factors && !on && !setup && <button type="button" className="btn justify-self-start" disabled={busy} onClick={() => void start()} data-testid="two-step-start">{tt('Set up two-step login', 'Sediakan log masuk dua langkah')}</button>}
       {setup && <form onSubmit={confirm} className="grid gap-3">

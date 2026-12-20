@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, z } from '../lib/i18n';
+import { useLang, z, two } from '../lib/i18n';
 import { NO_ASK, askFields, useDoctor, type DoctorAsk } from '../lib/doctor';
 import { Note } from './ui';
 
@@ -42,7 +42,7 @@ const WAIT = ['Your request for the doctor workspace is waiting for verification
 export function DoctorWaiting() {
   const { doctor, isDoctor } = useDoctor(); const { lang } = useLang(); const ms = lang === 'ms';
   if (!doctor) return null;
-  if (doctor.status === 'pending') return <div className="mt-4 max-w-2xl" data-testid="doctor-waiting"><Note tone="warn">{WAIT[ms ? 1 : 0]}</Note></div>;
+  if (doctor.status === 'pending') return <div className="mt-4 max-w-2xl" data-testid="doctor-waiting"><Note tone="warn">{two(WAIT)}</Note></div>;
   if (isDoctor) return <div className="mt-4 max-w-2xl" data-testid="doctor-home"><Note>{ms ? 'Ruang kerja doktor anda dibuka. ' : z('Your doctor workspace is open. ')}<Link to="/doctor/patients" className="font-semibold underline">{ms ? 'Pesakit saya' : z('My patients')}</Link>{' · '}<Link to="/doctor/profile" className="font-semibold underline">{ms ? 'Kelayakan saya' : z('My credentials')}</Link></Note></div>;
   return null;
 }
@@ -61,7 +61,7 @@ export function DoctorAccount() {
   return (
     <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="doctor-account">
       <h2 className="font-semibold">{ms ? 'Doktor dan pengamal perubatan' : z('Doctors and medical practitioners')}</h2>
-      {doctor?.status === 'pending' && <Note tone="warn">{WAIT[ms ? 1 : 0]}</Note>}
+      {doctor?.status === 'pending' && <Note tone="warn">{two(WAIT)}</Note>}
       {isDoctor && <Note tone="ok">{ms ? 'Ruang kerja doktor anda dibuka.' : z('Your doctor workspace is open.')}</Note>}
       {doctor?.status === 'declined' && <Note>{ms ? 'Permohonan anda tidak diluluskan. Anda boleh memohon semula dengan butiran yang betul.' : z('Your request was not approved. You can ask again with the right details.')}</Note>}
       {doctor?.status === 'off' && <Note>{ms ? 'Akses doktor anda telah dimatikan. Sila hubungi pasukan FACERINNA.' : z('Your doctor access has been switched off. Please contact the FACERINNA team.')}</Note>}

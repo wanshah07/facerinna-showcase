@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, z } from '../lib/i18n';
+import { useLang, z, two } from '../lib/i18n';
 import { INSTRUMENTS, visitDate, visitName, type Instrument, type Scores } from '../lib/instruments';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
@@ -13,7 +13,7 @@ interface Row { id: string; visit: number; instrument: string; rater: 'patient' 
     answers but cannot change them. The database enforces the same. */
 export default function Assessments({ enrolmentId, visits, instruments, startedOn, rater, canWrite }:
   { enrolmentId: string; visits: number[]; instruments: string[]; startedOn: string | null; rater: 'patient' | 'assessor'; canWrite: boolean }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tx = (l: readonly [string, string]) => l[ms ? 1 : 0];
+  const { lang } = useLang(); const ms = lang === 'ms'; const tx = two;
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState('');
   const days = useMemo(() => [...new Set(visits.length ? visits : [0])].sort((a, b) => a - b), [visits]);
   const forms = useMemo(() => INSTRUMENTS.filter(i => instruments.includes(i.key)), [instruments]);
@@ -45,7 +45,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
               className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
               <span className="flex items-center gap-1.5 text-sm font-semibold">{state === 'done' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : <CircleDashed className={`h-4 w-4 ${state === 'due' ? 'text-amber-600' : 'text-ink-mute'}`} aria-hidden />}{visitName(d, ms)}</span>
               <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : z('Date not set'))}</span>
-              {all > 0 && <span className="text-[11px] text-ink-mute">{n}/{all} {ms ? 'borang' : all === 1 ? 'form' : 'forms'}</span>}
+              {all > 0 && <span className="text-[11px] text-ink-mute">{n}/{all} {ms ? 'borang' : z(all === 1 ? 'form' : 'forms')}</span>}
             </button></li>); })}
       </ol>
       {err && <Note tone="error">{err}</Note>}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, type Key, z } from '../lib/i18n';
+import { useLang, type Key, z, zDay } from '../lib/i18n';
 import { getContent } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 
@@ -60,7 +60,7 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
   useEffect(() => () => { if (pending) URL.revokeObjectURL(pending.url); }, [pending]);
   useEffect(() => () => window.clearInterval(timer.current), []);
   const title = slot.kind === 'before' ? (ms ? 'Gambar sebelum' : z('Before photo')) : (ms ? 'Gambar selepas' : z('After photo'));
-  const when = slot.single && slot.kind === 'after' ? '' : `${ms ? 'Hari' : z('Day')} ${slot.visit}`;
+  const when = slot.single && slot.kind === 'after' ? '' : `${ms ? `Hari ${slot.visit}` : zDay(slot.visit)}`;
   async function picked(file: File | undefined) {
     if (!file) return; setErr(''); setStage('shrinking'); setPct(20);
     if (!file.type.startsWith('image/')) { setStage(''); setErr(ms ? 'Sila pilih gambar.' : z('Please choose a picture.')); return; }
@@ -175,7 +175,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
     e.preventDefault(); setErr('');
     if (!file && !note.trim()) { setErr(t('uNeed')); return; }
     /* the visit goes in front of the caption, so it is kept wherever the photograph is stored */
-    const caption = (day !== '' ? `${lang === 'ms' ? 'Hari' : z('Day')} ${day}${capText.trim() ? ': ' : ''}` : '') + capText.trim();
+    const caption = (day !== '' ? `${lang === 'ms' ? `Hari ${day}` : `Day ${day}`}${capText.trim() ? ': ' : ''}` : '') + capText.trim();
     setBusy(true);
     let body: Blob | null = null;
     if (file) { try { body = await shrink(file); } catch { setBusy(false); setErr(t('uBad')); return; } }
@@ -186,7 +186,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
   }
   /* a slot's photograph: saved under its visit; the one it replaces goes only once the new one is in */
   async function saveSlot(blob: Blob, slot: Slot, replaces?: Upload): Promise<string> {
-    const m = await store(blob, slot.kind, slot.visit, `${lang === 'ms' ? 'Hari' : z('Day')} ${slot.visit}`, '');
+    const m = await store(blob, slot.kind, slot.visit, lang === 'ms' ? `Hari ${slot.visit}` : `Day ${slot.visit}`, '');
     if (m) return m;
     if (replaces) await drop(replaces).catch(() => {});
     await load(); return '';

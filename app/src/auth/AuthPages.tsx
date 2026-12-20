@@ -161,7 +161,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     <form onSubmit={signup} noValidate className="space-y-2.5" aria-labelledby="su-title">
       {brand}
       <h2 id="su-title" className="mb-1 text-center font-display text-3xl font-semibold">{t('signup')}</h2>
-      <Steps className="!my-3" labels={lang === 'ms' ? ['Akaun', 'Profil', 'Persetujuan'] : ['Account', 'Profile', 'Agree']} current={step} />
+      <Steps className="!my-3" labels={lang === 'ms' ? ['Akaun', 'Profil', 'Persetujuan'] : ['Account', 'Profile', 'Agree'].map(z)} current={step} />
       <div ref={el => { parts.current[0] = el; }} className={step === 0 ? 'space-y-2.5' : 'hidden'}>
       <div className="grid gap-2.5 sm:grid-cols-2">
         <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" placeholder={lang === 'ms' ? 'cth. Nur Aisyah' : z('e.g. Nur Aisyah')} required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
