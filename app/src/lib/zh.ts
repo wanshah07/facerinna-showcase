@@ -344,6 +344,15 @@ export const ZH: Record<string, string> = {
   'Admins can change reports, products, members and the AI key. With two-step login, a stolen password alone is not enough: the portal also asks for a code from an authenticator app on your phone.': '管理员可以更改报告、产品、成员和 AI 密钥。开启两步登录后，仅凭被盗的密码无法登录：门户还会要求输入您手机上验证器应用的验证码。',
   '1. Scan this with an authenticator app (or type the key below into it). 2. Enter the 6-digit code it shows.': '1. 用验证器应用扫描此码（或把下方的密钥输入应用）。2. 输入应用显示的 6 位数验证码。',
   'Code to scan': '待扫描的二维码', 'Switch on': '开启', 'Authenticator app': '验证器应用', 'Switch off': '关闭',
+  /* ── Admin > Scripts: the nightly backup card ── */
+  'Backups': '备份',
+  'Every night a copy of every table and every stored file goes to the owner\'s Google Drive, made by tools/backup.gs through the fx-backup function. What it reported last:': '每晚由 tools/backup.gs 通过 fx-backup 函数，把每个数据表和每个存储文件复制一份到所有者的 Google Drive。最近一次报告：',
+  'Last completed backup': '最近一次完成的备份', 'Last run': '最近一次运行', 'Last started': '最近一次开始',
+  'No backup has reported yet. Set up tools/backup.gs (its header says how) and run it once.': '尚未收到任何备份报告。请按 tools/backup.gs 文件开头的说明设置，并运行一次。',
+  'Not known: the backup log could not be read.': '未知：无法读取备份记录。',
+  'The last completed backup is more than two days old. Check the Apps Script project and your mail.': '最近一次完成的备份已超过两天。请检查 Apps Script 项目和您的邮件。',
+  'did not complete': '未完成', 'completed': '已完成', 'older than two days': '超过两天', 'none yet': '暂无', 'Size written': '写入大小', 'Rows': '行数', 'Files': '文件', 'Tables': '数据表', 'Script version': '脚本版本',
+  'Checking the backup log…': '正在查看备份记录…',
   /* ── what the database says when it refuses something (lib/supabase.ts, message()) ── */
   'No connection. Check your internet and try again.': '没有网络连接。请检查网络后重试。',
   'Choose the state you live in.': '请选择您居住的州属。', 'Confirm your e-mail address first.': '请先确认您的电邮地址。',
