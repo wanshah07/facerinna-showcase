@@ -33,7 +33,9 @@ jobs:
   browser:
     name: browser (${{ matrix.name }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # the layout sweep loads every page at every width and runs about three times slower on a runner than on a
+    # desk machine (about 35 minutes, 9 locally): it gets the longer limit
+    timeout-minutes: ${{ matrix.minutes }}
     env:
       TZ: UTC
     strategy:
@@ -42,10 +44,13 @@ jobs:
         include:
           - name: portal
             suites: site-editor
+            minutes: 30
           - name: layout
             suites: layout-sweep
+            minutes: 60
           - name: pages
             suites: mobile-render overflow-layout booth-config contact sw-fresh reports-moved vault-access
+            minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
