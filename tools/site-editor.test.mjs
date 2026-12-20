@@ -1874,12 +1874,14 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('reader on its function: no errors', rf.errs.length === 0, rf.errs[0]);
   await rf.c.close(); vaultRows = null;
   jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }; fnAsked.length = 0; writes.length = 0;
+  { /* the Backups card on the Scripts page */
   backupRows = [{ id: 3, at: '2026-12-09T19:20:00Z', action: 'report', ok: false, backup_date: '2026-12-09', tables: 12, rows: 400, files: 0, bytes: 2048, script_version: '2026-12-20', note: 'table fx_items: the function answered 502 (database did not answer)' }, ...BK_OK];
   const sf = await open('/portal/#/admin/scripts', { signedIn: true });
   await until(() => sf.p.locator('[data-testid="backups"][data-state="failed"]').count().then(n => n === 1));
   const sfText = await sf.p.textContent('[data-testid="backups"]');
   chk('a night that failed is said so, with the reason, and the last completed one is still shown', await sf.p.locator('[data-testid="backups"][data-state="failed"]').count() === 1 && /did not complete: table fx_items/.test(await sf.p.textContent('[data-testid="backup-note"]')) && /Last completed backup/.test(sfText) && /12\.3 MB/.test(sfText), sfText);
   await sf.c.close();
+  }
   backupRows = [];
   const se = await open('/portal/#/admin/scripts', { signedIn: true });
   await until(() => se.p.locator('[data-testid="backups"][data-state="none"]').count().then(n => n === 1));
