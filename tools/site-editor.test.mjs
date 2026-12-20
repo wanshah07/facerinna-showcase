@@ -1802,6 +1802,37 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('Scripts page with functions: no errors', sf.errs.length === 0, sf.errs[0]);
   await sf.c.close();
 
+  /* the retirement checklist: read-only guidance, per job: on a function, and did the function answer Try */
+  {
+    console.log('\nthe retirement checklist on the Scripts page');
+    const keepRoutes = { ...jobRoutes }, keepVersion = fnVersion;
+    jobRoutes = { mail: 'functions', mmc: 'functions', reader: 'scripts' }; fnVersion = '2026-12-20b'; fnDown = []; fnAsked.length = 0; writes.length = 0;
+    const rt = await open('/portal/#/admin/scripts', { signedIn: true });
+    await until(() => rt.p.locator('[data-testid="retirement"] [data-check][data-on="yes"]').count().then(n => n === 2));
+    const card = rt.p.locator('[data-testid="retirement"]');
+    chk('the checklist has one line per job, mail and mmc on a function and the reader still on a script', await card.locator('[data-check]').count() === 3
+      && await card.locator('[data-check="mail"][data-on="yes"]').count() === 1 && await card.locator('[data-check="mmc"][data-on="yes"]').count() === 1 && await card.locator('[data-check="reader"][data-on="no"]').count() === 1);
+    chk('...none has been tried yet, and nothing is ready', await card.locator('[data-check][data-try="idle"]').count() === 3 && await card.getAttribute('data-ready') === 'no');
+    chk('...and the rule is said in one sentence', /When all three are on functions and have run for a week, the old scripts can be switched off\./.test(await rt.p.textContent('[data-testid="retirement-rule"]')));
+    await rt.p.click('[data-testid="try-fx-mail"]');
+    await until(() => card.locator('[data-check="mail"][data-try="ok"]').count().then(n => n === 1));
+    chk('a function that answered Try is shown as answered on its job only', await card.locator('[data-check="mail"][data-try="ok"]').count() === 1 && await card.locator('[data-check="mmc"][data-try="idle"]').count() === 1 && /answered Try/.test(await card.locator('[data-check="mail"]').textContent()));
+    fnDown = ['fx-mmc-check'];
+    await rt.p.click('[data-testid="try-fx-mmc-check"]');
+    await until(() => card.locator('[data-check="mmc"][data-try="down"]').count().then(n => n === 1), 25000);
+    chk('one that did not answer is shown as not answering, and the card is still not ready', /no answer/.test(await card.locator('[data-check="mmc"]').textContent()) && await card.getAttribute('data-ready') === 'no');
+    chk('the checklist is read-only: it has no button or control, and nothing was saved', await card.locator('button, select, input, a').count() === 0 && writes.filter(w => w[0] === 'routes').length === 0);
+    chk('...and no em dash in it', !/[\u2014\u2013]/.test(await card.textContent()));
+    await rt.p.selectOption('[data-testid="route-reader"]', 'functions'); fnDown = [];
+    await until(() => card.locator('[data-check="reader"][data-on="yes"]').count().then(n => n === 1));
+    for (const f of ['fx-mmc-check', 'fx-reader']) { await rt.p.click(`[data-testid="try-${f}"]`); await until(() => rt.p.locator(`[data-fn="${f}"][data-state="ok"]`).count().then(n => n === 1)); }
+    await until(() => card.getAttribute('data-ready').then(v => v === 'yes'));
+    chk('with all three on functions and each answering Try, the card says ready', await card.getAttribute('data-ready') === 'yes' && await card.locator('[data-check][data-on="yes"][data-try="ok"]').count() === 3);
+    chk('Scripts page checklist: no errors', rt.errs.length === 0, rt.errs[0]);
+    await rt.c.close();
+    jobRoutes = keepRoutes; fnVersion = keepVersion; fnDown = []; fnAsked.length = 0; writes.length = 0;
+  }
+
   /* with the MMC job on its function, "Check with MMC" goes there and not to the script */
   docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', clinic_note: 'Test Clinic B, Johor Bahru' }];
   mmcSays = { ok: true, result: 'found', kind: 'full', reg_no: '2', name: 'TEST BETA', qualification: 'MBBS', graduated: 'UNIVERSITI UJIAN', apc_year: 2027, place: 'Klinik Ujian B', source: 'x' };
