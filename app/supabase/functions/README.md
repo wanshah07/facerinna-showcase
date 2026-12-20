@@ -11,6 +11,7 @@ scripts (`tools/*.gs`) are untouched and keep working meanwhile.
 | `fx-mmc-check` | `mmc.check` in the reports script: a doctor's number against the MMC register | admin |
 | `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
 | `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
+| `fx-erase` | (new, no script before it) erasing a person: deletes their stored files and, for an account erase, the sign-in account, after `fx_erase_person` has erased their records (migration `0048_fx_data_rights.sql`, `docs/data-map.md`); `erase` and `retry` | admin only, and the portal's typed confirmation is checked again here |
 
 Shared code is in `_shared/` (CORS and JSON answers, the caller's sign-in and role checks through the portal's
 own `fx_is_admin` / `fx_is_staff` / `fx_can`, Gmail over SMTP, the settings table). Every function answers
@@ -32,7 +33,7 @@ Dashboard: Project > Edge Functions > Secrets (or `supabase secrets set NAME=val
 | `AI_API_KEY` | fx-reader | the AI service's key; the service address and model are set in the portal (AI settings) and kept in `fx_content` |
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set on every function by Supabase itself.
-The service role key is used only by `fx-vault-access`, to write request rows after its own checks, and by `fx-mail` to
+The service role key is used only by `fx-vault-access`, to write request rows after its own checks, by `fx-erase`, to delete stored files and the sign-in account of a person an admin has erased (after the admin's own typed confirmation), and by `fx-mail` to
 stamp when an invitation e-mail went (`fx_doctor_invites.mailed_at`, migration 0046), after checking the caller is an admin
 and reading the invite row as them.
 
@@ -55,6 +56,7 @@ consumer Gmail account sends a few hundred mails a day at most; the functions ca
    supabase functions deploy fx-mmc-check    --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
    supabase functions deploy fx-reader       --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
    supabase functions deploy fx-vault-access --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
+   supabase functions deploy fx-erase        --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt   # after migration 0048
    ```
 
    (The CLI looks for `supabase/functions/<name>/index.ts` under the working directory, which is why `app/` is the
