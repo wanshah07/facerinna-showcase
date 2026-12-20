@@ -91,6 +91,10 @@ let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
 let dailyOn = false, pingVersion = '2026-12-19';
+/* the nightly backup's log (fx_backup_log, migration 0045): a start and a finish the night before the suite's clock */
+const BK_OK = [{ id: 2, at: '2026-12-09T19:12:00Z', action: 'report', ok: true, backup_date: '2026-12-09', tables: 41, rows: 12345, files: 87, bytes: 12897484, script_version: '2026-12-20', note: '3 files copied, 84 unchanged' },
+  { id: 1, at: '2026-12-09T19:00:00Z', action: 'manifest', ok: null, backup_date: null, tables: 41, rows: 12345, files: 87, bytes: 50000000, script_version: null, note: null }];
+let backupRows = BK_OK;
 function syncAnswer(q) { if (q.action === 'sync.enable') dailyOn = true; if (q.action === 'sync.off') dailyOn = false;
   return { ok: true, on: dailyOn, hour: 3, last: dailyOn ? { at: '2026-12-14T03:00:00Z', ok: true, total: 52, added: 0, changed: 2, removed: 0 } : null }; }
 function vaultEdit(q) {
@@ -182,6 +186,7 @@ async function db(route) {
   if (/^\/auth\/v1\/factors\/[^/]+\/challenge$/.test(p)) return send({ id: 'ch1', type: 'totp', expires_at: 4102444800 });
   if (/^\/auth\/v1\/factors\/[^/]+\/verify$/.test(p)) { const code = JSON.parse(req.postData() || '{}').code; writes.push(['mfa-verify', code]);
     return code === '123456' ? send({ ...SESSION, access_token: JWT2, user: { ...USER, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] } }) : send({ code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422); }
+  if (p === '/rest/v1/fx_backup_log') return backupRows ? send(backupRows) : send({ code: '42P01', message: 'relation "public.fx_backup_log" does not exist' }, 404);
   if (p === '/rest/v1/rpc/fx_products_apply') { const rows = JSON.parse(req.postData() || '{}').p_rows; writes.push(['apply', rows]); return send({ total: rows.length, added: 1, changed: 1, removed: 1 }); }
   if (p === '/auth/v1/signup') { writes.push(['signup', JSON.parse(req.postData() || '{}')]); return send({ user: USER, session: null }); }
   if (p === '/rest/v1/rpc/fx_doctor_sync') return send(asRole === 'doctor' ? { ...DOC_ME, clinic_id: docClinic } : docRow);
@@ -1742,7 +1747,30 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('the Scripts page says a script left on an older version, and which file to paste', await sc.p.locator('[data-script="vault"][data-state="old"]').count() === 1 && /tools\/vault-access\.gs/.test(await sc.p.textContent('[data-script="vault"]')));
   chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
   chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
+  /* the Backups card: what fx_backup_log says, counts and dates only */
+  await until(() => sc.p.locator('[data-testid="backups"][data-state="ok"]').count().then(n => n === 1));
+  const bkText = await sc.p.textContent('[data-testid="backups"]');
+  chk('the Backups card shows the last completed backup: its night, the size written, tables and files', await sc.p.locator('[data-testid="backups"][data-state="ok"]').count() === 1
+    && /2026-12-09/.test(bkText) && (await sc.p.textContent('[data-testid="backup-size"]')) === '12.3 MB' && /41/.test(bkText) && /87/.test(bkText) && /2026-12-20/.test(bkText), bkText);
+  chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
+  chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
   await sc.c.close(); pingVersion = '2026-12-19';
+  backupRows = [{ id: 3, at: '2026-12-09T19:20:00Z', action: 'report', ok: false, backup_date: '2026-12-09', tables: 12, rows: 400, files: 0, bytes: 2048, script_version: '2026-12-20', note: 'table fx_items: the function answered 502 (database did not answer)' }, ...BK_OK];
+  const sf = await open('/portal/#/admin/scripts', { signedIn: true });
+  await until(() => sf.p.locator('[data-testid="backups"][data-state="failed"]').count().then(n => n === 1));
+  const sfText = await sf.p.textContent('[data-testid="backups"]');
+  chk('a night that failed is said so, with the reason, and the last completed one is still shown', await sf.p.locator('[data-testid="backups"][data-state="failed"]').count() === 1 && /did not complete: table fx_items/.test(await sf.p.textContent('[data-testid="backup-note"]')) && /Last completed backup/.test(sfText) && /12\.3 MB/.test(sfText), sfText);
+  await sf.c.close();
+  backupRows = [];
+  const se = await open('/portal/#/admin/scripts', { signedIn: true });
+  await until(() => se.p.locator('[data-testid="backups"][data-state="none"]').count().then(n => n === 1));
+  chk('with no log row yet, the card says how to set the backup up', /tools\/backup\.gs/.test(await se.p.textContent('[data-testid="backups"]')));
+  await se.c.close();
+  backupRows = null;
+  const sn = await open('/portal/#/admin/scripts', { signedIn: true });
+  await until(() => sn.p.locator('[data-testid="backups"][data-state="unknown"]').count().then(n => n === 1));
+  chk('when the log table cannot be read (migration not run), the card says it is not known and the page has no errors', await sn.p.locator('[data-testid="backups"][data-state="unknown"]').count() === 1 && sn.errs.length === 0, sn.errs[0]);
+  await sn.c.close(); backupRows = BK_OK;
 }
 
 console.log('\nEvents and Training by spreadsheet: a template to fill, an upload that shows what it would do first');
