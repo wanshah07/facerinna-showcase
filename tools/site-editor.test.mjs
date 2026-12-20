@@ -2739,7 +2739,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await m.c.close();
 
   /* signed in, as a member who was invited to a study */
-  asRole = 'public'; joinOn = true; consentOn = true; notJoined = false; welcomeOn = false; docRow = null; myExtra = {}; ups = []; notes = []; marks = []; formsDue = 0; zhLegal = false;
+  asRole = 'public'; joinOn = true; consentOn = true; notJoined = false; askedFor = false; welcomeOn = false; docRow = null; myExtra = {}; ups = []; notes = []; marks = []; formsDue = 0; zhLegal = false;
   const CL = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '0300000001', active: true }];
   const CARDZ = { id: 'dr1', clinic_id: 'cl1', clinic_name: 'Test Clinic A', clinic_state: 'Selangor', display_name: 'Dr. Test Alpha', qualifications: 'MBBS, MMed', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: 'Test bio.', photo: null, verified_at: '2026-12-05T00:00:00Z' };
   docClinics = CL; docCards = [CARDZ]; docLink = { clinic_id: 'cl1', doctor_id: 'dr1' };
@@ -2747,7 +2747,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   for (const [name, url, words] of [
     ['Home', '/portal/#/', ['首页', '我的参与记录', '个案研究']],
     ['Account', '/portal/#/account', ['账户', '您的头像', '全名']],
-    ['Case studies', '/portal/#/case-studies', ['个案研究', '仅限受邀']],
+    ['Case studies', '/portal/#/case-studies', ['个案研究', '您已加入', '仅限受邀']],
     ['My tickets', '/portal/#/my', ['我的参与记录', '参与编号', '您的回访与表格', '瘙痒（0 至 10）', '由参与者填写', '照片与结果', '拍照', '您的反馈', '好转', '您的选填许可', '使用我的评价', '您的诊所和医生', 'MMC 注册编号']],
     ['Testimonials', '/portal/#/testimonials', ['用户评价', '分享您的体验', '您的评分', '提交审核', 'FACERINNA 整体']],
   ]) {

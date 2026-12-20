@@ -68,6 +68,29 @@ pages" commits): if it ever does again, the same publish step turns them back in
 tree and `tools/reports-moved.test.mjs` fails on the checkout, but the page would be in this public repository's
 history again, so the copy must be stopped in the other repository, not worked around here.
 
+## Three languages: English, Bahasa Malaysia, Chinese
+
+A visitor chooses EN, BM or 中文 (Simplified, as Malaysia uses) in the header of the main page or of the portal. The
+choice is one browser key, `fx.portal.lang` (`en`, `ms`, `zh`), shared by both, and `<html lang>` follows it (`zh-Hans`).
+Chinese is drawn with the reader's system font (a CJK stack after the page's own faces): never add a Chinese web font.
+
+- **Portal.** English and Bahasa Malaysia are written side by side where a word is shown: `t('key')`, `tt('English', 'Melayu')`
+  or `ms ? 'Melayu' : z('English')`. Chinese is not a third copy at each place: it is ONE table, `app/src/lib/zh.ts`, keyed by
+  the English sentence, and `z()` (`app/src/lib/i18n.tsx`) looks it up. So a new sentence needs its English wrapped in `z()`
+  (or passed through `tt`), and a line in `zh.ts`. A figure inside a sentence is `#` in the key. A sentence with no entry is
+  shown in English: never empty, never a key. `node tools/zh-missing.mjs` lists what has no Chinese yet.
+- **Main page.** Its words are English in `app/home/page.html` and `app/src/home/*.ts`. `app/src/home/words.ts` maps each
+  English sentence to `[Bahasa Malaysia, Chinese]`, and `app/src/home/lang.ts` swaps every piece of text, and whatever is drawn
+  later, when one of those languages is chosen (English does nothing). Changing the language reloads the page. Words an admin
+  typed in the Main page editor are not in the table, so they stay as typed, unless the admin filled in that field's Bahasa
+  Malaysia or Chinese version (`data.tr.ms` / `data.tr.zh`, only for a section's own headings and lines, not for list rows).
+- **Legal texts are never translated in code.** The PDPA notice and the two consent wordings live in `fx_content`
+  (`pdpa.notice_en/_ms/_zh`, `consent.*_en/_ms/_zh`). A `_zh` row is filled only with an approved Chinese version, by an admin,
+  under Content. While it is empty, a person reading in Chinese is shown the English wording with one line in Chinese saying
+  so, and `fx_enrol` records `consent_lang = 'en'` (migration `0041_fx_lang_zh.sql`).
+- Product names, FACERINNA, the company name, laboratory names and report numbers stay untranslated. No claim or figure in a
+  translation that the English does not make. No em dash. Bahasa Malaysia, never Bahasa Indonesia.
+
 ## Rules that are not negotiable
 
 1. **Nothing goes live before the admin turns it on.** A new game ships with an
