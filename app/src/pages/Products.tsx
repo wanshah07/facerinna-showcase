@@ -3,7 +3,7 @@ import { ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Fragment } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
 import { LABELS, REGISTRY, daily, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
 import { REPORT_CODES, linkReports, type Report, type SkuRow } from '../lib/reportLinks';
@@ -32,7 +32,7 @@ type Form = { title: string; status: string; sku: string; not: string; exp: stri
 
 export default function Products() {
   const { isAdmin, isStaff, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const allowed = isStaff || profile?.products === true;
   const [rows, setRows] = useState<Product[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState('');
@@ -115,11 +115,11 @@ export default function Products() {
         {checks.length > 0 && <details className="card p-3 text-sm" data-testid="registry-checks">
           <summary className="cursor-pointer font-semibold">{tt(`Registry checks: ${checks.reduce((n, c) => n + c.items.length, 0)} things to look at in MYRA`, `Semakan daftar: ${checks.reduce((n, c) => n + c.items.length, 0)} perkara untuk disemak dalam MYRA`)}</summary>
           <p className="mt-1 text-ink-soft">{tt('Put these right in the registry itself; the next update brings the fix in.', 'Betulkan dalam daftar itu sendiri; kemas kini seterusnya akan membawa pembetulan masuk.')}</p>
-          <ul className="mt-2 grid gap-2">{checks.map(c => <li key={c.key} data-check={c.key}><b>{ms ? c.ms : c.en}</b> ({c.items.length})<ul className="ml-4 list-disc text-ink-soft">{c.items.map(x => <li key={x}>{x}</li>)}</ul></li>)}</ul>
+          <ul className="mt-2 grid gap-2">{checks.map(c => <li key={c.key} data-check={c.key}><b>{ms ? c.ms : z(c.en)}</b> ({c.items.length})<ul className="ml-4 list-disc text-ink-soft">{c.items.map(x => <li key={x}>{x}</li>)}</ul></li>)}</ul>
         </details>}
         <div className="flex flex-wrap items-center gap-2">
           <input className="field min-w-0 max-w-sm flex-1 !py-2" type="search" placeholder={tt('Search name, SKU or notification', 'Cari nama, SKU atau notifikasi')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
-          <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : s}</option>)}</select>
+          <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select>
           {links && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={noReport} onChange={e => setNoReport(e.target.checked)} data-testid="no-report" />{tt('Active, with no test report', 'Aktif, tanpa laporan ujian')}</label>}
           {rows && <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {rows.length}</span>}
         </div>
@@ -137,7 +137,7 @@ export default function Products() {
                   <TableCell className="whitespace-nowrap">{fact(r, LABELS.not) || <span className="text-ink-mute">{tt('not yet notified', 'belum dinotifikasi')}</span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.exp)}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.halal)}</TableCell>
-                  <TableCell><Badge tone={r.status === 'Active' ? 'green' : r.status === 'Coming' ? 'blue' : 'slate'}>{ms ? STATUS_MS[r.status] ?? r.status : r.status}</Badge>{fact(r, LABELS.reg) && <span className="ml-2 text-xs text-ink-mute">{fact(r, LABELS.reg)}</span>}</TableCell>
+                  <TableCell><Badge tone={r.status === 'Active' ? 'green' : r.status === 'Coming' ? 'blue' : 'slate'}>{ms ? STATUS_MS[r.status] ?? r.status : z(r.status)}</Badge>{fact(r, LABELS.reg) && <span className="ml-2 text-xs text-ink-mute">{fact(r, LABELS.reg)}</span>}</TableCell>
                   {links && <TableCell className="whitespace-nowrap" data-reports={links.get(r.id)?.length ?? 0}>{(links.get(r.id)?.length ?? 0) > 0
                     ? <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-deep hover:underline" aria-expanded={openId === r.id} onClick={() => setOpenId(o => o === r.id ? '' : r.id)}>{links.get(r.id)!.length}<ChevronDown className={`h-4 w-4 transition ${openId === r.id ? 'rotate-180' : ''}`} aria-hidden /></button>
                     : <span className={r.status === 'Active' ? 'font-semibold text-amber-700' : 'text-ink-mute'}>{tt('none', 'tiada')}</span>}</TableCell>}
@@ -164,7 +164,7 @@ export default function Products() {
           <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); void save(); }}>
             <div className="sm:col-span-2"><label className="label" htmlFor="pr-title">{tt('Product name', 'Nama produk')}</label><input id="pr-title" className="field" required maxLength={300} value={edit.f.title} onChange={e => setEdit({ ...edit, f: { ...edit.f, title: e.target.value } })} /></div>
             <div><label className="label" htmlFor="pr-sku">SKU</label><input id="pr-sku" className="field" maxLength={60} value={edit.f.sku} onChange={e => setEdit({ ...edit, f: { ...edit.f, sku: e.target.value } })} /></div>
-            <div><label className="label" htmlFor="pr-status">Status</label><select id="pr-status" className="field" value={edit.f.status} onChange={e => setEdit({ ...edit, f: { ...edit.f, status: e.target.value } })}>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : s}</option>)}</select></div>
+            <div><label className="label" htmlFor="pr-status">Status</label><select id="pr-status" className="field" value={edit.f.status} onChange={e => setEdit({ ...edit, f: { ...edit.f, status: e.target.value } })}>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select></div>
             <div><label className="label" htmlFor="pr-not">{tt('NPRA notification number', 'Nombor notifikasi NPRA')}</label><input id="pr-not" className="field" maxLength={60} value={edit.f.not} onChange={e => setEdit({ ...edit, f: { ...edit.f, not: e.target.value } })} /></div>
             <div><label className="label" htmlFor="pr-exp">{tt('Notification expiry', 'Tarikh luput notifikasi')}</label><input id="pr-exp" className="field" maxLength={40} placeholder="DD/MM/YYYY" value={edit.f.exp} onChange={e => setEdit({ ...edit, f: { ...edit.f, exp: e.target.value } })} /></div>
             <div className="sm:col-span-2"><label className="label" htmlFor="pr-codes">{tt('Report codes (to link test reports)', 'Kod laporan (untuk memautkan laporan ujian)')}</label><input id="pr-codes" className="field" maxLength={200} placeholder={tt('SKU codes as the reports book has them, comma between', 'Kod SKU seperti dalam buku laporan, dipisahkan koma')} value={edit.f.codes} onChange={e => setEdit({ ...edit, f: { ...edit.f, codes: e.target.value } })} />

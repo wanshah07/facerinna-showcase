@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, type Key } from '../lib/i18n';
+import { useLang, type Key, z } from '../lib/i18n';
 import { useDoctor, useDirectory } from '../lib/doctor';
 import { visitDate, visitName } from '../lib/instruments';
 import type { EnrolStatus } from '../lib/types';
@@ -31,24 +31,24 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   const open = p.status !== 'declined' && p.status !== 'withdrawn';
   return (
-    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={`${ms ? 'Tiket' : 'Ticket'} ${p.ticket}`} onClick={onClose} data-testid="doctor-record">
+    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClick={onClose} data-testid="doctor-record">
       <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0"><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{p.ticket}</div><div className="break-words font-semibold">{p.full_name}</div><div className="text-sm text-ink-soft">{p.study_title}</div></div>
-          <button type="button" onClick={onClose} aria-label={ms ? 'Tutup' : 'Close'} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
-        <p className="mt-2 text-xs text-ink-mute">{ms ? 'Rekod ini untuk dibaca sahaja. Anda boleh mengisi borang penilai bagi pesakit klinik anda; yang lain tidak boleh diubah.' : 'This record is read-only. You can fill in the assessor forms for your clinic\'s patients; nothing else can be changed.'}</p>
+        <p className="mt-2 text-xs text-ink-mute">{ms ? 'Rekod ini untuk dibaca sahaja. Anda boleh mengisi borang penilai bagi pesakit klinik anda; yang lain tidak boleh diubah.' : z('This record is read-only. You can fill in the assessor forms for your clinic\'s patients; nothing else can be changed.')}</p>
         <dl className="mt-3">
-          {row(ms ? 'Status' : 'Status', t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : 'Phone', p.phone)}{row(ms ? 'Tahun lahir' : 'Born', p.birth_year)}{row(ms ? 'Jantina' : 'Gender', p.gender)}{row(ms ? 'Negeri' : 'State', p.state)}
-          {row(ms ? 'Jenis kulit' : 'Skin type', p.skin_type)}{row(ms ? 'Masalah kulit' : 'Concerns', (p.concerns ?? []).join(', '))}{row(ms ? 'Lagi' : 'More', p.concern_note)}{row(ms ? 'Sedang guna' : 'Now using', p.current_treatment)}{row(ms ? 'Alahan' : 'Allergies', p.allergies)}
-          {row(ms ? 'Hamil / menyusu' : 'Pregnant / nursing', p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : 'Joined on', fmtDate(p.consented_at))}
+          {row(ms ? 'Status' : z('Status'), t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : z('Phone'), p.phone)}{row(ms ? 'Tahun lahir' : z('Born'), p.birth_year)}{row(ms ? 'Jantina' : z('Gender'), p.gender)}{row(ms ? 'Negeri' : z('State'), p.state)}
+          {row(ms ? 'Jenis kulit' : z('Skin type'), p.skin_type)}{row(ms ? 'Masalah kulit' : z('Concerns'), (p.concerns ?? []).join(', '))}{row(ms ? 'Lagi' : z('More'), p.concern_note)}{row(ms ? 'Sedang guna' : z('Now using'), p.current_treatment)}{row(ms ? 'Alahan' : z('Allergies'), p.allergies)}
+          {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
         </dl>
-        {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : 'This patient said they may stop'} ({fmtDate(p.stop_intent_at)}).</Note></div>}
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : 'Visits and assessments'}</h3>
+        {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
+        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : 'Feedback from the patient'}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : 'Photos and results from the patient'}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
-        <div className="mt-4"><button type="button" className="btn-ghost" onClick={onClose}>{ms ? 'Tutup' : 'Close'}</button></div>
+        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : z('Feedback from the patient')}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>
+        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
+        <div className="mt-4"><button type="button" className="btn-ghost" onClick={onClose}>{ms ? 'Tutup' : z('Close')}</button></div>
       </div>
     </div>
   );
@@ -72,16 +72,16 @@ export default function DoctorPatients() {
   const clinic = dir?.clinics.find(c => c.id === doctor?.clinic_id);
   const current = rows?.find(p => p.id === openId);
   return (
-    <Page title={ms ? 'Pesakit saya' : 'My patients'} eyebrow={clinic ? clinic.name : (ms ? 'Ruang kerja doktor' : 'Doctor workspace')}>
+    <Page title={ms ? 'Pesakit saya' : z('My patients')} eyebrow={clinic ? clinic.name : (ms ? 'Ruang kerja doktor' : z('Doctor workspace'))}>
       <p className="mb-4 max-w-3xl text-sm text-ink-soft" data-testid="doctor-scope">{ms
         ? 'Hanya pesakit kajian kes yang memilih klinik anda ditunjukkan di sini. Pesakit klinik lain tidak dapat dilihat.'
-        : 'Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.'}</p>
+        : z('Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.')}</p>
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
-      {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : 'No patient has chosen your clinic yet.'}</Empty>}
+      {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}
       {rows && rows.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-3">
-        <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={ms ? 'Cari tiket atau nama' : 'Search ticket or name'} aria-label={ms ? 'Cari pesakit' : 'Search patients'} value={q} onChange={e => setQ(e.target.value)} />
-        <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} />{ms ? 'Hanya yang menamakan saya' : 'Only those who named me'}</label>
+        <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={ms ? 'Cari tiket atau nama' : z('Search ticket or name')} aria-label={ms ? 'Cari pesakit' : z('Search patients')} value={q} onChange={e => setQ(e.target.value)} />
+        <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} />{ms ? 'Hanya yang menamakan saya' : z('Only those who named me')}</label>
       </div>}
       <div className="grid gap-5" data-testid="doctor-patients">
         {studies.map(([sid, title]) => (
@@ -92,9 +92,9 @@ export default function DoctorPatients() {
                 <li key={p.id}><button type="button" onClick={() => setOpenId(p.id)} data-patient={p.ticket}
                   className="card grid w-full grid-cols-1 items-center gap-2 p-3 text-left transition hover:border-brand sm:grid-cols-[150px_minmax(0,1fr)_auto_minmax(0,220px)]">
                   <span className="font-display font-semibold tracking-wide text-brand-deep">{p.ticket}</span>
-                  <span className="min-w-0 break-words font-semibold">{p.full_name}{p.doctor_id === doctor?.id && <span className="ml-2 text-xs font-normal text-ink-mute">{ms ? '(menamakan anda)' : '(named you)'}</span>}</span>
+                  <span className="min-w-0 break-words font-semibold">{p.full_name}{p.doctor_id === doctor?.id && <span className="ml-2 text-xs font-normal text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}</span>
                   <span><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge></span>
-                  <span className="text-sm text-ink-soft" data-next>{nv ? `${ms ? 'Lawatan seterusnya' : 'Next visit'}: ${visitName(nv.day, ms)}, ${fmtDate(nv.on)}` : (ms ? 'Semua hari lawatan sudah berlalu' : 'All visit days have passed')}</span>
+                  <span className="text-sm text-ink-soft" data-next>{nv ? `${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(nv.day, ms)}, ${fmtDate(nv.on)}` : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed'))}</span>
                 </button></li>); })}
             </ul>
           </section>))}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ScanText, Settings2, Upload } from 'lucide-react';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
 import { vaultPost } from '../lib/vault';
 import { readReport } from '../lib/reportRead';
@@ -27,7 +27,7 @@ const WHY: Record<string, [string, string]> = {
 type Ans = { ok?: boolean; reason?: string; error?: string; status?: number; detail?: string };
 
 export default function ReportAI({ onRow }: { onRow: (row: Record<string, string>, file: string) => void }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [conf, setConf] = useState<Conf | null>(null); const [open, setOpen] = useState(false);
   const [f, setF] = useState({ baseUrl: '', model: '', key: '' });
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);

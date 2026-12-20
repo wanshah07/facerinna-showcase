@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Pencil, Star, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Page, Spinner, fmtDate } from '../components/ui';
 import { BODY_MAX, BODY_MIN, COLUMNS, loadPublic, monthYear, useSiteProducts, type PublicSet, type ShowAs, type Testimonial, type TStatus } from '../lib/testimonials';
@@ -9,7 +9,7 @@ import { BODY_MAX, BODY_MIN, COLUMNS, loadPublic, monthYear, useSiteProducts, ty
 /** Five stars, read out as "4 out of 5". */
 export function Stars({ value, ms, size = 16 }: { value: number; ms: boolean; size?: number }) {
   return (
-    <span className="inline-flex items-center gap-0.5 align-middle" role="img" aria-label={ms ? `${value} daripada 5 bintang` : `${value} out of 5 stars`} data-stars={value}>
+    <span className="inline-flex items-center gap-0.5 align-middle" role="img" aria-label={ms ? `${value} daripada 5 bintang` : z(`${value} out of 5 stars`)} data-stars={value}>
       {[1, 2, 3, 4, 5].map(n => <Star key={n} width={size} height={size} aria-hidden className={n <= value ? 'fill-amber-400 text-amber-400' : 'text-slate-300'} />)}
     </span>
   );
@@ -31,7 +31,7 @@ export const STATUS: Record<TStatus, { tone: 'amber' | 'green' | 'slate'; en: st
 /** What other people said: the approved testimonials, with the average of all approved ones. Nothing approved,
     nothing drawn but a line saying so. */
 export function Approved({ reload = 0 }: { reload?: number }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [set, setSet] = useState<PublicSet | null>(null); const [err, setErr] = useState('');
   useEffect(() => { loadPublic(24).then(setSet, e => setErr(message(e))); }, [reload]);
   if (err) return <Note tone="error">{err}</Note>;
@@ -60,7 +60,7 @@ const EMPTY = { rating: 0, product: '', body: '', show_as: 'initial' as ShowAs, 
 /** A member's testimonials: write one (stars, product, words, how the name shows, the publish agreement), see
     where each stands, change it while it waits for review, and withdraw it at any time. Below, what others said. */
 export default function Testimonials() {
-  const { session, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { session, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const uid = session?.user.id; const products = useSiteProducts();
   const [rows, setRows] = useState<Testimonial[] | null>(null); const [err, setErr] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(EMPTY); const [editing, setEditing] = useState<string | null>(null); const [seen, setSeen] = useState(0);
@@ -113,7 +113,7 @@ export default function Testimonials() {
             <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={tt('Your rating, 1 to 5 stars', 'Penilaian anda, 1 hingga 5 bintang')}>
               {[1, 2, 3, 4, 5].map(n => (
                 <button key={n} type="button" role="radio" aria-checked={form.rating === n} data-star={n} onClick={() => setForm(f => ({ ...f, rating: n }))}
-                  aria-label={ms ? `${n} bintang` : `${n} ${n === 1 ? 'star' : 'stars'}`}
+                  aria-label={ms ? `${n} bintang` : z(`${n} ${n === 1 ? 'star' : 'stars'}`)}
                   className="grid h-11 w-11 place-items-center rounded-xl hover:bg-page focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
                   <Star className={`h-7 w-7 ${n <= form.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} aria-hidden />
                 </button>))}
@@ -160,7 +160,7 @@ export default function Testimonials() {
             <ul className="grid gap-2" data-testid="testi-mine">{rows.map(r => (
               <li key={r.id} className="card min-w-0 bg-white p-3 sm:p-4" data-mine={r.id} data-status={r.status}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Stars value={r.rating} ms={ms} /><Badge tone={STATUS[r.status].tone}>{ms ? STATUS[r.status].ms : STATUS[r.status].en}</Badge>
+                  <Stars value={r.rating} ms={ms} /><Badge tone={STATUS[r.status].tone}>{ms ? STATUS[r.status].ms : z(STATUS[r.status].en)}</Badge>
                   <span className="min-w-0 break-words text-sm font-semibold">{r.product || tt('FACERINNA in general', 'FACERINNA secara umum')}</span>
                   <span className="ml-auto flex gap-1">
                     {r.status === 'pending' && <button type="button" onClick={() => edit(r)} className="rounded-lg p-2 text-ink-soft hover:bg-page" aria-label={tt('Change this testimonial', 'Ubah testimoni ini')}><Pencil className="h-4 w-4" /></button>}

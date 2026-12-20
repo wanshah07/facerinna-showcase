@@ -12,13 +12,13 @@ import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
 import StudyFiles, { type StudyFile } from '../components/StudyFiles';
 import { INSTRUMENTS } from '../lib/instruments';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { TicketClinic } from '../components/Doctors';
 
 /* Bahasa Malaysia for the case study admin. Statuses stay stored in English; only their names are shown in BM. */
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
   draft: 'draf', open: 'dibuka', closed: 'ditutup' };
-function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : en), st: (x: string) => (ms ? STATUS_MS[x] ?? x : x) }; }
+function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)), st: (x: string) => (ms ? STATUS_MS[x] ?? x : z(x)) }; }
 
 const blank = { code: '', title: '', summary: '', details: '', objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: '0, 14, 28' };
 
@@ -107,7 +107,7 @@ function Patient({ e, study, onClose, onSaved }: { e: Enrolment; study: Study | 
           {row(tt('E-mail', 'E-mel'), e.email)}{row(tt('Phone', 'Telefon'), e.phone)}{row(tt('Born', 'Tahun lahir'), e.birth_year)}{row(tt('Gender', 'Jantina'), e.gender)}{row(tt('State', 'Negeri'), e.state)}
           {row(tt('Skin type', 'Jenis kulit'), e.skin_type)}{row(tt('Concerns', 'Masalah kulit'), e.concerns.join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
           {row(tt('Pregnant / nursing', 'Hamil / menyusu'), e.pregnant_or_nursing)}
-          {row(tt('Consent', 'Persetujuan'), ms ? `PDPA, data sensitif, gambar untuk penilaian: ya · tunjuk tanpa nama: ${e.consent_publish ? 'ya' : 'tidak'}` : `PDPA, sensitive data, photos for assessment: yes · show without name: ${e.consent_publish ? 'yes' : 'no'}`)}
+          {row(tt('Consent', 'Persetujuan'), ms ? `PDPA, data sensitif, gambar untuk penilaian: ya · tunjuk tanpa nama: ${e.consent_publish ? 'ya' : 'tidak'}` : z(`PDPA, sensitive data, photos for assessment: yes · show without name: ${e.consent_publish ? 'yes' : 'no'}`))}
           {/* the two optional permissions: each its own answer, never implied by the other or by taking part */}
           <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm" data-testid="patient-consents">
             <dt className="text-ink-soft">{tt('Optional permissions', 'Kebenaran pilihan')}</dt>
@@ -185,10 +185,10 @@ function Invited({ study }: { study: Study }) {
     const { error } = fresh.length ? await supabase.from('fx_study_access').insert(fresh.map(email => ({ study_id: study.id, email }))) : { error: null };
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); return; }
-    setText(''); setMsg({ ok: true, text: fresh.length ? (ms ? `${fresh.length} dijemput. Mereka akan melihat kajian kes ini sebaik sahaja log masuk dengan alamat itu.` : `Invited ${fresh.length}. They see this case study once they log in with that address.`) : tt('Already invited.', 'Sudah dijemput.') }); load();
+    setText(''); setMsg({ ok: true, text: fresh.length ? (ms ? `${fresh.length} dijemput. Mereka akan melihat kajian kes ini sebaik sahaja log masuk dengan alamat itu.` : z(`Invited ${fresh.length}. They see this case study once they log in with that address.`)) : tt('Already invited.', 'Sudah dijemput.') }); load();
   }
   async function remove(email: string) {
-    if (!confirm(ms ? `Buang jemputan untuk ${email}? Tiket yang sudah mereka pegang dikekalkan.` : `Remove the invitation for ${email}? A ticket they already hold is kept.`)) return;
+    if (!confirm(ms ? `Buang jemputan untuk ${email}? Tiket yang sudah mereka pegang dikekalkan.` : z(`Remove the invitation for ${email}? A ticket they already hold is kept.`))) return;
     const { error } = await supabase.from('fx_study_access').delete().eq('study_id', study.id).eq('email', email);
     if (error) setMsg({ ok: false, text: message(error) }); else load();
   }

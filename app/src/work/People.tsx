@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { segment } from '../lib/segments';
 import Work from './Work';
 import PeopleSignups, { useSignupCounts } from './PeopleSignups';
@@ -13,7 +13,7 @@ const GROUPS = SEG.cats;
 const MS: Record<string, string> = { 'Consultant Dermatologist': 'Pakar Dermatologi Perunding', GP: 'GP', Pharmacist: 'Ahli Farmasi', 'Other HCPs': 'HCP lain', Public: 'Awam' };
 
 export default function People() {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [group, setGroup] = useState(() => { try { const g = sessionStorage.getItem('fx.people.group') || ''; return GROUPS.includes(g) ? g : GROUPS[0]; } catch { return GROUPS[0]; } });
   const [counts, recount] = useSignupCounts();
   const pick = (g: string) => { setGroup(g); try { sessionStorage.setItem('fx.people.group', g); } catch { /* not kept */ } };
@@ -23,7 +23,7 @@ export default function People() {
         <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="people">
           <div className="flex flex-wrap rounded-xl border border-line bg-white p-0.5" role="tablist" aria-label={tt('Kind of person', 'Jenis orang')}>{GROUPS.map(g => (
             <button key={g} type="button" role="tab" aria-selected={g === group} data-group={g} onClick={() => pick(g)}
-              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${g === group ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-page'}`}>{ms ? MS[g] ?? g : g}</button>))}</div>
+              className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${g === group ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-page'}`}>{ms ? MS[g] ?? g : z(g)}</button>))}</div>
           <span className="text-sm text-ink-mute">{(counts[group] ?? 0)} {tt('in the directory', 'dalam direktori')}</span>
         </div>
         <PeopleSignups key={group} kind={group as Kind} onChanged={recount} />

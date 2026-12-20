@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { getContent } from '../lib/content';
 import { CinematicWelcome, type WelcomeCopy } from '@/components/ui/cinematic-welcome';
 
@@ -37,5 +37,5 @@ export default function Welcome() {
   let seenNow = ''; try { seenNow = sessionStorage.getItem(KEY) ?? ''; } catch { /* private window */ }
   if (uid && profile?.status === 'active' && decided !== uid && seenNow !== uid) return <div data-testid="welcome-cover" aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 199, background: '#061428' }} />;
   if (!copy || !uid) return null;
-  return <CinematicWelcome copy={copy} enter={lang === 'ms' ? 'Masuk' : 'Enter'} onDone={() => { try { sessionStorage.setItem(KEY, uid); } catch { /* ignore */ } setCopy(null); }} />;
+  return <CinematicWelcome copy={copy} enter={lang === 'ms' ? 'Masuk' : z('Enter')} onDone={() => { try { sessionStorage.setItem(KEY, uid); } catch { /* ignore */ } setCopy(null); }} />;
 }

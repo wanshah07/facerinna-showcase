@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
 import { KINDS, keyOf, parseList, type Kind, type Parsed, type Person } from '../lib/peopleImport';
 import { Empty, Note, Spinner } from '../components/ui';
@@ -25,7 +25,7 @@ export function useSignupCounts() {
 }
 
 export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChanged: () => void }) {
-  const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [src, setSrc] = useState(''); const [more, setMore] = useState(PAGE);
   const [imp, setImp] = useState<{ file: string; p: Parsed; source: string; fallback: Kind | '' } | null>(null); const [busy, setBusy] = useState(''); const [msg, setMsg] = useState('');
   const load = useCallback(async () => {

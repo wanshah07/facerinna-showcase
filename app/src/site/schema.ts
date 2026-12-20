@@ -238,6 +238,16 @@ function cleanField(f: Field, v: unknown): unknown {
   }
 }
 
+/* A section's own headings and lines (the fields marked `site`) are one language: what the editor typed. Each can
+   also carry a Bahasa Malaysia and a Chinese version, kept beside them as data.tr.ms[field] and data.tr.zh[field].
+   The main page shows that version to a visitor reading in that language; where there is none it shows the field
+   itself. Rows of a list (products, slides, documents ...) have no other-language version. */
+export const TR_LANGS = ['ms', 'zh'] as const;
+export type TrLang = (typeof TR_LANGS)[number];
+export const TR_NAMES: Record<TrLang, string> = { ms: 'Bahasa Malaysia', zh: '中文' };
+type TextField = Extract<Field, { type: 'text' | 'textarea' }>;
+export const trFields = (s: Section): TextField[] => s.fields.filter((f): f is TextField => (f.type === 'text' || f.type === 'textarea') && f.site === true);
+
 /** A saved section with every field checked against its type. Keys the section does not have are dropped. */
 export function cleanSection(key: string, data: unknown): SiteData {
   const s = sectionOf(key); const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
@@ -245,5 +255,13 @@ export function cleanSection(key: string, data: unknown): SiteData {
   if (!s) return out;
   if (s.hideable && d.hidden === true) out.hidden = true;
   for (const f of s.fields) if (f.k in d) { const c = cleanField(f, d[f.k]); if (c !== undefined) out[f.k] = c; }
+  // the same headings and lines in the page's other languages, where an editor wrote them
+  const tr = (d.tr && typeof d.tr === 'object' ? d.tr : {}) as Record<string, unknown>; const kept: Record<string, Record<string, string>> = {};
+  for (const l of TR_LANGS) {
+    const from = (tr[l] && typeof tr[l] === 'object' ? tr[l] : {}) as Record<string, unknown>; const words: Record<string, string> = {};
+    for (const f of trFields(s)) { const c = str(from[f.k], f.max ?? 2000); if (c) words[f.k] = c; }
+    if (Object.keys(words).length) kept[l] = words;
+  }
+  if (Object.keys(kept).length) out.tr = kept;
   return out;
 }

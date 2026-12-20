@@ -2311,3 +2311,23 @@ body.slides .tm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pz.sp img{transform:translate(-50%,-50%);transition:none;max-height:78vh;pointer-events:none}
 .pz.sp:not(.sp-ready) img{opacity:.55}
 .pz.sp .pz-bar .sp-say{width:auto;min-width:104px;padding:0 6px;font-size:13px}
+
+/* ── The visitor's language (src/home/lang.ts) ─────────────────────────────────────────────────────── */
+/* In the header: one small control in the corner the bar already keeps clear (beside the burger while the
+   links are behind it). It names the language in use; the footer writes all three out. */
+.nav-in .nav-lang{position:absolute;top:17px;right:12px;margin:0;height:30px;max-width:58px;padding:0 6px;
+  border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);
+  font:700 .72rem/1 'Inter','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',system-ui,sans-serif;
+  text-align:center;text-align-last:center;cursor:pointer;-webkit-appearance:none;appearance:none}
+.nav-in .nav-lang:hover{color:var(--brand-deep);border-color:var(--brand)}
+@media(max-width:1459px){.nav-in .nav-lang{right:66px}}
+@media(max-width:380px){.nav-in .nav-lang{right:60px;max-width:46px;padding:0 3px;font-size:.66rem}}
+.footer-lang{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}
+.footer-lang button{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;opacity:.85}
+.footer-lang button:hover{opacity:1;text-decoration:underline}
+.footer-lang button[aria-pressed="true"]{opacity:1;font-weight:700;text-decoration:underline}
+/* Chinese is drawn with the reader's own system font: no web font is fetched for it. Latin letters and figures
+   keep the page's own faces, which are named first. */
+html:lang(zh) body{font-family:'Inter','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC',system-ui,-apple-system,sans-serif}
+html:lang(zh) h1,html:lang(zh) h2,html:lang(zh) h3,html:lang(zh) .serif{font-family:'Fraunces','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC',Georgia,sans-serif;letter-spacing:0}
+html:lang(zh) .eyebrow{letter-spacing:.08em}

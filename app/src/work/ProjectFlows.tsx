@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { SEGMENTS } from '../lib/segments';
 import Work from './Work';
 
@@ -18,11 +18,11 @@ export default function ProjectFlows() {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white/70 px-4 py-2 2xl:px-10" data-testid="project-flows">
-        <span className="mr-1 text-sm font-semibold">{ms ? 'Projek mengikut aliran' : 'Projects by flow'}</span>
+        <span className="mr-1 text-sm font-semibold">{ms ? 'Projek mengikut aliran' : z('Projects by flow')}</span>
         <div className="flex flex-wrap rounded-xl border border-line bg-white p-0.5" role="tablist">{WITH_FLOW.map(s => (
           <button key={s.key} type="button" role="tab" aria-selected={s.key === sg.key} data-seg-tab={s.key} onClick={() => pick(s.key)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${s.key === sg.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-page'}`}>{ms ? s.ms : s.label}</button>))}</div>
-        <Link to="/work/projects/list" className="ml-auto text-sm font-semibold text-brand-deep hover:underline">{ms ? 'Senarai projek' : 'Project list'}</Link>
+            className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${s.key === sg.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-page'}`}>{ms ? s.ms : z(s.label)}</button>))}</div>
+        <Link to="/work/projects/list" className="ml-auto text-sm font-semibold text-brand-deep hover:underline">{ms ? 'Senarai projek' : z('Project list')}</Link>
       </div>
       <Work key={sg.key} kind="activation" segment={sg} startView="flow" />
     </>

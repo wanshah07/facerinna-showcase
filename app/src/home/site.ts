@@ -10,6 +10,7 @@
    for TEN minutes and refreshed behind the page. The portal clears that copy when it saves, so an editor
    sees a change on their next load. */
 import { cleanSection, safeUrl, AFTER } from '../site/schema';
+import { lang, say, dateLocale } from './lang';
 
 const DB = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 const KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   // publishable: reads only what is live
@@ -93,17 +94,17 @@ function subscribeForm() {
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const email = mail.value.trim().toLowerCase();
-    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/.test(email)) { say('Please enter your e-mail address.', true); mail.focus(); return; }
-    if (!agree.checked) { say('Please tick the box to agree first.', true); agree.focus(); return; }
-    if (document.getElementById('subWeb').value) { say('Thank you. You are on the list.'); form.reset(); return; }
-    go.disabled = true; say('One moment…');
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/.test(email)) { say(say('Please enter your e-mail address.'), true); mail.focus(); return; }
+    if (!agree.checked) { say(say('Please tick the box to agree first.'), true); agree.focus(); return; }
+    if (document.getElementById('subWeb').value) { say(say('Thank you. You are on the list.')); form.reset(); return; }
+    go.disabled = true; say(say('One moment…'));
     try {
       const base = typeof window.__PORTAL_DB === 'string' ? window.__PORTAL_DB : DB;
       const r = await fetch(base + '/rest/v1/rpc/fx_subscribe', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_email: email, p_lang: /^ms\b/i.test(navigator.language || '') ? 'ms' : 'en', p_agreed: true }) });
-      if (r.ok) { say('Thank you. You are on the list.'); form.reset(); }
-      else { const j = await r.json().catch(() => ({})); say(r.status === 400 && j && typeof j.message === 'string' && j.message.length < 120 ? j.message : 'That did not work just now. Please try again later.', true); }
-    } catch (err) { say('That did not work just now. Please check your connection and try again.', true); }
+        body: JSON.stringify({ p_email: email, p_lang: lang() !== 'en' ? lang() : /^ms\b/i.test(navigator.language || '') ? 'ms' : 'en', p_agreed: true }) });
+      if (r.ok) { say(say('Thank you. You are on the list.')); form.reset(); }
+      else { const j = await r.json().catch(() => ({})); say(r.status === 400 && j && typeof j.message === 'string' && j.message.length < 120 ? j.message : say('That did not work just now. Please try again later.'), true); }
+    } catch (err) { say(say('That did not work just now. Please check your connection and try again.'), true); }
     go.disabled = false;
   });
 }
@@ -122,7 +123,7 @@ function testimonials(on) {
     .then(r => (r.ok ? r.json() : null)).then(j => drawTestimonials(sec, j)).catch(() => {}).finally(() => clearTimeout(t));
 }
 function tmStars(n) {
-  const s = document.createElement('span'); s.className = 'tm-stars'; s.setAttribute('role', 'img'); s.setAttribute('aria-label', n + ' out of 5 stars');
+  const s = document.createElement('span'); s.className = 'tm-stars'; s.setAttribute('role', 'img'); s.setAttribute('aria-label', say(n + ' out of 5 stars'));
   for (let i = 1; i <= 5; i++) { const x = document.createElement('span'); x.setAttribute('aria-hidden', 'true'); x.textContent = '★'; if (i <= n) x.className = 'on'; s.appendChild(x); }
   return s;
 }
@@ -138,18 +139,18 @@ function drawTestimonials(sec, j) {
   items.forEach((r, i) => {
     const li = document.createElement('li'); li.className = 'tm-card'; if (i >= TM_FIRST) li.hidden = true;
     li.appendChild(tmStars(r.rating));
-    const p = document.createElement('p'); p.className = 'tm-body'; p.textContent = r.body; li.appendChild(p);
+    const p = document.createElement('p'); p.className = 'tm-body'; p.setAttribute('translate', 'no'); p.textContent = r.body; li.appendChild(p);
     const by = document.createElement('p'); by.className = 'tm-by';
-    const who = document.createElement('b'); who.textContent = r.name || 'Anonymous'; by.appendChild(who);
+    const who = document.createElement('b'); if (r.name) { who.setAttribute('translate', 'no'); who.textContent = r.name; } else who.textContent = say('Anonymous'); by.appendChild(who);
     const m = /^(\d{4})-(\d{2})$/.exec(r.month);
-    const when = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString('en-MY', { month: 'long', year: 'numeric' }) : '';
+    const when = m ? new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' }) : '';
     for (const bit of [r.product, when]) if (bit) by.appendChild(document.createTextNode(' · ' + bit));
     li.appendChild(by); grid.appendChild(li);
   });
   if (avg && mean >= 1 && mean <= 5) {
     avg.textContent = ''; avg.appendChild(tmStars(Math.round(mean)));
-    const fig = document.createElement('span'); fig.textContent = mean.toFixed(1) + ' out of 5'; avg.appendChild(fig);
-    const n = document.createElement('small'); n.textContent = 'from ' + count + (count === 1 ? ' testimonial' : ' testimonials'); avg.appendChild(n);
+    const fig = document.createElement('span'); fig.textContent = say(mean.toFixed(1) + ' out of 5'); avg.appendChild(fig);
+    const n = document.createElement('small'); n.textContent = say('from ' + count + (count === 1 ? ' testimonial' : ' testimonials')); avg.appendChild(n);
     avg.hidden = false;
   }
   if (more) {
@@ -159,16 +160,23 @@ function drawTestimonials(sec, j) {
   sec.hidden = false;
 }
 
+/* A heading or line of a section: the version the editor wrote for the visitor's language when there is one
+   (data.tr.ms / data.tr.zh, see schema.ts), otherwise the field as the editor wrote it. */
+function words(sec, k) {
+  const l = lang(); const own = l !== 'en' && sec && sec.tr && sec.tr[l] && sec.tr[l][k];
+  return typeof own === 'string' && own.trim() ? own : sec && sec[k];
+}
+
 /** Headings, lines, hidden sections, the footer's contact and any extra sections. */
 export function applyText() {
   const all = window.__FX_SITE || {};
   document.querySelectorAll('[data-site]').forEach(el => {
     const [sec, k] = el.dataset.site.split('.');
-    const v = all[sec] && all[sec][k];
+    const v = words(all[sec], k);
     if (typeof v === 'string' && v.trim()) setText(el, v);
   });
   document.querySelectorAll('[data-site-marquee]').forEach(el => {
-    const v = site('hero').marquee;
+    const v = words(site('hero'), 'marquee');
     if (typeof v === 'string' && v.trim()) [...el.children].forEach(c => { c.textContent = v; });
   });
   const f = site('footer');

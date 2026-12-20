@@ -4,7 +4,7 @@ import { Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { Note, Page } from '../components/ui';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 
 /** The booth page inside the portal. It asks for the portal's sign-in when it opens and is answered here, so
     there is no second sign-in; the booth script then opens only what Members allows this person. Only the
@@ -29,14 +29,14 @@ export function BoothFrame({ part, title }: { part: 'booth' | 'page'; title: str
 /** Booth controls for staff and admins: games and gifts, the counter, QR codes and posters, documents, visitors. */
 export default function Booth() {
   const { hasBooth } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
-  if (!hasBooth) return <Note>{ms ? 'Belum ada bahagian booth ditanda untuk anda. Admin menandanya di bawah Ahli.' : 'No booth area is ticked for you yet. An admin ticks it under Members.'}</Note>;
+  if (!hasBooth) return <Note>{ms ? 'Belum ada bahagian booth ditanda untuk anda. Admin menandanya di bawah Ahli.' : z('No booth area is ticked for you yet. An admin ticks it under Members.')}</Note>;
   return (
     <div className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
-        <span>{ms ? 'Permainan, hadiah, kaunter, kod QR, poster, dokumen dan pelawat. Kunci halaman dan bahagian-bahagiannya ada di bawah Laman utama.' : 'Games, gifts, the counter, QR codes, posters, documents and visitors. The page lock and the sections are under Main page.'}</span>
-        <a href="/admin.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand-deep hover:underline">{ms ? 'Buka dalam tab baharu' : 'Open in its own tab'}<ExternalLink className="h-4 w-4" aria-hidden /></a>
+        <span>{ms ? 'Permainan, hadiah, kaunter, kod QR, poster, dokumen dan pelawat. Kunci halaman dan bahagian-bahagiannya ada di bawah Laman utama.' : z('Games, gifts, the counter, QR codes, posters, documents and visitors. The page lock and the sections are under Main page.')}</span>
+        <a href="/admin.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand-deep hover:underline">{ms ? 'Buka dalam tab baharu' : z('Open in its own tab')}<ExternalLink className="h-4 w-4" aria-hidden /></a>
       </div>
-      <BoothFrame part="booth" title={ms ? 'Kawalan booth' : 'Booth controls'} />
+      <BoothFrame part="booth" title={ms ? 'Kawalan booth' : z('Booth controls')} />
     </div>
   );
 }
