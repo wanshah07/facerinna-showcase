@@ -97,7 +97,7 @@ consumer Gmail account sends a few hundred mails a day at most; the functions ca
    and appears once the table holds a request; the admin inbox (Waiting for you) lists the waiting ones and counts
    them on the menu. The sheet's request tab is not read by the portal at all. The portal has no form of its own
    yet for a visitor to ask: `request` and `status` are ready for one (the same body the script's form sends), and
-   until then a request reaches the function only from a page that posts to it directly.
+   until then a request reaches the function only from a page that posts to it directly. The reports script stopped answering `request` and `status` on 20 Dec 2026 (version 2026-12-20b), so the function is the only place they go.
 
 ## Local check
 

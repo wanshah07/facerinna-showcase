@@ -116,6 +116,8 @@ export default function Scripts() {
         {mailTest && <div className="mt-2" data-testid="mail-test-said"><Note tone={mailTest.ok ? 'ok' : 'error'}>{mailTest.text}</Note></div>}
       </section>
 
+      <Retirement routes={routes} fnRes={fnRes} tt={tt} />
+
       <section className="card mt-4 p-4 text-sm" data-testid="scripts-daily"><h2 className="font-semibold">{tt('Daily product update from MYRA', 'Kemas kini produk harian daripada MYRA')}</h2>
         {!day ? <p className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</p> : 'why' in day ? <p className="text-ink-soft">{tt('Not known: the reports script did not say.', 'Tidak diketahui: skrip laporan tidak menyatakan.')}</p>
           : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}
@@ -123,6 +125,33 @@ export default function Scripts() {
       <Backups bk={bk} ms={ms} tt={tt} />
       <DailyMail dg={dg} ms={ms} tt={tt} reload={() => digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }))} />
     </Page>
+  );
+}
+
+/* Read-only guidance for switching the old scripts off. Nothing here changes a setting or calls a script: it only
+   reads the three routes and what each function said when Try was pressed on this page. */
+function Retirement({ routes, fnRes, tt }: { routes: Record<Job, Route> | null; fnRes: Partial<Record<Fn, FnPing | 'trying'>>; tt: (en: string, my: string) => string }) {
+  const tried = (j: Job) => { const p = fnRes[FN_OF[j] as Fn]; return !p ? 'idle' : p === 'trying' ? 'trying' : p.state; };
+  const ready = (j: Job) => routes?.[j] === 'functions' && tried(j) === 'ok';
+  const all = JOBS.every(ready);
+  return (
+    <section className="card mt-4 p-4 text-sm" data-testid="retirement" data-ready={all ? 'yes' : 'no'}>
+      <h2 className="font-semibold">{tt('Retirement checklist', 'Senarai semak persaraan skrip')}</h2>
+      <p className="mt-1 text-ink-soft">{tt('For each job: is it on a function, and did the function answer when you pressed Try above? This only shows the state; it changes nothing.',
+        'Bagi setiap tugas: adakah ia pada fungsi, dan adakah fungsi menjawab apabila anda menekan Cuba di atas? Ini hanya menunjukkan keadaan; tiada apa yang diubah.')}</p>
+      <ul className="mt-3 grid gap-2">{JOBS.map(j => { const r = routes?.[j]; const t = tried(j); return (
+        <li key={j} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line p-3" data-check={j} data-on={r === 'functions' ? 'yes' : r === 'scripts' ? 'no' : 'unknown'} data-try={t}>
+          <span className="min-w-0 flex-1 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}</span>
+          {r === 'functions' ? <Badge tone="green">{tt('on a function', 'pada fungsi')}</Badge> : r === 'scripts' ? <Badge tone="amber">{tt('still on a script', 'masih pada skrip')}</Badge> : <Badge tone="slate">…</Badge>}
+          {t === 'ok' ? <Badge tone="green">{tt('function answered Try', 'fungsi menjawab Cuba')}</Badge>
+            : t === 'trying' ? <Badge tone="slate">{tt('trying…', 'mencuba…')}</Badge>
+            : t === 'idle' ? <Badge tone="slate">{tt('not tried yet', 'belum dicuba')}</Badge>
+            : t === 'old' ? <Badge tone="amber">{tt('older deployment', 'deployment lama')}</Badge>
+            : <Badge tone="red">{tt('no answer', 'tiada jawapan')}</Badge>}
+        </li>); })}</ul>
+      <p className="mt-3 text-ink-soft" data-testid="retirement-rule">{tt('When all three are on functions and have run for a week, the old scripts can be switched off.',
+        'Apabila ketiga-tiganya berada pada fungsi dan telah berjalan selama seminggu, skrip lama boleh dimatikan.')}</p>
+    </section>
   );
 }
 
