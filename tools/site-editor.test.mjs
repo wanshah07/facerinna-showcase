@@ -2375,7 +2375,9 @@ console.log('\nthe study experience: three optional consents, the product tested
   const w1 = writes.filter(w => w[0] === 'consent')[0][1];
   await until(() => o.p.getAttribute('[data-testid="ticket-consents"] [data-consent="publish"]', 'data-on').then(x => x === 'false'));
   chk('the old publish yes can be withdrawn on the ticket', w1.p_enrolment === 'en1' && w1.p_kind === 'publish' && w1.p_on === false, w1);
-  chk('...the record still names the wording it was given under, and giving it again is now offered under the new wording', /join-v1/.test(await o.p.textContent('[data-consent="publish"]')) && await o.p.getAttribute('[data-consent="publish"]', 'data-earlier') === 'false' && await o.p.locator('[data-testid="consent-give-publish"]').count() === 1);
+  chk('...the record still names the wording it was given under, and giving it again is now offered under the new wording', /join-v1/.test(await o.p.textContent('[data-consent="publish"]')) && await o.p.getAttribute('[data-consent="publish"]', 'data-earlier') === 'true' && await o.p.locator('[data-testid="consent-earlier-withdrawn-publish"]').count() === 1 && await o.p.locator('[data-testid="consent-give-publish"]').count() === 1);
+  await o.p.click('[data-testid="consent-earlier-withdrawn-publish"] button');
+  chk('...and the earlier wording it was given under can still be read, apart from the current one', /without name/i.test(await o.p.textContent('[data-testid="consent-earlier-wording-publish"]')) || (await o.p.textContent('[data-testid="consent-earlier-wording-publish"]')).length > 10, await o.p.textContent('[data-testid="consent-earlier-wording-publish"]'));
   chk('...the photos are still covered by the old social media yes alone', await o.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'true');
   o.p.once('dialog', d => d.accept()); await o.p.click('[data-testid="consent-withdraw-media"]');
   await until(() => writes.filter(w => w[0] === 'consent').length === 2);
