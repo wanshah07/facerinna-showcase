@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, type Key } from '../lib/i18n';
+import { useLang, type Key, z, zDay } from '../lib/i18n';
 import { getContent } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 
@@ -59,13 +59,13 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
   const cam = useRef<HTMLInputElement>(null); const gal = useRef<HTMLInputElement>(null); const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => { if (pending) URL.revokeObjectURL(pending.url); }, [pending]);
   useEffect(() => () => window.clearInterval(timer.current), []);
-  const title = slot.kind === 'before' ? (ms ? 'Gambar sebelum' : 'Before photo') : (ms ? 'Gambar selepas' : 'After photo');
-  const when = slot.single && slot.kind === 'after' ? '' : `${ms ? 'Hari' : 'Day'} ${slot.visit}`;
+  const title = slot.kind === 'before' ? (ms ? 'Gambar sebelum' : z('Before photo')) : (ms ? 'Gambar selepas' : z('After photo'));
+  const when = slot.single && slot.kind === 'after' ? '' : `${ms ? `Hari ${slot.visit}` : zDay(slot.visit)}`;
   async function picked(file: File | undefined) {
     if (!file) return; setErr(''); setStage('shrinking'); setPct(20);
-    if (!file.type.startsWith('image/')) { setStage(''); setErr(ms ? 'Sila pilih gambar.' : 'Please choose a picture.'); return; }
+    if (!file.type.startsWith('image/')) { setStage(''); setErr(ms ? 'Sila pilih gambar.' : z('Please choose a picture.')); return; }
     try { const blob = await shrink(file); if (blob.size > MAX) throw new Error('big'); setPending({ blob, url: URL.createObjectURL(blob) }); setStage(''); }
-    catch { setStage(''); setErr(ms ? 'Gambar ini tidak dapat dibaca. Cuba ambil semula, atau pilih gambar JPEG atau PNG.' : 'This picture could not be read. Try taking it again, or choose a JPEG or PNG picture.'); }
+    catch { setStage(''); setErr(ms ? 'Gambar ini tidak dapat dibaca. Cuba ambil semula, atau pilih gambar JPEG atau PNG.' : z('This picture could not be read. Try taking it again, or choose a JPEG or PNG picture.')); }
   }
   async function save() {
     if (!pending) return; setErr(''); setStage('sending'); setPct(35);
@@ -79,33 +79,33 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
   const busy = stage === 'shrinking' || stage === 'sending';
   const pickers = (again: boolean) => (
     <div className="grid grid-cols-2 gap-2">
-      <button type="button" className={`${again ? 'btn-ghost' : 'btn'} min-h-[3.5rem] flex-col !gap-1 !px-2 text-sm`} disabled={busy} onClick={() => cam.current?.click()} data-testid="slot-camera"><Camera className="h-5 w-5" aria-hidden />{again ? (ms ? 'Ambil semula' : 'Retake') : (ms ? 'Ambil gambar' : 'Take a photo')}</button>
-      <button type="button" className="btn-ghost min-h-[3.5rem] flex-col !gap-1 !px-2 text-sm" disabled={busy} onClick={() => gal.current?.click()} data-testid="slot-gallery"><ImagePlus className="h-5 w-5" aria-hidden />{ms ? 'Pilih dari galeri' : 'Choose from gallery'}</button>
+      <button type="button" className={`${again ? 'btn-ghost' : 'btn'} min-h-[3.5rem] flex-col !gap-1 !px-2 text-sm`} disabled={busy} onClick={() => cam.current?.click()} data-testid="slot-camera"><Camera className="h-5 w-5" aria-hidden />{again ? (ms ? 'Ambil semula' : z('Retake')) : (ms ? 'Ambil gambar' : z('Take a photo'))}</button>
+      <button type="button" className="btn-ghost min-h-[3.5rem] flex-col !gap-1 !px-2 text-sm" disabled={busy} onClick={() => gal.current?.click()} data-testid="slot-gallery"><ImagePlus className="h-5 w-5" aria-hidden />{ms ? 'Pilih dari galeri' : z('Choose from gallery')}</button>
     </div>);
   return (
     <li className="grid min-w-0 content-start gap-2 rounded-2xl border border-line bg-white p-3" data-slot={`${slot.kind}:${slot.visit}`} data-filled={Boolean(row)}>
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">{title}{when && <span className="font-normal text-ink-soft"> · {when}</span>}</p>
-        {row && !pending ? <span className="flex items-center gap-1 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden />{ms ? 'Disimpan' : 'Saved'}</span> : <span className="text-sm text-ink-mute">{pending ? (ms ? 'Belum disimpan' : 'Not saved yet') : (ms ? 'Belum ada' : 'Not added')}</span>}
+        {row && !pending ? <span className="flex items-center gap-1 text-sm font-semibold text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden />{ms ? 'Disimpan' : z('Saved')}</span> : <span className="text-sm text-ink-mute">{pending ? (ms ? 'Belum disimpan' : z('Not saved yet')) : (ms ? 'Belum ada' : z('Not added'))}</span>}
       </div>
       {/* the camera straight away, or the phone's own gallery */}
       <input ref={cam} type="file" accept="image/*" capture="user" className="sr-only" tabIndex={-1} aria-hidden data-testid="slot-camera-input" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; void picked(x); }} />
       <input ref={gal} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden data-testid="slot-gallery-input" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; void picked(x); }} />
       {pending ? <>
-        <img src={pending.url} alt={ms ? `Pratonton: ${title}` : `Preview: ${title}`} className="max-h-72 w-full rounded-xl bg-page object-contain" data-testid="slot-preview" />
-        <p className="text-xs text-ink-mute">{ms ? `Dikecilkan kepada ${Math.max(1, Math.round(pending.blob.size / 1024))} KB untuk data mudah alih.` : `Shrunk to ${Math.max(1, Math.round(pending.blob.size / 1024))} KB for mobile data.`}</p>
+        <img src={pending.url} alt={ms ? `Pratonton: ${title}` : z(`Preview: ${title}`)} className="max-h-72 w-full rounded-xl bg-page object-contain" data-testid="slot-preview" />
+        <p className="text-xs text-ink-mute">{ms ? `Dikecilkan kepada ${Math.max(1, Math.round(pending.blob.size / 1024))} KB untuk data mudah alih.` : z(`Shrunk to ${Math.max(1, Math.round(pending.blob.size / 1024))} KB for mobile data.`)}</p>
         {stage !== 'sending' && <div className="grid grid-cols-2 gap-2">
-          <button type="button" className="btn min-h-[3.5rem]" onClick={save} data-testid="slot-save">{ms ? 'Simpan gambar' : 'Save photo'}</button>
-          <button type="button" className="btn-ghost min-h-[3.5rem]" onClick={() => { setPending(null); setErr(''); }} data-testid="slot-discard"><RefreshCw className="h-4 w-4" aria-hidden />{ms ? 'Ambil semula' : 'Retake'}</button>
+          <button type="button" className="btn min-h-[3.5rem]" onClick={save} data-testid="slot-save">{ms ? 'Simpan gambar' : z('Save photo')}</button>
+          <button type="button" className="btn-ghost min-h-[3.5rem]" onClick={() => { setPending(null); setErr(''); }} data-testid="slot-discard"><RefreshCw className="h-4 w-4" aria-hidden />{ms ? 'Ambil semula' : z('Retake')}</button>
         </div>}
       </> : row ? <>
-        <a href={url || undefined} target="_blank" rel="noreferrer" className="block rounded-xl bg-page">{url ? <img src={url} alt={`${title}${when ? ` (${when})` : ''}`} loading="lazy" className="max-h-72 w-full rounded-xl object-contain" /> : <span className="grid h-32 place-items-center text-sm text-ink-mute">{ms ? 'Memuatkan gambar' : 'Loading the photo'}</span>}</a>
+        <a href={url || undefined} target="_blank" rel="noreferrer" className="block rounded-xl bg-page">{url ? <img src={url} alt={`${title}${when ? ` (${when})` : ''}`} loading="lazy" className="max-h-72 w-full rounded-xl object-contain" /> : <span className="grid h-32 place-items-center text-sm text-ink-mute">{ms ? 'Memuatkan gambar' : z('Loading the photo')}</span>}</a>
         {pickers(true)}
-        {canRemove && <button type="button" className="min-h-[2.75rem] justify-self-start text-sm font-semibold text-rose-700 underline-offset-2 hover:underline" onClick={() => onRemove(row)} data-testid="slot-remove"><Trash2 className="mr-1 inline h-4 w-4" aria-hidden />{ms ? 'Buang gambar ini' : 'Remove this photo'}</button>}
+        {canRemove && <button type="button" className="min-h-[2.75rem] justify-self-start text-sm font-semibold text-rose-700 underline-offset-2 hover:underline" onClick={() => onRemove(row)} data-testid="slot-remove"><Trash2 className="mr-1 inline h-4 w-4" aria-hidden />{ms ? 'Buang gambar ini' : z('Remove this photo')}</button>}
       </> : pickers(false)}
       {(busy || stage === 'done') && <div data-testid="slot-progress">
-        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={ms ? 'Kemajuan muat naik' : 'Upload progress'} className="h-2 overflow-hidden rounded-full bg-page"><div className="h-full rounded-full bg-brand-deep transition-all" style={{ width: `${pct}%` }} /></div>
-        <p className="mt-1 text-sm text-ink-soft" aria-live="polite">{stage === 'shrinking' ? (ms ? 'Mengecilkan gambar' : 'Shrinking the photo') : stage === 'sending' ? (ms ? 'Menghantar. Jangan tutup halaman ini.' : 'Sending. Keep this page open.') : (ms ? 'Disimpan' : 'Saved')}</p>
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={ms ? 'Kemajuan muat naik' : z('Upload progress')} className="h-2 overflow-hidden rounded-full bg-page"><div className="h-full rounded-full bg-brand-deep transition-all" style={{ width: `${pct}%` }} /></div>
+        <p className="mt-1 text-sm text-ink-soft" aria-live="polite">{stage === 'shrinking' ? (ms ? 'Mengecilkan gambar' : z('Shrinking the photo')) : stage === 'sending' ? (ms ? 'Menghantar. Jangan tutup halaman ini.' : z('Sending. Keep this page open.')) : (ms ? 'Disimpan' : z('Saved'))}</p>
       </div>}
       {err && <Note tone="error">{err}</Note>}
     </li>
@@ -175,7 +175,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
     e.preventDefault(); setErr('');
     if (!file && !note.trim()) { setErr(t('uNeed')); return; }
     /* the visit goes in front of the caption, so it is kept wherever the photograph is stored */
-    const caption = (day !== '' ? `${lang === 'ms' ? 'Hari' : 'Day'} ${day}${capText.trim() ? ': ' : ''}` : '') + capText.trim();
+    const caption = (day !== '' ? `${lang === 'ms' ? `Hari ${day}` : `Day ${day}`}${capText.trim() ? ': ' : ''}` : '') + capText.trim();
     setBusy(true);
     let body: Blob | null = null;
     if (file) { try { body = await shrink(file); } catch { setBusy(false); setErr(t('uBad')); return; } }
@@ -186,7 +186,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
   }
   /* a slot's photograph: saved under its visit; the one it replaces goes only once the new one is in */
   async function saveSlot(blob: Blob, slot: Slot, replaces?: Upload): Promise<string> {
-    const m = await store(blob, slot.kind, slot.visit, `${lang === 'ms' ? 'Hari' : 'Day'} ${slot.visit}`, '');
+    const m = await store(blob, slot.kind, slot.visit, lang === 'ms' ? `Hari ${slot.visit}` : `Day ${slot.visit}`, '');
     if (m) return m;
     if (replaces) await drop(replaces).catch(() => {});
     await load(); return '';
@@ -215,37 +215,37 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
       {err && <Note tone="error">{err}</Note>}
       {mediaConsent !== undefined && (staff
         ? <div data-testid="photo-use" data-media={mediaConsent}><Note tone={mediaConsent ? 'ok' : 'warn'}>{mediaConsent
-            ? (ms ? 'Peserta ini telah memberi kebenaran untuk gambar digunakan dalam media sosial dan pemasaran. Semak semula sebelum setiap penggunaan: kebenaran boleh ditarik balik pada bila-bila masa.' : 'This participant has given permission for their photos to be used for social media and marketing. Check again before each use: the permission can be withdrawn at any time.')
-            : (ms ? 'Untuk rekod kajian sahaja. Peserta ini tidak memberi kebenaran media sosial: gambar ini tidak boleh digunakan di luar kajian.' : 'Study record only. This participant has not given the social media permission: these photos must not be used outside the study.')}</Note></div>
+            ? (ms ? 'Peserta ini telah memberi kebenaran untuk gambar digunakan dalam media sosial dan pemasaran. Semak semula sebelum setiap penggunaan: kebenaran boleh ditarik balik pada bila-bila masa.' : z('This participant has given permission for their photos to be used for social media and marketing. Check again before each use: the permission can be withdrawn at any time.'))
+            : (ms ? 'Untuk rekod kajian sahaja. Peserta ini tidak memberi kebenaran media sosial: gambar ini tidak boleh digunakan di luar kajian.' : z('Study record only. This participant has not given the social media permission: these photos must not be used outside the study.'))}</Note></div>
         : <div className="rounded-xl border border-line bg-white p-3 text-sm" data-testid="photo-use" data-media={mediaConsent}>
             <p>{mediaConsent
-              ? (ms ? 'Anda telah memberi kebenaran untuk gambar ini digunakan dalam media sosial dan pemasaran FACERINNA. Anda boleh menarik baliknya pada bila-bila masa.' : 'You have given permission for these photos to be used in FACERINNA social media and marketing. You can withdraw it at any time.')
-              : (ms ? 'Gambar ini untuk rekod kajian sahaja. Hanya anda dan pasukan kajian kes FACERINNA boleh melihatnya. Ia tidak digunakan dalam media sosial melainkan anda sendiri memberi kebenaran itu.' : 'These photos are for the study record only. Only you and the FACERINNA case study team can see them. They are not used on social media unless you give that permission yourself.')}</p>
-            <button type="button" className="mt-1 min-h-[2.75rem] font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={toPermissions}>{ms ? 'Lihat kebenaran pilihan anda' : 'See your optional permissions'}</button>
+              ? (ms ? 'Anda telah memberi kebenaran untuk gambar ini digunakan dalam media sosial dan pemasaran FACERINNA. Anda boleh menarik baliknya pada bila-bila masa.' : z('You have given permission for these photos to be used in FACERINNA social media and marketing. You can withdraw it at any time.'))
+              : (ms ? 'Gambar ini untuk rekod kajian sahaja. Hanya anda dan pasukan kajian kes FACERINNA boleh melihatnya. Ia tidak digunakan dalam media sosial melainkan anda sendiri memberi kebenaran itu.' : z('These photos are for the study record only. Only you and the FACERINNA case study team can see them. They are not used on social media unless you give that permission yourself.'))}</p>
+            <button type="button" className="mt-1 min-h-[2.75rem] font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={toPermissions}>{ms ? 'Lihat kebenaran pilihan anda' : z('See your optional permissions')}</button>
           </div>)}
       {canAdd && (
         <div className="grid gap-3" data-testid="photo-slots">
           <div className="rounded-xl bg-brand-soft/60 p-3 text-sm" data-testid="photo-guide">
-            <p className="font-semibold">{ms ? 'Cara mengambil gambar yang boleh dibandingkan' : 'How to take photos that can be compared'}</p>
+            <p className="font-semibold">{ms ? 'Cara mengambil gambar yang boleh dibandingkan' : z('How to take photos that can be compared')}</p>
             <ul className="mt-1 list-disc space-y-0.5 pl-5">
-              <li>{ms ? 'Tempat yang sama dan cahaya yang sama setiap kali. Cahaya siang berhampiran tingkap adalah yang terbaik.' : 'The same place and the same light each time. Daylight near a window is best.'}</li>
-              <li>{ms ? 'Kulit bersih, tanpa solekan dan tanpa penapis.' : 'Clean skin, no make-up and no filter.'}</li>
-              <li>{ms ? 'Jarak dan sudut yang sama. Pegang telefon pada jarak sepanjang lengan.' : 'The same distance and angle. Hold the phone at arm\'s length.'}</li>
-              <li>{ms ? 'Tunjukkan bahagian kulit sahaja jika anda mahu. Sertakan wajah anda hanya jika anda bersetuju.' : 'Show only the skin area if you prefer. Include your face only if you agree to.'}</li>
+              <li>{ms ? 'Tempat yang sama dan cahaya yang sama setiap kali. Cahaya siang berhampiran tingkap adalah yang terbaik.' : z('The same place and the same light each time. Daylight near a window is best.')}</li>
+              <li>{ms ? 'Kulit bersih, tanpa solekan dan tanpa penapis.' : z('Clean skin, no make-up and no filter.')}</li>
+              <li>{ms ? 'Jarak dan sudut yang sama. Pegang telefon pada jarak sepanjang lengan.' : z('The same distance and angle. Hold the phone at arm\'s length.')}</li>
+              <li>{ms ? 'Tunjukkan bahagian kulit sahaja jika anda mahu. Sertakan wajah anda hanya jika anda bersetuju.' : z('Show only the skin area if you prefer. Include your face only if you agree to.')}</li>
             </ul>
           </div>
           {rows && <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">{slots.map(sl => { const r = inSlot(sl); return <PhotoSlot key={`${sl.kind}:${sl.visit}`} slot={sl} row={r} url={urlOf(r)} ms={ms} canRemove={canRemove} onSave={saveSlot} onRemove={remove} />; })}</ul>}
         </div>)}
       {canAdd && (<details className="rounded-xl border border-line bg-page/50 p-3" data-testid="upload-more">
-        <summary className="min-h-[2rem] cursor-pointer font-semibold text-brand-deep">{ms ? 'Tambah yang lain: keputusan ujian, nota atau gambar perkembangan' : 'Add something else: a test result, a note or a progress photo'}</summary>
+        <summary className="min-h-[2rem] cursor-pointer font-semibold text-brand-deep">{ms ? 'Tambah yang lain: keputusan ujian, nota atau gambar perkembangan' : z('Add something else: a test result, a note or a progress photo')}</summary>
         <form key={formKey} onSubmit={add} className="mt-3 grid gap-3 sm:grid-cols-2">
           <p className="text-sm text-ink-soft sm:col-span-2">{t('uploadIntro')}</p>
           <div><label className="label" htmlFor={`uk-${enrolmentId}`}>{t('uKind')}</label>
             <select id={`uk-${enrolmentId}`} className="field !py-2" value={kind} onChange={e => setKind(e.target.value as Upload['kind'])}>{KINDS.map(k => <option key={k} value={k}>{t(`k_${k}` as Key)}</option>)}</select></div>
           <div><label className="label" htmlFor={`uf-${enrolmentId}`}>{t('uFile')}</label>
             <input id={`uf-${enrolmentId}`} className="field !py-1.5 text-sm" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
-          {days && <div><label className="label" htmlFor={`uv-${enrolmentId}`}>{lang === 'ms' ? 'Lawatan yang mana?' : 'Which visit?'}</label>
-            <select id={`uv-${enrolmentId}`} className="field !py-2" value={day} onChange={e => setDay(e.target.value)} data-testid="upload-visit"><option value="">{lang === 'ms' ? 'Pilih' : 'Choose'}</option>{days.map(d => <option key={d} value={d}>{lang === 'ms' ? 'Hari' : 'Day'} {d}</option>)}</select></div>}
+          {days && <div><label className="label" htmlFor={`uv-${enrolmentId}`}>{lang === 'ms' ? 'Lawatan yang mana?' : z('Which visit?')}</label>
+            <select id={`uv-${enrolmentId}`} className="field !py-2" value={day} onChange={e => setDay(e.target.value)} data-testid="upload-visit"><option value="">{lang === 'ms' ? 'Pilih' : z('Choose')}</option>{days.map(d => <option key={d} value={d}>{lang === 'ms' ? 'Hari' : z('Day')} {d}</option>)}</select></div>}
           <div className="sm:col-span-2"><label className="label" htmlFor={`uc-${enrolmentId}`}>{t('uCaption')}</label><input id={`uc-${enrolmentId}`} className="field !py-2" maxLength={300} value={capText} onChange={e => setCaption(e.target.value)} /></div>
           <div className="sm:col-span-2"><label className="label" htmlFor={`un-${enrolmentId}`}>{t('uNote')}</label><textarea id={`un-${enrolmentId}`} className="field" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} /></div>
           <div className="sm:col-span-2"><button className="btn !py-2" disabled={busy}>{busy ? t('uAdding') : t('uAdd')}</button></div>

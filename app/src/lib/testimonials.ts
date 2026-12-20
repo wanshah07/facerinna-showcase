@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n';
 import { useEffect, useState } from 'react';
 import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase } from './supabase';
@@ -41,7 +42,7 @@ export async function loadPublic(limit = 24): Promise<PublicSet> {
 /** "2026-12" as "December 2026" (or "Disember 2026"). */
 export function monthYear(month: string, ms: boolean): string {
   const m = /^(\d{4})-(\d{2})$/.exec(month); if (!m) return '';
-  return new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString(ms ? 'ms-MY' : 'en-MY', { month: 'long', year: 'numeric' });
+  return new Date(Number(m[1]), Number(m[2]) - 1, 1).toLocaleDateString(ms ? 'ms-MY' : dateLocale(), { month: 'long', year: 'numeric' });
 }
 
 type Named = { name?: unknown; off?: unknown };

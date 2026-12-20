@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BOOTH_API } from '../lib/booth';
 import { supabase, message } from '../lib/supabase';
-import { useLang, type Key } from '../lib/i18n';
+import { useLang, type Key, z } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
@@ -27,18 +27,18 @@ function TicketProducts({ ticket, canWrite, onChanged }: { ticket: MyTicket; can
     setBusy(true); setMsg(null);
     const { error } = await supabase.rpc('fx_set_products', { p_enrolment: ticket.id, p_products: value });
     setBusy(false);
-    if (error) setMsg({ ok: false, text: message(error) }); else { setMsg({ ok: true, text: ms ? 'Disimpan.' : 'Saved.' }); onChanged(); }
+    if (error) setMsg({ ok: false, text: message(error) }); else { setMsg({ ok: true, text: ms ? 'Disimpan.' : z('Saved.') }); onChanged(); }
   }
   const locked = Boolean(ticket.products_locked) || !canWrite;
   return (
     <div className="grid gap-2" data-testid="ticket-products">
       {locked ? <>
-        {saved.length ? <ProductChips names={saved} products={products ?? []} /> : <p className="text-sm text-ink-soft">{ms ? 'Tiada produk dipilih.' : 'No product chosen.'}</p>}
-        {ticket.products_locked && <p className="text-sm text-ink-soft">{ms ? 'Pasukan kajian telah mengesahkan produk anda. Hubungi pasukan jika ia perlu diubah.' : 'The study team has confirmed your product. Ask the team if it needs to change.'}</p>}
+        {saved.length ? <ProductChips names={saved} products={products ?? []} /> : <p className="text-sm text-ink-soft">{ms ? 'Tiada produk dipilih.' : z('No product chosen.')}</p>}
+        {ticket.products_locked && <p className="text-sm text-ink-soft">{ms ? 'Pasukan kajian telah mengesahkan produk anda. Hubungi pasukan jika ia perlu diubah.' : z('The study team has confirmed your product. Ask the team if it needs to change.')}</p>}
       </> : <>
-        <p className="text-sm text-ink-soft">{ms ? 'Pilih produk FACERINNA yang anda uji. Anda boleh mengubahnya sehingga pasukan kajian mengesahkannya.' : 'Choose the FACERINNA product you are testing. You can change it until the study team confirms it.'}</p>
+        <p className="text-sm text-ink-soft">{ms ? 'Pilih produk FACERINNA yang anda uji. Anda boleh mengubahnya sehingga pasukan kajian mengesahkannya.' : z('Choose the FACERINNA product you are testing. You can change it until the study team confirms it.')}</p>
         <ProductPicker ms={ms} products={products ?? []} value={value} onChange={v => { setValue(v); setMsg(null); }} />
-        {changed && <div><button type="button" className="btn min-h-[2.75rem] !py-2" disabled={busy} onClick={save} data-testid="products-save">{ms ? 'Simpan produk' : 'Save product'}</button></div>}
+        {changed && <div><button type="button" className="btn min-h-[2.75rem] !py-2" disabled={busy} onClick={save} data-testid="products-save">{ms ? 'Simpan produk' : z('Save product')}</button></div>}
         {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
       </>}
     </div>
@@ -90,33 +90,33 @@ export default function MyTickets() {
               <button type="button" onClick={() => withdraw(r)} disabled={busy === r.id} className="mt-3 text-sm font-semibold text-rose-700 underline-offset-2 hover:underline disabled:opacity-50">{t('withdraw')}</button>}
             {open(r) && (r.stop_intent_at ? (
               <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="stop-said">
-                <p className="font-semibold text-amber-900">{lang === 'ms' ? 'Anda telah memaklumkan bahawa anda mungkin berhenti. Pasukan kami akan menghubungi anda.' : 'You told us you may stop. Our team will get in touch with you.'}</p>
-                <button type="button" className="mt-1 font-semibold text-brand-deep underline-offset-2 hover:underline" disabled={busy === r.id} onClick={() => stopIntent(r, false)}>{lang === 'ms' ? 'Saya akan teruskan' : 'I will carry on'}</button>
+                <p className="font-semibold text-amber-900">{lang === 'ms' ? 'Anda telah memaklumkan bahawa anda mungkin berhenti. Pasukan kami akan menghubungi anda.' : z('You told us you may stop. Our team will get in touch with you.')}</p>
+                <button type="button" className="mt-1 font-semibold text-brand-deep underline-offset-2 hover:underline" disabled={busy === r.id} onClick={() => stopIntent(r, false)}>{lang === 'ms' ? 'Saya akan teruskan' : z('I will carry on')}</button>
               </div>
             ) : (
               stopFor === r.id ? (
                 <div className="mt-3 grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3" data-testid="stop-form">
-                  <p className="text-sm text-amber-900">{lang === 'ms' ? 'Tiket anda tidak berubah. Pasukan kami akan menghubungi anda.' : 'Your ticket does not change. Our team will get in touch with you.'}</p>
-                  <Chips ms={lang === 'ms'} legend={lang === 'ms' ? 'Apakah sebab utamanya? (pilihan)' : 'What is the main reason? (optional)'} options={STOP_WHY} value={why} onChange={setWhy} />
-                  {why.includes('other') && <input className="field" maxLength={300} aria-label={lang === 'ms' ? 'Sebab lain' : 'Other reason'} placeholder={lang === 'ms' ? 'cth. Saya akan ke luar negara bulan ini' : 'e.g. I am abroad this month'} value={whyOther} onChange={e => setWhyOther(e.target.value)} />}
-                  <div className="flex flex-wrap gap-2"><button type="button" className="btn min-h-[2.75rem] !py-2" disabled={busy === r.id} onClick={() => stopIntent(r, true, asText(STOP_WHY, why, whyOther))} data-testid="stop-send">{lang === 'ms' ? 'Beritahu pasukan' : 'Tell the team'}</button>
+                  <p className="text-sm text-amber-900">{lang === 'ms' ? 'Tiket anda tidak berubah. Pasukan kami akan menghubungi anda.' : z('Your ticket does not change. Our team will get in touch with you.')}</p>
+                  <Chips ms={lang === 'ms'} legend={lang === 'ms' ? 'Apakah sebab utamanya? (pilihan)' : z('What is the main reason? (optional)')} options={STOP_WHY} value={why} onChange={setWhy} />
+                  {why.includes('other') && <input className="field" maxLength={300} aria-label={lang === 'ms' ? 'Sebab lain' : z('Other reason')} placeholder={lang === 'ms' ? 'cth. Saya akan ke luar negara bulan ini' : z('e.g. I am abroad this month')} value={whyOther} onChange={e => setWhyOther(e.target.value)} />}
+                  <div className="flex flex-wrap gap-2"><button type="button" className="btn min-h-[2.75rem] !py-2" disabled={busy === r.id} onClick={() => stopIntent(r, true, asText(STOP_WHY, why, whyOther))} data-testid="stop-send">{lang === 'ms' ? 'Beritahu pasukan' : z('Tell the team')}</button>
                     <button type="button" className="btn-ghost min-h-[2.75rem] !py-2" onClick={() => setStopFor('')}>{t('cancel')}</button></div>
                 </div>
-              ) : <button type="button" onClick={() => { setStopFor(r.id); setWhy([]); setWhyOther(''); }} disabled={busy === r.id} data-testid="stop-ask" className="ml-4 mt-3 text-sm font-semibold text-amber-800 underline-offset-2 hover:underline disabled:opacity-50">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : 'I am thinking of stopping'}</button>
+              ) : <button type="button" onClick={() => { setStopFor(r.id); setWhy([]); setWhyOther(''); }} disabled={busy === r.id} data-testid="stop-ask" className="ml-4 mt-3 text-sm font-semibold text-amber-800 underline-offset-2 hover:underline disabled:opacity-50">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : z('I am thinking of stopping')}</button>
             ))}
             <TicketClinic enrolmentId={r.id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
             <div className="mt-4 border-t border-line pt-4">
-              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : 'The product you are testing'}</h3>
+              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>
               <TicketProducts key={(r.products ?? []).join('|')} ticket={r} canWrite={open(r)} onChanged={load} />
             </div>
             <div className="mt-4 border-t border-line pt-4" data-testid="my-visits">
-              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : 'Your visits and forms'}</h3>
-              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Isi borang bagi setiap lawatan apabila tarikhnya tiba. Borang penilai diisi oleh pasukan kajian.' : 'Fill in the forms for each visit when its day comes. The assessor forms are filled in by the study team.'}</p>
+              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : z('Your visits and forms')}</h3>
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Isi borang bagi setiap lawatan apabila tarikhnya tiba. Borang penilai diisi oleh pasukan kajian.' : z('Fill in the forms for each visit when its day comes. The assessor forms are filled in by the study team.')}</p>
               <Assessments enrolmentId={r.id} visits={r.visits ?? [0]} instruments={r.instruments ?? []} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} rater="patient" canWrite={open(r)} />
             </div>
             <div className="mt-4 border-t border-line pt-4">
-              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : 'Your feedback'}</h3>
-              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda masih boleh membuangnya.') : (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Only you and the FACERINNA study team can see this. You can change or remove it.' : 'Only you and the FACERINNA study team can see this. You can still remove it.')}</p>
+              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : z('Your feedback')}</h3>
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda masih boleh membuangnya.') : z(r.status !== 'withdrawn' && r.status !== 'declined' ? 'Only you and the FACERINNA study team can see this. You can change or remove it.' : 'Only you and the FACERINNA study team can see this. You can still remove it.')}</p>
               <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove />
             </div>
             <div className="mt-4 border-t border-line pt-4">
@@ -124,7 +124,7 @@ export default function MyTickets() {
               <Uploads enrolmentId={r.id} canAdd={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove visits={r.visits} mediaConsent={Boolean(r.consent_media)} />
             </div>
             <div className="mt-4 border-t border-line pt-4" id={`permissions-${r.id}`}>
-              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Kebenaran pilihan anda' : 'Your optional permissions'}</h3>
+              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Kebenaran pilihan anda' : z('Your optional permissions')}</h3>
               <TicketConsents ticket={r} onChanged={load} />
             </div>
           </article>

@@ -1,3 +1,4 @@
+import { z } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -53,7 +54,7 @@ export function Turnstile({ siteKey, onToken, resetKey = 0, lang }: { siteKey: s
     loadScript().then(() => {
       if (gone || !box.current || !window.turnstile) return;
       id.current = window.turnstile.render(box.current, {
-        sitekey: siteKey, size: 'flexible', theme: 'auto', language: lang === 'ms' ? 'ms' : 'en',
+        sitekey: siteKey, size: 'flexible', theme: 'auto', language: lang === 'ms' ? 'ms' : z('en'),
         callback: (t: string) => cb.current(t),
         'expired-callback': () => cb.current(''),
         'error-callback': () => { cb.current(''); },

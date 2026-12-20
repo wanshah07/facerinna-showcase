@@ -1,3 +1,4 @@
+import { z } from '../lib/i18n';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Search, TriangleAlert } from 'lucide-react';
 import { compareRows, type CompareBy, type VaultView } from '../lib/reportsView';
@@ -10,7 +11,7 @@ import { Empty } from '../components/ui';
 /** How many test reports stand behind each product, laboratory or series. One measure, one colour: the row's
     label says which is which, every bar carries its number, and the same rows can be read as a table. */
 export function Compare({ view, ms, onPick }: { view: VaultView; ms: boolean; onPick: (key: string) => void }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const [by, setBy] = useState<CompareBy>('product'); const [series, setSeries] = useState(''); const [table, setTable] = useState(false);
   const c = useMemo(() => compareRows(view, by, series), [view, by, series]);
   const kinds: [CompareBy, string][] = [['product', tt('By product', 'Mengikut produk')], ['lab', tt('By laboratory', 'Mengikut makmal')], ['series', tt('By series', 'Mengikut siri')]];
@@ -67,14 +68,14 @@ export function Compare({ view, ms, onPick }: { view: VaultView; ms: boolean; on
 
 function Direction({ p, ms }: { p: Param; ms: boolean }) {
   if (!p.better) return null;
-  const text = p.better === 'lower' ? (ms ? 'Lebih rendah lebih baik' : 'Lower is better') : p.better === 'higher' ? (ms ? 'Lebih tinggi lebih baik' : 'Higher is better') : say(p.betterNote, ms);
+  const text = p.better === 'lower' ? (ms ? 'Lebih rendah lebih baik' : z('Lower is better')) : p.better === 'higher' ? (ms ? 'Lebih tinggi lebih baik' : z('Higher is better')) : say(p.betterNote, ms);
   return <span className="inline-flex items-center gap-1 rounded-full border border-line bg-page px-3 py-1 text-xs font-semibold text-ink-soft" data-testid="glossary-direction">
     {p.better === 'lower' && <ArrowDown className="h-3.5 w-3.5" aria-hidden />}{p.better === 'higher' && <ArrowUp className="h-3.5 w-3.5" aria-hidden />}{text}</span>;
 }
 
 /** Every abbreviation that appears on a laboratory report: what it measures, the usual instrument and the unit. */
 export function Glossary({ ms }: { ms: boolean }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const [q, setQ] = useState(''); const [code, setCode] = useState(PARAMS[0].code);
   const list = useMemo(() => findParams(q), [q]);
   const p = list.find(x => x.code === code) ?? list[0] ?? null;

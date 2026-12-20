@@ -31,6 +31,11 @@
   html, body, #root { min-height: 100%; }
   body { @apply text-ink antialiased; background: var(--base-b); }
   body, button, input, select, textarea { font-family: var(--font); }
+  /* Chinese is drawn with the reader's own system font: no web font is fetched for it. Latin letters and
+     figures keep the portal's own face, which is named first. */
+  :lang(zh) body, :lang(zh) button, :lang(zh) input, :lang(zh) select, :lang(zh) textarea { font-family: var(--font), 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', sans-serif; }
+  :lang(zh) .font-display { font-family: 'Fraunces', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans SC', Georgia, sans-serif; }
+  :lang(zh) .uppercase { letter-spacing: .04em; }
   :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
   ::selection { background: rgb(var(--brand) / 0.25); }
 }

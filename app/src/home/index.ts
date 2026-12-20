@@ -26,6 +26,7 @@ import guide from './guide';
 import booth from './booth';
 import contact from './contact';
 import events from './events';
+import language from './lang';
 
 const islandsFile = loadChunk<{ default: (page: Page) => void }>('islands');
 islandsFile.catch(() => {});   /* said once, below, when it is time to run them */
@@ -58,4 +59,6 @@ loadSite().then(() => {
     try { m(); } catch (e) { console.error(e); }
   }
   restore();
+  /* last: the visitor's language, over everything the modules above have drawn and whatever they draw later */
+  try { language(); } catch (e) { console.warn('language choice did not start', e); }
 });

@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useLang } from '@/lib/i18n';
+import { useLang, z } from '@/lib/i18n';
 
 /* A form taken one step at a time. Adapted from the pasted multi-step form and steps components, without their
    libraries: the numbered row on top says where you are, and each step's fields are checked before the next. */
@@ -35,7 +35,7 @@ export function TicketCard({ ticket, study, status, lines, className }: { ticket
   return (
     <div className={cn('relative mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-white shadow-card', className)} data-testid="ticket-card">
       <div className="bg-gradient-to-br from-brand-deep to-brand px-5 py-4 text-white">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-80">{ms ? 'Kajian kes FACERINNA' : 'FACERINNA case study'}</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-80">{ms ? 'Kajian kes FACERINNA' : z('FACERINNA case study')}</p>
         {study && <p className="mt-0.5 font-semibold leading-snug">{study}</p>}
       </div>
       {/* the tear line, with a notch at each end */}
@@ -43,7 +43,7 @@ export function TicketCard({ ticket, study, status, lines, className }: { ticket
         <span className="absolute -left-3 -top-3 h-6 w-6 rounded-full border border-line bg-page" /><span className="absolute -right-3 -top-3 h-6 w-6 rounded-full border border-line bg-page" />
       </div>
       <div className="px-5 py-4 text-center">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{ms ? 'Tiket' : 'Ticket'}</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{ms ? 'Tiket' : z('Ticket')}</p>
         <p className="font-display text-3xl font-semibold tracking-wide text-brand-deep" data-testid="ticket">{ticket}</p>
         {status && <div className="mt-2 flex justify-center">{status}</div>}
         {lines && lines.length > 0 && <dl className="mt-3 grid gap-1 border-t border-line pt-3 text-left text-sm">

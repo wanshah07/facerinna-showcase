@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang } from '../lib/i18n';
+import { useLang, z, two } from '../lib/i18n';
 import { INSTRUMENTS, visitDate, visitName, type Instrument, type Scores } from '../lib/instruments';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
@@ -13,7 +13,7 @@ interface Row { id: string; visit: number; instrument: string; rater: 'patient' 
     answers but cannot change them. The database enforces the same. */
 export default function Assessments({ enrolmentId, visits, instruments, startedOn, rater, canWrite }:
   { enrolmentId: string; visits: number[]; instruments: string[]; startedOn: string | null; rater: 'patient' | 'assessor'; canWrite: boolean }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tx = (l: readonly [string, string]) => l[ms ? 1 : 0];
+  const { lang } = useLang(); const ms = lang === 'ms'; const tx = two;
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState('');
   const days = useMemo(() => [...new Set(visits.length ? visits : [0])].sort((a, b) => a - b), [visits]);
   const forms = useMemo(() => INSTRUMENTS.filter(i => instruments.includes(i.key)), [instruments]);
@@ -28,9 +28,9 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   }, [enrolmentId]);
   useEffect(() => { void load(); }, [load]);
 
-  if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : 'This study has no assessment forms.') : 'No assessment forms are ticked for this study. Tick them under Edit.'}</p>;
+  if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : 'No assessment forms are ticked for this study. Tick them under Edit.'}</p>;
   if (err && !rows) return <Note tone="error">{err}</Note>;
-  if (!rows) return <Spinner label={ms ? 'Memuatkan' : 'Loading'} />;
+  if (!rows) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   const got = (v: number, key: string, who: Row['rater']) => rows.find(r => r.visit === v && r.instrument === key && r.rater === who);
   const mine = forms.filter(f => f.rater === rater);
   const doneAt = (v: number) => mine.filter(f => got(v, f.key, rater)).length;
@@ -38,14 +38,14 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   return (
     <div className="grid gap-3" data-testid="assessments">
       {/* the visits, in order: where the patient is in the study */}
-      <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : 'Visits'} data-testid="visits">
+      <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : z('Visits')} data-testid="visits">
         {days.map(d => { const on = visitDate(startedOn, d); const all = mine.length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
           return (
             <li key={d}><button type="button" onClick={() => { setVisit(d); setEdit(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
               className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
               <span className="flex items-center gap-1.5 text-sm font-semibold">{state === 'done' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : <CircleDashed className={`h-4 w-4 ${state === 'due' ? 'text-amber-600' : 'text-ink-mute'}`} aria-hidden />}{visitName(d, ms)}</span>
-              <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : 'Date not set')}</span>
-              {all > 0 && <span className="text-[11px] text-ink-mute">{n}/{all} {ms ? 'borang' : all === 1 ? 'form' : 'forms'}</span>}
+              <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : z('Date not set'))}</span>
+              {all > 0 && <span className="text-[11px] text-ink-mute">{n}/{all} {ms ? 'borang' : z(all === 1 ? 'form' : 'forms')}</span>}
             </button></li>); })}
       </ol>
       {err && <Note tone="error">{err}</Note>}
@@ -55,11 +55,11 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
             <li key={f.key} className="rounded-xl border border-line bg-white p-3" data-form={f.key} data-rater={f.rater}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0"><p className="font-semibold">{tx(f.title)}</p>
-                  <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : 'Filled in by the participant') : (ms ? 'Diisi oleh penilai' : 'Filled in by the assessor')}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
+                  <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : z('Filled in by the participant')) : (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor'))}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
                 <div className="flex items-center gap-2">
                   {row && <Result f={f} row={row} tx={tx} />}
-                  {own && canWrite && !editing && <button type="button" className={row ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn !px-3 !py-1.5 text-sm'} onClick={() => setEdit(f.key)}>{row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : 'Change'}</> : (ms ? 'Isi' : 'Fill in')}</button>}
-                  {!row && !(own && canWrite) && <Badge>{ms ? 'Belum diisi' : 'Not filled in yet'}</Badge>}
+                  {own && canWrite && !editing && <button type="button" className={row ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn !px-3 !py-1.5 text-sm'} onClick={() => setEdit(f.key)}>{row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : z('Change')}</> : (ms ? 'Isi' : z('Fill in'))}</button>}
+                  {!row && !(own && canWrite) && <Badge>{ms ? 'Belum diisi' : z('Not filled in yet')}</Badge>}
                 </div>
               </div>
               {editing && <Form f={f} row={row} tx={tx} ms={ms} onCancel={() => setEdit(null)} onSave={async (scores, total, note) => {
@@ -94,12 +94,12 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
   const total = f.total ? f.total(s) : null; const band = total !== null && f.band ? f.band(total) : null;
   const complete = f.items.every(i => typeof s[i.k] === 'number');
   async function submit(e: FormEvent) {
-    e.preventDefault(); if (!complete) { setErr(ms ? 'Sila jawab setiap soalan.' : 'Please answer every question.'); return; }
+    e.preventDefault(); if (!complete) { setErr(ms ? 'Sila jawab setiap soalan.' : z('Please answer every question.')); return; }
     setBusy(true); setErr(''); const m = await onSave(s, total, note.trim()); setBusy(false); if (m) setErr(m);
   }
   return (
     <form onSubmit={submit} className="mt-3 grid gap-3 border-t border-line pt-3">
-      {mine && <Guide>{ms ? `Kurang seminit: ${f.items.length} soalan, setiap satu hanya perlu ditekan. Tiada jawapan yang salah. Untuk mengubah jawapan, tekan jawapan lain; selepas disimpan, tekan Ubah.` : `Under a minute: ${f.items.length} ${f.items.length === 1 ? 'question' : 'questions'}, each one a tap. There are no wrong answers. To change an answer, tap another one; after saving, press Change.`}</Guide>}
+      {mine && <Guide>{ms ? `Kurang seminit: ${f.items.length} soalan, setiap satu hanya perlu ditekan. Tiada jawapan yang salah. Untuk mengubah jawapan, tekan jawapan lain; selepas disimpan, tekan Ubah.` : z(`Under a minute: ${f.items.length} ${f.items.length === 1 ? 'question' : 'questions'}, each one a tap. There are no wrong answers. To change an answer, tap another one; after saving, press Change.`)}</Guide>}
       <p className="text-sm text-ink-soft">{tx(f.about)}</p>
       <div className={f.items.length > 2 ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
         {f.items.map(i => (
@@ -116,7 +116,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
               </div>
             ) : i.type === 'yesno' ? (
               <div className="flex gap-2" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
-                {([[0, ms ? 'Tidak' : 'No'], [1, ms ? 'Ya' : 'Yes']] as const).map(([v, l]) => (
+                {([[0, ms ? 'Tidak' : z('No')], [1, ms ? 'Ya' : z('Yes')]] as const).map(([v, l]) => (
                   <button key={v} type="button" role="radio" aria-checked={s[i.k] === v} onClick={() => setS(x => ({ ...x, [i.k]: v }))} data-value={v}
                     className={`min-h-[2.75rem] min-w-[4.5rem] rounded-full border px-4 py-1.5 text-sm font-semibold ${s[i.k] === v ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`}>{l}</button>))}
               </div>
@@ -129,19 +129,19 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
               </div>
             ) : (
               <select id={`as-${f.key}-${i.k}`} className="field !py-2" value={typeof s[i.k] === 'number' ? String(s[i.k]) : ''} onChange={e => setS(v => { const n = { ...v }; if (e.target.value === '') delete n[i.k]; else n[i.k] = Number(e.target.value); return n; })}>
-                <option value="">{ms ? 'Pilih' : 'Choose'}</option>{i.options.map(o => <option key={o[0]} value={o[0]}>{tx(o[1])}</option>)}
+                <option value="">{ms ? 'Pilih' : z('Choose')}</option>{i.options.map(o => <option key={o[0]} value={o[0]}>{tx(o[1])}</option>)}
               </select>
             )}
           </div>))}
       </div>
-      {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{ms ? 'Skor' : 'Score'}: </span><b className="tabular-nums">{total}</b>{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
-      {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : 'Add a note (optional)'}</button></div> :
-      <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : 'Note (optional)'}</label>
-        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : 'e.g. Itchier at night') : 'e.g. Assessed under the same light as Day 0'} /></div>}
+      {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{ms ? 'Skor' : z('Score')}: </span><b className="tabular-nums">{total}</b>{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
+      {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : z('Add a note (optional)')}</button></div> :
+      <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : z('Note (optional)')}</label>
+        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : z('e.g. Itchier at night')) : 'e.g. Assessed under the same light as Day 0'} /></div>}
       <p className="text-[11px] leading-snug text-ink-mute">{f.source}</p>
       {err && <Note tone="error">{err}</Note>}
-      {mine && left > 0 && f.items.length > 1 && <p className="text-sm text-ink-soft" aria-live="polite">{ms ? `${left} soalan lagi.` : `${left} ${left === 1 ? 'question' : 'questions'} left.`}</p>}
-      <div className="flex gap-2"><button className="btn !py-2" disabled={busy}>{ms ? 'Simpan' : 'Save'}</button><button type="button" className="btn-ghost !py-2" onClick={onCancel}>{ms ? 'Batal' : 'Cancel'}</button></div>
+      {mine && left > 0 && f.items.length > 1 && <p className="text-sm text-ink-soft" aria-live="polite">{ms ? `${left} soalan lagi.` : z(`${left} ${left === 1 ? 'question' : 'questions'} left.`)}</p>}
+      <div className="flex gap-2"><button className="btn !py-2" disabled={busy}>{ms ? 'Simpan' : z('Save')}</button><button type="button" className="btn-ghost !py-2" onClick={onCancel}>{ms ? 'Batal' : z('Cancel')}</button></div>
     </form>
   );
 }

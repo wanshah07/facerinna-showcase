@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { Note } from '../components/ui';
 import { KINDS, type Kind } from '../lib/peopleImport';
@@ -24,7 +24,7 @@ export async function allPeople(): Promise<{ rows: PersonRow[]; place: boolean }
 }
 
 export default function PeopleUpload({ kind, onSaved }: { kind: Kind; onSaved: () => void }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [msg, setMsg] = useState('');
   const [pre, setPre] = useState<{ file: File; sheets: string[]; sheet: string; read: PRead; existing: PersonRow[]; place: boolean; kind: Kind; source: string; plan: PPlan } | null>(null);
 
@@ -112,7 +112,7 @@ export default function PeopleUpload({ kind, onSaved }: { kind: Kind; onSaved: (
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="people-counts">{COUNT.map(([k, l, c]) => <li key={k} className="card p-3" data-count={k}><div className={`text-2xl font-bold ${c}`}>{p.counts[k]}</div><div className="font-semibold">{l}</div></li>)}</ul>
           {problems.length > 0 && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3" data-testid="people-problems">
             <h3 className="font-semibold text-amber-900">{tt('These rows have a problem and will be skipped. Correct them in the file and upload it again.', 'Baris ini mempunyai masalah dan akan dilangkau. Betulkan dalam fail dan muat naik semula.')}</h3>
-            <ul className="mt-1 grid max-h-40 gap-0.5 overflow-auto text-amber-900">{problems.map(r => <li key={r.line} data-problem={r.line}><b>{tt('Row', 'Baris')} {r.line}</b>{r.name ? ` (${r.name.slice(0, 60)})` : ''}: {r.problems.map(x => (ms ? x.ms : x.en)).join(' ')}</li>)}</ul>
+            <ul className="mt-1 grid max-h-40 gap-0.5 overflow-auto text-amber-900">{problems.map(r => <li key={r.line} data-problem={r.line}><b>{tt('Row', 'Baris')} {r.line}</b>{r.name ? ` (${r.name.slice(0, 60)})` : ''}: {r.problems.map(x => (ms ? x.ms : z(x.en))).join(' ')}</li>)}</ul>
           </div>}
           {p.example && <p className="text-ink-mute">{tt('The example row is skipped.', 'Baris contoh dilangkau.')}</p>}
           {todo > 0 && <div className="card max-h-[36vh] overflow-auto"><table className="w-full text-left text-sm">

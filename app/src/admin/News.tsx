@@ -3,7 +3,7 @@ import { Send } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { BOOTH_API } from '../lib/booth';
 import { Note, fmtDate } from '../components/ui';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 
 interface News { id: string; subject: string; body: string; created_at: string }
 
@@ -13,7 +13,7 @@ interface News { id: string; subject: string; body: string; created_at: string }
 export default function NewsBox({ total }: { total: number }) {
   const [list, setList] = useState<(News & { sent: number })[]>([]); const [subject, setSubject] = useState(''); const [body, setBody] = useState('');
   const [busy, setBusy] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const load = useCallback(async () => {
     const [n, s] = await Promise.all([supabase.from('fx_news').select('id,subject,body,created_at').order('created_at', { ascending: false }).limit(10),
       supabase.from('fx_news_sent').select('news_id')]);
@@ -29,12 +29,12 @@ export default function NewsBox({ total }: { total: number }) {
       const r = await fetch(BOOTH_API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'news.send', sb, news: id }) });
       const j = await r.json() as { ok?: boolean; sent?: number; left?: boolean; error?: string };
       if (j.ok !== true) throw new Error(j.error === 'unknown action' ? tt('The booth script does not know news yet. Paste tools/booth-admin.gs over it and deploy a new version.', 'Skrip booth belum mengenali berita. Tampal tools/booth-admin.gs ke atasnya dan deploy versi baharu.') : (j.error || tt('The news could not be sent.', 'Berita tidak dapat dihantar.')));
-      setMsg({ ok: true, text: ms ? `${j.sent ?? 0} dihantar.${j.left ? ' Ada yang masih menunggu: had e-mel hari ini telah habis. Tekan Hantar lagi esok untuk meneruskan.' : ''}` : `${j.sent ?? 0} sent.${j.left ? ' Some are still waiting: the day\'s mail allowance ran out. Press Send again tomorrow to carry on.' : ''}` });
+      setMsg({ ok: true, text: ms ? `${j.sent ?? 0} dihantar.${j.left ? ' Ada yang masih menunggu: had e-mel hari ini telah habis. Tekan Hantar lagi esok untuk meneruskan.' : ''}` : z(`${j.sent ?? 0} sent.${j.left ? ' Some are still waiting: the day\'s mail allowance ran out. Press Send again tomorrow to carry on.' : ''}`) });
     } catch (e) { setMsg({ ok: false, text: message(e) }); }
     setBusy(''); void load();
   }
   async function write() {
-    if (!confirm(ms ? `Hantar ini kepada semua ${total} pelanggan berita? Ia tidak boleh ditarik balik selepas dihantar.` : `Send this to all ${total} subscribers? It cannot be taken back once sent.`)) return;
+    if (!confirm(ms ? `Hantar ini kepada semua ${total} pelanggan berita? Ia tidak boleh ditarik balik selepas dihantar.` : z(`Send this to all ${total} subscribers? It cannot be taken back once sent.`))) return;
     setBusy('new'); setMsg(null);
     const { data, error } = await supabase.from('fx_news').insert({ subject: subject.trim(), body: body.trim() }).select('id').single();
     if (error) { setBusy(''); setMsg({ ok: false, text: message(error) }); return; }

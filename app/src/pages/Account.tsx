@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { AREAS } from '../lib/types';
 import { Badge, Note, Page, STATUS_TONE } from '../components/ui';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
@@ -58,12 +58,12 @@ export default function Account() {
       <DoctorAccount />
       <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
         <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />
-          <div><h2 className="font-semibold">{ms ? 'Avatar anda' : 'Your avatar'}</h2><p className="text-sm text-ink-soft">{ms ? 'Pilih satu, atau muat naik gambar anda sendiri. Rakan sekerja melihatnya di sebelah nama anda.' : 'Choose one, or upload your own picture. Colleagues see it beside your name.'}</p></div></div>
+          <div><h2 className="font-semibold">{ms ? 'Avatar anda' : z('Your avatar')}</h2><p className="text-sm text-ink-soft">{ms ? 'Pilih satu, atau muat naik gambar anda sendiri. Rakan sekerja melihatnya di sebelah nama anda.' : z('Choose one, or upload your own picture. Colleagues see it beside your name.')}</p></div></div>
         <AvatarPicker value={profile.avatar ?? null} onChange={setAvatar} />
         <div className="flex flex-wrap items-center gap-3">
-          <label className={`btn-ghost cursor-pointer ${avBusy ? 'pointer-events-none opacity-50' : ''}`}>{avBusy ? (ms ? 'Menyimpan…' : 'Saving…') : (ms ? 'Muat naik gambar' : 'Upload a picture')}
+          <label className={`btn-ghost cursor-pointer ${avBusy ? 'pointer-events-none opacity-50' : ''}`}>{avBusy ? (ms ? 'Menyimpan…' : z('Saving…')) : (ms ? 'Muat naik gambar' : z('Upload a picture'))}
             <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x) void upload(x); }} /></label>
-          <span className="text-xs text-ink-mute">{ms ? 'JPEG, PNG atau WebP, sehingga 1 MB. Avatar yang dimuat naik boleh dilihat umum.' : 'JPEG, PNG or WebP, up to 1 MB. Uploaded avatars are public.'}</span>
+          <span className="text-xs text-ink-mute">{ms ? 'JPEG, PNG atau WebP, sehingga 1 MB. Avatar yang dimuat naik boleh dilihat umum.' : z('JPEG, PNG or WebP, up to 1 MB. Uploaded avatars are public.')}</span>
         </div>
         {avErr && <Note tone="error">{avErr}</Note>}
       </div>

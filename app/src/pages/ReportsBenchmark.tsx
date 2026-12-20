@@ -1,3 +1,4 @@
+import { z } from '../lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Lock, Maximize2, Minimize2, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -35,7 +36,7 @@ export function framed(html: string): string {
 const kb = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-MY')} KB`;
 
 export function Benchmark({ ms }: { ms: boolean }) {
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const { isAdmin } = useAuth();
   const [key, setKey] = useState<Key>('benchmark_anon');
   const [got, setGot] = useState<Got>({ state: 'asking' });

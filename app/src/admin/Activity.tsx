@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { Empty, Note, Spinner } from '../components/ui';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 
 interface Row { id: number; at: string; actor: string | null; action: string; target: string | null; detail: Record<string, unknown> | null }
 const LABEL: Record<string, string> = {
@@ -18,7 +18,7 @@ const short = (d: Row['detail']) => !d ? '' : 'from' in d && 'to' in d
 /** Who changed what. Written by the database itself, so it cannot be edited from any page. Admin only. */
 export default function Activity() {
   const [rows, setRows] = useState<Row[] | null>(null); const [who, setWho] = useState<Record<string, string>>({}); const [err, setErr] = useState('');
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   useEffect(() => {
     (async () => {
       const a = await supabase.from('fx_audit').select('*').order('id', { ascending: false }).limit(200);
@@ -42,7 +42,7 @@ export default function Activity() {
           <tr key={r.id} className="border-b border-line/70 align-top last:border-0">
             <td className="whitespace-nowrap px-3 py-2">{new Date(r.at).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
             <td className="px-3 py-2">{r.actor ? who[r.actor] ?? r.actor.slice(0, 8) : tt('System', 'Sistem')}</td>
-            <td className="px-3 py-2">{(ms ? LABEL_MS[r.action] : LABEL[r.action]) ?? r.action}</td>
+            <td className="px-3 py-2">{(ms ? LABEL_MS[r.action] : z(LABEL[r.action])) ?? r.action}</td>
             <td className="px-3 py-2">{r.action === 'member.access' && r.target ? who[r.target] ?? r.target.slice(0, 8) : r.target}</td>
             <td className="break-words px-3 py-2 text-ink-soft">{short(r.detail)}</td>
           </tr>))}</tbody>

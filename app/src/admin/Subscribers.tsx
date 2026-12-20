@@ -3,7 +3,7 @@ import { Download, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { Empty, Note, Spinner, fmtDate } from '../components/ui';
 import NewsBox from './News';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 
 interface Row { id: string; email: string; lang: string; source: string; agreed_at: string }
 
@@ -11,14 +11,14 @@ interface Row { id: string; email: string; lang: string; source: string; agreed_
     Each agreed to be e-mailed, at the time shown. Remove someone when they ask to stop. */
 export default function Subscribers() {
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [busy, setBusy] = useState('');
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : en);
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   useEffect(() => {
     supabase.from('fx_subscribers').select('id,email,lang,source,agreed_at').order('agreed_at', { ascending: false }).limit(5000)
       .then(({ data, error }) => { if (error) setErr(message(error)); else setRows(data as Row[]); });
   }, []);
   const shown = useMemo(() => (rows ?? []).filter(r => !q.trim() || r.email.includes(q.trim().toLowerCase())), [rows, q]);
   async function remove(r: Row) {
-    if (!confirm(ms ? `Buang ${r.email} daripada senarai? Mereka tidak akan menerima berita lagi.` : `Remove ${r.email} from the list? They will get no more news.`)) return;
+    if (!confirm(ms ? `Buang ${r.email} daripada senarai? Mereka tidak akan menerima berita lagi.` : z(`Remove ${r.email} from the list? They will get no more news.`))) return;
     setBusy(r.id); setErr('');
     const { error } = await supabase.from('fx_subscribers').delete().eq('id', r.id);
     setBusy(''); if (error) setErr(message(error)); else setRows(v => (v ?? []).filter(x => x.id !== r.id));
