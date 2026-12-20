@@ -368,7 +368,7 @@ begin
       -- a clinic they proposed keeps no link to them. The clinic's own guard puts proposed_by back (it is never changed by
       -- hand), so the guard is off for this one statement and on again straight after, inside this transaction. It is done
       -- first, so the switch is made before anything else here has queued work on that table.
-      if uid is not null and exists (select 1 from public.fx_clinics c where c.proposed_by = uid) then
+      if uid is not null and exists (select 1 from public.fx_clinics k where k.proposed_by = uid) then
         alter table public.fx_clinics disable trigger fx_guard_clinic_review;
         update public.fx_clinics set proposed_by = null where proposed_by = uid;
         alter table public.fx_clinics enable trigger fx_guard_clinic_review;
@@ -387,7 +387,9 @@ begin
       -- the log lines about their doctor record carry a registration number
       update public.fx_audit set detail = null where uid is not null and target = uid::text and action like 'doctor.%' and detail is not null;
       n := n || jsonb_build_object('profile_cleared', case when prof.id is not null and (prof.email is not null or prof.full_name is not null or prof.phone is not null or prof.avatar is not null or prof.status <> 'disabled') then 1 else 0 end);
-      update public.fx_profiles set email = null, full_name = null, phone = null, avatar = null, prefs = '{}'::jsonb, agreed = null, staff_note = null,
+      -- (what they agreed to at sign-up, with its versions and date, is put back by the profile's own guard: it stays until the
+      -- row goes with the sign-in account, and holds nothing that says who they are)
+      update public.fx_profiles set email = null, full_name = null, phone = null, avatar = null, prefs = '{}'::jsonb, staff_note = null,
              wants_staff = false, status = 'disabled', vault = false, products = false
        where uid is not null and id = uid;
     else
@@ -427,7 +429,7 @@ $$;
 revoke execute on function public.fx_erase_person(uuid, text, text, uuid, boolean) from public, anon;
 grant execute on function public.fx_erase_person(uuid, text, text, uuid, boolean) to authenticated;
 
-/* A self-check to run by hand in the SQL editor after this migration. It makes one admin, one staff and three member test
+/* A self-check to run by hand in the SQL editor after this migration. It makes one admin, one staff and two member test
    accounts (A and B, each with a ticket, A's already withdrawn, and A also a doctor), and then throws everything away: the
    last line raises on purpose, which rolls the whole block back. Read the RESULTS line; every item should say ok. Nothing
    here is a real person. It has NOT been run: this migration was written without access to the database. If an item says
