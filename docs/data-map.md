@@ -1,0 +1,102 @@
+# Where personal data is held, and what erasing a person does
+
+This is the map behind the PDPA tools (Admin > Case studies > a ticket, Admin > Members, and Waiting for you). It was read
+from the migrations `0001` to `0046` and the stored-file buckets, not from the live database: if a table has been added
+since, add it here and to `fx_export_person` / `fx_erase_person` (migration `0048_fx_data_rights.sql`).
+
+Malaysia's PDPA 2010 gives a person the right to ask for access to their data, to ask for it to be corrected, and to
+withdraw consent and ask us to stop using or delete it. This repository holds no real data and no legal advice: **how long
+a record must be kept is the owner's decision** and is marked **OWNER DECISION** below. Nothing here deletes anything on a
+timer. The privacy notice's retention sentence is the `pdpa.retention` row of `fx_content`; this file does not change the
+PDPA notice or any consent wording.
+
+## How a person is found
+
+- **By account**: `auth.users.id` = `fx_profiles.id` = `fx_enrolments.user_id` = `fx_testimonials.user_id` = `fx_doctors.id` = the folder name in the avatar and doctor-photo buckets.
+- **By ticket**: `fx_enrolments.id` is the folder name in the `fx-case` bucket and the key of everything under a ticket; `fx_enrolments.ticket` (for example `FXA-26-0001`) is what the activity log names.
+- **By e-mail address only** (no account): `fx_subscribers`, `fx_study_access`, `fx_invites`, `fx_doctor_invites`, `fx_vault_requests`, and `fx_people.contact` when the contact is that address. A contact row that holds only a name is not found by any tool: search People by hand.
+
+## Tables
+
+"Study erase" is the erase of the case study data; "Account erase" is that and the account. Both are admin only.
+
+| Table | What it holds about a person | Keyed by | Export | Study erase | Account erase |
+|---|---|---|---|---|---|
+| `auth.users` (Supabase Auth) | e-mail, password hash, sign-up details (name, phone, role asked for, doctor request), two-step factors, last sign-in | `id` | sign-in dates, sign-up details, number of factors (never the password hash) | kept | **removed** by the `fx-erase` function (Auth admin API) |
+| `fx_profiles` | e-mail, name, phone, role, status, the staff request and note, picture, settings, what they agreed to at sign-up, report and product access | `id` | all of it | kept | name, phone, e-mail, picture, settings, sign-up agreement, staff note **cleared** and switched off; the row goes with the sign-in account. Refused for admin, staff and booth accounts (change them to a public user first) |
+| `fx_enrolments` (the ticket) | everything declared on joining: name, e-mail, phone, birth year, gender, state, skin and health answers, allergies, pregnancy, the signed notice and consents, user agent, staff note, products, withdrawal | `user_id`, `id` | all of it | **deleted** (a consent stub is kept, below) | same |
+| `fx_assessments` | the visit forms the person filled in, and the assessor forms about them | `enrolment_id` | all rows (the assessor's id is taken out) | **deleted** with the ticket | same |
+| `fx_uploads` | the rows for photographs and written results: kind, caption, note, visit, file path or Google Drive id | `enrolment_id` | all rows, plus the list of stored file paths | rows **deleted** with the ticket; the files are deleted by `fx-erase`; Drive photographs are **not** reachable (see below) | same |
+| `fx_feedback` | the person's feedback notes | `enrolment_id` | all rows | **deleted** with the ticket | same |
+| `fx_reminders` | when a visit reminder was sent | `enrolment_id` | all rows | **deleted** with the ticket | same |
+| `fx_enrolment_clinic` | which clinic and doctor the ticket goes through | `enrolment_id` | clinic name and doctor id | **deleted** with the ticket | same |
+| `fx_study_requests` | a request to open a case study: name, e-mail | `user_id` | all rows | **deleted** | same |
+| `fx_study_access` | the invitation to a case study, by e-mail address | `email` | all rows | **deleted** | same |
+| `fx_testimonials` | the star rating, words, how the name is shown, the moderator's note | `user_id` | all rows | kept | **deleted** (and the moderator's note is taken out of the log line the delete writes) |
+| `fx_subscribers`, `fx_news_sent` | newsletter e-mail, language, when they agreed; which news was sent | `email` | row, and the news received | kept | **deleted** (the sent-news rows go with it) |
+| `fx_doctors` | doctor or assessor record: name as registered, MMC number, qualifications, bio, photo, clinic, the register check | `id` | all of it | kept | **deleted**. Other people's tickets that named this doctor keep their clinic and lose only the doctor's name; the clinic and its other doctors are untouched |
+| `fx_doctor_invites` | the invitation to be a doctor, by e-mail address | `email` | all rows | kept | **deleted** |
+| `fx_invites` | the invitation to be staff or admin, by e-mail address | `email` | all rows | kept | **deleted** |
+| `fx_vault_requests` | a request to read the test reports: name, e-mail, organisation | `email` | all rows | kept | **deleted** (the decision stays in the activity log as an id and a status) |
+| `fx_people` | the booth and event contact list: name, contact, organisation, designation, address | `contact` equal to the e-mail address | rows found by e-mail | kept | **deleted** (rows found by e-mail only) |
+| `fx_clinics` | clinic name, address, phone; `proposed_by` is the member who proposed it | `proposed_by` | not exported (it is the clinic's data) | kept | kept; the link to the person is cut |
+| `fx_data_requests` | what a person asked for, and the answer | `user_id` | all rows | kept | kept as a record; the link to the person is cut |
+| `fx_audit` (the activity log) | what happened, to which ticket number or id, when, by which admin | `target` (ticket number or id) | rows about the person's tickets, account, testimonials and report request (never the other people's, never the admin's id) | kept | kept; the notes that could carry a registration number or a moderator's remark are cleared |
+| `fx_data_log` | every export and erase: when, which admin, kind, counts, a hashed reference | none (a hash) | not exported | written | written |
+| `fx_consent_stubs` | see "What an erase keeps" | none (ticket number and a hash) | not exported | written | written |
+
+Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_ticket_counters`,
+`fx_private_pages`, `fx_sync_keys`, `fx_backup_log` (counts), `fx_news` (the text of a message). Staff work records (`fx_items`,
+`fx_item_posts`: the author's name, their files in `fx-work`) belong to staff, not participants; an account erase is refused for staff.
+
+## Stored files
+
+| Bucket | Public? | Holds | Keyed by | Erase |
+|---|---|---|---|---|
+| `fx-case` | private | the photographs and PDFs a participant adds to a ticket | first folder = the ticket's id | deleted by `fx-erase`, for every erase |
+| `fx-avatars` | public | a member's uploaded picture | first folder = the account id | deleted by `fx-erase`, account erase |
+| `fx-doctors` | public | a doctor's or assessor's photograph | first folder = the account id | deleted by `fx-erase`, account erase |
+| `fx-study` | private | a study's poster, protocol, ethics letter (staff upload them) | study id | not personal; untouched |
+| `fx-work` | private | staff attachments on work records | record id | not personal data of a participant; untouched |
+| `fx-site` | public | pictures for the main page | none | untouched. Never put a participant's photograph here |
+
+SQL cannot delete a stored file, so `fx_erase_person` lists the files and the `fx-erase` function deletes them. If it cannot
+delete some, the list stays on the erase's log row (Admin > Members > Data rights log) with a "Try again" button.
+
+## Outside this database
+
+These are not reached by the tools. Each needs a person to look.
+
+- **Google Drive photographs.** If `uploads.drive_url` is set, photographs are kept in a Drive folder by `tools/case-photos.gs` and only their Drive id is in `fx_uploads.drive_id`. An erase counts them and says so; delete them in Drive by hand.
+- **The nightly backup** (`tools/backup.gs`, migration `0045`) copies every table and file to Google Drive: 30 nights, plus the first of each month for 12 months. **An erase does not reach the backups.** The erased person's data stays in them until those copies are rotated out (up to about 12 months). **OWNER DECISION:** accept that, or delete the copies on request, or shorten the monthly copies. `tools/restore.md` explains that a restore puts rows back: after restoring a table, run the erase again for anyone who was erased since that backup (the log has a hashed reference for each).
+- **Supabase Auth** holds the sign-in account (above). A short-lived copy of requests may sit in Supabase's own logs.
+- **Google Workspace scripts and sheets**: the booth script, the activation and events workbooks, the old report-request sheet. Anything a person typed there is outside the database.
+- **Mail**: mail the portal or the scripts sent (reminders, invitations, news) stays in the sender's mailbox and the recipient's.
+- **What was already published**: a testimonial or a photograph shown on the website, printed or posted before consent was withdrawn. The consent wording says this itself; take it down from FACERINNA's own pages by hand.
+- **Results already used**: a person's data inside a report or a figure already issued cannot be taken back out of it.
+
+## What an erase keeps, and why (OWNER: confirm each line)
+
+1. **A consent stub per ticket** (`fx_consent_stubs`): the ticket number, the study code, the wording version, language and text of the notice that was agreed to, the three required consents, each optional consent with its wording version and date, the ticket's status when it was erased, when they withdrew if they did, and when it was erased and by which admin. It holds **no name, e-mail, phone, birth year, state, skin or health answer, note, signature, account id or photograph**. Why: so that, if a regulator or the person asks, FACERINNA can show that a ticket existed, that consent was given under which wording and when, and that it was erased when. The booleans say what was agreed at the time; every permission ended when the stub was written (`erased_at`). *This is a choice about proving consent, not a retention rule I know of.* **OWNER DECISION:** keep these or delete them, and for how long.
+2. **The activity log** (`fx_audit`): rows that name a ticket number or an id, never a person. After the ticket's data is gone the number points at nobody. **OWNER DECISION:** how long the activity log is kept.
+3. **The erase and export log** (`fx_data_log`): date, admin, kind, counts, hashed reference, never names. Why: an erase must itself be provable. **OWNER DECISION:** how long.
+4. **Data request rows** (`fx_data_requests`): type, status, date, the admin's reason; after an account erase they no longer point at the person.
+5. **The profile row** until the `fx-erase` function removes the sign-in account: cleared of name, phone, e-mail and settings, status "disabled". If the sign-in account could not be removed, the log says so and the erase can be run again.
+6. **Aggregated results**: other people's tickets, a clinic, its other doctors, a study's totals are never touched. A study's results screen is computed from tickets that exist, so it simply no longer counts the erased person. Results already published are not changed.
+
+Not decided here: how long a ticket's data is kept while the study runs and after it (`pdpa.retention` is the owner's sentence); whether data may be kept in an anonymised form for the study record (this erase removes it entirely); correction (a participant can change their name and phone on Account; what they declared on the ticket is locked by the database as a record of what was declared, so a correction there is an admin's decision and is done by hand).
+
+## The flow
+
+1. A participant presses **Ask for a copy of my data** or **Ask us to delete my data** on My tickets or Account. It makes a row in `fx_data_requests` (`export`, `erase_study`, or `erase_account`; one waiting per kind). They see its status on the same page: waiting, done, or declined with the reason.
+2. Admins see it in **Waiting for you** (group "Personal data requests"; it is in the menu count). **Complete** runs the export (a JSON file and a readable CSV are saved to the admin's computer; the admin passes them on, nothing is sent automatically), or the erase. **Decline with a reason** needs the reason the person will read.
+3. The same tools are on a ticket (Admin > Case studies), on a member (Admin > Members), and for a person with no account by e-mail address (Admin > Members).
+4. **Export**: `fx_export_person(p_user, p_email)`, admin only, one `jsonb` with every record above and the list of stored file paths. Logged (who, when, a reference, counts).
+5. **Erase**, two steps: choose "case study data" or "case study data and account"; the portal asks the database what it would do (`fx_erase_person(..., p_dry := true)`: the same statements run and are rolled back) and shows what will be erased and kept; the admin types the person's e-mail address or a ticket number; only then does the `fx-erase` function run the erase as the admin (records), delete the stored files, remove the sign-in account, and report back to the log. The function checks the typed confirmation itself.
+6. Already withdrawn, no account, doctor who is also a participant: an already withdrawn ticket is erased like any other; a person with no account is found and erased by e-mail address (only the e-mail-keyed rows exist); a doctor's own doctor record is removed only in the account erase, never in the study erase.
+
+## To deploy
+
+1. Apply `app/supabase/migrations/0048_fx_data_rights.sql`, then run its self-check block by hand in the SQL editor and read the RESULTS line.
+2. Deploy the function with JWT verification off at the gateway (it checks the caller itself): `supabase functions deploy fx-erase --no-verify-jwt --project-ref hjnqcunyjfnpnunkiacw` from `app/`, sending `_shared/*.ts` with it.
+3. No new secret: `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set by Supabase.
