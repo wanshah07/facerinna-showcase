@@ -5,6 +5,9 @@
    Body: {action:'study.remind'}                visit reminders to participants whose forms are due
    Body: {action:'news.send', news:<id>}        one piece of news to the subscribers who have not had it
    Body: {action:'test'}                        an admin sends themselves one mail to prove the account works
+   Body: {action:'doctor.invite', email}        an admin: the invitation to the doctor workspace, to an address an
+                                                admin has invited (the invite row is read here; the address in the
+                                                body only names which row). Stamps fx_doctor_invites.mailed_at.
    Body: {action:'ping'}                        {ok:true, fn, version}
 
    Who may: the database decides, exactly as it did for the script. Each job asks the portal's own functions AS
@@ -12,11 +15,12 @@
    staff, fx_news_due and fx_news_mark for admins), so a caller who may not gets an empty list or a refusal, and
    this function only carries mail. No name, address or anything about a person's skin is ever logged. */
 import { serveJson, json, refuse, oneLine } from '../_shared/http.ts';
-import { tokenOf, whoIs, rpc, isAdmin } from '../_shared/auth.ts';
+import { tokenOf, whoIs, rpc, isAdmin, asCaller, asService } from '../_shared/auth.ts';
 import { sendMail, closeMail, cleanEmail, mailReady, NOTIFY_TO } from '../_shared/mail.ts';
 import { VERSION } from '../_shared/version.ts';
 
 const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
+const PORTAL_SIGNIN = 'https://my.facerinna.com/portal/';
 const UNSUB_URL = 'https://my.facerinna.com/unsubscribe/';
 const REMIND_MAX = 30;   /* reminders in one go, as the script */
 const NEWS_MAX = 80;     /* the database hands over at most 80 subscribers at a time */
@@ -99,6 +103,56 @@ async function newsSend(token: string, news: string): Promise<Record<string, unk
   return { ok: true, sent, left: stopped || rows.length >= NEWS_MAX };
 }
 
+/* The invitation to the doctor workspace. Plain text, English then Bahasa Malaysia in one mail. The portal has
+   the same wording for an admin to copy when mail is not set up (app/src/lib/doctorInvite.ts): change both. */
+function inviteText(clinic: string): { subject: string; text: string } {
+  return {
+    subject: 'Invitation to the FACERINNA doctor workspace / Jemputan ke ruang kerja doktor FACERINNA',
+    text: `Hello,\n\nYou are invited to the FACERINNA doctor workspace for ${clinic}.\n\n` +
+      `Sign up, or sign in if you already have an account, at ${PORTAL_SIGNIN} with this same e-mail address. ` +
+      'The workspace opens once this address is confirmed. After that you can complete your profile and credentials under My credentials.\n\n' +
+      `Helo,\n\nAnda dijemput ke ruang kerja doktor FACERINNA untuk ${clinic}.\n\n` +
+      `Daftar, atau log masuk jika anda sudah mempunyai akaun, di ${PORTAL_SIGNIN} dengan alamat e-mel yang sama ini. ` +
+      'Ruang kerja dibuka sebaik sahaja alamat ini disahkan. Selepas itu anda boleh melengkapkan profil dan kelayakan anda di bawah Kelayakan saya.\n\n' +
+      'FACERINNA Malaysia',
+  };
+}
+
+/* What an error from the mail server may say, with any address in it taken out: no address is ever logged. */
+const noAddress = (s: string) => oneLine(s, 160).replace(/[^\s@<>"']+@[^\s@<>"']+/g, '[address]');
+
+async function doctorInvite(token: string, emailIn: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+  if (!(await isAdmin(token))) return { status: 403, body: { ok: false, reason: 'noaccess' } };
+  const email = cleanEmail(emailIn);
+  if (!email) return { status: 400, body: { ok: false, reason: 'noinvite' } };
+  /* the row, read as the admin (row-level security lets an admin alone read invites): the address must be one
+     that was invited, and the clinic is the one on the row, never one from the browser */
+  const r = await asCaller(token, `fx_doctor_invites?select=email,clinic_id&email=eq.${encodeURIComponent(email)}&limit=1`);
+  const rows = r.ok ? await r.json().catch(() => []) as { email?: string; clinic_id?: string }[] : [];
+  const inv = Array.isArray(rows) ? rows[0] : undefined;
+  if (!inv || cleanEmail(inv.email) !== email || !UUID.test(String(inv.clinic_id ?? ''))) return { status: 404, body: { ok: false, reason: 'noinvite' } };
+  const c = await asCaller(token, `fx_clinics?select=name&id=eq.${inv.clinic_id}&limit=1`);
+  const cl = c.ok ? await c.json().catch(() => []) as { name?: string }[] : [];
+  const clinic = oneLine(Array.isArray(cl) && cl[0]?.name ? cl[0].name : 'your clinic', 160).replace(/[<>]/g, '');
+  const m = inviteText(clinic);
+  try {
+    await sendMail({ to: email, fromName: 'FACERINNA Malaysia', subject: m.subject, text: m.text });
+  } catch (err) {
+    console.error(`fx-mail doctor.invite: ${err instanceof Error ? noAddress(err.message) : 'send failed'}`);
+    return { status: 502, body: { ok: false, reason: 'sendfail' } };
+  }
+  /* when it went: the service role writes it, because a browser may not (migration 0046) */
+  let at = new Date().toISOString();
+  try {
+    const w = await asService(`fx_doctor_invites?email=eq.${encodeURIComponent(email)}&select=mailed_at`, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ mailed_at: at }) });
+    const back = w.ok ? await w.json().catch(() => []) as { mailed_at?: string }[] : [];
+    if (Array.isArray(back) && typeof back[0]?.mailed_at === 'string') at = back[0].mailed_at;
+    else console.error(`fx-mail doctor.invite: sent, but the time was not recorded (${w.status})`);
+  } catch { console.error('fx-mail doctor.invite: sent, but the time was not recorded'); }
+  return { status: 200, body: { ok: true, sent: 1, mailed_at: at } };
+}
+
 serveJson('fx-mail', VERSION, async (req, body) => {
   const action = String(body.action ?? '');
   const token = tokenOf(req, body);
@@ -109,6 +163,7 @@ serveJson('fx-mail', VERSION, async (req, body) => {
       case 'study.stop': return json(req, await studyStop(token));
       case 'study.remind': return json(req, await studyRemind(token));
       case 'news.send': return json(req, await newsSend(token, String(body.news ?? '')));
+      case 'doctor.invite': { const a = await doctorInvite(token, body.email); return json(req, a.body, a.status); }
       case 'test': {
         const me = await whoIs(token);
         if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);

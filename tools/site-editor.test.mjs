@@ -93,7 +93,7 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-19';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20b', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
@@ -464,7 +464,7 @@ console.log('\nthe log in page, on a desk (its sliding frame once collapsed to n
   chk('...with the e-mail field on screen', await l.p.locator('#li-email').isVisible());
   await l.p.click('.asw-left .asw-ghost'); await sleep(2400);
   chk('sign up slides in, the address follows', await l.p.locator('#su-email').isVisible() && await l.p.evaluate(() => location.hash.startsWith('#/signup')));
-  chk('the first choice reads "Guest"', (await l.p.textContent('label:has(input[value="public"])')).trim() === 'Guest');
+  chk('the first choice reads "Member or case study participant"', (await l.p.textContent('label:has(input[value="public"])')).trim() === 'Member or case study participant');
   chk('a guest must tick the privacy notice, cookie notice and terms', await l.p.locator('[data-testid="legal"] input[type="checkbox"]').count() === 3);
   const btn = l.p.locator('form[aria-labelledby="su-title"] button.btn');
   chk('...each one links to its page', (await l.p.$$eval('[data-testid="legal"] a', as => as.map(a => new URL(a.href).pathname))).join() === '/privacy.html,/cookies.html,/terms.html');
@@ -1786,7 +1786,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-20'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-20b'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
@@ -2612,20 +2612,23 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   await until(() => s.p.locator('#su-name').count().then(n => n > 0)); await sleep(600);
   await s.p.fill('#su-name', 'Test Doctor'); await s.p.fill('#su-phone', '0123456789'); await s.p.fill('#su-email', 'doctor@test.invalid'); await s.p.fill('#su-pass', 'Str0ng-Passw0rd!x');
   await s.p.click('[data-testid="signup-buttons"] button.btn'); await sleep(300);
-  chk('sign up offers "I am a doctor or medical practitioner", unticked', await s.p.locator('[data-testid="doctor-ask"] input[name="is-doctor"]').count() === 1 && !(await s.p.isChecked('input[name="is-doctor"]')) && await s.p.locator('#dr-mmc').count() === 0);
-  await s.p.check('input[name="is-doctor"]');
-  chk('ticking it asks for the name with title, the MMC number and the clinic, and says it is a request', await s.p.locator('#dr-name, #dr-mmc, #dr-clinic').count() === 3 && /request/.test(await txt(s.p, '[data-testid="doctor-ask-wait"]')) && /admin/.test(await txt(s.p, '[data-testid="doctor-ask-wait"]')));
-  await s.p.click('[data-testid="signup-buttons"] button.btn:has-text("Next")'); await sleep(200);
-  chk('...and the step does not move on without them', await s.p.locator('#dr-mmc').isVisible());
-  await s.p.fill('#dr-name', 'Dr. Test Doctor'); await s.p.fill('#dr-mmc', '00009'); await s.p.fill('#dr-clinic', 'Test Clinic A, Shah Alam');
+  chk('sign up asks who is signing up: member or case study participant (chosen), doctor or assessor, or staff', await s.p.locator('[data-testid="signup-as"] input[name="as"]').count() === 3 && await s.p.isChecked('input[name="as"][value="public"]')
+    && /Member or case study participant/.test(await txt(s.p, '[data-testid="signup-as"]')) && /Doctor or assessor/.test(await txt(s.p, '[data-testid="signup-as"]')) && await s.p.locator('[data-testid="signup-doctor"]').count() === 0);
+  await s.p.check('input[name="as"][value="doctor"]');
+  chk('choosing "Doctor or assessor" asks which (doctor with an MMC registration, or assessor), and says it is a request completed after logging in', await s.p.locator('[data-testid="signup-doctor"] input[name="doctor-kind"]').count() === 2 && await s.p.isChecked('input[name="doctor-kind"][value="doctor"]')
+    && /request/.test(await txt(s.p, '[data-testid="signup-doctor-wait"]')) && /admin approves/.test(await txt(s.p, '[data-testid="signup-doctor-wait"]')) && /complete your profile/.test(await txt(s.p, '[data-testid="signup-doctor-wait"]')) && await s.p.locator('#su-note').count() === 0);
+  await s.p.check('input[name="doctor-kind"][value="assessor"]');
   const fits = await s.p.evaluate(() => { const b = document.querySelector('[data-testid="signup-buttons"] button.btn').getBoundingClientRect(), box = document.querySelector('.asw-box'); const r = box.getBoundingClientRect(); return { reach: b.bottom <= r.bottom + 1 || box.scrollHeight > box.clientHeight || document.documentElement.scrollHeight > innerHeight, over: document.documentElement.scrollWidth - innerWidth }; });
   chk('the longer step can still be reached to its button, with no sideways scroll', fits.reach && fits.over <= 1, fits);
   await s.p.click('[data-testid="signup-buttons"] button.btn:has-text("Next")'); await sleep(200);
+  chk('a doctor or assessor agrees to the same notices as a member', await s.p.locator('[data-testid="legal"] input[type="checkbox"]').count() === 3);
   for (const x of await s.p.$$('[data-testid="legal"] input[type="checkbox"]')) await x.check();
   await s.p.click('[data-testid="signup-buttons"] button.btn');
   await until(() => writes.some(w => w[0] === 'signup'));
   const su = ((writes.find(w => w[0] === 'signup') || [])[1] || {}).data || {};
-  chk('the sign up carries the request (name, MMC number, clinic) and asks for no staff access', su.doctor && su.doctor.mmc_no === '00009' && su.doctor.display_name === 'Dr. Test Doctor' && /Shah Alam/.test(su.doctor.clinic_note) && su.wants_staff === false && !('role' in su), su);
+  chk('the sign up carries the category as a request of its kind, with the agreement, and asks for no staff access or role', su.doctor && su.doctor.kind === 'assessor' && Object.keys(su.doctor).join() === 'kind' && su.wants_staff === false && su.agreed && !('role' in su), su);
+  await until(() => s.p.locator('[data-testid="mail-doctor-step"]').count().then(n => n > 0));
+  chk('...and "check your e-mail" says they then complete their profile and that an admin checks it', /complete as a doctor or assessor/.test(await txt(s.p, '[data-testid="mail-doctor-step"]')) && /admin checks it/.test(await txt(s.p, '[data-testid="mail-doctor-step"]')) && await s.p.locator('[data-testid="mail-staff-step"]').count() === 0);
   chk('no errors', s.errs.length === 0, s.errs[0]);
   await s.c.close();
 
@@ -2644,11 +2647,11 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   docRow = null; writes.length = 0;
   const ac = await open('/portal/#/account', { signedIn: true });
   await until(() => ac.p.locator('[data-testid="doctor-account"]').count().then(n => n > 0));
-  await ac.p.check('[data-testid="doctor-account"] input[name="is-doctor"]'); await ac.p.fill('#dr-name', 'Dr. Test Doctor'); await ac.p.fill('#dr-mmc', '00009'); await ac.p.fill('#dr-clinic', 'Test Clinic A');
+  await ac.p.check('[data-testid="doctor-account"] input[name="is-doctor"]'); await ac.p.fill('#dr-name', 'Dr. Test Doctor'); await ac.p.fill('#dr-mmc', '00009');
   await ac.p.click('[data-testid="doctor-account"] form button.btn');
   await until(() => writes.some(x => x[0] === 'doc-ask'));
   const ask = ((writes.find(x => x[0] === 'doc-ask') || [])[1] || {}).p || {};
-  chk('a member can ask from Account; it is sent as a request, with no status or clinic id of their choosing', ask.mmc_no === '00009' && !('status' in ask) && !('clinic_id' in ask), ask);
+  chk('a member can ask from Account; it is sent as a request of its kind, with no status or clinic id of their choosing', ask.mmc_no === '00009' && ask.kind === 'doctor' && !('status' in ask) && !('clinic_id' in ask), ask);
   await until(() => ac.p.textContent('[data-testid="doctor-account"]').then(x => /waiting for verification/.test(x)));
   chk('...and Account then says it is waiting', true);
   await ac.c.close();
@@ -2702,7 +2705,7 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   await d.p.fill('#dp-bio', 'Test bio, edited.'); await d.p.click('[data-testid="doctor-form"] button.btn');
   await until(() => writes.some(x => x[0] === 'doctor'));
   const dw = writes.find(x => x[0] === 'doctor') || [];
-  chk('saving sends the credentials only, as a draft', dw[1] === UID && dw[2].bio === 'Test bio, edited.' && dw[2].mmc_no === '00001' && !('status' in dw[2]) && !('clinic_id' in dw[2]) && !('verified' in dw[2]), dw);
+  chk('saving sends the credentials only, as a draft', dw[1] === UID && dw[2].bio === 'Test bio, edited.' && dw[2].mmc_no === '00001' && dw[2].kind === 'doctor' && !('status' in dw[2]) && !('clinic_id' in dw[2]) && !('clinic_wanted' in dw[2]) && !('verified' in dw[2]), dw);
   chk('the live card is still the verified one, not the draft', !/edited/.test(await txt(d.p, '[data-testid="doctor-live"]')) && /edited/.test(await txt(d.p, '[data-testid="doctor-draft"]')));
   await d.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
   chk('on a phone the credentials page has no sideways scroll', await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
@@ -2849,6 +2852,191 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   chk('...and can correct it', fix && fix.p_enrolment === 'en1' && fix.p_clinic === 'cl2' && fix.p_doctor === null, fix);
   await sf.c.close();
   docRow = null; docClinics = []; docCards = []; docLink = null; docPatients = []; docList = []; marks = []; notes = []; asRole = 'admin'; writes.length = 0; docClinic = 'cl1'; docAsked = null; mmcSays = null;
+}
+
+console.log('\ndoctors and assessors: their own profile and clinic, a proposed clinic, the invitation e-mail, the inbox');
+{
+  /* Narrow stand-ins for this block only, on top of the shared one: the signed-in person's own doctor record, the
+     clinics (listed and proposed), the invites, the two clinic functions and the fx-mail function. Anything else
+     falls through to the shared stand-in. */
+  const ME_ID = UID, ASSR = '77777777-7777-4777-8777-777777777777';
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const idOf = u => (u.searchParams.get('id') || '').replace(/^eq\./, '');
+  /* what the database holds for this block */
+  let me = null, clinics = [], invites = [], doctors = [], mailSays = null; const seen = [], mailAsked = [];
+  const LISTED = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '0300000001', active: true, review: 'listed', proposed_by: null }];
+  const mk = async (url, { admin = false } = {}) => {
+    asRole = admin ? 'admin' : 'public';
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
+    await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
+    await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+    await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+    await c.route(/\/rest\/v1\/rpc\/fx_doctor_sync(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, admin ? null : me));
+    await c.route(/\/rest\/v1\/fx_doctors(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      if (m === 'PATCH') { const patch = JSON.parse(q.postData() || '{}'); seen.push(['doctor', idOf(u), patch]); if (me && idOf(u) === me.id) Object.assign(me, patch); return json(r, []); }
+      if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + doctors.filter(x => x.status === 'pending').length } });
+      return json(r, admin ? doctors : me ? [me] : []); });
+    await c.route(/\/rest\/v1\/fx_clinics(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      const pending = clinics.filter(x => x.review === 'pending');
+      if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + (u.searchParams.get('review') === 'eq.pending' ? pending.length : clinics.length) } });
+      if (m === 'PATCH') { const patch = JSON.parse(q.postData() || '{}'); seen.push(['clinic', idOf(u), patch]); Object.assign(clinics.find(x => x.id === idOf(u)) || {}, patch); return json(r, []); }
+      if (m === 'POST') { seen.push(['clinic-add', JSON.parse(q.postData() || '{}')]); return json(r, [], 201); }
+      if (/vnd\.pgrst\.object/.test(q.headers()['accept'] || '')) { const one = clinics.find(x => x.id === idOf(u)); return json(r, one || null); }
+      /* a member reads the clinics that are on, and the one they proposed; an admin reads them all */
+      let list = admin ? clinics : clinics.filter(x => x.active || x.proposed_by === ME_ID);
+      if (u.searchParams.get('active') === 'eq.true') list = list.filter(x => x.active);
+      if (idOf(u)) list = list.filter(x => x.id === idOf(u));
+      if (u.searchParams.get('review') === 'eq.pending') list = list.filter(x => x.review === 'pending');
+      return json(r, list); });
+    await c.route(/\/rest\/v1\/rpc\/fx_doctor_clinic(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); seen.push(['choose', a]);
+      if (a.p_clinic) { me.clinic_wanted = a.p_clinic; clinics = clinics.filter(x => !(x.proposed_by === ME_ID && x.review === 'pending')); return json(r, me); }
+      let p = clinics.find(x => x.proposed_by === ME_ID && x.review === 'pending');
+      if (!p) { p = { id: 'clp1', active: false, review: 'pending', proposed_by: ME_ID, created_at: '2026-12-09T00:00:00Z' }; clinics.push(p); }
+      Object.assign(p, { name: a.p_new.name, state: a.p_new.state, address: a.p_new.address, phone: a.p_new.phone }); me.clinic_wanted = p.id; return json(r, me); });
+    await c.route(/\/rest\/v1\/rpc\/fx_clinic_decide(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const a = JSON.parse(q.postData() || '{}'); seen.push(['decide', a]); const cl = clinics.find(x => x.id === a.p_clinic);
+      if (cl) Object.assign(cl, a.p_ok ? { active: true, review: 'listed' } : { active: false, review: 'declined' });
+      if (a.p_ok) doctors.forEach(d => { if (d.clinic_wanted === a.p_clinic && d.id === cl.proposed_by) d.clinic_id = a.p_clinic; });
+      return json(r, cl); });
+    await c.route(/\/rest\/v1\/fx_doctor_invites(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      if (m === 'POST') { const row = JSON.parse(q.postData() || '{}'); seen.push(['invite', row]); invites = [{ created_at: '2026-12-10T04:00:00Z', mailed_at: null, ...row }, ...invites.filter(x => x.email !== row.email)]; return json(r, [], 201); }
+      if (m === 'DELETE') { invites = invites.filter(x => 'eq.' + x.email !== u.searchParams.get('email')); return json(r, []); }
+      return json(r, invites); });
+    /* nothing else waiting, whatever earlier blocks left in the shared stand-in */
+    for (const t of ['fx_testimonials', 'fx_vault_requests']) await c.route(new RegExp('/rest/v1/' + t + '(\\?|$)'), r => r.request().method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/0' } }) : json(r, []));
+    await c.route(/\/rest\/v1\/fx_study_requests(\?|$)/, r => r.request().method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/0' } }) : json(r, []));
+    await c.route(/\/functions\/v1\/fx-mail$/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {});
+      const body = JSON.parse(q.postData() || '{}'); mailAsked.push({ body, auth: q.headers()['authorization'] || '' });
+      if (mailSays) return json(r, mailSays, mailSays.reason === 'notset' ? 503 : 502);
+      const inv = invites.find(x => x.email === body.email); if (inv) inv.mailed_at = '2026-12-10T04:05:00Z';
+      return json(r, { ok: true, sent: 1, mailed_at: '2026-12-10T04:05:00Z' }); });
+    const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    await p.goto(BASE + url, { waitUntil: 'load' });
+    return { c, p, errs };
+  };
+
+  /* 0. the invitation's wording: the function sends it, the portal offers the same text to copy */
+  const fnSrc = fs.readFileSync(ROOT + 'app/supabase/functions/fx-mail/index.ts', 'utf8'), libSrc = fs.readFileSync(ROOT + 'app/src/lib/doctorInvite.ts', 'utf8');
+  const wording = src => { const i = src.indexOf('function inviteText'); return src.slice(i, src.indexOf('\n}\n', i)).replace(/\s+/g, ' '); };
+  chk('the invitation e-mail and the text the portal offers to copy are the same words, plain and with no em dash', wording(fnSrc).length > 400 && wording(fnSrc) === wording(libSrc) && !/[\u2014\u2013]/.test(wording(fnSrc)) && /Anda dijemput/.test(wording(fnSrc)));
+  const invFn = fnSrc.slice(fnSrc.indexOf('async function doctorInvite'), fnSrc.indexOf('serveJson('));
+  chk('fx-mail\'s invitation is for admins, reads the invite row as the admin, stamps the time with the service role, and logs no address', /isAdmin\(token\)/.test(invFn) && /asCaller\(token, `fx_doctor_invites/.test(invFn) && /asService\(`fx_doctor_invites/.test(invFn) && (invFn.match(/console\.error\([^;]*/g) || []).every(l => !/email|\bto\b|inv\./.test(l)) && /noAddress\(/.test(invFn));
+
+  /* 1. signed up as a doctor or assessor: the first sign-in lands on their own profile, to complete */
+  me = { id: ME_ID, status: 'pending', kind: 'doctor', clinic_id: null, clinic_wanted: null, clinic_note: '', display_name: '', qualifications: '', specialty: '', mmc_no: '', apc_year: null, training: '', bio: '', photo: null,
+    verified: false, verified_at: null, published: null, requested_at: '2026-12-10T00:00:00Z' };
+  clinics = LISTED.map(x => ({ ...x }));
+  const d = await mk('/portal/#/');
+  await until(() => d.p.evaluate(() => location.hash).then(h => h === '#/doctor/profile'), 8000);
+  await until(() => d.p.locator('[data-testid="doctor-form"]').count().then(n => n > 0));
+  chk('a doctor or assessor whose profile is not complete lands on My credentials after signing in', await d.p.evaluate(() => location.hash) === '#/doctor/profile' && /waiting for verification/.test(await txt(d.p, '[data-testid="doctor-status"]')));
+  chk('...the form asks which they are, starting at doctor, with the MMC number', await d.p.isChecked('input[name="dp-kind"][value="doctor"]') && await d.p.locator('#dp-mmc').count() === 1 && await d.p.locator('#dp-training').count() === 0);
+  await d.p.check('input[name="dp-kind"][value="assessor"]');
+  chk('choosing assessor takes the MMC number and practising certificate away and asks for training', await d.p.locator('#dp-mmc, #dp-apc').count() === 0 && await d.p.locator('#dp-training').count() === 1 && /needs no MMC number/.test(await txt(d.p, '[data-testid="doctor-form"]')));
+  await d.p.fill('#dp-name', 'Test Assessor Kappa'); await d.p.click('[data-testid="doctor-form"] button.btn'); await sleep(300);
+  chk('an assessor with no qualification or training is asked for them, and nothing is sent', /qualification and training/.test(await txt(d.p, '[data-testid="doctor-form"]')) && !seen.some(x => x[0] === 'doctor'));
+  await d.p.fill('#dp-qual', 'BSc Test Science'); await d.p.fill('#dp-training', 'Test grading course, 2025'); await d.p.fill('#dp-bio', 'Test bio of an assessor.');
+  await d.p.click('[data-testid="doctor-form"] button.btn');
+  await until(() => seen.some(x => x[0] === 'doctor'));
+  const sv = (seen.find(x => x[0] === 'doctor') || [])[2] || {};
+  chk('saving sends their own words with the kind and training, no MMC number, and nothing that opens access', sv.kind === 'assessor' && sv.training === 'Test grading course, 2025' && sv.display_name === 'Test Assessor Kappa' && !('mmc_no' in sv) && !('status' in sv) && !('clinic_id' in sv) && !('verified' in sv) && !('clinic_wanted' in sv), sv);
+  await until(() => txt(d.p, '[data-testid="doctor-draft"]').then(x => /Test grading course/.test(x)));
+  const dr = await txt(d.p, '[data-testid="doctor-draft"]');
+  chk('the draft card shows them as Assessor, with the training and no MMC line', /Assessor/.test(dr) && /Test grading course, 2025/.test(dr) && !/MMC/.test(dr), dr);
+  chk('patients see nothing until it is verified', await d.p.locator('[data-testid="doctor-live-none"]').count() === 1);
+
+  /* 2. the clinic: one on the list, or a proposal */
+  chk('the clinic card offers the listed clinics and "my clinic is not listed"', await d.p.locator('[data-testid="doctor-clinic"] #dp-clinic option[value="cl1"]').count() === 1 && await d.p.locator('#dp-clinic option[value="__new__"]').count() === 1 && await d.p.locator('[data-testid="clinic-propose"]').count() === 0);
+  await d.p.selectOption('#dp-clinic', 'cl1'); await d.p.click('[data-testid="doctor-clinic"] button.btn');
+  await until(() => seen.some(x => x[0] === 'choose'));
+  const ch = (seen.find(x => x[0] === 'choose') || [])[1] || {};
+  chk('choosing a listed clinic sends only that choice, through the database function', ch.p_clinic === 'cl1' && ch.p_new === null && !seen.some(x => x[0] === 'clinic' || x[0] === 'clinic-add'), ch);
+  await until(() => d.p.locator('[data-testid="clinic-wanted"]').count().then(n => n > 0));
+  chk('...and the card says it waits for an admin', /waiting for an admin/.test(await txt(d.p, '[data-testid="clinic-wanted"]')) && /Test Clinic A/.test(await txt(d.p, '[data-testid="clinic-wanted"]')));
+  await d.p.selectOption('#dp-clinic', '__new__');
+  chk('"my clinic is not listed" asks for its name, state, address and phone, and says it stays off until approved', await d.p.locator('#cp-name, #cp-state, #cp-address, #cp-phone').count() === 4 && /switched off until a FACERINNA admin approves/.test(await txt(d.p, '[data-testid="clinic-propose"]')));
+  await d.p.fill('#cp-name', 'Test Proposed Clinic'); await d.p.selectOption('#cp-state', 'Johor'); await d.p.fill('#cp-address', '1 Test Lane'); await d.p.fill('#cp-phone', '070000000');
+  await d.p.click('[data-testid="doctor-clinic"] button.btn');
+  await until(() => seen.filter(x => x[0] === 'choose').length === 2);
+  const pr = seen.filter(x => x[0] === 'choose')[1][1];
+  chk('proposing sends the new clinic\'s details through the database function, never a clinic row of its own', pr.p_clinic === null && pr.p_new.name === 'Test Proposed Clinic' && pr.p_new.state === 'Johor' && pr.p_new.phone === '070000000' && !('active' in pr.p_new) && !('review' in pr.p_new) && !seen.some(x => x[0] === 'clinic-add'), pr);
+  await until(() => d.p.locator('[data-testid="clinic-proposed"]').count().then(n => n > 0));
+  chk('...and My credentials then shows the proposal waiting, which patients cannot choose yet', /You proposed "Test Proposed Clinic"/.test(await txt(d.p, '[data-testid="clinic-proposed"]')) && /patients cannot choose it yet/.test(await txt(d.p, '[data-testid="clinic-proposed"]')) && await d.p.inputValue('#cp-name') === 'Test Proposed Clinic');
+  await d.p.setViewportSize({ width: 390, height: 844 }); await sleep(400);
+  chk('on a phone My credentials has no sideways scroll, with the clinic proposal open', await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  await d.p.evaluate(() => { try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {} }); await d.p.reload();
+  await until(() => d.p.locator('[data-testid="doctor-clinic"]').count().then(n => n > 0)); await sleep(400);
+  const bm = await txt(d.p, 'main');
+  chk('My credentials reads in Bahasa Malaysia, with no em dash', /Penilai/.test(bm) && /Klinik anda/.test(bm) && /Anda mencadangkan/.test(bm) && !/[\u2014\u2013]/.test(bm), bm.slice(0, 200));
+  await d.p.evaluate(() => { try { localStorage.setItem('fx.portal.lang', 'zh'); } catch (e) {} }); await d.p.reload();
+  await until(() => d.p.locator('[data-testid="doctor-clinic"]').count().then(n => n > 0)); await sleep(400);
+  chk('...and in Chinese', /评估员/.test(await txt(d.p, '[data-testid="doctor-form"]')) && /您的诊所/.test(await txt(d.p, '[data-testid="doctor-clinic"]')) && /您提议了/.test(await txt(d.p, '[data-testid="doctor-clinic"]')));
+  chk('no errors', d.errs.length === 0, d.errs[0]);
+  await d.c.close();
+
+  /* 3. the admin: the proposal waits on Members and in Waiting for you; approving switches it on and links the person */
+  doctors = [{ ...me, id: ASSR, clinic_wanted: 'clp1' }];
+  clinics.find(x => x.id === 'clp1').proposed_by = ASSR; clinics.push({ id: 'clp2', name: 'Test Second Proposal', state: '', address: '', phone: '', active: false, review: 'pending', proposed_by: ASSR, created_at: '2026-12-08T00:00:00Z' });
+  seen.length = 0;
+  const a = await mk('/portal/#/admin/members', { admin: true });
+  await until(() => a.p.locator('[data-testid="clinic-proposals"]').count().then(n => n > 0));
+  chk('Members lists the proposed clinics apart from the clinics that are listed', await a.p.locator('[data-testid="clinic-proposals"] [data-proposal]').count() === 2 && !/Test Proposed Clinic/.test(await a.p.$$eval('[data-testid="clinics"] input', l => l.map(x => x.value).join('|'))) && /2 waiting/.test(await txt(a.p, '[data-testid="clinic-proposals"] h3')));
+  const ar = '[data-testid="doctor-list"] li';
+  chk('the request shows the person as an assessor, with the clinic they proposed, and no MMC check', /Assessor/.test(await txt(a.p, ar)) && /Test Proposed Clinic/.test(await txt(a.p, ar + ' [data-testid="doctor-wants"]')) && /proposed by them/.test(await txt(a.p, ar + ' [data-testid="doctor-wants"]')) && await a.p.locator(ar + ' [data-testid="mmc-check"]').count() === 0 && /no MMC number/.test(await txt(a.p, ar)));
+  chk('...and a proposed clinic cannot be chosen for them until it is approved', await a.p.locator(ar + ' select >> nth=1').locator('option[value="clp1"]').count() === 0);
+  const P1 = '[data-proposal="Test Proposed Clinic"]';
+  await a.p.fill(P1 + ' input >> nth=0', 'Test Proposed Clinic Sdn Bhd'); await a.p.click(P1 + ' [data-testid="proposal-approve"]');
+  await until(() => seen.some(x => x[0] === 'decide'));
+  const ed = seen.find(x => x[0] === 'clinic'), dc = seen.find(x => x[0] === 'decide');
+  chk('the admin corrects the name and approves: the change is saved first, then the database decides', ed && ed[1] === 'clp1' && ed[2].name === 'Test Proposed Clinic Sdn Bhd' && !('active' in ed[2]) && dc[1].p_clinic === 'clp1' && dc[1].p_ok === true && seen.indexOf(ed) < seen.indexOf(dc), seen);
+  await until(() => a.p.locator('[data-testid="clinic-proposals"] [data-proposal]').count().then(n => n === 1));
+  chk('...the approved clinic joins the list, on, and becomes the person\'s clinic', /Test Proposed Clinic Sdn Bhd/.test(await a.p.$$eval('[data-testid="clinics"] input', l => l.map(x => x.value).join('|'))) && doctors[0].clinic_id === 'clp1');
+  await a.p.click('[data-proposal="Test Second Proposal"] [data-testid="proposal-decline"]');
+  await until(() => seen.filter(x => x[0] === 'decide').length === 2);
+  chk('declining sends only the decision, and the proposal leaves the page', seen.filter(x => x[0] === 'decide')[1][1].p_ok === false && seen.filter(x => x[0] === 'clinic').length === 1 && await until(() => a.p.locator('[data-testid="clinic-proposals"]').count().then(n => n === 0), 3000));
+
+  /* 4. Invite: the row is saved, then fx-mail sends the invitation; Send again; the fallback when mail is not set up */
+  await a.p.fill('[data-testid="doctor-invite"] input[type="email"]', 'Invited.Doctor@Test.invalid'); await a.p.selectOption('[data-testid="doctor-invite"] select', 'cl1'); await a.p.click('[data-testid="doctor-invite"] button.btn');
+  await until(() => mailAsked.length === 1);
+  const iv = (seen.find(x => x[0] === 'invite') || [])[1] || {};
+  chk('Invite saves the invite row first, then asks fx-mail for the invitation with the admin\'s own sign-in and the address only', iv.email === 'invited.doctor@test.invalid' && iv.clinic_id === 'cl1' && !('mailed_at' in iv) && mailAsked[0].body.action === 'doctor.invite' && mailAsked[0].body.email === 'invited.doctor@test.invalid' && Object.keys(mailAsked[0].body).sort().join() === 'action,email' && mailAsked[0].auth === 'Bearer ' + JWT, [iv, mailAsked[0]]);
+  const IR = '[data-invite="invited.doctor@test.invalid"]';
+  await until(() => a.p.locator(IR + ' [data-testid="invite-sent"]').count().then(n => n > 0));
+  chk('...the row says the invitation was e-mailed, and when', /Invitation e-mailed on 10 Dec 2026/.test(await txt(a.p, IR + ' [data-testid="invite-mailed"]')) && /Send again/.test(await txt(a.p, IR + ' [data-testid="invite-send"]')) && await a.p.locator(IR + ' [data-testid="invite-not-sent"]').count() === 0, await txt(a.p, IR));
+  await a.p.click(IR + ' [data-testid="invite-send"]');
+  await until(() => mailAsked.length === 2);
+  chk('Send again asks fx-mail once more for that address, and writes no invite row', mailAsked[1].body.email === 'invited.doctor@test.invalid' && seen.filter(x => x[0] === 'invite').length === 1);
+  mailSays = { ok: false, reason: 'notset', error: 'mail is not set up' };
+  await a.p.fill('[data-testid="doctor-invite"] input[type="email"]', 'second.doctor@test.invalid'); await a.p.selectOption('[data-testid="doctor-invite"] select', 'clp1'); await a.p.click('[data-testid="doctor-invite"] button.btn');
+  const IR2 = '[data-invite="second.doctor@test.invalid"]';
+  await until(() => a.p.locator(IR2 + ' [data-testid="invite-not-sent"]').count().then(n => n > 0));
+  const ns = await txt(a.p, IR2 + ' [data-testid="invite-not-sent"]');
+  chk('when mail is not set up the invite is still saved, and the admin is told plainly the e-mail was not sent and why', seen.filter(x => x[0] === 'invite').length === 2 && invites.some(x => x.email === 'second.doctor@test.invalid') && /e-mail was not sent/.test(ns) && /not set up/.test(ns) && /invite is saved/.test(ns) && /No invitation e-mail has gone/.test(await txt(a.p, IR2 + ' [data-testid="invite-mailed"]')), ns);
+  await a.p.click(IR2 + ' [data-testid="invite-copy"]');
+  await until(() => a.p.locator(IR2 + ' [data-testid="invite-copied"]').count().then(n => n > 0), 3000);
+  const clip = await a.p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  chk('"Copy invitation text" copies the invitation in English and Bahasa Malaysia, with the clinic and the sign-in address, and no em dash', /invited to the FACERINNA doctor workspace for Test Proposed Clinic Sdn Bhd/.test(clip) && /https:\/\/my\.facerinna\.com\/portal\//.test(clip) && /once this address is confirmed/.test(clip) && /Anda dijemput ke ruang kerja doktor FACERINNA/.test(clip) && !/[\u2014\u2013]/.test(clip) && !/second\.doctor/.test(clip), clip.slice(0, 200));
+  mailSays = null;
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+
+  /* 5. Waiting for you: proposed clinics are a group of their own, and in the count on the menu */
+  clinics.push({ id: 'clp3', name: 'Test Third Proposal', state: 'Kedah', address: '', phone: '', active: false, review: 'pending', proposed_by: ASSR, created_at: '2026-12-07T00:00:00Z' });
+  doctors = [{ ...doctors[0], clinic_id: null, clinic_wanted: 'clp3' }];
+  const ib = await mk('/portal/#/admin/inbox', { admin: true });
+  await until(() => ib.p.locator('[data-inbox="clinic"]').count().then(n => n > 0), 8000);
+  const badge = ib.p.locator('aside a[href="#/admin/inbox"] [data-testid="menu-count"]');
+  await until(() => badge.first().textContent().then(t => (t || '').startsWith('2')).catch(() => false), 6000);
+  chk('Waiting for you lists the proposed clinic with who proposed it, and the doctor or assessor request, labelled', /Test Third Proposal, Kedah/.test(await txt(ib.p, '[data-inbox="clinic"]')) && /proposed 7 Dec 2026/.test(await txt(ib.p, '[data-inbox="clinic"]')) && await ib.p.getAttribute('[data-inbox="clinic"] li a', 'href') === '#/admin/members'
+    && /Assessor/.test(await txt(ib.p, '[data-inbox="doctor"]')) && (await ib.p.$$eval('[data-inbox]', l => l.map(x => x.dataset.inbox))).join() === 'doctor,clinic', await txt(ib.p, '[data-testid="inbox"]'));
+  chk('...and the menu counts both', (await badge.first().textContent() || '').startsWith('2') && await ib.p.getAttribute('[data-testid="inbox"]', 'data-total') === '2', await badge.first().textContent().catch(() => ''));
+  chk('no errors', ib.errs.length === 0, ib.errs[0]);
+  await ib.c.close();
+  asRole = 'admin';
 }
 
 console.log('\nthe portal on a phone, a tablet, a desk and a TV: nothing runs off the side');

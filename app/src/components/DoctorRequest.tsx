@@ -1,36 +1,50 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z, two } from '../lib/i18n';
-import { NO_ASK, askFields, useDoctor, type DoctorAsk } from '../lib/doctor';
+import { NO_ASK, askFields, profileIncomplete, useDoctor, type DoctorAsk, type DoctorKind } from '../lib/doctor';
 import { Note } from './ui';
 
-/** "I am a doctor or medical practitioner": a tick, and when ticked, the clinic and registration details. This is
-    a request. Nothing here gives the doctor workspace: a FACERINNA admin verifies it and sets the clinic first. */
+/** "I am a doctor or an assessor": a tick, and when ticked, which of the two, the name and the MMC number (a doctor) or
+    the qualification and training (an assessor). This is a request. Nothing here gives the doctor workspace: a
+    FACERINNA admin checks it and sets the clinic first. The rest (profile, clinic) is completed on My credentials. */
 export function DoctorAskFields({ value, onChange, small }: { value: DoctorAsk; onChange: (v: DoctorAsk) => void; small?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const fld = small ? 'field !py-2' : 'field';
   const set = (k: keyof DoctorAsk) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  const assessor = value.kind === 'assessor';
   return (
     <div className="grid gap-2.5" data-testid="doctor-ask">
       <label className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${value.on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
         <input type="checkbox" name="is-doctor" checked={value.on} onChange={e => onChange({ ...value, on: e.target.checked })} className="h-4 w-4 shrink-0 accent-[#276AA5]" />
-        {ms ? 'Saya seorang doktor atau pengamal perubatan' : z('I am a doctor or medical practitioner')}
+        {ms ? 'Saya seorang doktor atau penilai' : z('I am a doctor or an assessor')}
       </label>
       {value.on && <>
+        <KindChoice value={value.kind} onChange={kind => onChange({ ...value, kind })} name="ask-kind" />
         <div className="grid gap-2.5 sm:grid-cols-2">
           <div><label className="label" htmlFor="dr-name">{ms ? 'Nama dengan gelaran' : z('Name with title')}</label><input id="dr-name" className={fld} required minLength={3} maxLength={120} placeholder={ms ? 'cth. Dr. Nama Penuh Anda' : z('e.g. Dr. Your Full Name')} value={value.display_name} onChange={set('display_name')} /></div>
-          <div><label className="label" htmlFor="dr-mmc">{ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.')}</label><input id="dr-mmc" className={fld} required minLength={3} maxLength={20} pattern="[A-Za-z0-9 ./\-]{3,20}" placeholder={ms ? 'Seperti dalam daftar MPM' : z('As on the MMC register')} value={value.mmc_no} onChange={set('mmc_no')} /></div>
+          {!assessor && <div><label className="label" htmlFor="dr-mmc">{ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.')}</label><input id="dr-mmc" className={fld} required minLength={3} maxLength={20} pattern="[A-Za-z0-9 ./\-]{3,20}" placeholder={ms ? 'Seperti dalam daftar MPM' : z('As on the MMC register')} value={value.mmc_no} onChange={set('mmc_no')} /></div>}
+          {assessor && <div><label className="label" htmlFor="dr-qual">{ms ? 'Kelayakan' : z('Qualifications')}</label><input id="dr-qual" className={fld} required minLength={2} maxLength={200} placeholder={ms ? 'cth. Ijazah Sains Bioperubatan' : z('e.g. BSc Biomedical Science')} value={value.qualifications} onChange={set('qualifications')} /></div>}
         </div>
-        <div><label className="label" htmlFor="dr-clinic">{ms ? 'Klinik anda (nama dan bandar)' : z('Your clinic (name and town)')}</label><input id="dr-clinic" className={fld} required minLength={2} maxLength={300} placeholder={ms ? 'cth. Nama klinik, bandar, negeri' : z('e.g. Clinic name, town, state')} value={value.clinic_note} onChange={set('clinic_note')} /></div>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <div><label className="label" htmlFor="dr-qual">{ms ? 'Kelayakan (pilihan)' : z('Qualifications (optional)')}</label><input id="dr-qual" className={fld} maxLength={200} placeholder={ms ? 'cth. MBBS, MMed' : z('e.g. MBBS, MMed')} value={value.qualifications} onChange={set('qualifications')} /></div>
-          <div><label className="label" htmlFor="dr-spec">{ms ? 'Kepakaran (pilihan)' : z('Specialty (optional)')}</label><input id="dr-spec" className={fld} maxLength={120} placeholder={ms ? 'cth. Dermatologi' : z('e.g. Dermatology')} value={value.specialty} onChange={set('specialty')} /></div>
-        </div>
+        {assessor && <div><label className="label" htmlFor="dr-training">{ms ? 'Latihan sebagai penilai (pilihan)' : z('Training as an assessor (optional)')}</label><input id="dr-training" className={fld} maxLength={1200} placeholder={ms ? 'cth. Kursus penilaian kulit, tahun' : z('e.g. Skin grading course, year')} value={value.training} onChange={set('training')} /></div>}
         <p className="text-xs text-ink-mute" data-testid="doctor-ask-wait">{ms
-          ? 'Ini satu permohonan. Admin FACERINNA akan menyemak pendaftaran anda dan menetapkan klinik anda sebelum ruang kerja doktor dibuka. Sehingga itu akaun anda ialah akaun ahli biasa.'
-          : z('This is a request. A FACERINNA admin checks your registration and sets your clinic before the doctor workspace opens. Until then your account is an ordinary member account.')}</p>
+          ? 'Ini satu permohonan. Selepas itu anda melengkapkan profil dan klinik anda di bawah Kelayakan saya. Admin FACERINNA menyemaknya dan menetapkan klinik anda sebelum ruang kerja doktor dibuka. Sehingga itu akaun anda ialah akaun ahli biasa.'
+          : z('This is a request. You then complete your profile and clinic under My credentials. A FACERINNA admin checks it and sets your clinic before the doctor workspace opens. Until then your account is an ordinary member account.')}</p>
       </>}
+    </div>
+  );
+}
+
+/** Doctor (MMC registration required) or assessor (no MMC number: qualification and training instead). */
+export function KindChoice({ value, onChange, name }: { value: DoctorKind; onChange: (k: DoctorKind) => void; name: string }) {
+  const { lang } = useLang(); const ms = lang === 'ms';
+  return (
+    <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={ms ? 'Saya seorang' : z('I am a')} data-testid="kind-choice">
+      {(['doctor', 'assessor'] as const).map(k => (
+        <label key={k} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${value === k ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
+          <input type="radio" name={name} value={k} checked={value === k} onChange={() => onChange(k)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#276AA5]" />
+          <span>{k === 'doctor' ? (ms ? 'Doktor (berdaftar dengan MPM)' : z('Doctor (registered with the MMC)')) : (ms ? 'Penilai (tanpa pendaftaran MPM)' : z('Assessor (no MMC registration)'))}</span>
+        </label>))}
     </div>
   );
 }
@@ -40,7 +54,16 @@ const WAIT = ['Your request for the doctor workspace is waiting for verification
 
 /** On the home page: where a doctor request stands, and for an approved doctor, the way in. */
 export function DoctorWaiting() {
-  const { doctor, isDoctor } = useDoctor(); const { lang } = useLang(); const ms = lang === 'ms';
+  const { doctor, isDoctor } = useDoctor(); const { lang } = useLang(); const ms = lang === 'ms'; const nav = useNavigate();
+  /* someone who signed up as a doctor or assessor lands on their own profile to complete it: once per visit, so
+     Home is still there for them afterwards */
+  const todo = !!doctor && doctor.status === 'pending' && profileIncomplete(doctor);
+  useEffect(() => {
+    if (!todo || !doctor) return;
+    const key = `fx.doctor.complete.${doctor.id}`;
+    try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch { /* no storage: still send them once */ }
+    nav('/doctor/profile', { replace: true });
+  }, [todo, doctor, nav]);
   if (!doctor) return null;
   if (doctor.status === 'pending') return <div className="mt-4 max-w-2xl" data-testid="doctor-waiting"><Note tone="warn">{two(WAIT)}</Note></div>;
   if (isDoctor) return <div className="mt-4 max-w-2xl" data-testid="doctor-home"><Note>{ms ? 'Ruang kerja doktor anda dibuka. ' : z('Your doctor workspace is open. ')}<Link to="/doctor/patients" className="font-semibold underline">{ms ? 'Pesakit saya' : z('My patients')}</Link>{' · '}<Link to="/doctor/profile" className="font-semibold underline">{ms ? 'Kelayakan saya' : z('My credentials')}</Link></Note></div>;
@@ -60,7 +83,7 @@ export function DoctorAccount() {
   }
   return (
     <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="doctor-account">
-      <h2 className="font-semibold">{ms ? 'Doktor dan pengamal perubatan' : z('Doctors and medical practitioners')}</h2>
+      <h2 className="font-semibold">{ms ? 'Doktor dan penilai' : z('Doctors and assessors')}</h2>
       {doctor?.status === 'pending' && <Note tone="warn">{two(WAIT)}</Note>}
       {isDoctor && <Note tone="ok">{ms ? 'Ruang kerja doktor anda dibuka.' : z('Your doctor workspace is open.')}</Note>}
       {doctor?.status === 'declined' && <Note>{ms ? 'Permohonan anda tidak diluluskan. Anda boleh memohon semula dengan butiran yang betul.' : z('Your request was not approved. You can ask again with the right details.')}</Note>}

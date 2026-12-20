@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ExternalLink, Trash2 } from 'lucide-react';
+import { Copy, ExternalLink, Mail, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { STATES } from '../lib/types';
-import { draftChanged, forgetDoctors, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
+import { draftChanged, forgetDoctors, isListed, kindOf, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
+import { inviteText, sendInvite, whyLine, type MailWhy } from '../lib/doctorInvite';
 import { jobPost } from '../lib/jobs';
 import { refreshInbox } from '../lib/inbox';
 import { Badge, Note, fmtDate } from '../components/ui';
@@ -11,7 +12,9 @@ import { DoctorCard } from '../components/Doctors';
 
 function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
 interface Who { id: string; email: string | null; full_name: string | null }
-interface Invite { email: string; clinic_id: string; created_at: string }
+interface Invite { email: string; clinic_id: string; created_at: string; mailed_at?: string | null }
+/** what happened the last time this page asked for an invitation e-mail to an address */
+type Mailed = { busy: true } | { busy?: false; ok: true } | { busy?: false; ok: false; why: MailWhy };
 const STATUS_MS: Record<DoctorStatus, string> = { pending: 'menunggu', approved: 'diluluskan', declined: 'ditolak', off: 'dimatikan' };
 const TONE: Record<DoctorStatus, 'amber' | 'green' | 'slate' | 'red'> = { pending: 'amber', approved: 'green', declined: 'slate', off: 'red' };
 
@@ -135,9 +138,13 @@ function MmcPanel({ d, onSaved }: { d: DoctorRow; onSaved: () => void }) {
 
 function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; clinics: Clinic[]; onSaved: () => void }) {
   const { ms, tt } = useTt();
-  const [status, setStatus] = useState<DoctorStatus>(d.status); const [clinic, setClinic] = useState(d.clinic_id ?? ''); const [verified, setVerified] = useState(d.verified);
+  const listed = clinics.filter(isListed); const wanted = clinics.find(c => c.id === d.clinic_wanted);
+  /* a clinic the person chose from the list is offered first; a proposal must be approved above before it can be chosen */
+  const [status, setStatus] = useState<DoctorStatus>(d.status); const [clinic, setClinic] = useState(d.clinic_id ?? (wanted && isListed(wanted) ? wanted.id : '')); const [verified, setVerified] = useState(d.verified);
+  const assessor = kindOf(d) === 'assessor';
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const dirty = status !== d.status || clinic !== (d.clinic_id ?? '') || verified !== d.verified;
+  const KIND = assessor ? tt('Assessor', 'Penilai') : tt('Doctor', 'Doktor');
   const changed = d.verified && draftChanged(d);
   async function send(patch: Record<string, unknown>) {
     setBusy(true); setErr('');
@@ -156,16 +163,20 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
           <div className="truncate font-semibold">{who?.full_name || tt('(no name)', '(tiada nama)')}</div>
           <div className="truncate text-sm text-ink-soft">{who?.email} · {tt('asked on', 'memohon pada')} {fmtDate(d.requested_at)}</div>
           {d.clinic_note && <div className="mt-1 break-words text-sm"><span className="text-ink-soft">{tt('Clinic as they wrote it', 'Klinik seperti yang ditulis')}: </span>{d.clinic_note}</div>}
+          {wanted && wanted.id !== d.clinic_id && <div className="mt-1 break-words text-sm" data-testid="doctor-wants"><span className="text-ink-soft">{tt('Clinic they chose', 'Klinik yang dipilih')}: </span>{wanted.name}{wanted.state ? `, ${wanted.state}` : ''}
+            {wanted.review === 'pending' && <span className="text-amber-800"> {tt('(proposed by them, waiting for your decision above)', '(dicadangkan oleh mereka, menunggu keputusan anda di atas)')}</span>}</div>}
         </div>
-        <div className="flex gap-1.5"><Badge tone={TONE[d.status]}>{ms ? STATUS_MS[d.status] : z(d.status)}</Badge>{d.verified && <Badge tone="green">{tt('verified', 'disahkan')}</Badge>}</div>
+        <div className="flex gap-1.5"><Badge tone="slate">{KIND}</Badge><Badge tone={TONE[d.status]}>{ms ? STATUS_MS[d.status] : z(d.status)}</Badge>{d.verified && <Badge tone="green">{tt('verified', 'disahkan')}</Badge>}</div>
       </div>
       <div className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">
         <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('What the doctor entered (draft)', 'Apa yang doktor masukkan (draf)')}</p><DoctorCard d={d} /></div>
         <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('What patients see', 'Apa yang pesakit lihat')}</p>
           {d.verified && d.published ? <DoctorCard d={d.published} verifiedAt={d.verified_at} /> : <p className="rounded-xl border border-line p-3 text-sm text-ink-soft">{tt('Nothing: not verified.', 'Tiada: belum disahkan.')}</p>}</div>
       </div>
-      <MmcPanel d={d} onSaved={onSaved} />
-      <p className="text-xs text-ink-mute">{tt('Check the name and MMC number against the Malaysian Medical Council register and the practising certificate before you approve or verify. You cannot edit what the doctor entered.', 'Semak nama dan nombor MPM dengan daftar Majlis Perubatan Malaysia dan sijil amalan sebelum meluluskan atau mengesahkan. Anda tidak boleh menyunting apa yang doktor masukkan.')}</p>
+      {!assessor && <MmcPanel d={d} onSaved={onSaved} />}
+      <p className="text-xs text-ink-mute">{assessor
+        ? tt('An assessor has no MMC number. Check their qualification and training before you approve or verify. You cannot edit what they entered.', 'Penilai tidak mempunyai nombor MPM. Semak kelayakan dan latihan mereka sebelum meluluskan atau mengesahkan. Anda tidak boleh menyunting apa yang mereka masukkan.')
+        : tt('Check the name and MMC number against the Malaysian Medical Council register and the practising certificate before you approve or verify. You cannot edit what the doctor entered.', 'Semak nama dan nombor MPM dengan daftar Majlis Perubatan Malaysia dan sijil amalan sebelum meluluskan atau mengesahkan. Anda tidak boleh menyunting apa yang doktor masukkan.')}</p>
       {changed && <div className="flex flex-wrap items-center gap-2"><Note tone="warn">{tt('The doctor changed their credentials after verification. Patients still see the verified version.', 'Doktor mengubah kelayakan selepas pengesahan. Pesakit masih melihat versi yang disahkan.')}</Note>
         <button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => send({ verified: true, verified_at: null })} data-testid="doctor-reverify">{tt('Verify the latest draft', 'Sahkan draf terkini')}</button></div>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[170px_minmax(0,1fr)_auto_auto] sm:items-center [&>*]:min-w-0">
@@ -173,7 +184,7 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
           <option value="pending">{tt('Waiting', 'Menunggu')}</option><option value="approved">{tt('Approved', 'Diluluskan')}</option><option value="declined">{tt('Declined', 'Ditolak')}</option><option value="off">{tt('Switched off', 'Dimatikan')}</option>
         </select>
         <select className="field !py-2" aria-label={tt(`Clinic of ${who?.email ?? ''}`, `Klinik ${who?.email ?? ''}`)} value={clinic} onChange={e => setClinic(e.target.value)}>
-          <option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{clinics.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}{c.active ? '' : tt(' (off)', ' (dimatikan)')}</option>)}
+          <option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{listed.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}{c.active ? '' : tt(' (off)', ' (dimatikan)')}</option>)}
         </select>
         <label className={`inline-flex items-center gap-2 text-sm ${status !== 'approved' ? 'opacity-40' : ''}`} data-testid="doctor-verify-tick"><input type="checkbox" checked={status === 'approved' && verified} disabled={status !== 'approved'} onChange={e => setVerified(e.target.checked)} />{tt('Credentials verified: show to patients', 'Kelayakan disahkan: tunjuk kepada pesakit')}</label>
         <button type="button" className="btn !py-2" disabled={!dirty || busy} onClick={save}>{tt('Save', 'Simpan')}</button>
@@ -183,69 +194,163 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
   );
 }
 
-/** Under Members: the clinics, the people who asked to be doctors, and the doctors. Only an admin opens this,
-    and the database accepts these changes from an admin alone. */
+/** A clinic a doctor or assessor proposed: switched off and waiting. The admin can correct its details, approve it
+    (it is switched on, listed, and becomes the clinic of the person who proposed it) or decline it. */
+function ProposalRow({ c, by, onSaved }: { c: Clinic; by?: Who; onSaved: () => void }) {
+  const { tt } = useTt();
+  const [f, setF] = useState({ name: c.name, state: c.state, address: c.address, phone: c.phone });
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const dirty = f.name !== c.name || f.state !== c.state || f.address !== c.address || f.phone !== c.phone;
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
+  async function edit(): Promise<boolean> {
+    const { error } = await supabase.from('fx_clinics').update({ name: f.name.trim(), state: f.state, address: f.address.trim(), phone: f.phone.trim() }).eq('id', c.id);
+    if (error) { setErr(message(error)); return false; }
+    return true;
+  }
+  async function act(ok: boolean | null) {
+    setBusy(true); setErr('');
+    /* the details as corrected here go first, so an approved clinic is listed with them */
+    if ((ok !== false && dirty) && !(await edit())) { setBusy(false); return; }
+    if (ok !== null) { const { error } = await supabase.rpc('fx_clinic_decide', { p_clinic: c.id, p_ok: ok }); if (error) { setBusy(false); setErr(message(error)); return; } }
+    setBusy(false); forgetDoctors(); refreshInbox(); onSaved();
+  }
+  return (
+    <li className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50/40 p-3" data-proposal={c.name}>
+      <p className="text-sm text-ink-soft">{tt('Proposed by', 'Dicadangkan oleh')} <b className="text-ink">{by?.full_name || by?.email || tt('(no name)', '(tiada nama)')}</b>{by?.email && by.full_name ? ` · ${by.email}` : ''}</p>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.3fr)_150px_minmax(0,1.5fr)_140px] [&>*]:min-w-0">
+        <input className="field !py-2" required minLength={2} maxLength={160} aria-label={tt('Clinic name', 'Nama klinik')} value={f.name} onChange={set('name')} />
+        <select className="field !py-2" aria-label={tt('State', 'Negeri')} value={f.state} onChange={set('state')}><option value="">{tt('State', 'Negeri')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select>
+        <input className="field !py-2" maxLength={400} aria-label={tt('Address', 'Alamat')} placeholder={tt('Address', 'Alamat')} value={f.address} onChange={set('address')} />
+        <input className="field !py-2" type="tel" maxLength={40} aria-label={tt('Phone', 'Telefon')} placeholder={tt('Phone', 'Telefon')} value={f.phone} onChange={set('phone')} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn !py-2" disabled={busy || f.name.trim().length < 2} onClick={() => act(true)} data-testid="proposal-approve">{tt('Approve and switch on', 'Luluskan dan hidupkan')}</button>
+        {dirty && <button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => act(null)} data-testid="proposal-save">{tt('Save changes', 'Simpan perubahan')}</button>}
+        <button type="button" className="btn-ghost !py-2 text-rose-700" disabled={busy} onClick={() => act(false)} data-testid="proposal-decline">{tt('Decline', 'Tolak')}</button>
+      </div>
+      {err && <Note tone="error">{err}</Note>}
+    </li>
+  );
+}
+
+/** One invited address: when the invitation e-mail last went, Send again, and the text to copy when it did not go. */
+function InviteRow({ i, clinic, mailed, onSend, onRemove }: { i: Invite; clinic?: Clinic; mailed?: Mailed; onSend: () => void; onRemove: () => void }) {
+  const { tt } = useTt();
+  const [copied, setCopied] = useState<'' | 'ok' | 'show'>('');
+  const m = inviteText(clinic?.name || tt('your clinic', 'klinik anda'));
+  const full = `${m.subject}\n\n${m.text}`;
+  async function copy() {
+    try { await navigator.clipboard.writeText(full); setCopied('ok'); } catch { setCopied('show'); }
+  }
+  const failed = mailed && !mailed.busy && mailed.ok === false;
+  const when = i.mailed_at ? new Date(i.mailed_at) : null;
+  return (
+    <li className="grid gap-2 rounded-xl border border-line px-3 py-2 text-sm" data-invite={i.email}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 truncate"><b>{i.email}</b> <span className="text-ink-soft">{clinic?.name}</span></span>
+        <span className="flex flex-wrap items-center gap-3">
+          <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-deep underline-offset-2 hover:underline disabled:opacity-50" disabled={mailed?.busy === true} onClick={onSend} data-testid="invite-send">
+            <Mail className="h-4 w-4" aria-hidden />{mailed?.busy ? tt('Sending…', 'Menghantar…') : when ? tt('Send again', 'Hantar semula') : tt('Send the invitation e-mail', 'Hantar e-mel jemputan')}</button>
+          <button type="button" onClick={onRemove} className="text-rose-700 hover:text-rose-900" aria-label={tt(`Remove the invite for ${i.email}`, `Buang jemputan untuk ${i.email}`)}><Trash2 className="h-4 w-4" /></button>
+        </span>
+      </div>
+      <p className="text-xs text-ink-mute" data-testid="invite-mailed">{when
+        ? tt(`Invitation e-mailed on ${fmtDate(i.mailed_at!)}, ${when.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}`, `E-mel jemputan dihantar pada ${fmtDate(i.mailed_at!)}, ${when.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}`)
+        : tt('No invitation e-mail has gone to this address yet.', 'Belum ada e-mel jemputan dihantar ke alamat ini.')}</p>
+      {mailed && !mailed.busy && mailed.ok && <p className="text-xs font-semibold text-emerald-700" data-testid="invite-sent">{tt('Invitation e-mail sent.', 'E-mel jemputan dihantar.')}</p>}
+      {failed && <div className="grid gap-2" data-testid="invite-not-sent">
+        <Note tone="warn">{tt(...whyLine((mailed as { why: MailWhy }).why))}</Note>
+        {(mailed as { why: MailWhy }).why !== 'noinvite' && <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn-ghost !py-2" onClick={copy} data-testid="invite-copy"><Copy className="h-4 w-4" aria-hidden />{tt('Copy invitation text', 'Salin teks jemputan')}</button>
+          {copied === 'ok' && <span className="text-xs font-semibold text-emerald-700" data-testid="invite-copied">{tt('Copied. Paste it into an e-mail to this address.', 'Disalin. Tampal ke dalam e-mel kepada alamat ini.')}</span>}
+        </div>}
+        {copied === 'show' && <textarea readOnly className="field h-48 text-xs" value={full} aria-label={tt('Invitation text', 'Teks jemputan')} data-testid="invite-text" onFocus={e => e.currentTarget.select()} />}
+      </div>}
+    </li>
+  );
+}
+
+/** Under Members: the clinics, the clinics proposed by doctors and assessors, invitations, the people who asked to
+    be doctors or assessors, and the doctors. Only an admin opens this, and the database accepts these changes
+    from an admin alone. */
 export default function DoctorsAdmin() {
   const { tt } = useTt();
   const [clinics, setClinics] = useState<Clinic[] | null>(null); const [docs, setDocs] = useState<DoctorRow[]>([]); const [who, setWho] = useState<Record<string, Who>>({});
   const [invites, setInvites] = useState<Invite[]>([]); const [err, setErr] = useState('');
   const [inv, setInv] = useState({ email: '', clinic: '' }); const [invBusy, setInvBusy] = useState(false);
+  const [mailed, setMailed] = useState<Record<string, Mailed>>({});
   const load = useCallback(async () => {
+    /* '*' rather than a column list: before migration 0046 the newer columns (review, mailed_at, kind) are simply absent */
     const [a, b, c] = await Promise.all([
-      supabase.from('fx_clinics').select('id,name,address,state,phone,active').order('name'),
+      supabase.from('fx_clinics').select('*').order('name'),
       supabase.from('fx_doctors').select('*').order('requested_at', { ascending: false }),
-      supabase.from('fx_doctor_invites').select('email,clinic_id,created_at').order('created_at', { ascending: false }),
+      supabase.from('fx_doctor_invites').select('*').order('created_at', { ascending: false }),
     ]);
     if (a.error) { setErr(message(a.error)); return; }
     /* each list must be a list of what it should hold: anything else is treated as empty */
     const list = (Array.isArray(b.data) ? b.data : []).filter(x => x && typeof (x as DoctorRow).requested_at === 'string') as DoctorRow[];
-    setClinics((Array.isArray(a.data) ? a.data : []).filter(x => x && typeof (x as Clinic).name === 'string') as Clinic[]); setDocs(list);
-    setInvites((Array.isArray(c.data) ? c.data : []).filter(x => x && typeof (x as Invite).clinic_id === 'string') as Invite[]);
-    if (list.length) {
-      const p = await supabase.from('fx_profiles').select('id,email,full_name').in('id', list.map(x => x.id));
+    const cl = (Array.isArray(a.data) ? a.data : []).filter(x => x && typeof (x as Clinic).name === 'string') as Clinic[];
+    setClinics(cl); setDocs(list);
+    setInvites((Array.isArray(c.data) ? c.data : []).filter(x => x && typeof (x as Invite).clinic_id === 'string' && typeof (x as Invite).email === 'string') as Invite[]);
+    const ids = [...new Set([...list.map(x => x.id), ...cl.filter(x => x.review === 'pending' && x.proposed_by).map(x => String(x.proposed_by))])];
+    if (ids.length) {
+      const p = await supabase.from('fx_profiles').select('id,email,full_name').in('id', ids);
       setWho(Object.fromEntries(((p.data ?? []) as Who[]).map(x => [x.id, x])));
     }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  /* the invitation e-mail, through fx-mail: the function reads the invite row and stamps when it went */
+  async function mail(email: string) {
+    setMailed(m => ({ ...m, [email]: { busy: true } }));
+    const r = await sendInvite(email);
+    setMailed(m => ({ ...m, [email]: r.ok ? { ok: true } : { ok: false, why: r.why } }));
+    if (r.ok) setInvites(l => l.map(x => (x.email === email ? { ...x, mailed_at: r.mailed_at } : x)));
+  }
   async function invite(e: FormEvent) {
     e.preventDefault(); setErr(''); setInvBusy(true);
-    const { error } = await supabase.from('fx_doctor_invites').upsert({ email: inv.email.trim().toLowerCase(), clinic_id: inv.clinic });
+    const email = inv.email.trim().toLowerCase();
+    const { error } = await supabase.from('fx_doctor_invites').upsert({ email, clinic_id: inv.clinic });
     setInvBusy(false);
-    if (error) setErr(message(error)); else { setInv({ email: '', clinic: '' }); void load(); }
+    if (error) { setErr(message(error)); return; }
+    setInv({ email: '', clinic: '' }); await load(); void mail(email);
   }
   async function uninvite(email: string) { const { error } = await supabase.from('fx_doctor_invites').delete().eq('email', email); if (error) setErr(message(error)); else void load(); }
   if (!clinics) return err ? <Note tone="error">{err}</Note> : null;
   const waiting = docs.filter(d => d.status === 'pending').length;
-  const on = clinics.filter(c => c.active);
+  const listed = clinics.filter(isListed); const proposed = clinics.filter(c => c.review === 'pending');
+  const on = listed.filter(c => c.active);
   return (
     <section className="card grid gap-4 p-4" data-testid="doctors-admin">
       <div>
-        <h2 className="font-semibold">{tt('Doctors and clinics', 'Doktor dan klinik')} {waiting > 0 && <Badge tone="amber">{waiting} {tt('waiting', 'menunggu')}</Badge>}</h2>
-        <p className="text-sm text-ink-soft">{tt('A doctor sees only the case study patients who chose their own clinic, and nothing of the staff areas. A request gives nothing until you approve it here and set the clinic. Their credentials are shown to patients only after you tick them as verified.', 'Doktor hanya melihat pesakit kajian kes yang memilih klinik mereka sendiri, dan tidak melihat bahagian kakitangan. Permohonan tidak memberi apa-apa sehingga anda meluluskannya di sini dan menetapkan klinik. Kelayakan mereka ditunjukkan kepada pesakit hanya selepas anda menandakannya sebagai disahkan.')}</p>
+        <h2 className="font-semibold">{tt('Doctors, assessors and clinics', 'Doktor, penilai dan klinik')} {waiting > 0 && <Badge tone="amber">{waiting} {tt('waiting', 'menunggu')}</Badge>}</h2>
+        <p className="text-sm text-ink-soft">{tt('A doctor or assessor sees only the case study patients who chose their own clinic, and nothing of the staff areas. A request gives nothing until you approve it here and set the clinic. Their credentials are shown to patients only after you tick them as verified.', 'Doktor atau penilai hanya melihat pesakit kajian kes yang memilih klinik mereka sendiri, dan tidak melihat bahagian kakitangan. Permohonan tidak memberi apa-apa sehingga anda meluluskannya di sini dan menetapkan klinik. Kelayakan mereka ditunjukkan kepada pesakit hanya selepas anda menandakannya sebagai disahkan.')}</p>
       </div>
       {err && <Note tone="error">{err}</Note>}
       <div className="grid gap-2" data-testid="clinics">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Clinics', 'Klinik')}</h3>
-        {clinics.map(c => <ClinicRow key={`${c.id}:${c.name}:${c.state}:${c.address}:${c.phone}:${c.active}`} c={c} onSaved={load} />)}
+        {listed.map(c => <ClinicRow key={`${c.id}:${c.name}:${c.state}:${c.address}:${c.phone}:${c.active}`} c={c} onSaved={load} />)}
         <ClinicRow c={null} onSaved={load} />
         <p className="text-xs text-ink-mute">{tt('A clinic is switched off, not removed: its doctors then see nothing, and patients can no longer choose it.', 'Klinik dimatikan, bukan dibuang: doktornya tidak lagi melihat apa-apa, dan pesakit tidak boleh memilihnya lagi.')}</p>
       </div>
+      {proposed.length > 0 && <div className="grid gap-2" data-testid="clinic-proposals">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Clinics proposed by doctors and assessors', 'Klinik yang dicadangkan oleh doktor dan penilai')} <Badge tone="amber">{proposed.length} {tt('waiting', 'menunggu')}</Badge></h3>
+        <p className="text-sm text-ink-soft">{tt('A proposed clinic stays switched off, and patients cannot choose it, until you approve it. Approving switches it on and makes it the clinic of the person who proposed it; their own access is still decided below.', 'Klinik yang dicadangkan kekal dimatikan, dan pesakit tidak boleh memilihnya, sehingga anda meluluskannya. Kelulusan menghidupkannya dan menjadikannya klinik orang yang mencadangkannya; akses mereka sendiri masih diputuskan di bawah.')}</p>
+        <ul className="grid gap-2">{proposed.map(c => <ProposalRow key={`${c.id}:${c.name}:${c.state}:${c.address}:${c.phone}`} c={c} by={c.proposed_by ? who[c.proposed_by] : undefined} onSaved={load} />)}</ul>
+      </div>}
       <div className="grid gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Invite a doctor', 'Jemput doktor')}</h3>
-        <p className="text-sm text-ink-soft">{tt('Name the e-mail address and the clinic. When that person signs in with that confirmed address, the doctor workspace is open to them straight away. This also works for someone who already has an account.', 'Masukkan alamat e-mel dan klinik. Apabila orang itu log masuk dengan alamat yang telah disahkan itu, ruang kerja doktor terus dibuka kepada mereka. Ini juga berfungsi untuk orang yang sudah mempunyai akaun.')}</p>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Invite a doctor or assessor', 'Jemput doktor atau penilai')}</h3>
+        <p className="text-sm text-ink-soft">{tt('Name the e-mail address and the clinic. The invitation is e-mailed to that address. When that person signs in with that confirmed address, the doctor workspace is open to them straight away. This also works for someone who already has an account.', 'Masukkan alamat e-mel dan klinik. Jemputan dihantar melalui e-mel ke alamat itu. Apabila orang itu log masuk dengan alamat yang telah disahkan itu, ruang kerja doktor terus dibuka kepada mereka. Ini juga berfungsi untuk orang yang sudah mempunyai akaun.')}</p>
         <form onSubmit={invite} className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center [&>*]:min-w-0" data-testid="doctor-invite">
           <input className="field !py-2" type="email" required placeholder="doctor@clinic.com" aria-label={tt('Doctor e-mail to invite', 'E-mel doktor untuk dijemput')} value={inv.email} onChange={e => setInv(v => ({ ...v, email: e.target.value }))} />
           <select className="field !py-2" required aria-label={tt('Clinic for the invited doctor', 'Klinik untuk doktor yang dijemput')} value={inv.clinic} onChange={e => setInv(v => ({ ...v, clinic: e.target.value }))}><option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{on.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}</select>
           <button className="btn !py-2" disabled={invBusy || on.length === 0}>{tt('Invite', 'Jemput')}</button>
         </form>
-        {invites.length > 0 && <ul className="grid gap-2">{invites.map(i => <li key={i.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">
-          <span className="min-w-0 truncate"><b>{i.email}</b> <span className="text-ink-soft">{clinics.find(c => c.id === i.clinic_id)?.name}</span></span>
-          <button type="button" onClick={() => uninvite(i.email)} className="text-rose-700 hover:text-rose-900" aria-label={tt(`Remove the invite for ${i.email}`, `Buang jemputan untuk ${i.email}`)}><Trash2 className="h-4 w-4" /></button></li>)}</ul>}
+        {invites.length > 0 && <ul className="grid gap-2" data-testid="invite-list">{invites.map(i => <InviteRow key={i.email} i={i} clinic={clinics.find(c => c.id === i.clinic_id)} mailed={mailed[i.email]} onSend={() => void mail(i.email)} onRemove={() => void uninvite(i.email)} />)}</ul>}
       </div>
       <div className="grid gap-2">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Requests and doctors', 'Permohonan dan doktor')}</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Requests, doctors and assessors', 'Permohonan, doktor dan penilai')}</h3>
         {docs.length === 0 && <p className="text-sm text-ink-soft">{tt('Nobody has asked yet.', 'Belum ada sesiapa yang memohon.')}</p>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-testid="doctor-list">{docs.map(d => <DoctorRowCard key={`${d.id}:${d.status}:${d.clinic_id}:${d.verified}:${d.verified_at}`} d={d} who={who[d.id]} clinics={clinics} onSaved={load} />)}</ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-testid="doctor-list">{docs.map(d => <DoctorRowCard key={`${d.id}:${d.status}:${d.clinic_id}:${d.verified}:${d.verified_at}:${d.clinic_wanted ?? ''}`} d={d} who={who[d.id]} clinics={clinics} onSaved={load} />)}</ul>
       </div>
     </section>
   );
