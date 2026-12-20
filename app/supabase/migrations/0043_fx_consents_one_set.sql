@@ -330,7 +330,7 @@ begin
     on conflict (id) do update set full_name = excluded.full_name;
   update public.fx_content set value = '{"name":"Test Co","address":"1 Test Road","contact":"privacy@test.invalid"}'::jsonb where key = 'pdpa.controller';
   insert into public.fx_studies (code, title) values ('ZQCT', 'Consent test study') returning id into st;
-  insert into public.fx_studies (code, title) values ('ZQC2', 'Consent test study two') returning id into st2;
+  insert into public.fx_studies (code, title) values ('ZQCU', 'Consent test study two') returning id into st2;
   update public.fx_studies set status = 'open' where id in (st, st2);
   insert into public.fx_study_access (study_id, email) values (st, 'patient.one@test.invalid'), (st, 'patient.two@test.invalid'), (st2, 'patient.one@test.invalid');
 
@@ -350,12 +350,12 @@ begin
   insert into public.fx_enrolments (ticket, study_id, user_id, full_name, email, phone, birth_year, gender, state, skin_type, pregnant_or_nursing,
       consent_pdpa, consent_sensitive, consent_photos, consent_publish, signature_name, consent_version, consent_lang, consent_notice, consented_at,
       consent_media, consent_media_version, consent_media_at)
-    values ('ZQC1-00-0001', st, pa, 'Test Patient One', 'patient.one@test.invalid', '0123456789', 1990, 'undisclosed', 'Selangor', 'unsure', 'na',
+    values ('ZQCT-00-0001', st, pa, 'Test Patient One', 'patient.one@test.invalid', '0123456789', 1990, 'undisclosed', 'Selangor', 'unsure', 'na',
       true, true, true, true, 'Test Patient One', 'v-test', 'en', 'Notice.', now() - interval '3 days', true, '2026-12-18b', now() - interval '3 days')
     returning id into ea;
   insert into public.fx_enrolments (ticket, study_id, user_id, full_name, email, phone, birth_year, gender, state, skin_type, pregnant_or_nursing,
       consent_pdpa, consent_sensitive, consent_photos, consent_publish, signature_name, consent_version, consent_lang, consent_notice)
-    values ('ZQC1-00-0002', st, pb, 'Test Patient Two', 'patient.two@test.invalid', '0123456789', 1990, 'undisclosed', 'Selangor', 'unsure', 'na',
+    values ('ZQCT-00-0002', st, pb, 'Test Patient Two', 'patient.two@test.invalid', '0123456789', 1990, 'undisclosed', 'Selangor', 'unsure', 'na',
       true, true, true, false, 'Test Patient Two', 'v-test', 'en', 'Notice.')
     returning id into eb;
   -- the same two statements as step 1
@@ -409,7 +409,7 @@ begin
     then 'ok an old yes can be withdrawn, and the record still names the wording it was given under' else 'FAIL withdrawing an old yes' end)::text;
   r := r || (case when mine.consent_publish = false and mine.consent_publish_version = 'join-v1' and mine.consent_media = false and mine.consent_media_covers_photos = false
     then 'ok the participant''s own view carries the new fields' else 'FAIL fx_my_enrolments' end)::text;
-  select count(*) into n from public.fx_audit where target = 'ZQC1-00-0001' and action in ('consent.publish', 'consent.media');
+  select count(*) into n from public.fx_audit where target = 'ZQCT-00-0001' and action in ('consent.publish', 'consent.media');
   r := r || (case when n = 2 then 'ok both withdrawals are logged' else 'FAIL log entries: ' || n end)::text;
 
   -- ...and gives publish again: now under the new wording
