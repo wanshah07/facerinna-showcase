@@ -90,7 +90,7 @@ let prodItems = null, myraRows = null;
 let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-19';
+let dailyOn = false, pingVersion = '2026-12-20b';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
 let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20b', fnDown = []; const fnAsked = [];
@@ -1761,7 +1761,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
     && /2026-12-09/.test(bkText) && (await sc.p.textContent('[data-testid="backup-size"]')) === '12.3 MB' && /41/.test(bkText) && /87/.test(bkText) && /2026-12-20/.test(bkText), bkText);
   chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
   chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
-  await sc.c.close(); pingVersion = '2026-12-19';
+  await sc.c.close(); pingVersion = '2026-12-20b';
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
@@ -1801,6 +1801,37 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('...and the page shows which route is active', await until(() => sf.p.locator('[data-job="mmc"][data-route="functions"]').count().then(n => n === 1)) && /fx-mmc-check/.test(await sf.p.textContent('[data-job="mmc"]')));
   chk('Scripts page with functions: no errors', sf.errs.length === 0, sf.errs[0]);
   await sf.c.close();
+
+  /* the retirement checklist: read-only guidance, per job: on a function, and did the function answer Try */
+  {
+    console.log('\nthe retirement checklist on the Scripts page');
+    const keepRoutes = { ...jobRoutes }, keepVersion = fnVersion;
+    jobRoutes = { mail: 'functions', mmc: 'functions', reader: 'scripts' }; fnVersion = '2026-12-20b'; fnDown = []; fnAsked.length = 0; writes.length = 0;
+    const rt = await open('/portal/#/admin/scripts', { signedIn: true });
+    await until(() => rt.p.locator('[data-testid="retirement"] [data-check][data-on="yes"]').count().then(n => n === 2));
+    const card = rt.p.locator('[data-testid="retirement"]');
+    chk('the checklist has one line per job, mail and mmc on a function and the reader still on a script', await card.locator('[data-check]').count() === 3
+      && await card.locator('[data-check="mail"][data-on="yes"]').count() === 1 && await card.locator('[data-check="mmc"][data-on="yes"]').count() === 1 && await card.locator('[data-check="reader"][data-on="no"]').count() === 1);
+    chk('...none has been tried yet, and nothing is ready', await card.locator('[data-check][data-try="idle"]').count() === 3 && await card.getAttribute('data-ready') === 'no');
+    chk('...and the rule is said in one sentence', /When all three are on functions and have run for a week, the old scripts can be switched off\./.test(await rt.p.textContent('[data-testid="retirement-rule"]')));
+    await rt.p.click('[data-testid="try-fx-mail"]');
+    await until(() => card.locator('[data-check="mail"][data-try="ok"]').count().then(n => n === 1));
+    chk('a function that answered Try is shown as answered on its job only', await card.locator('[data-check="mail"][data-try="ok"]').count() === 1 && await card.locator('[data-check="mmc"][data-try="idle"]').count() === 1 && /answered Try/.test(await card.locator('[data-check="mail"]').textContent()));
+    fnDown = ['fx-mmc-check'];
+    await rt.p.click('[data-testid="try-fx-mmc-check"]');
+    await until(() => card.locator('[data-check="mmc"][data-try="down"]').count().then(n => n === 1), 25000);
+    chk('one that did not answer is shown as not answering, and the card is still not ready', /no answer/.test(await card.locator('[data-check="mmc"]').textContent()) && await card.getAttribute('data-ready') === 'no');
+    chk('the checklist is read-only: it has no button or control, and nothing was saved', await card.locator('button, select, input, a').count() === 0 && writes.filter(w => w[0] === 'routes').length === 0);
+    chk('...and no em dash in it', !/[\u2014\u2013]/.test(await card.textContent()));
+    await rt.p.selectOption('[data-testid="route-reader"]', 'functions'); fnDown = [];
+    await until(() => card.locator('[data-check="reader"][data-on="yes"]').count().then(n => n === 1));
+    for (const f of ['fx-mmc-check', 'fx-reader']) { await rt.p.click(`[data-testid="try-${f}"]`); await until(() => rt.p.locator(`[data-fn="${f}"][data-state="ok"]`).count().then(n => n === 1)); }
+    await until(() => card.getAttribute('data-ready').then(v => v === 'yes'));
+    chk('with all three on functions and each answering Try, the card says ready', await card.getAttribute('data-ready') === 'yes' && await card.locator('[data-check][data-on="yes"][data-try="ok"]').count() === 3);
+    chk('Scripts page checklist: no errors', rt.errs.length === 0, rt.errs[0]);
+    await rt.c.close();
+    jobRoutes = keepRoutes; fnVersion = keepVersion; fnDown = []; fnAsked.length = 0; writes.length = 0;
+  }
 
   /* with the MMC job on its function, "Check with MMC" goes there and not to the script */
   docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', clinic_note: 'Test Clinic B, Johor Bahru' }];
