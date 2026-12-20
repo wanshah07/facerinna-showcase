@@ -90,7 +90,7 @@ let prodItems = null, myraRows = null;
 let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-20';
+let dailyOn = false, pingVersion = '2026-12-20b';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
 let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20b', fnDown = []; const fnAsked = [];
@@ -1761,7 +1761,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
     && /2026-12-09/.test(bkText) && (await sc.p.textContent('[data-testid="backup-size"]')) === '12.3 MB' && /41/.test(bkText) && /87/.test(bkText) && /2026-12-20/.test(bkText), bkText);
   chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
   chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
-  await sc.c.close(); pingVersion = '2026-12-20';
+  await sc.c.close(); pingVersion = '2026-12-20b';
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
