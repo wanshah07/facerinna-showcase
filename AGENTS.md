@@ -68,6 +68,23 @@ pages" commits): if it ever does again, the same publish step turns them back in
 tree and `tools/reports-moved.test.mjs` fails on the checkout, but the page would be in this public repository's
 history again, so the copy must be stopped in the other repository, not worked around here.
 
+## Private content: in the database, never in this repository
+
+This repository is public, and so is its history. **Private content lives only in the database.** That means:
+the benchmark pages, vault report data, workbook ids (Google Sheets or Drive), patient or client data, tokens
+and keys, decision keys, claim codes. None of it goes in a file here, a test, a test fixture, a screenshot, a
+log kept as an artifact, or a commit message. A test uses made-up people and made-up values that say so
+(`test`, `example`, `.invalid`). A script reads its workbook id and its keys from its own Script Properties.
+
+`node tools/private-guard.mjs` runs on every pull request (job `private` in `.github/workflows/verify.yml`) and
+fails when: either benchmark folder holds anything but the small moved notice; a tracked file has the name or
+the shape of a key (a Supabase service-role key, an `sk-` key, a Google app password, a private key, a GitHub
+token, a `.env` or `.pem` file); or a Google Sheets or Drive id appears outside the short list in that script
+of places where a public one already is. It prints the file and the line, never what it matched. It is a net,
+not the rule: it cannot recognise a patient's name or a claim code, so the rule above is what is followed. If
+something private was pushed, taking it out in a later commit does not take it out of the history: say so to
+the owner at once, and a key must be replaced where it was issued.
+
 ## Three languages: English, Bahasa Malaysia, Chinese
 
 A visitor chooses EN, BM or 中文 (Simplified, as Malaysia uses) in the header of the main page or of the portal. The
