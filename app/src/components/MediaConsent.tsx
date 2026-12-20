@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Camera, Images, MessageSquareQuote } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, two, z } from '../lib/i18n';
-import { CONSENT_KINDS, photoUse, useConsentTexts, ZH_LEGAL_NOTE, type ConsentKind } from '../lib/content';
+import { CONSENT_KINDS, photoUse, PUBLISH_EARLIER, useConsentTexts, ZH_LEGAL_NOTE, type ConsentKind } from '../lib/content';
 import type { MyTicket } from '../lib/types';
 import { Badge, Note, fmtDate } from './ui';
 
@@ -82,7 +82,9 @@ export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket
   const state = (k: ConsentKind) => ({ on: Boolean(k === 'testimonial' ? ticket.consent_testimonial : k === 'publish' ? ticket.consent_publish : ticket.consent_media),
     at: (k === 'testimonial' ? ticket.consent_testimonial_at : k === 'publish' ? ticket.consent_publish_at : ticket.consent_media_at) ?? null,
     version: (k === 'testimonial' ? ticket.consent_testimonial_version : k === 'publish' ? ticket.consent_publish_version : ticket.consent_media_version) ?? '',
-    earlier: k === 'publish' ? use.unnamedEarlier : k === 'media' ? use.earlierMedia : false });
+    /* "earlier" comes from the record's own version and flag, not from whether it is on: a withdrawn old yes still shows
+       the wording it was given under */
+    earlier: k === 'publish' ? ticket.consent_publish_version === PUBLISH_EARLIER : k === 'media' ? Boolean(ticket.consent_media_covers_photos) : false });
   return (
     <div className="grid gap-3" data-testid="ticket-consents">
       <p className="text-sm text-ink-soft">{ms ? 'Kebenaran ini adalah pilihan dan berasingan daripada penyertaan anda. Anda boleh memberi atau menarik balik setiap satu pada bila-bila masa.' : z('These permissions are optional and separate from taking part. You can give or withdraw each one at any time.')}</p>
@@ -103,8 +105,8 @@ export default function TicketConsents({ ticket, onChanged }: { ticket: MyTicket
             : (ms ? 'Anda bersetuju di bawah teks terdahulu, yang juga meliputi gambar sebelum dan selepas yang anda tambah dalam kajian ini. Kebenaran itu kekal tepat seperti yang anda persetujui. Jika anda menarik baliknya dan memberinya semula, teks semasa akan terpakai: ia hanya untuk penggambaran kandungan.' : z('You agreed under the earlier wording, which also covers the before-and-after photos you added in this study. It stays exactly as you agreed it. If you withdraw it and give it again, the current wording applies: it is for a content shooting only.'))}</p>}
           {k === 'publish' && !use.any && <p className="mt-1 text-sm text-ink-soft">{ms ? 'Gambar anda disimpan untuk rekod kajian sahaja.' : z('Your photos are kept for the study record only.')}</p>}
           {wording && <button type="button" className="mt-1 min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" aria-expanded={read === k} onClick={() => setRead(r => r === k ? null : k)}>{read === k ? (ms ? 'Sembunyikan teks' : z('Hide the wording')) : (ms ? 'Baca teks kebenaran' : z('Read the wording'))}</button>}
-          {read === k && !s.earlier && texts[k].fallback && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
-          {read === k && wording && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={!s.earlier && texts[k].fallback ? 'en' : undefined} data-testid={`consent-wording-${k}`}>{wording}</p>}
+          {read === k && (s.earlier ? texts[k].earlierFallback : texts[k].fallback) && <p className="text-xs text-amber-800" lang="zh-Hans">{ZH_LEGAL_NOTE}</p>}
+          {read === k && wording && <p className="whitespace-pre-line rounded-xl bg-page/60 p-3 text-sm leading-relaxed" lang={(s.earlier ? texts[k].earlierFallback : texts[k].fallback) ? 'en' : undefined} data-testid={`consent-wording-${k}`}>{wording}</p>}
           {s.on
             ? <div className="mt-2"><button type="button" className="btn-ghost min-h-[2.75rem] !py-2 text-sm text-rose-700" disabled={busy === k} onClick={() => set(k, false)} data-testid={`consent-withdraw-${k}`}>{ms ? 'Tarik balik kebenaran' : z('Withdraw permission')}</button></div>
             : can && <div className="mt-2 grid gap-2">

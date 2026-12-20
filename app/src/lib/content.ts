@@ -44,7 +44,7 @@ export function usePdpa(lang: Lang) {
     were set apart (migration 0043) was given under: the one-line tick of the old join form for publish, and the wider
     social media wording for media. It is only ever shown beside such a record, never offered. */
 export type ConsentKind = 'testimonial' | 'publish' | 'media';
-export interface ConsentText { text: string; version: string; ready: boolean; /** shown in English because there is no approved Chinese wording */ fallback: boolean; earlier: string }
+export interface ConsentText { text: string; version: string; ready: boolean; /** shown in English because there is no approved Chinese wording */ fallback: boolean; earlier: string; /** the earlier wording is shown in English for the same reason */ earlierFallback: boolean }
 export const CONSENT_KINDS: ConsentKind[] = ['testimonial', 'publish', 'media'];
 /** The version written on a publish yes that was given on the old join form. */
 export const PUBLISH_EARLIER = 'join-v1';
@@ -52,15 +52,16 @@ export function useConsentTexts(lang: Lang): Record<ConsentKind, ConsentText> | 
   const [c, setC] = useState<Record<ConsentKind, ConsentText> | null>(null);
   useEffect(() => {
     let alive = true;
-    const none = { text: '', version: '', ready: false, fallback: false, earlier: '' };
+    const none = { text: '', version: '', ready: false, fallback: false, earlier: '', earlierFallback: false };
     getContent([...CONSENT_KINDS.flatMap(k => [`consent.${k}_version`, `consent.${k}_en`, `consent.${k}_ms`, `consent.${k}_zh`]),
-      'consent.publish_v1_en', 'consent.publish_v1_ms', 'consent.media_v1_en', 'consent.media_v1_ms']).then(v => {
+      'consent.publish_v1_en', 'consent.publish_v1_ms', 'consent.publish_v1_zh', 'consent.media_v1_en', 'consent.media_v1_ms', 'consent.media_v1_zh']).then(v => {
       if (!alive) return;
       const one = (k: ConsentKind): ConsentText => {
         const own = String(v[`consent.${k}_${lang}`] ?? '').trim();
         const text = own || String(v[`consent.${k}_en`] ?? '').trim(); const version = String(v[`consent.${k}_version`] ?? '').trim();
-        const earlier = (lang === 'ms' && String(v[`consent.${k}_v1_ms`] ?? '').trim()) || String(v[`consent.${k}_v1_en`] ?? '').trim();
-        return { text, version, ready: Boolean(text && version && String(v[`consent.${k}_en`] ?? '').trim()), fallback: lang === 'zh' && !own && !!text, earlier };
+        const earlierOwn = lang === 'en' ? '' : String(v[`consent.${k}_v1_${lang}`] ?? '').trim();
+        const earlier = earlierOwn || String(v[`consent.${k}_v1_en`] ?? '').trim();
+        return { text, version, ready: Boolean(text && version && String(v[`consent.${k}_en`] ?? '').trim()), fallback: lang === 'zh' && !own && !!text, earlier, earlierFallback: lang === 'zh' && !earlierOwn && !!earlier };
       };
       setC({ testimonial: one('testimonial'), publish: one('publish'), media: one('media') });
     }).catch(() => alive && setC({ testimonial: none, publish: none, media: none }));
