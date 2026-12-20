@@ -3,6 +3,7 @@
    names). Read in the admin's own browser. Kept for each person: kind, name, telephone and e-mail, designation,
    organisation, address, state, where the entry comes from, a date, and whether they asked to be contacted.
    Nothing else in a file is read into a record. */
+import { z } from './i18n';
 import { cleanField, formatContact } from './contact';
 import { KINDS, keyOf, kindOf, type Kind } from './peopleImport';
 import { EXAMPLE, dateOf, writeBook, type Cell, type Out, type OutCol, type Say } from './workSheet';
@@ -103,7 +104,7 @@ export async function readPeopleFile(file: File, sheet?: string): Promise<PRead>
 
 const LABEL: Record<string, Say> = { kind: { en: 'Kind', ms: 'Jenis' }, name: { en: 'Name', ms: 'Nama' }, contact: { en: 'Tel. or e-mail', ms: 'Tel. atau e-mel' }, designation: { en: 'Designation', ms: 'Jawatan' }, organisation: { en: 'Organisation', ms: 'Organisasi' },
   address: { en: 'Address', ms: 'Alamat' }, state: { en: 'State', ms: 'Negeri' }, source: { en: 'From', ms: 'Daripada' }, met_on: { en: 'Date', ms: 'Tarikh' }, contact_ok: { en: 'Asked to be contacted', ms: 'Minta dihubungi' } };
-export const fieldName = (f: string, ms: boolean) => (LABEL[f] ? (ms ? LABEL[f].ms : LABEL[f].en) : f);
+export const fieldName = (f: string, ms: boolean) => (LABEL[f] ? (ms ? LABEL[f].ms : z(LABEL[f].en)) : f);
 
 /** What saving the file would do. `kind` and `source` fill the rows that say neither; `place` is whether the
     directory keeps an address and a state yet. */

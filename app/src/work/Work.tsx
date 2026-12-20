@@ -10,7 +10,7 @@ import Flowchart, { type FlowEdge, type FlowStep } from '@/components/ui/flowcha
 import { usePeople, useOnline } from '../lib/people';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { AnimatePresence } from 'motion/react';
 import { AnimatedRow } from '@/components/ui/animated-table-rows';
 import { SEGMENTS, stepOf, type Segment } from '../lib/segments';
@@ -47,9 +47,9 @@ function useDirectory(): Dir {
 function Faces({ ids, size = 24 }: { ids: string[]; size?: number }) {
   const people = usePeople(); const online = useOnline(); const { lang } = useLang();
   if (!ids.length) return null;
-  return <AvatarGroup size={size} members={ids.map(id => ({ id, name: people[id]?.name ?? (lang === 'ms' ? 'Bekas kakitangan' : 'Former staff'), avatar: people[id]?.avatar, online: online.has(id) }))} />;
+  return <AvatarGroup size={size} members={ids.map(id => ({ id, name: people[id]?.name ?? (lang === 'ms' ? 'Bekas kakitangan' : z('Former staff')), avatar: people[id]?.avatar, online: online.has(id) }))} />;
 }
-const names = (ids: string[], d: Dir, ms = false) => ids.map(i => d[i] ?? (ms ? 'Bekas kakitangan' : 'Former staff')).join(', ');
+const names = (ids: string[], d: Dir, ms = false) => ids.map(i => d[i] ?? (ms ? 'Bekas kakitangan' : z('Former staff'))).join(', ');
 
 /** What differs between the five segments. Everything else (table, form, discussion, attachments) is shared. */
 interface Config { title: string; one: string; intro: string; statuses: string[]; done: string[]; stopped: string[]; categoryLabel: string; ownerLabel: string; dates: 'range' | 'due' | 'none'; place: boolean; flow?: boolean }
@@ -85,7 +85,7 @@ const MS: Record<string, string> = {
 /** The page's language for the form and the record: `L` names a status or a word of the config in BM. */
 function useWorkLang() {
   const { lang } = useLang(); const ms = lang === 'ms';
-  return { ms, L: (en: string) => (ms ? MS[en] ?? en : en), tt: (en: string, bm: string) => (ms ? bm : en) };
+  return { ms, L: (en: string) => (ms ? MS[en] ?? en : z(en)), tt: (en: string, bm: string) => (ms ? bm : z(en)) };
 }
 const many = (one: string) => one === 'entry' ? 'entries' : one + 's';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -100,7 +100,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
     ...(segment.flow ? { statuses: [...segment.flow.steps.map(x => x[0]), ...segment.flow.stopped], done: ['Done'], stopped: segment.flow.stopped, flow: true } : {}) } : CONFIG[kind], [kind, segment]);
   const sheetStatus = useMemo(() => { const flow = segment?.flow; return flow ? (x: string) => stepOf(flow, x) : undefined; }, [segment]);
   const what = (step: string) => segment?.flow?.steps.find(x => x[0] === step)?.[1] ?? ''; const { isStaff, isAdmin, session } = useAuth();
-  const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : en; const tt = (en: string, bm: string) => ms ? bm : en;
+  const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : z(en); const tt = (en: string, bm: string) => ms ? bm : z(en);
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Item | null>(null); const [edit, setEdit] = useState<Item | 'new' | null>(null);
@@ -178,7 +178,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
           <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
           {kind === 'project' && <select className="field !w-auto !py-2" aria-label="Whose work" value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
           {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !r.ends_on).length})</button>}
-          {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">{ms ? `Semua ${L(cfg.categoryLabel).toLowerCase()}` : `Every ${cfg.categoryLabel.toLowerCase()}`}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
+          {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">{ms ? `Semua ${L(cfg.categoryLabel).toLowerCase()}` : z(`Every ${cfg.categoryLabel.toLowerCase()}`)}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {all.length}</span>
           <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label="Show as" data-testid="view-toggle">
             {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table'], ...(cfg.dates !== 'none' ? [['timeline', GanttChart, 'Timeline'] as const] : []), ...(cfg.flow ? [['flow', Workflow, 'Flow'] as const] : [])] as const).map(([v, Icon, label]) => (
@@ -200,7 +200,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
           return <div><p className="mb-2 text-sm text-ink-soft">{ms ? `Aliran ${L(cfg.one)}. Tekan satu langkah untuk senaraikan apa yang ada di situ.` : <>The flow of {/^[aeiou]/.test(cfg.one) ? 'an' : 'a'} {cfg.one}. Press a step to list what stands there.</>}</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
         })()}
         {shown.length === 0 ? <Empty>{all.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`Nothing here yet. Use "Add ${cfg.one}".`, `Belum ada apa-apa. Gunakan "Tambah ${L(cfg.one)}".`)}</Empty> : view === 'timeline' ? (
-          <ProjectTimeline today={today()} title={ms ? `Garis masa ${L(cfg.title)}` : `${cfg.title} timeline`} description={tt('From start to due date. A dashed bar has no due date yet. Press a bar to open it.', 'Dari mula hingga tarikh akhir. Bar putus-putus belum ada tarikh akhir. Tekan bar untuk membukanya.')} onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
+          <ProjectTimeline today={today()} title={ms ? `Garis masa ${L(cfg.title)}` : z(`${cfg.title} timeline`)} description={tt('From start to due date. A dashed bar has no due date yet. Press a bar to open it.', 'Dari mula hingga tarikh akhir. Bar putus-putus belum ada tarikh akhir. Tekan bar untuk membukanya.')} onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
             items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
               return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, cfg), status: r.status, accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
         ) : view === 'cards' || view === 'flow' ? (
@@ -222,7 +222,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
                       {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && tt(' (overdue)', ' (lewat)')}</dd></div>}
                       {cfg.place && r.place && <div className="flex gap-2"><dt className="text-ink-mute">{tt('Place', 'Tempat')}</dt><dd className="min-w-0 truncate text-ink-soft">{r.place}</dd></div>}
                       {who && <div className="flex items-center gap-2"><dt className="text-ink-mute">{kind === 'project' ? tt('Assigned to', 'Diberikan kepada') : L(cfg.ownerLabel)}</dt><dd className="flex min-w-0 items-center gap-1.5 text-ink-soft">{kind === 'project' && <Faces ids={r.assignees} size={22} />}<span className="min-w-0 truncate">{who}</span></dd></div>}
-                      {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : `link${r.links.length > 1 ? 's' : ''}`}</div>}
+                      {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</div>}
                     </dl>
                   </button>
                   {cfg.dates !== 'none' && pending(r) && <div className="-mt-2 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-line bg-page/60 px-4 pb-2.5 pt-4 text-sm" data-quick={r.title}>
@@ -244,7 +244,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
               </tr></thead>
               <tbody><AnimatePresence initial={false}>{shown.map((r, i) => (
                 <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
-                  <td className="max-w-[340px] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : `link${r.links.length > 1 ? 's' : ''}`}</span>}</td>
+                  <td className="max-w-[340px] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
                   <td className="px-3 py-2.5 text-ink-soft">{r.category || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && tt(' (overdue)', ' (lewat)')}</td>}
                   {cfg.place && <td className="max-w-[200px] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
@@ -299,7 +299,7 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
         <div className="flex items-start justify-between gap-3 sm:col-span-2"><h2 className="text-lg font-semibold">{heading}</h2><button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button></div>
         {stepped && <div className="sm:col-span-2"><Steps labels={[tt('The basics', 'Asas'), kind === 'project' ? tt('When and who', 'Bila dan siapa') : tt('When and where', 'Bila dan di mana'), tt('Details and links', 'Butiran dan pautan')]} current={step} /></div>}
         <div {...part(0)}>
-        <div className="sm:col-span-2"><label className="label" htmlFor="w-title">{tt('Title', 'Tajuk')}</label><input id="w-title" className="field" required maxLength={300} placeholder={ms ? `cth. ${kind === 'event' ? 'Hari terbuka klinik, Kuala Lumpur' : kind === 'training' ? 'Latihan produk untuk kakitangan klinik' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talker untuk kaunter klinik'}` : `e.g. ${kind === 'event' ? 'Clinic open day, Kuala Lumpur' : kind === 'training' ? 'Product training for clinic staff' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talkers for clinic counters'}`} value={f.title} onChange={set('title')} autoFocus /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="w-title">{tt('Title', 'Tajuk')}</label><input id="w-title" className="field" required maxLength={300} placeholder={ms ? `cth. ${kind === 'event' ? 'Hari terbuka klinik, Kuala Lumpur' : kind === 'training' ? 'Latihan produk untuk kakitangan klinik' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talker untuk kaunter klinik'}` : z(`e.g. ${kind === 'event' ? 'Clinic open day, Kuala Lumpur' : kind === 'training' ? 'Product training for clinic staff' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talkers for clinic counters'}`)} value={f.title} onChange={set('title')} autoFocus /></div>
         <div><label className="label" htmlFor="w-cat">{L(cfg.categoryLabel)}</label>{fixedCats
           ? <select id="w-cat" className="field" value={f.category} onChange={set('category')}>{cats.map(c => <option key={c}>{c}</option>)}</select>
           : <><input id="w-cat" className="field" maxLength={120} placeholder={tt('Type, or choose one used before', 'Taip, atau pilih yang pernah digunakan')} list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></>}</div>
@@ -374,7 +374,7 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
     if (p.file_path) await supabase.storage.from('fx-work').remove([p.file_path]); load();
   }
   async function removeItem() {
-    if (!confirm(ms ? `Buang ${L(cfg.one)} ini dan perbincangannya? Ini tidak boleh dibatalkan.` : `Remove this ${cfg.one} and its discussion? This cannot be undone.`)) return;
+    if (!confirm(ms ? `Buang ${L(cfg.one)} ini dan perbincangannya? Ini tidak boleh dibatalkan.` : z(`Remove this ${cfg.one} and its discussion? This cannot be undone.`))) return;
     const paths = (posts ?? []).map(p => p.file_path).filter(Boolean) as string[];
     const { error } = await supabase.from('fx_items').delete().eq('id', item.id); if (error) { setErr(message(error)); return; }
     if (paths.length) await supabase.storage.from('fx-work').remove(paths); onGone();

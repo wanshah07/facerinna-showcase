@@ -1,7 +1,48 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ZH } from './zh';
 
-/* The pages a patient sees are in English and Bahasa Malaysia. The admin pages are in English. */
-export type Lang = 'en' | 'ms';
+/* The portal is read in English, Bahasa Malaysia or Simplified Chinese (the form Malaysia uses).
+
+   English and Bahasa Malaysia sit side by side at each place a word is shown: t('key') from the table below,
+   tt('English', 'Melayu'), or `ms ? 'Melayu' : z('English')`. Chinese is not a third copy at each of those
+   thousand places: it is ONE table (lib/zh.ts) that maps the English words to the Chinese ones, and z() looks
+   the English up in it. A sentence with no Chinese yet is shown in English, never empty and never as a key.
+
+   The language in use is also kept here, outside React (CUR), so that z() can be called from a helper that
+   only has `ms` in hand. It is set before any component that reads the language draws again. */
+export type Lang = 'en' | 'ms' | 'zh';
+/** the choices as the picker shows them: stored value, short label, full name, and the value for <html lang> */
+export const LANGS: readonly { key: Lang; short: string; name: string; html: string }[] = [
+  { key: 'en', short: 'EN', name: 'English', html: 'en' },
+  { key: 'ms', short: 'BM', name: 'Bahasa Malaysia', html: 'ms' },
+  { key: 'zh', short: '中文', name: '中文（简体）', html: 'zh-Hans' },
+];
+export const LANG_KEY = 'fx.portal.lang';
+const asLang = (v: unknown): Lang => (v === 'ms' || v === 'zh' ? v : 'en');
+/** The language this browser chose. The main page and the portal share the choice. */
+export function readLang(): Lang { try { return asLang(localStorage.getItem(LANG_KEY)); } catch { return 'en'; } }
+let CUR: Lang = readLang();
+export const curLang = (): Lang => CUR;
+const htmlLang = (l: Lang) => LANGS.find(x => x.key === l)?.html ?? 'en';
+
+const NUM = /\d+(?:[.,]\d+)*/g;
+/** The Chinese for an English sentence while the portal is in Chinese; otherwise, or when there is none yet, the
+    English as it came. A sentence that carries figures ("3 photos") is also looked up with each figure as #. */
+export function z(en: string): string {
+  if (CUR !== 'zh' || !en) return en;
+  const hit = ZH[en]; if (hit) return hit;
+  const nums = en.match(NUM); if (!nums) return en;
+  const shape = ZH[en.replace(NUM, '#')]; if (!shape) return en;
+  let i = 0; return shape.replace(/#/g, () => nums[i++] ?? '');
+}
+/** One of three: for a sentence built with a name or a count in it, where a lookup by the English cannot work. */
+export function pick<T>(en: T, my: T, zh?: T): T { return CUR === 'ms' ? my : CUR === 'zh' && zh !== undefined ? zh : en; }
+/** A pair kept as [English, Bahasa Malaysia]: the one for the language in use (Chinese by way of the English). */
+export const two = (l: readonly [string, string, ...unknown[]]): string => (CUR === 'ms' ? l[1] || l[0] : z(l[0]));
+/** "Day 14" of a study, for English or Chinese (Bahasa Malaysia is written where it is used). */
+export const zDay = (d: number | string): string => (CUR === 'zh' ? `第 ${d} 天` : `Day ${d}`);
+/** The locale for dates and month names. */
+export const dateLocale = () => (CUR === 'ms' ? 'ms-MY' : CUR === 'zh' ? 'zh-CN' : 'en-MY');
 const D = {
   login: ['Log in', 'Log masuk'], signup: ['Sign up', 'Daftar'], logout: ['Log out', 'Log keluar'],
   email: ['E-mail', 'E-mel'], password: ['Password', 'Kata laluan'], fullName: ['Full name', 'Nama penuh'], phone: ['Phone number', 'Nombor telefon'],
@@ -93,11 +134,12 @@ export type Key = keyof typeof D;
 
 const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: Key) => string }>({ lang: 'en', setLang: () => undefined, t: k => D[k][0] });
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, set] = useState<Lang>(() => { try { return localStorage.getItem('fx.portal.lang') === 'ms' ? 'ms' : 'en'; } catch { return 'en'; } });
+  const [lang, set] = useState<Lang>(() => (CUR = readLang()));
+  useEffect(() => { document.documentElement.lang = htmlLang(lang); }, [lang]);
   const value = useMemo(() => ({
     lang,
-    setLang: (l: Lang) => { set(l); try { localStorage.setItem('fx.portal.lang', l); } catch { /* private mode */ } document.documentElement.lang = l; },
-    t: (k: Key) => D[k][lang === 'ms' ? 1 : 0],
+    setLang: (l: Lang) => { CUR = l; set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } document.documentElement.lang = htmlLang(l); },
+    t: (k: Key) => (lang === 'ms' ? D[k][1] : lang === 'zh' ? (ZH[D[k][0]] || D[k][0]) : D[k][0]),
   }), [lang]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

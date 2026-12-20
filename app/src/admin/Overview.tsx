@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { SEGMENTS } from '../lib/segments';
 import { REGISTRY } from '../lib/products';
 import { remindOncePerDay } from '../lib/reminders';
@@ -85,7 +85,7 @@ function Heat({ due, from }: { due: Record<string, number>; from: string }) {
     through the same rules as the screen behind it, so nobody is shown a count of something they cannot open. */
 export default function Overview() {
   const { isAdmin, can } = useAuth(); const people = usePeople();
-  const { lang } = useLang(); const tt = (en: string, ms: string) => lang === 'ms' ? ms : en;
+  const { lang } = useLang(); const tt = (en: string, ms: string) => lang === 'ms' ? ms : z(en);
   const [c, setC] = useState<Counts | null>(null);
   const [shown, setShown] = useState<Shown>(ALL_ON); const [cfg, setCfg] = useState<Shown | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here */

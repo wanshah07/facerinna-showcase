@@ -104,6 +104,7 @@ function vaultEdit(q) {
   return { ok: true, no: q.no };
 }
 let notJoined = false;
+let zhLegal = false;   // true: the database holds Chinese wordings for the notice and the two consents
 let notes = [];
 let testi = [];   // testimonials: rows of fx_testimonials
 /* the pages only staff and admins may open (fx_private_pages), every request for them, and whether the member is an approved doctor */
@@ -202,7 +203,8 @@ async function db(route) {
     return send(one ? { value: dash } : [{ value: dash }]);
   }
   if (consentOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('consent.testimonial')) return send([{ key: 'consent.testimonial_version', value: 'tv1' }, { key: 'consent.testimonial_en', value: 'Testimonial wording. Voluntary.' }, { key: 'consent.testimonial_ms', value: 'Teks testimoni. Sukarela.' },
-    { key: 'consent.media_version', value: 'mv1' }, { key: 'consent.media_en', value: 'Social media wording. Voluntary.' }, { key: 'consent.media_ms', value: 'Teks media sosial. Sukarela.' }]);
+    { key: 'consent.media_version', value: 'mv1' }, { key: 'consent.media_en', value: 'Social media wording. Voluntary.' }, { key: 'consent.media_ms', value: 'Teks media sosial. Sukarela.' },
+    ...(zhLegal ? [{ key: 'consent.testimonial_zh', value: 'ZH-TEST 评价条文。' }, { key: 'consent.media_zh', value: 'ZH-TEST 社交媒体条文。' }] : [])]);
   if (p === '/rest/v1/rpc/fx_set_consent') { const b = JSON.parse(req.postData() || '{}'); writes.push(['consent', b]); const k = 'consent_' + b.p_kind; myExtra = { ...myExtra, [k]: b.p_on, [k + '_at']: '2026-12-12T00:00:00Z', [k + '_version']: b.p_kind === 'media' ? 'mv1' : 'tv1', ...(b.p_kind === 'testimonial' ? { consent_testimonial_named: b.p_named } : {}) }; return send(true); }
   if (p === '/rest/v1/rpc/fx_set_products') { const b = JSON.parse(req.postData() || '{}'); writes.push(['my-products', b]); myExtra = { ...myExtra, products: b.p_products }; return send(true); }
   if (p === '/rest/v1/fx_uploads') {
@@ -214,7 +216,7 @@ async function db(route) {
     return send((JSON.parse(req.postData() || '{}').paths || []).map(x => ({ path: x, signedURL: '/object/sign/fx-case/' + x + '?token=t', error: null }))); }
   if (p.startsWith('/storage/v1/object/fx-case/')) { if (m === 'POST') writes.push(['file', p.split('/fx-case/')[1], req.headers()['content-type'] || '', (req.postDataBuffer() || Buffer.alloc(0)).length]); else writes.push(['file-del']); return send({ Key: p, Id: 'x' }); }
   if (joinOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('pdpa.notice')) return send([{ key: 'pdpa.version', value: 'v1' },
-    { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }]);
+    { key: 'pdpa.controller', value: { name: 'Test Co', address: '1 Test Road', contact: 'privacy@test.invalid' } }, { key: 'pdpa.notice_en', value: 'Notice by {name}.' }, { key: 'pdpa.notice_ms', value: 'Notis oleh {name}.' }, ...(zhLegal ? [{ key: 'pdpa.notice_zh', value: 'ZH-TEST 声明，{name}。' }] : [])]);
   if (joinOn && p === '/rest/v1/rpc/fx_study_cards') return send([{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', granted: true, asked: false }, { id: 'st2', code: 'FXB', title: 'Sunscreen wear study', summary: 'Two weeks.', granted: false, asked: askedFor }]);
   if (p === '/rest/v1/rpc/fx_ask_access') { askedFor = true; writes.push(['ask', JSON.parse(req.postData() || '{}')]); return send(true); }
   if (p === '/rest/v1/fx_study_requests') return send(m === 'GET' ? [{ user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-10T00:00:00Z' }] : []);
@@ -2676,6 +2678,189 @@ for (const [tag, w, h] of [['phone', 390, 844], ['tablet', 820, 1180], ['desk', 
     if (v.errs.length) chk(`${tag} ${page}: no errors`, false, v.errs[0]);
     await v.c.close();
   }
+}
+
+console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the main page and in the portal');
+{
+  const setLang = l => `try { localStorage.setItem('fx.portal.lang', '${l}'); } catch (e) {}`;
+  const body = pg => pg.evaluate(() => document.body.innerText);
+  const htmlLang = pg => pg.evaluate(() => document.documentElement.lang);
+  const stored = pg => pg.evaluate(() => localStorage.getItem('fx.portal.lang'));
+  const side = pg => pg.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const has = (pg, sel) => pg.locator(sel).count().then(n => n > 0);
+  const CJK = /[\u4e00-\u9fff]/;
+  /* every word below is made up for the test */
+  testi = [{ id: 'tz1', user_id: 'u8', rating: 5, product: '', body: 'TEST ONLY made-up words.', show_as: 'anon', display_name: '', status: 'approved', mod_note: '', decided_at: '2026-12-06T00:00:00Z', created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' }];
+  for (const k of [...site.keys()]) site.delete(k);
+  site.set('testimonials', { key: 'testimonials', live: true, data: {}, updated_at: new Date().toISOString() });
+  site.set('subscribe', { key: 'subscribe', live: true, data: {}, updated_at: new Date().toISOString() });
+  site.set('clinic', { key: 'clinic', live: true, data: { title: 'Words the admin typed', tr: { zh: { intro: '管理员写的中文简介' } } }, updated_at: new Date().toISOString() });
+
+  /* the main page */
+  const m = await open('/?site=1'); await sleep(2200);
+  chk('main page: the header offers EN, BM and 中文', (await m.p.$$eval('#navLang option', os => os.map(o => o.textContent.trim()).join())) === 'EN,BM,中文' && await m.p.locator('#navLang').isVisible());
+  chk('...and the footer writes the three out', (await m.p.$$eval('.footer-lang button', bs => bs.map(x => x.textContent.trim()).join())) === 'English,Bahasa Malaysia,中文');
+  chk('main page: English until a language is chosen, with <html lang="en">', await htmlLang(m.p) === 'en' && (await mainText(m.p, '[data-site="range.title"]')) === 'A complete, layer-able routine' && /What people say/.test(await mainText(m.p, '#testimonials')));
+  await Promise.all([m.p.waitForNavigation({ waitUntil: 'load' }), m.p.selectOption('#navLang', 'zh')]); await sleep(2500);
+  const zhMain = await body(m.p);
+  chk('choosing 中文 is kept in the browser and sets <html lang="zh-Hans">', await stored(m.p) === 'zh' && await htmlLang(m.p) === 'zh-Hans' && await m.p.inputValue('#navLang') === 'zh', [await stored(m.p), await htmlLang(m.p)]);
+  chk('main page in Chinese: the menu, the range, the evidence, the clinic section, contact and the footer', (await mainText(m.p, '[data-site="range.title"]')) === '可层层叠加的完整护肤程序' && /临床与皮肤科实证/.test(zhMain) && /零刺激/.test(zhMain) && /联系我们/.test(zhMain) && /专为东南亚肌肤而设/.test(zhMain) && /产品/.test(await mainText(m.p, '#navLinks')), zhMain.slice(0, 200));
+  const tmZh = await mainText(m.p, '#testimonials');
+  chk('...and What people say: its heading, its line, "from 1 testimonial" and Anonymous', /用户怎么说/.test(tmZh) && /来自 1 则评价/.test(tmZh) && /5\.0 分（满分 5 分）/.test(tmZh) && /匿名/.test(tmZh) && /TEST ONLY made-up words\./.test(tmZh), tmZh);
+  chk('...the subscribe box too', /订阅/.test(await mainText(m.p, '#subscribe')) && (await m.p.getAttribute('#subEmail', 'placeholder')) !== null && CJK.test(await mainText(m.p, '#subscribe .footer-sub-title')));
+  chk('words with no Chinese stay in English: product names and what the admin typed, never empty', /Retinol Anti-Aging Serum/.test(zhMain) && (await mainText(m.p, '[data-site="clinic.title"]')) === 'Words the admin typed' && await m.p.$$eval('[data-site]', els => els.every(e => e.textContent.trim().length > 0)));
+  chk('...and a Chinese version the admin wrote for a field is shown', (await mainText(m.p, '[data-site="clinic.intro"]')) === '管理员写的中文简介', await mainText(m.p, '[data-site="clinic.intro"]'));
+  chk('Chinese uses the system font: no font file is fetched for it', await m.p.evaluate(() => /PingFang SC|Microsoft YaHei|Noto Sans/.test(getComputedStyle(document.body).fontFamily) && performance.getEntriesByType('resource').filter(r => /\.(woff2?|ttf|otf)(\?|$)/.test(r.name)).every(r => /inter|fraunces/i.test(r.name))));
+  await m.p.reload({ waitUntil: 'load' }); await sleep(2000);
+  chk('the choice is remembered on the next visit', await htmlLang(m.p) === 'zh-Hans' && (await mainText(m.p, '[data-site="range.title"]')) === '可层层叠加的完整护肤程序');
+  await m.p.setViewportSize({ width: 390, height: 844 }); await sleep(900);
+  chk('phone width, Chinese: the main page does not scroll sideways and the picker stays clear of the menu button', await side(m.p) <= 1 && await m.p.evaluate(() => { const a = document.getElementById('navLang').getBoundingClientRect(), b = document.getElementById('burger').getBoundingClientRect(), l = document.querySelector('.nav-lockup').getBoundingClientRect(); return a.width > 20 && a.right <= b.left + 1 && a.left >= l.right - 1; }), await side(m.p));
+  await m.p.setViewportSize({ width: 1280, height: 900 });
+  await Promise.all([m.p.waitForNavigation({ waitUntil: 'load' }), m.p.click('.footer-lang [data-set-lang="ms"]')]); await sleep(2500);
+  const msMain = await m.p.evaluate(() => document.body.textContent), tmMs = await mainText(m.p, '#testimonials');
+  chk('main page in Bahasa Malaysia, with <html lang="ms">', await htmlLang(m.p) === 'ms' && await stored(m.p) === 'ms' && (await mainText(m.p, '[data-site="range.title"]')) === 'Rutin lengkap yang boleh dilapis' && /Bukti Klinikal & Dermatologi/.test(msMain) && /Hubungi kami/.test(msMain) && /Dibuat untuk kulit Asia Tenggara/.test(msMain), msMain.slice(0, 200));
+  chk('...What people say in Bahasa Malaysia', /Apa kata orang ramai/.test(tmMs) && /daripada 1 testimoni/.test(tmMs) && /5\.0 daripada 5/.test(tmMs) && /Tanpa nama/.test(tmMs) && /Dalam kata-kata mereka sendiri/.test(tmMs), tmMs);
+  chk('...the admin\'s own words stay as typed where no Bahasa Malaysia version was written', (await mainText(m.p, '[data-site="clinic.title"]')) === 'Words the admin typed' && (await mainText(m.p, '[data-site="clinic.intro"]')).length > 10 && !CJK.test(await mainText(m.p, '[data-site="clinic.intro"]')));
+  await m.p.fill('#subEmail', 'reader@test.invalid'); await m.p.check('#subAgree'); writes.length = 0; await m.p.click('#subGo');
+  await until(() => writes.some(w => w[0] === 'subscribe'));
+  chk('a subscriber is kept with the language they were reading', (writes.find(w => w[0] === 'subscribe') || [])[1]?.p_lang === 'ms' && /Terima kasih/.test(await mainText(m.p, '#subSay')), await mainText(m.p, '#subSay'));
+  chk('main page: no errors in any language', m.errs.length === 0, m.errs[0]);
+
+  /* the portal reads the same choice, and its own picker changes it */
+  const lp = await m.c.newPage(); await lp.goto(BASE + '/portal/#/login', { waitUntil: 'load' }); await sleep(900);
+  chk('the portal opens in the language chosen on the main page', await htmlLang(lp) === 'ms' && /Log masuk/.test(await body(lp)));
+  chk('portal log in: the picker offers EN, BM and 中文', (await lp.$$eval('[data-testid="lang-picker"] button', bs => bs.map(x => x.textContent.trim()).join())) === 'EN,BM,中文');
+  await lp.click('[data-testid="lang-picker"] [data-lang="zh"]'); await sleep(300);
+  chk('...choosing 中文 changes the page at once, sets <html lang="zh-Hans"> and is kept', await htmlLang(lp) === 'zh-Hans' && await stored(lp) === 'zh' && /登录/.test(await body(lp)) && /忘记密码/.test(await body(lp)) && await lp.getAttribute('[data-lang="zh"]', 'aria-pressed') === 'true', (await body(lp)).slice(0, 200));
+  chk('...with the system font for Chinese', await lp.evaluate(() => /PingFang SC|Microsoft YaHei|Noto Sans/.test(getComputedStyle(document.body).fontFamily)));
+  await lp.goto(BASE + '/portal/#/signup', { waitUntil: 'load' }); await lp.reload({ waitUntil: 'load' }); await sleep(900);
+  chk('sign up in Chinese, remembered after a reload', await htmlLang(lp) === 'zh-Hans' && /注册/.test(await body(lp)) && /全名/.test(await body(lp)), (await body(lp)).slice(0, 200));
+  await lp.goto(BASE + '/portal/#/forgot', { waitUntil: 'load' }); await sleep(700);
+  chk('reset in Chinese', /发送重设链接/.test(await body(lp)));
+  await lp.click('[data-testid="lang-picker"] [data-lang="en"]'); await sleep(300);
+  chk('...and back to English', await htmlLang(lp) === 'en' && await stored(lp) === 'en' && /Send reset link/.test(await body(lp)));
+  await m.c.close();
+
+  /* signed in, as a member who was invited to a study */
+  asRole = 'public'; joinOn = true; consentOn = true; notJoined = false; askedFor = false; welcomeOn = false; docRow = null; myExtra = {}; ups = []; notes = []; marks = []; formsDue = 0; zhLegal = false;
+  const CL = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '0300000001', active: true }];
+  const CARDZ = { id: 'dr1', clinic_id: 'cl1', clinic_name: 'Test Clinic A', clinic_state: 'Selangor', display_name: 'Dr. Test Alpha', qualifications: 'MBBS, MMed', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: 'Test bio.', photo: null, verified_at: '2026-12-05T00:00:00Z' };
+  docClinics = CL; docCards = [CARDZ]; docLink = { clinic_id: 'cl1', doctor_id: 'dr1' };
+  const seen = {};
+  for (const [name, url, words] of [
+    ['Home', '/portal/#/', ['首页', '我的参与记录', '个案研究']],
+    ['Account', '/portal/#/account', ['账户', '您的头像', '全名']],
+    ['Case studies', '/portal/#/case-studies', ['个案研究', '您已加入', '仅限受邀']],
+    ['My tickets', '/portal/#/my', ['我的参与记录', '参与编号', '您的回访与表格', '瘙痒（0 至 10）', '由参与者填写', '照片与结果', '拍照', '您的反馈', '好转', '您的选填许可', '使用我的评价', '您的诊所和医生', 'MMC 注册编号']],
+    ['Testimonials', '/portal/#/testimonials', ['用户评价', '分享您的体验', '您的评分', '提交审核', 'FACERINNA 整体']],
+  ]) {
+    const v = await open(url, { signedIn: true, init: setLang('zh') }); await sleep(1700);
+    const t = await body(v.p); seen[name] = t;
+    chk(`${name} in Chinese`, words.every(w => t.includes(w)) && await htmlLang(v.p) === 'zh-Hans', words.filter(w => !t.includes(w)));
+    if (name === 'Home') chk('the signed-in shell has the picker too', await v.p.locator('[data-testid="lang-picker"] button').count() === 3 && await v.p.locator('[data-testid="lang-picker"]').first().isVisible());
+    await v.p.setViewportSize({ width: 390, height: 844 }); await sleep(700);
+    chk(`...and at phone width it does not scroll sideways`, await side(v.p) <= 1, await side(v.p));
+    if (v.errs.length) chk(`${name}: no errors`, false, v.errs[0]);
+    await v.c.close();
+  }
+  chk('a form with no Chinese (an assessor\'s scale) keeps its English name: never empty, never a key', /Melasma: mMASI/.test(seen['My tickets']) && !/undefined|\bc_[a-z]+\b|s_accepted/.test(seen['My tickets']));
+  chk('dates are written the Chinese way', /2026年12月1日/.test(seen['My tickets']), (seen['My tickets'].match(/\d{4}[^\n]{0,12}/) || [])[0]);
+
+  /* a questionnaire and its ready choices */
+  const q = await open('/portal/#/my', { signedIn: true, init: setLang('zh') }); await sleep(1700);
+  await q.p.getByRole('button', { name: '填写' }).first().click(); await sleep(500);
+  const qt = await body(q.p);
+  chk('a visit form opens in Chinese, with its question and its end labels', /过去 24 小时内，您最痒的时候有多严重？/.test(qt) && /不痒/.test(qt) && /能想象的最严重瘙痒/.test(qt), qt.slice(0, 300));
+  await q.c.close();
+
+  /* joining: the form, the product picker, the two optional ticks, and the legal wording */
+  notJoined = true; writes.length = 0;
+  const join = async () => {
+    const j = await open('/portal/#/case-studies/st1/join', { signedIn: true, init: setLang('zh') });
+    await until(() => j.p.locator('[data-testid="steps"]').count().then(n => n > 0)); await sleep(400);
+    const one = await body(j.p);
+    await j.p.fill('#j-name', 'Test Editor'); await j.p.fill('#j-phone', '0123456789'); await j.p.fill('#j-year', '1990');
+    await j.p.selectOption('#j-gender', { index: 1 }); await j.p.selectOption('#j-state', { index: 1 });
+    await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(250);
+    const two = await body(j.p);
+    await j.p.click('#j-prod'); await until(() => j.p.locator('[role="option"]').count().then(n => n > 0));
+    const picker = await body(j.p); await j.p.keyboard.press('Escape'); await sleep(150);
+    await j.p.selectOption('#j-skin', { index: 1 }); await j.p.selectOption('#j-preg', { index: 1 });
+    if (!await j.p.locator('#j-sign').isVisible()) { await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(250); }
+    if (!await j.p.locator('#j-sign').isVisible()) { await j.p.getByRole('button', { name: '完成' }).click().catch(() => {}); await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(250); }
+    return { j, one, two, picker, three: await body(j.p) };
+  };
+  const a = await join();
+  chk('Join in Chinese: your details', /您的资料/.test(a.one) && /出生年份/.test(a.one) && /州属/.test(a.one) && /下一步/.test(a.one), a.one.slice(0, 300));
+  chk('...your skin and the ready choices', /肤质/.test(a.two) && /不到 1 个月/.test(a.two) && /保湿霜/.test(a.two) && /您正在试用的 FACERINNA 产品（选填）/.test(a.two), a.two.slice(0, 300));
+  chk('...the product picker, with product names left as they are', /选择产品/.test(a.two) && /Cleanser|Serum|Test cream/.test(a.picker), a.picker.slice(-200));
+  chk('...the consent step and the labels of the two optional ticks', /同意书/.test(a.three) && /两项选填许可/.test(a.three) && /是的，FACERINNA 可以使用我的评价。/.test(a.three) && /用于社交媒体的照片和视频/.test(a.three) && /同意并加入/.test(a.three), a.three.slice(0, 400));
+  chk('no Chinese notice saved: the English notice is shown, with one line in Chinese saying so', await a.j.p.locator('[data-testid="legal-zh-note"]').isVisible() && /正式版本为英文/.test(await a.j.p.textContent('[data-testid="legal-zh-note"]')) && (await a.j.p.textContent('[data-testid="notice"]')) === 'Notice by Test Co.', await a.j.p.textContent('[data-testid="notice"]'));
+  chk('...the same for the two optional consent wordings', await a.j.p.locator('[data-testid="consent-zh-note-testimonial"]').isVisible() && await a.j.p.locator('[data-testid="consent-zh-note-media"]').isVisible() && (await a.j.p.textContent('[data-testid="consent-text-testimonial"]')) === 'Testimonial wording. Voluntary.');
+  await a.j.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
+  chk('...and the consent step does not scroll sideways on a phone', await side(a.j.p) <= 1);
+  for (const x of await a.j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
+  await a.j.p.fill('#j-sign', 'Test Editor'); await a.j.p.click('[data-testid="step-buttons"] button.btn');
+  await until(() => writes.some(w => w[0] === 'enrol'));
+  chk('...and the consent is recorded in the language that was shown: English', (writes.find(w => w[0] === 'enrol') || [])[1]?.p_lang === 'en', (writes.find(w => w[0] === 'enrol') || [])[1]?.p_lang);
+  chk('joining in Chinese: no errors', a.j.errs.length === 0, a.j.errs[0]);
+  await a.j.c.close();
+  zhLegal = true; writes.length = 0;
+  const z = await join();
+  chk('with a Chinese notice saved, that notice is shown, with no note', await z.j.p.locator('[data-testid="legal-zh-note"]').count() === 0 && (await z.j.p.textContent('[data-testid="notice"]')) === 'ZH-TEST 声明，Test Co。' && (await z.j.p.textContent('[data-testid="consent-text-media"]')) === 'ZH-TEST 社交媒体条文。' && await z.j.p.locator('[data-testid="consent-zh-note-media"]').count() === 0);
+  for (const x of await z.j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
+  await z.j.p.fill('#j-sign', 'Test Editor'); await z.j.p.click('[data-testid="step-buttons"] button.btn');
+  await until(() => writes.some(w => w[0] === 'enrol'));
+  chk('...and the consent is recorded as Chinese', (writes.find(w => w[0] === 'enrol') || [])[1]?.p_lang === 'zh', (writes.find(w => w[0] === 'enrol') || [])[1]?.p_lang);
+  await z.j.c.close(); zhLegal = false; notJoined = false;
+  /* English and Bahasa Malaysia are untouched by all this */
+  const e = await open('/portal/#/case-studies/st1/join', { signedIn: true, init: setLang('ms') });
+  await until(() => e.p.locator('[data-testid="steps"]').count().then(n => n > 0)); await sleep(400);
+  chk('Bahasa Malaysia is as it was: its own notice, no note', /Butiran anda/.test(await body(e.p)) && await htmlLang(e.p) === 'ms' && await e.p.locator('[data-testid="legal-zh-note"]').count() === 0 && (await e.p.textContent('[data-testid="notice"]')) === 'Notis oleh Test Co.');
+  await e.c.close();
+
+  /* the doctor pages */
+  asRole = 'doctor'; docRow = null;
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], full_name: 'Test Patient', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
+    skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-05T00:00:00Z', started_on: '2026-12-05', stop_intent_at: null, doctor_id: UID }];
+  for (const [name, url, words] of [['My patients', '/portal/#/doctor/patients', ['我的病人', '这里只显示选择了贵诊所的个案研究病人', '指定了您']], ['My credentials', '/portal/#/doctor/profile', ['我的执业资料', '全名（含称谓）', 'MMC 注册编号', '保存草稿', '病人目前看到的内容']]]) {
+    const v = await open(url, { signedIn: true, init: setLang('zh') }); await sleep(1700);
+    const t = await body(v.p);
+    chk(`${name} in Chinese`, words.every(w => t.includes(w)), [words.filter(w => !t.includes(w)), t.slice(0, 300)]);
+    await v.p.setViewportSize({ width: 390, height: 844 }); await sleep(700);
+    chk('...and at phone width it does not scroll sideways', await side(v.p) <= 1, await side(v.p));
+    if (v.errs.length) chk(`${name}: no errors`, false, v.errs[0]);
+    await v.c.close();
+  }
+  asRole = 'admin'; docPatients = []; docClinics = []; docCards = []; docLink = null; joinOn = false; consentOn = false;
+
+  /* the Main page editor can hold a Bahasa Malaysia and a Chinese version of a section's own text */
+  for (const k of [...site.keys()]) site.delete(k);
+  const ed = await open('/portal/#/admin/site', { signedIn: true });
+  await until(() => ed.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
+  await ed.p.click('[data-key="clinic"]');
+  chk('editor: a heading has a place for Bahasa Malaysia and Chinese; a list of products has none', await ed.p.locator('[data-testid="site-tr-title"]').count() === 1 && await ed.p.locator('[data-tr]').count() >= 4);
+  await ed.p.click('[data-testid="site-tr-title"] summary');
+  await ed.p.fill('[data-tr="title.zh"]', '与 FACERINNA 一起成长（测试）'); await ed.p.fill('[data-tr="title.ms"]', 'Tajuk ujian BM');
+  await ed.p.click('[data-testid="site-live"]');
+  await until(() => site.get('clinic')?.live === true);
+  const saved = site.get('clinic')?.data;
+  chk('...saved beside the text itself, which is not changed', saved?.tr?.zh?.title === '与 FACERINNA 一起成长（测试）' && saved?.tr?.ms?.title === 'Tajuk ujian BM' && saved?.title === 'Grow your clinic together with FACERINNA', saved?.tr);
+  await ed.c.close();
+  for (const [l, want] of [['zh', '与 FACERINNA 一起成长（测试）'], ['ms', 'Tajuk ujian BM'], ['en', 'Grow your clinic together with FACERINNA']]) {
+    const v = await open('/?site=1', { init: setLang(l) }); await sleep(2300);
+    chk(`...and the main page shows it to a visitor reading in ${l}`, (await mainText(v.p, '[data-site="clinic.title"]')) === want, await mainText(v.p, '[data-site="clinic.title"]'));
+    await v.c.close();
+  }
+  for (const k of [...site.keys()]) site.delete(k); testi = []; writes.length = 0;
+
+  /* the tables themselves: nothing empty, and no em dash in what a visitor reads */
+  const words = fs.readFileSync(ROOT + 'app/src/home/words.ts', 'utf8'), zh = fs.readFileSync(ROOT + 'app/src/lib/zh.ts', 'utf8');
+  const rows = [...words.matchAll(/^  ("(?:[^"\\]|\\.)*"): \[("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\],$/gm)].map(r => r.slice(1).map(x => JSON.parse(x)));
+  chk('main page table: every sentence has both a Bahasa Malaysia and a Chinese version, with Chinese in the Chinese', rows.length > 250 && rows.every(r => r[1].trim() && r[2].trim()) && rows.filter(r => CJK.test(r[2])).length > rows.length * 0.9, rows.length);
+  chk('...and no em dash in either', rows.every(r => !/[\u2014\u2013]/.test(r[1] + r[2])), (rows.find(r => /[\u2014\u2013]/.test(r[1] + r[2])) || [])[0]);
+  const vals = [...zh.matchAll(/: '((?:[^'\\]|\\.)*)'/g)].map(r => r[1]);
+  chk('portal table: no empty Chinese and no em dash', vals.length > 600 && vals.every(v => v.trim().length > 0 && !/[\u2014\u2013]/.test(v)), vals.length);
 }
 
 await b.close(); srv.close();

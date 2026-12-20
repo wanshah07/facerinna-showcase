@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { MailCheck } from 'lucide-react';
 import { supabase, PORTAL_URL, message } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { Note } from '../components/ui';
 import AuthSwitch from '@/components/ui/auth-switch';
 import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
@@ -161,21 +161,21 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
     <form onSubmit={signup} noValidate className="space-y-2.5" aria-labelledby="su-title">
       {brand}
       <h2 id="su-title" className="mb-1 text-center font-display text-3xl font-semibold">{t('signup')}</h2>
-      <Steps className="!my-3" labels={lang === 'ms' ? ['Akaun', 'Profil', 'Persetujuan'] : ['Account', 'Profile', 'Agree']} current={step} />
+      <Steps className="!my-3" labels={lang === 'ms' ? ['Akaun', 'Profil', 'Persetujuan'] : ['Account', 'Profile', 'Agree'].map(z)} current={step} />
       <div ref={el => { parts.current[0] = el; }} className={step === 0 ? 'space-y-2.5' : 'hidden'}>
       <div className="grid gap-2.5 sm:grid-cols-2">
-        <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" placeholder={lang === 'ms' ? 'cth. Nur Aisyah' : 'e.g. Nur Aisyah'} required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
+        <div><label className="label" htmlFor="su-name">{t('fullName')}</label><input id="su-name" className={fld} autoComplete="name" placeholder={lang === 'ms' ? 'cth. Nur Aisyah' : z('e.g. Nur Aisyah')} required minLength={3} maxLength={120} value={f.full_name} onChange={set('full_name')} /></div>
         <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" placeholder="012-345 6789" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
       </div>
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={f.email} onChange={set('email')} /></div>
       <div><label className="label" htmlFor="su-pass">{t('password')}</label><PasswordField id="su-pass" className={fld} autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
       </div>
       <div ref={el => { parts.current[1] = el; }} className={step === 1 ? 'space-y-2.5' : 'hidden'}>
-      <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : 'Choose your avatar'}</span>
+      <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : z('Choose your avatar')}</span>
         <AvatarPicker value={f.avatar} onChange={v => { setPhoto(null); setF(x => ({ ...x, avatar: v })); }} size={30} photo={photo}
-          uploadLabel={lang === 'ms' ? 'Muat naik gambar anda' : 'Upload your photo'}
-          onUpload={file => { shrinkPhoto(file).then(setPhoto).catch(() => setErr(lang === 'ms' ? 'Sila pilih gambar JPEG, PNG atau WebP.' : 'A JPEG, PNG or WebP picture, please.')); }} />
-        {photo && <p className="mt-1 text-xs text-ink-mute">{lang === 'ms' ? 'Gambar anda disimpan dalam pelayar ini dan dipasang apabila anda log masuk kali pertama di sini.' : 'Your photo is kept in this browser and put in place the first time you log in here.'}</p>}</div>
+          uploadLabel={lang === 'ms' ? 'Muat naik gambar anda' : z('Upload your photo')}
+          onUpload={file => { shrinkPhoto(file).then(setPhoto).catch(() => setErr(lang === 'ms' ? 'Sila pilih gambar JPEG, PNG atau WebP.' : z('A JPEG, PNG or WebP picture, please.'))); }} />
+        {photo && <p className="mt-1 text-xs text-ink-mute">{lang === 'ms' ? 'Gambar anda disimpan dalam pelayar ini dan dipasang apabila anda log masuk kali pertama di sini.' : z('Your photo is kept in this browser and put in place the first time you log in here.')}</p>}</div>
       <fieldset>
         <legend className="label">{t('iAm')}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -188,10 +188,10 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         </div>
       </fieldset>
       {guest && <DoctorAskFields value={doc} onChange={setDoc} small />}
-      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : 'e.g. Marketing team, joined in January'} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
+      {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : z('e.g. Marketing team, joined in January')} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
       </div>
       <div ref={el => { parts.current[2] = el; }} className={step === 2 ? 'space-y-2.5' : 'hidden'}>
-      {!guest && <p className="text-sm text-ink-soft">{lang === 'ms' ? 'Semak butiran anda, kemudian daftar. Admin akan mengesahkan akses kakitangan anda.' : 'Check your details, then sign up. An admin will confirm your staff access.'}</p>}
+      {!guest && <p className="text-sm text-ink-soft">{lang === 'ms' ? 'Semak butiran anda, kemudian daftar. Admin akan mengesahkan akses kakitangan anda.' : z('Check your details, then sign up. An admin will confirm your staff access.')}</p>}
       {guest && (
         <fieldset className="grid gap-1 rounded-xl border border-line px-2.5 py-1.5" data-testid="legal">
           <legend className="px-1 text-[11px] font-semibold text-ink-soft">{t('legalTitle')}</legend>
@@ -208,8 +208,8 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       </div>
       {err && <Note tone="error">{err}</Note>}
       <div className="flex gap-2" data-testid="signup-buttons">
-        {step > 0 && <button key="back" type="button" className="btn-ghost min-h-[44px] !rounded-full" onClick={() => { setErr(''); setStep(step - 1); }}>{lang === 'ms' ? 'Kembali' : 'Back'}</button>}
-        {step < 2 ? <button key="next" type="button" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" onClick={nextStep}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
+        {step > 0 && <button key="back" type="button" className="btn-ghost min-h-[44px] !rounded-full" onClick={() => { setErr(''); setStep(step - 1); }}>{lang === 'ms' ? 'Kembali' : z('Back')}</button>}
+        {step < 2 ? <button key="next" type="button" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" onClick={nextStep}>{lang === 'ms' ? 'Seterusnya' : z('Next')}</button>
           : <button key="send" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>}
       </div>
     </form>
@@ -217,11 +217,11 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const ms = lang === 'ms';
   return (
     <AuthSwitch mode={mode} onModeChange={switchTo} signIn={signIn} signUp={signUp} copy={{
-      newHere: ms ? 'Baru di sini?' : 'New here?',
-      newHereBody: ms ? 'Daftar akaun FACERINNA anda dalam masa seminit.' : 'Create your FACERINNA account in a minute.',
+      newHere: ms ? 'Baru di sini?' : z('New here?'),
+      newHereBody: ms ? 'Daftar akaun FACERINNA anda dalam masa seminit.' : z('Create your FACERINNA account in a minute.'),
       signUp: t('signup'),
-      oneOfUs: ms ? 'Sudah ada akaun?' : 'Already have an account?',
-      oneOfUsBody: ms ? 'Selamat kembali. Log masuk untuk teruskan.' : 'Welcome back. Log in to carry on.',
+      oneOfUs: ms ? 'Sudah ada akaun?' : z('Already have an account?'),
+      oneOfUsBody: ms ? 'Selamat kembali. Log masuk untuk teruskan.' : z('Welcome back. Log in to carry on.'),
       signIn: t('login'),
     }} />
   );

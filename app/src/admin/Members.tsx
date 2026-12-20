@@ -5,7 +5,7 @@ import { refreshPendingStaff } from '../lib/pending';
 import { useAuth } from '../auth/AuthProvider';
 import { AREAS, BOOTH_AREAS, type Area, type Profile, type Role } from '../lib/types';
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import DoctorsAdmin from './Doctors';
 
 /* Bahasa Malaysia for the members page. Roles and areas stay stored in English; only their names are shown in BM. */
@@ -18,7 +18,7 @@ const AREA_MS: Record<Area, [string, string]> = {
   booth_media: ['QR, poster, dokumen booth', 'Kod QR dan poster, dokumen untuk ditandatangani, pelawat'],
 };
 const ROLE_MS: Record<string, string> = { admin: 'admin', staff: 'kakitangan', booth: 'kru booth', public: 'awam' };
-function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : en) }; }
+function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
 
 interface Invite { email: string; role: 'admin' | 'staff' | 'booth'; areas: Area[]; created_at: string }
 
@@ -52,7 +52,7 @@ function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }
           <div className="truncate text-sm text-ink-soft">{p.email}{p.phone ? ` · ${p.phone}` : ''} · {tt('joined', 'menyertai pada')} {fmtDate(p.created_at)}</div>
           {p.wants_staff && <div className="mt-1 text-sm"><Badge tone="amber">{tt('asks for staff access', 'minta akses kakitangan')}</Badge> <span className="text-ink-soft">{p.staff_note}</span></div>}
         </div>
-        <div className="flex gap-1.5"><Badge tone={STATUS_TONE[p.role]}>{ms ? ROLE_MS[p.role] ?? p.role : p.role}</Badge>{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
+        <div className="flex gap-1.5"><Badge tone={STATUS_TONE[p.role]}>{ms ? ROLE_MS[p.role] ?? p.role : z(p.role)}</Badge>{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[190px_minmax(0,1fr)_150px_auto] sm:items-center [&>*]:min-w-0">
         <select className="field !py-2" aria-label={tt(`Category of ${p.email}`, `Kategori ${p.email}`)} value={role} onChange={e => setRole(e.target.value as Role)}>
@@ -162,7 +162,7 @@ export default function Members() {
         {invites.length > 0 && <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-ink-mute">{tt('Invited, not signed up yet', 'Dijemput, belum mendaftar')}</p>}
         {invites.length > 0 && <ul className="mt-1 grid gap-2">
           {invites.map(i => <li key={i.email} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm">
-            <span className="min-w-0 truncate"><b>{i.email}</b> <Badge tone={STATUS_TONE[i.role]}>{ms ? ROLE_MS[i.role] ?? i.role : i.role}</Badge> <span className="text-ink-soft">{i.areas.map(a => ms ? AREA_MS[a]?.[0] : AREAS.find(x => x.key === a)?.label).join(', ')}</span></span>
+            <span className="min-w-0 truncate"><b>{i.email}</b> <Badge tone={STATUS_TONE[i.role]}>{ms ? ROLE_MS[i.role] ?? i.role : z(i.role)}</Badge> <span className="text-ink-soft">{i.areas.map(a => ms ? AREA_MS[a]?.[0] : AREAS.find(x => x.key === a)?.label).join(', ')}</span></span>
             <button type="button" onClick={() => uninvite(i.email)} className="text-rose-700 hover:text-rose-900" aria-label={tt(`Remove the invite for ${i.email}`, `Buang jemputan untuk ${i.email}`)}><Trash2 className="h-4 w-4" /></button>
           </li>)}
         </ul>}

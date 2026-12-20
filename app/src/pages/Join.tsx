@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, type Key } from '../lib/i18n';
-import { usePdpa } from '../lib/content';
+import { useLang, type Key, z } from '../lib/i18n';
+import { usePdpa, ZH_LEGAL_NOTE } from '../lib/content';
 import { STATES, type Study } from '../lib/types';
 import { Note, Page, Spinner } from '../components/ui';
 import { Steps, TicketCard, stepValid } from '../components/ui/steps';
@@ -56,11 +56,11 @@ export default function Join() {
   async function submit(e: FormEvent) {
     e.preventDefault(); setErr('');
     /* Enter in a field of an earlier step moves on a step; nothing is sent until the last one is complete */
-    if (step === 0 && (f.full_name.trim().length < 3 || f.phone.trim().length < 7)) { setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : 'Please fill in your full name and phone number.'); return; }
+    if (step === 0 && (f.full_name.trim().length < 3 || f.phone.trim().length < 7)) { setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : z('Please fill in your full name and phone number.')); return; }
     if (step < 2) { if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) { setStep(step + 1); window.scrollTo({ top: 0 }); } return; }
     for (let i = 0; i < 3; i++) if (!stepValid(parts.current[i])) { if (i !== step) setStep(i); return; }
     /* a name or number filled in from the account is not checked by the browser: check it here, on its own step */
-    if (f.full_name.trim().length < 3 || f.phone.trim().length < 7) { setStep(0); setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : 'Please fill in your full name and phone number.'); return; }
+    if (f.full_name.trim().length < 3 || f.phone.trim().length < 7) { setStep(0); setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : z('Please fill in your full name and phone number.')); return; }
     if (age !== null && age < 18) { setErr(t('adult')); return; }
     if (!sigOk) { setErr(t('signMismatch')); return; }
     setBusy(true);
@@ -69,7 +69,7 @@ export default function Join() {
     const note = [how_long.length ? `Duration: ${asText(HOW_LONG, how_long)}` : '', areas.length ? `Area: ${asText(AREAS, areas)}` : '', f.concerns.includes('other') && concern_note.trim() ? `Other concern: ${concern_note.trim()}` : ''].filter(Boolean).join('. ');
     const { data, error } = await supabase.rpc('fx_enrol', {
       p_study: id, p_details: { ...details, birth_year: Number(f.birth_year), concern_note: note, current_treatment: asText(TREATS, treat, treat_other), allergies: asText(ALLERGIES, allergy, allergy_other),
-        consent_testimonial_named: f.consent_testimonial && f.consent_testimonial_named }, p_signature: signature, p_lang: lang, p_user_agent: '',
+        consent_testimonial_named: f.consent_testimonial && f.consent_testimonial_named }, p_signature: signature, p_lang: pdpa?.shown ?? 'en', p_user_agent: '',
     });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
@@ -105,10 +105,10 @@ export default function Join() {
     <Page title={study.title} eyebrow={t('join')}>
       <form onSubmit={submit} noValidate className="grid gap-5">
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
-        <Guide>{ms ? 'Kira-kira 3 minit, dalam tiga langkah pendek. Kebanyakan jawapan hanya perlu ditekan. Tiada jawapan yang salah, dan anda boleh menekan Kembali untuk mengubah jawapan sebelum menghantar.' : 'About 3 minutes, in three short steps. Most answers are a tap. There are no wrong answers, and you can press Back to change an answer before you send.'}</Guide>
+        <Guide>{ms ? 'Kira-kira 3 minit, dalam tiga langkah pendek. Kebanyakan jawapan hanya perlu ditekan. Tiada jawapan yang salah, dan anda boleh menekan Kembali untuk mengubah jawapan sebelum menghantar.' : z('About 3 minutes, in three short steps. Most answers are a tap. There are no wrong answers, and you can press Back to change an answer before you send.')}</Guide>
         <section ref={el => { parts.current[0] = el; }} data-step={0} className={step === 0 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
-          <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : 'Your full name, as on your IC'} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
+          <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : z('Your full name, as on your IC')} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
           <div><label className="label" htmlFor="j-phone">{t('phone')}</label><input id="j-phone" className="field" placeholder={'012-345 6789'} type="tel" required minLength={7} maxLength={40} autoComplete="tel" value={f.phone} onChange={set('phone')} /></div>
           <div><label className="label" htmlFor="j-year">{t('birthYear')}</label><input id="j-year" className="field" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} required placeholder="1990" value={f.birth_year} onChange={e => setF(v => ({ ...v, birth_year: e.target.value.replace(/\D/g, '') }))} />
             {age !== null && age < 18 && <p className="mt-1 text-sm text-rose-700">{t('adult')}</p>}</div>
@@ -130,24 +130,25 @@ export default function Join() {
                 </label>); })}
             </div>
           </fieldset>
-          {f.concerns.includes('other') && <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{ms ? 'Apakah masalah yang lain itu? (pilihan)' : 'What is the other concern? (optional)'}</label><input id="j-note" className="field" maxLength={300} value={f.concern_note} onChange={set('concern_note')} /></div>}
-          <div className="sm:col-span-2"><Chips ms={ms} testid="j-howlong" legend={ms ? 'Sudah berapa lama? (pilihan)' : 'How long have you had it? (optional)'} options={HOW_LONG} value={f.how_long} onChange={v => setF(x => ({ ...x, how_long: v }))} /></div>
-          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-areas" legend={ms ? 'Di mana? Pilih semua yang berkenaan (pilihan)' : 'Where? Choose all that apply (optional)'} options={AREAS} value={f.areas} onChange={v => setF(x => ({ ...x, areas: v }))} /></div>
+          {f.concerns.includes('other') && <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{ms ? 'Apakah masalah yang lain itu? (pilihan)' : z('What is the other concern? (optional)')}</label><input id="j-note" className="field" maxLength={300} value={f.concern_note} onChange={set('concern_note')} /></div>}
+          <div className="sm:col-span-2"><Chips ms={ms} testid="j-howlong" legend={ms ? 'Sudah berapa lama? (pilihan)' : z('How long have you had it? (optional)')} options={HOW_LONG} value={f.how_long} onChange={v => setF(x => ({ ...x, how_long: v }))} /></div>
+          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-areas" legend={ms ? 'Di mana? Pilih semua yang berkenaan (pilihan)' : z('Where? Choose all that apply (optional)')} options={AREAS} value={f.areas} onChange={v => setF(x => ({ ...x, areas: v }))} /></div>
           <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-treat" legend={t('treatment')} options={TREATS} value={f.treat} onChange={v => setF(x => ({ ...x, treat: alone(v, x.treat) }))} />
-            {f.treat.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Rawatan lain' : 'Other treatment'} placeholder={ms ? 'cth. Krim herba, dua kali sehari' : 'e.g. A herbal cream, twice a day'} value={f.treat_other} onChange={set('treat_other')} data-testid="j-treat-other" />}</div>
+            {f.treat.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Rawatan lain' : z('Other treatment')} placeholder={ms ? 'cth. Krim herba, dua kali sehari' : z('e.g. A herbal cream, twice a day')} value={f.treat_other} onChange={set('treat_other')} data-testid="j-treat-other" />}</div>
           <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-allergy" legend={t('allergies')} options={ALLERGIES} value={f.allergy} onChange={v => setF(x => ({ ...x, allergy: alone(v, x.allergy) }))} />
-            {f.allergy.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Alahan lain' : 'Other allergy'} placeholder={ms ? 'cth. Lateks' : 'e.g. Latex'} value={f.allergy_other} onChange={set('allergy_other')} data-testid="j-allergy-other" />}</div>
+            {f.allergy.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Alahan lain' : z('Other allergy')} placeholder={ms ? 'cth. Lateks' : z('e.g. Latex')} value={f.allergy_other} onChange={set('allergy_other')} data-testid="j-allergy-other" />}</div>
           <div className="sm:col-span-2" data-testid="j-products">
-            <label className="label" htmlFor="j-prod">{ms ? 'Produk FACERINNA yang anda uji (pilihan)' : 'The FACERINNA product you are testing (optional)'}</label>
+            <label className="label" htmlFor="j-prod">{ms ? 'Produk FACERINNA yang anda uji (pilihan)' : z('The FACERINNA product you are testing (optional)')}</label>
             <ProductPicker id="j-prod" ms={ms} products={products ?? []} value={f.products} onChange={v => setF(x => ({ ...x, products: v }))} />
-            <p className="mt-1 text-sm text-ink-soft">{ms ? 'Tidak pasti? Biarkan kosong. Anda boleh memilihnya kemudian pada tiket anda.' : 'Not sure? Leave it empty. You can choose it later on your ticket.'}</p>
+            <p className="mt-1 text-sm text-ink-soft">{ms ? 'Tidak pasti? Biarkan kosong. Anda boleh memilihnya kemudian pada tiket anda.' : z('Not sure? Leave it empty. You can choose it later on your ticket.')}</p>
           </div>
         </section>
 
         <section ref={el => { parts.current[2] = el; }} data-step={2} className={step === 2 ? "card grid gap-4 p-5" : "hidden"}>
           <h2 className="font-display text-lg font-semibold">{t('consent')}</h2>
           <p className="text-sm text-ink-soft">{t('readNotice')}</p>
-          <div className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label="PDPA notice" data-testid="notice">{pdpa.notice}</div>
+          {pdpa.fallback && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" lang="zh-Hans" data-testid="legal-zh-note">{ZH_LEGAL_NOTE}</p>}
+          <div lang={pdpa.shown === 'zh' ? 'zh-Hans' : pdpa.shown} className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label="PDPA notice" data-testid="notice">{pdpa.notice}</div>
           <p className="text-xs text-ink-mute">{t('noticeVersion')}: {pdpa.version}</p>
           {consent('consent_pdpa', 'cPdpa', true)}
           {consent('consent_sensitive', 'cSensitive', true)}
@@ -157,15 +158,15 @@ export default function Join() {
             onChange={v => setF(x => ({ ...x, consent_testimonial: v.testimonial, consent_testimonial_named: v.named, consent_media: v.media }))} />
           <div>
             <label className="label" htmlFor="j-sign">{t('sign')}</label>
-            <input id="j-sign" className="field font-display text-lg italic" placeholder={lang === 'ms' ? 'Taip nama penuh anda sebagai tandatangan' : 'Type your full name as your signature'} required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
+            <input id="j-sign" className="field font-display text-lg italic" placeholder={lang === 'ms' ? 'Taip nama penuh anda sebagai tandatangan' : z('Type your full name as your signature')} required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
             {f.signature.length > 0 && !sigOk && <p className="mt-1 text-sm text-rose-700">{t('signMismatch')}</p>}
             <p className="mt-1 text-sm text-ink-soft">{t('adultConfirm')}</p>
           </div>
         </section>
         {err && <Note tone="error">{err}</Note>}
         <div className="flex flex-wrap gap-3" data-testid="step-buttons">
-          {step > 0 && <button type="button" className="btn-ghost" onClick={() => go(step - 1)}>{lang === 'ms' ? 'Kembali' : 'Back'}</button>}
-          {step < 2 ? <button key="next" type="button" className="btn" onClick={() => { setErr(''); if (step === 0 && (f.full_name.trim().length < 3 || f.phone.trim().length < 7)) { setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : 'Please fill in your full name and phone number.'); return; } if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : 'Next'}</button>
+          {step > 0 && <button type="button" className="btn-ghost" onClick={() => go(step - 1)}>{lang === 'ms' ? 'Kembali' : z('Back')}</button>}
+          {step < 2 ? <button key="next" type="button" className="btn" onClick={() => { setErr(''); if (step === 0 && (f.full_name.trim().length < 3 || f.phone.trim().length < 7)) { setErr(lang === 'ms' ? 'Sila isi nama penuh dan nombor telefon anda.' : z('Please fill in your full name and phone number.')); return; } if (stepValid(parts.current[step]) && !(step === 0 && age !== null && age < 18)) go(step + 1); }}>{lang === 'ms' ? 'Seterusnya' : z('Next')}</button>
             : <button key="send" className="btn" disabled={busy}>{t('submit')}</button>}
           <Link to="/case-studies" className="btn-ghost">{t('cancel')}</Link>
         </div>

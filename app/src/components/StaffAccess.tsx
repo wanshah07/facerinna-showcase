@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Hourglass, BadgeCheck } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { Note } from './ui';
 
 /** Staff access, as the person asking sees it.
@@ -13,7 +13,7 @@ import { Note } from './ui';
     anyone staff. `waitingOnly` is for Home, which shows the waiting state and nothing else. */
 export function StaffAccess({ waitingOnly }: { waitingOnly?: boolean }) {
   const { profile, refresh } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
-  const tt = (en: string, my: string) => (ms ? my : en);
+  const tt = (en: string, my: string) => (ms ? my : z(en));
   const [note, setNote] = useState(''); const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [checked, setChecked] = useState(false);
   if (!profile || profile.role !== 'public' || profile.status !== 'active') return null;
