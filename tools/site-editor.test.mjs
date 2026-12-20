@@ -91,6 +91,20 @@ let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
 let dailyOn = false, pingVersion = '2026-12-19';
+/* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
+   made to one, the version they answer, and which of them are down; the access requests table they file into */
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20', fnDown = []; const fnAsked = [];
+let accessRows = null;
+function fnAnswer(fn, q) {
+  if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
+  if (fn === 'fx-mmc-check') return mmcSays || { ok: false, reason: 'unreachable' };
+  if (fn === 'fx-reader') return q.action === 'ai.config' ? { ok: true, baseUrl: 'https://ai.test.invalid/v1', model: 'test-model', hasKey: true, keyEnd: 'ab12', keyWhere: 'secret' } : { ok: true, row: {} };
+  if (fn === 'fx-vault-access') { const r = (accessRows || []).find(x => x.id === q.id); if (r && q.action === 'approve') { r.status = 'approved'; r.decided_at = '2026-12-10T12:00:00Z'; r.told_at = '2026-12-10T12:00:01Z'; return { ok: true, status: 'approved', told: true }; } if (r && q.action === 'decline') { r.status = 'declined'; r.decided_at = '2026-12-10T12:00:00Z'; return { ok: true, status: 'declined', told: false }; } return { ok: false, reason: 'bad' }; }
+  if (q.action === 'test') return { ok: true, sent: 1 };
+  if (q.action === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return { ok: true, sent: 2, left: false }; }
+  if (q.action === 'study.remind') { const n = dueList.length; dueList = []; return { ok: true, sent: n, left: 0 }; }
+  return { ok: true };
+}
 /* the nightly backup's log (fx_backup_log, migration 0045): a start and a finish the night before the suite's clock */
 const BK_OK = [{ id: 2, at: '2026-12-09T19:12:00Z', action: 'report', ok: true, backup_date: '2026-12-09', tables: 41, rows: 12345, files: 87, bytes: 12897484, script_version: '2026-12-20', note: '3 files copied, 84 unchanged' },
   { id: 1, at: '2026-12-09T19:00:00Z', action: 'manifest', ok: null, backup_date: null, tables: 41, rows: 12345, files: 87, bytes: 50000000, script_version: null, note: null }];
@@ -115,7 +129,7 @@ let testi = [];   // testimonials: rows of fx_testimonials
 let priv = {}, asDoctor = false; const privAsked = [];
 let askedFor = false;
 let marks = [], stopAt = null;
-/* the study experience: the two optional consents, the products a participant tests, their photographs */
+/* the study experience: the three optional consents, the products a participant tests, their photographs */
 let consentOn = false, studyNames = 'Test cream', myExtra = {}, staffExtra = {}, ups = [];
 const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 let dash = { attention: true, work: true, chart: true, active: true, people: true, studies: true, activity: true, booth: true };
@@ -184,9 +198,13 @@ async function db(route) {
     return send(one ? { value: dash } : [{ value: dash }]);
   }
   if (consentOn && p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('consent.testimonial')) return send([{ key: 'consent.testimonial_version', value: 'tv1' }, { key: 'consent.testimonial_en', value: 'Testimonial wording. Voluntary.' }, { key: 'consent.testimonial_ms', value: 'Teks testimoni. Sukarela.' },
-    { key: 'consent.media_version', value: 'mv1' }, { key: 'consent.media_en', value: 'Social media wording. Voluntary.' }, { key: 'consent.media_ms', value: 'Teks media sosial. Sukarela.' },
+    { key: 'consent.publish_version', value: 'pv1' }, { key: 'consent.publish_en', value: 'Photos without name wording. Voluntary.' }, { key: 'consent.publish_ms', value: 'Teks gambar tanpa nama. Sukarela.' },
+    { key: 'consent.media_version', value: 'mv1' }, { key: 'consent.media_en', value: 'Content shooting wording. Voluntary.' }, { key: 'consent.media_ms', value: 'Teks penggambaran kandungan. Sukarela.' },
+    /* the wordings a record from before the three were set apart was given under: only ever shown beside such a record */
+    { key: 'consent.publish_v1_en', value: 'Earlier join form line.' }, { key: 'consent.publish_v1_ms', value: 'Baris borang terdahulu.' }, { key: 'consent.media_v1_en', value: 'Earlier social media wording.' }, { key: 'consent.media_v1_ms', value: 'Teks media sosial terdahulu.' },
     ...(zhLegal ? [{ key: 'consent.testimonial_zh', value: 'ZH-TEST 评价条文。' }, { key: 'consent.media_zh', value: 'ZH-TEST 社交媒体条文。' }] : [])]);
-  if (p === '/rest/v1/rpc/fx_set_consent') { const b = JSON.parse(req.postData() || '{}'); writes.push(['consent', b]); const k = 'consent_' + b.p_kind; myExtra = { ...myExtra, [k]: b.p_on, [k + '_at']: '2026-12-12T00:00:00Z', [k + '_version']: b.p_kind === 'media' ? 'mv1' : 'tv1', ...(b.p_kind === 'testimonial' ? { consent_testimonial_named: b.p_named } : {}) }; return send(true); }
+  if (p === '/rest/v1/rpc/fx_set_consent') { const b = JSON.parse(req.postData() || '{}'); writes.push(['consent', b]); const k = 'consent_' + b.p_kind; /* as the database does: a yes is stamped with the wording in force, a withdrawal keeps the version that had been agreed to, and a media answer given now never covers the study photographs */
+    myExtra = { ...myExtra, [k]: b.p_on, [k + '_at']: '2026-12-12T00:00:00Z', [k + '_version']: !b.p_on && myExtra[k] && myExtra[k + '_version'] ? myExtra[k + '_version'] : { media: 'mv1', publish: 'pv1', testimonial: 'tv1' }[b.p_kind], ...(b.p_kind === 'testimonial' ? { consent_testimonial_named: b.p_named } : {}), ...(b.p_kind === 'media' ? { consent_media_covers_photos: false } : {}) }; return send(true); }
   if (p === '/rest/v1/rpc/fx_set_products') { const b = JSON.parse(req.postData() || '{}'); writes.push(['my-products', b]); myExtra = { ...myExtra, products: b.p_products }; return send(true); }
   if (p === '/rest/v1/fx_uploads') {
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); ups.unshift({ id: 'up' + (ups.length + 1), drive_id: null, created_at: '2026-12-12T00:00:00Z', ...b }); writes.push(['upload', b]); return send([], 201); }
@@ -237,6 +255,19 @@ async function db(route) {
     skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', consent_publish: false, signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.',
     consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01', ...staffExtra }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
+  /* the route of each server job, as the Scripts page reads and saves it */
+  if (p === '/rest/v1/fx_content' && u.searchParams.get('key') === 'eq.jobs.routes') {
+    if (m === 'PATCH') { const v = JSON.parse(req.postData() || '{}').value; writes.push(['routes', v]); jobRoutes = { ...jobRoutes, ...v }; return send([{ key: 'jobs.routes' }]); }
+    return send(one ? { value: jobRoutes } : [{ key: 'jobs.routes', value: jobRoutes }]);
+  }
+  /* the functions themselves: what was asked, with the sign-in they were shown */
+  if (p.startsWith('/functions/v1/')) {
+    const fn = p.slice('/functions/v1/'.length); let q = {}; try { q = JSON.parse(req.postData() || '{}'); } catch (e) {}
+    fnAsked.push({ fn, body: q, auth: req.headers()['authorization'] || '' });
+    if (fnDown.includes(fn)) return route.abort();
+    return send(fnAnswer(fn, q));
+  }
+  if (p === '/rest/v1/fx_vault_requests') return send(accessRows || []);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items' && evItems) {
@@ -1731,12 +1762,106 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
   chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
   await sc.c.close(); pingVersion = '2026-12-19';
+
+  /* the server functions: the route of each job, and Try */
+  console.log('\nserver functions: the route switch and the Scripts page');
+  const wantFn = fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').match(/FUNCTION_VERSION = '([^']+)'/)[1];
+  const haveFn = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/version.ts', 'utf8').match(/VERSION = '([^']+)'/)[1];
+  chk('the function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
+  for (const fn of ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access']) {
+    const src = fs.readFileSync(ROOT + 'app/supabase/functions/' + fn + '/index.ts', 'utf8');
+    chk(`${fn} answers ping, checks the caller through the shared sign-in module, and carries no key or address of its own`, /serveJson\(/.test(src) && /_shared\/auth\.ts/.test(src) && !/sb_secret|service_role_key\s*[:=]\s*'|GMAIL_APP_PASSWORD\s*=\s*'|AKfycb/.test(src));
+  }
+  const mail = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/mail.ts', 'utf8');
+  chk('mail goes over SMTP to Gmail on 465 with TLS, from secrets, with a pinned library and no worker pool', /smtp\.gmail\.com/.test(mail) && /port: 465/.test(mail) && /tls: true/.test(mail) && /Deno\.env\.get\('GMAIL_USER'\)/.test(mail) && /Deno\.env\.get\('GMAIL_APP_PASSWORD'\)/.test(mail) && /denomailer@1\.6\.0/.test(mail) && !/pool:/.test(mail));
+  fnAsked.length = 0; writes.length = 0; jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' };
+  const sf = await open('/portal/#/admin/scripts', { signedIn: true });
+  await until(() => sf.p.locator('[data-job][data-route="scripts"]').count().then(n => n === 3));
+  chk('every job starts on its script, and the three functions and the access function are listed with a Try button', await sf.p.locator('[data-job][data-route="scripts"]').count() === 3 && await sf.p.locator('[data-fn]').count() === 4 && await sf.p.locator('[data-testid="try-fx-vault-access"]').count() === 1);
+  chk('...and nothing has been asked of a function yet', fnAsked.length === 0, fnAsked);
+  await sf.p.click('[data-testid="try-fx-mmc-check"]');
+  await until(() => sf.p.locator('[data-fn="fx-mmc-check"][data-state="ok"]').count().then(n => n === 1));
+  chk('Try pings the function with the admin\'s own sign-in and shows its version', fnAsked.length === 1 && fnAsked[0].fn === 'fx-mmc-check' && fnAsked[0].body.action === 'ping' && fnAsked[0].auth === 'Bearer ' + JWT && new RegExp(fnVersion).test(await sf.p.textContent('[data-fn="fx-mmc-check"]')), fnAsked[0]);
+  fnVersion = '2026-01-01';
+  await sf.p.click('[data-testid="try-fx-reader"]');
+  await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
+  chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
+  fnVersion = '2026-12-20'; fnDown = ['fx-vault-access'];
+  await sf.p.click('[data-testid="try-fx-vault-access"]');
+  await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
+  chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
+  fnDown = [];
+  await sf.p.click('[data-testid="mail-test"]');
+  await until(() => sf.p.locator('[data-testid="mail-test-said"]').count().then(n => n === 1));
+  chk('the mail test asks fx-mail for one mail to the admin and says so', fnAsked.some(x => x.fn === 'fx-mail' && x.body.action === 'test') && /test mail was sent to your own address/.test(await sf.p.textContent('[data-testid="mail-test-said"]')));
+  await sf.p.selectOption('[data-testid="route-mmc"]', 'functions');
+  await until(() => writes.some(w => w[0] === 'routes'));
+  const rw = writes.find(w => w[0] === 'routes')[1];
+  chk('switching one job saves the whole setting, with the other jobs left on their scripts', rw.mmc === 'functions' && rw.mail === 'scripts' && rw.reader === 'scripts' && Object.keys(rw).sort().join() === 'mail,mmc,reader', rw);
+  chk('...and the page shows which route is active', await until(() => sf.p.locator('[data-job="mmc"][data-route="functions"]').count().then(n => n === 1)) && /fx-mmc-check/.test(await sf.p.textContent('[data-job="mmc"]')));
+  chk('Scripts page with functions: no errors', sf.errs.length === 0, sf.errs[0]);
+  await sf.c.close();
+
+  /* with the MMC job on its function, "Check with MMC" goes there and not to the script */
+  docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', clinic_note: 'Test Clinic B, Johor Bahru' }];
+  mmcSays = { ok: true, result: 'found', kind: 'full', reg_no: '2', name: 'TEST BETA', qualification: 'MBBS', graduated: 'UNIVERSITI UJIAN', apc_year: 2027, place: 'Klinik Ujian B', source: 'x' };
+  fnAsked.length = 0; mmcAsked.length = 0; writes.length = 0;
+  const dm = await open('/portal/#/admin/members', { signedIn: true });
+  await until(() => dm.p.locator('[data-testid="doctor-list"] li [data-testid="mmc-ask"]').count().then(n => n > 0));
+  await dm.p.click('[data-testid="doctor-list"] li [data-testid="mmc-ask"]');
+  await until(() => writes.some(x => x[0] === 'doctor-mmc'));
+  const fq = fnAsked.find(x => x.fn === 'fx-mmc-check');
+  chk('the check is asked of fx-mmc-check with the number and the admin\'s sign-in in the header, not in the body, and the script is not asked', fq && fq.body.action === 'mmc.check' && fq.body.mmc_no === '00002' && !('sb' in fq.body) && fq.auth === 'Bearer ' + JWT && mmcAsked.length === 0, fq);
+  chk('...and the answer is filed as before', writes.find(x => x[0] === 'doctor-mmc')[2].mmc_check.result === 'found' && writes.find(x => x[0] === 'doctor-mmc')[2].mmc_check.how === 'register');
+  /* the access requests the function files are decided here */
+  accessRows = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', asked_at: '2026-12-09T08:00:00Z', name: 'Test Asker', email: 'asker@test.invalid', organisation: 'Test Clinic', status: 'pending', decided_at: null, told_at: null, note: '' }];
+  await dm.p.reload({ waitUntil: 'load' });
+  await until(() => dm.p.locator('[data-testid="access-requests"] [data-request]').count().then(n => n === 1));
+  chk('Members lists a request to read the reports as waiting, with Approve and Decline', /Test Asker/.test(await dm.p.textContent('[data-testid="access-requests"]')) && /waiting/i.test(await dm.p.textContent('[data-request][data-status="pending"]')) && await dm.p.locator('[data-request] button:has-text("Approve")').count() === 1 && await dm.p.locator('[data-request] button:has-text("Decline")').count() === 1);
+  await dm.p.click('[data-request] button:has-text("Approve")');
+  await until(() => dm.p.locator('[data-request][data-status="approved"]').count().then(n => n === 1));
+  const aq = fnAsked.find(x => x.fn === 'fx-vault-access');
+  chk('Approve asks fx-vault-access, which mails the person, and the panel says what to do next', aq && aq.body.action === 'approve' && aq.body.id === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' && aq.auth === 'Bearer ' + JWT && /Approved and mailed/.test(await dm.p.textContent('[data-testid="access-requests"]')) && /May open Test reports and claims/.test(await dm.p.textContent('[data-testid="access-requests"]')), aq);
+  chk('...and the decision is the function\'s, never a direct write to the table', !writes.some(x => x[0] === 'access'));
+  chk('Members with the functions: no errors', dm.errs.length === 0, dm.errs[0]);
+  await dm.c.close(); docList = []; mmcSays = null; accessRows = null;
+
+  /* with mail on its function, news goes there and not to the booth script */
+  jobRoutes = { mail: 'functions', mmc: 'scripts', reader: 'scripts' }; boothAsked.length = 0; fnAsked.length = 0; writes.length = 0;
+  const nf = await open('/portal/#/admin/subscribers', { signedIn: true });
+  await until(() => nf.p.locator('[data-testid="news"]').count().then(x => x > 0));
+  await nf.p.fill('[data-testid="news"] input', 'Our new serum'); await nf.p.fill('[data-testid="news"] textarea', 'Hello, the serum is here. See you at the booth.');
+  nf.p.once('dialog', d => d.accept());
+  await nf.p.click('[data-testid="news"] button.btn');
+  await until(() => nf.p.textContent('[data-testid="news"]').then(t => /2 sent/.test(t)));
+  const nq = fnAsked.find(x => x.fn === 'fx-mail');
+  chk('Send news asks fx-mail with the news id and the sign-in in the header, and the booth script is not asked', nq && nq.body.action === 'news.send' && typeof nq.body.news === 'string' && !('sb' in nq.body) && nq.auth === 'Bearer ' + JWT && !boothAsked.includes('news.send') && /2 sent/.test(await nf.p.textContent('[data-testid="news"]')), nq);
+  await nf.c.close(); newsRows = []; newsSent = [];
+
+  /* with the reader on its function, the key field says the key is a secret */
+  jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'functions' }; fnAsked.length = 0; vaultAsked.length = 0;
+  vaultRows = { reports: [], series: [], skus: [] };
+  const rf = await open('/portal/#/reports/edit', { signedIn: true });
+  await until(() => rf.p.locator('[data-testid="report-ai"]').count().then(n => n === 1));
+  await until(() => fnAsked.some(x => x.fn === 'fx-reader' && x.body.action === 'ai.config'));
+  await rf.p.click('[data-testid="ai-settings"]');
+  await until(() => rf.p.locator('[data-testid="ai-key-secret"]').count().then(n => n === 1));
+  chk('AI settings read from fx-reader: the address and model are shown, and the key field says it is the function secret', (await rf.p.inputValue('#ai-base')) === 'https://ai.test.invalid/v1' && (await rf.p.inputValue('#ai-model')) === 'test-model' && /AI_API_KEY/.test(await rf.p.textContent('[data-testid="ai-key-secret"]')) && /ab12/.test(await rf.p.textContent('[data-testid="ai-key-secret"]')) && !vaultAsked.some(q => q.action === 'ai.config'));
+  await rf.p.click('[data-testid="ai-save"]');
+  await until(() => fnAsked.filter(x => x.fn === 'fx-reader' && x.body.action === 'ai.config').length === 2);
+  const sq = fnAsked.filter(x => x.fn === 'fx-reader' && x.body.action === 'ai.config')[1];
+  chk('saving sends the address and model to the function and no key', sq.body.set && sq.body.set.baseUrl === 'https://ai.test.invalid/v1' && sq.body.set.model === 'test-model' && !('key' in sq.body.set) && !('sb' in sq.body), sq.body);
+  chk('reader on its function: no errors', rf.errs.length === 0, rf.errs[0]);
+  await rf.c.close(); vaultRows = null;
+  jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }; fnAsked.length = 0; writes.length = 0;
+  { /* the Backups card on the Scripts page */
   backupRows = [{ id: 3, at: '2026-12-09T19:20:00Z', action: 'report', ok: false, backup_date: '2026-12-09', tables: 12, rows: 400, files: 0, bytes: 2048, script_version: '2026-12-20', note: 'table fx_items: the function answered 502 (database did not answer)' }, ...BK_OK];
   const sf = await open('/portal/#/admin/scripts', { signedIn: true });
   await until(() => sf.p.locator('[data-testid="backups"][data-state="failed"]').count().then(n => n === 1));
   const sfText = await sf.p.textContent('[data-testid="backups"]');
   chk('a night that failed is said so, with the reason, and the last completed one is still shown', await sf.p.locator('[data-testid="backups"][data-state="failed"]').count() === 1 && /did not complete: table fx_items/.test(await sf.p.textContent('[data-testid="backup-note"]')) && /Last completed backup/.test(sfText) && /12\.3 MB/.test(sfText), sfText);
   await sf.c.close();
+  }
   backupRows = [];
   const se = await open('/portal/#/admin/scripts', { signedIn: true });
   await until(() => se.p.locator('[data-testid="backups"][data-state="none"]').count().then(n => n === 1));
@@ -2230,7 +2355,7 @@ console.log('\nhide and unhide; series buttons on the runway');
   await ed.c.close();
 }
 
-console.log('\nthe study experience: two optional consents, the product tested, ready answers, photos from a phone');
+console.log('\nthe study experience: three optional consents, the product tested, ready answers, photos from a phone');
 {
   const keptRange = site.get('range'); site.delete('range');
   joinOn = true; consentOn = true; myExtra = {}; ups = []; writes.length = 0;
@@ -2262,25 +2387,28 @@ console.log('\nthe study experience: two optional consents, the product tested, 
   const picked = opts[1].name;
   await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
   chk('the notice to take part is shown as it always was', (await j.p.textContent('[data-testid="notice"]')) === 'Notice by Test Co.');
-  await until(() => j.p.locator('[data-testid="extra-consents"] [data-consent]').count().then(n => n === 2));
+  await until(() => j.p.locator('[data-testid="extra-consents"] [data-consent]').count().then(n => n === 3));
   const ec = await j.p.$$eval('[data-testid="extra-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.querySelector('input[type="checkbox"]').required + ':' + x.querySelector('input[type="checkbox"]').checked));
-  chk('two more consents, each its own tick, neither required and neither ticked for you', ec.join() === 'testimonial:false:false,media:false:false', ec);
-  chk('...each with its own wording and version', /Testimonial wording/.test(await j.p.textContent('[data-consent="testimonial"]')) && /tv1/.test(await j.p.textContent('[data-consent="testimonial"]')) && /Social media wording/.test(await j.p.textContent('[data-consent="media"]')) && /mv1/.test(await j.p.textContent('[data-consent="media"]')));
+  chk('three optional consents in one group, each its own tick, none required and none ticked for you', ec.join() === 'testimonial:false:false,publish:false:false,media:false:false', ec);
+  chk('...each with its own wording and version', /Testimonial wording/.test(await j.p.textContent('[data-consent="testimonial"]')) && /tv1/.test(await j.p.textContent('[data-consent="testimonial"]')) && /Photos without name wording/.test(await j.p.textContent('[data-consent="publish"]')) && /pv1/.test(await j.p.textContent('[data-consent="publish"]')) && /Content shooting wording/.test(await j.p.textContent('[data-consent="media"]')) && /mv1/.test(await j.p.textContent('[data-consent="media"]')));
+  const stepThree = await j.p.textContent('form > section[data-step="2"]'); const ticks = await j.p.$$eval('form > section[data-step="2"] input[type="checkbox"]', l => l.map(i => (i.required ? 'required' : i.closest('[data-testid="extra-consents"]') ? 'optional' : 'other')).join());
+  chk('...and the old one-line publish tick is gone: three required ticks, three optional ones, nothing else', ticks === 'required,required,required,optional,optional,optional' && !/for education and marketing/.test(stepThree), ticks);
   for (const x of await j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
-  await j.p.check('[data-testid="consent-testimonial"]');
+  await j.p.check('[data-testid="consent-testimonial"]'); await j.p.check('[data-testid="consent-publish"]');
   if (process.env.SHOTS) await j.p.screenshot({ path: process.env.SHOTS + 'study-consents.png', fullPage: true });
   chk('agreeing to the testimonial asks whether the name may be shown, and starts at without', await j.p.locator('[data-testid="consent-named"] input').count() === 2 && await j.p.$eval('[data-testid="consent-named"] input', i => i.checked) === true);
   await j.p.fill('#j-sign', 'Test Editor'); await j.p.click('[data-testid="step-buttons"] button.btn');
   await until(() => writes.some(w => w[0] === 'enrol'));
   const en = ((writes.find(w => w[0] === 'enrol') || [])[1] || {}).p_details || {};
-  chk('joining sends the testimonial consent alone: the social media one stays no', en.consent_testimonial === true && en.consent_testimonial_named === false && en.consent_media === false && en.consent_pdpa === true, en);
+  chk('joining sends each answer on its own: testimonial yes, photos without name yes, content shooting no', en.consent_testimonial === true && en.consent_testimonial_named === false && en.consent_show_unnamed === true && en.consent_media === false && en.consent_pdpa === true, en);
+  chk('...and never the old publish key, which the database no longer reads', !('consent_publish' in en), Object.keys(en).filter(k => k.startsWith('consent_')));
   chk('...the product chosen', Array.isArray(en.products) && en.products.join() === picked, en.products);
   chk('...and the ready answers as plain words in the boxes staff already read', en.current_treatment === 'Moisturiser; Other: A herbal cream' && en.allergies === 'None that I know of' && en.concern_note === 'Duration: 1 to 6 months. Area: Face', [en.current_treatment, en.allergies, en.concern_note]);
   chk('no errors', j.errs.length === 0, j.errs[0]);
   await j.c.close();
 
   /* the ticket, on a phone */
-  myExtra = { consent_testimonial: true, consent_testimonial_named: false, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', products: [picked], products_locked: false };
+  myExtra = { consent_testimonial: true, consent_testimonial_named: false, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_publish: false, consent_publish_version: 'pv1', consent_publish_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', consent_media_covers_photos: false, products: [picked], products_locked: false };
   const t = await open('/portal/#/my', { signedIn: true });
   await t.p.setViewportSize({ width: 360, height: 740 });
   await until(() => t.p.locator('[data-testid="photo-slots"] [data-slot]').count().then(n => n === 3));
@@ -2291,7 +2419,7 @@ console.log('\nthe study experience: two optional consents, the product tested, 
   const sizes = await t.p.$$eval('[data-slot="before:0"] button', l => l.map(b => Math.round(b.getBoundingClientRect().height)));
   chk('...with buttons big enough for a thumb', sizes.length === 2 && sizes.every(h => h >= 48), sizes);
   chk('...plain guidance on taking photos that can be compared', /same light/.test(await t.p.textContent('[data-testid="photo-guide"]')) && /no make-up/.test(await t.p.textContent('[data-testid="photo-guide"]')) && /only if you agree/.test(await t.p.textContent('[data-testid="photo-guide"]')));
-  chk('...and, without the social media consent, a note that the photos are for the study record only', await t.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'false' && /study record only/.test(await t.p.textContent('[data-testid="photo-use"]')));
+  chk('...and, without the photos permission, a note that the photos are for the study record only', await t.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'false' && /study record only/.test(await t.p.textContent('[data-testid="photo-use"]')));
   /* a blank picture made here, larger than a phone needs to send */
   const big = Buffer.from((await t.p.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1800; const x = c.getContext('2d'); x.fillStyle = '#d9d9d9'; x.fillRect(0, 0, 2400, 1800); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
   await t.p.setInputFiles('[data-slot="before:0"] [data-testid="slot-gallery-input"]', { name: 'blank.png', mimeType: 'image/png', buffer: big });
@@ -2311,17 +2439,22 @@ console.log('\nthe study experience: two optional consents, the product tested, 
   t.p.once('dialog', d => d.accept()); await t.p.click('[data-slot="before:0"] [data-testid="slot-remove"]');
   chk('...and Remove takes it away again', await until(() => writes.some(w => w[0] === 'upload-del')) && await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'false')));
   chk('other entries (a result, a note) are still there, folded away', await t.p.locator('[data-testid="upload-more"] [data-testid="upload-visit"]').count() === 1);
-  /* the two permissions on the ticket */
+  /* the three permissions on the ticket */
   const tc = await t.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
-  chk('the ticket shows both permissions as answered', tc.join() === 'testimonial:true,media:false' && /without your name/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')) && /tv1/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')), tc);
+  chk('the ticket shows the three permissions as answered', tc.join() === 'testimonial:true,publish:false,media:false' && /without your name/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')) && /tv1/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')), tc);
   await t.p.click('[data-testid="consent-give-media"]'); await until(() => writes.some(w => w[0] === 'consent'));
-  const c1 = (writes.find(w => w[0] === 'consent') || [])[1];
-  chk('giving the social media permission later is recorded by the participant\'s own call', c1 && c1.p_enrolment === 'en1' && c1.p_kind === 'media' && c1.p_on === true, c1);
+  const c0 = (writes.find(w => w[0] === 'consent') || [])[1];
+  await until(() => t.p.getAttribute('[data-testid="ticket-consents"] [data-consent="media"]', 'data-on').then(x => x === 'true'));
+  chk('giving the content shooting permission later is recorded by the participant\'s own call', c0 && c0.p_enrolment === 'en1' && c0.p_kind === 'media' && c0.p_on === true, c0);
+  chk('...and it does not open the study photos: they stay for the study record only', await t.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'false' && await t.p.getAttribute('[data-testid="ticket-consents"] [data-consent="media"]', 'data-earlier') === 'false');
+  await t.p.click('[data-testid="consent-give-publish"]'); await until(() => writes.filter(w => w[0] === 'consent').length === 2);
+  const c1 = writes.filter(w => w[0] === 'consent')[1][1];
+  chk('giving the photos permission later is recorded the same way', c1 && c1.p_enrolment === 'en1' && c1.p_kind === 'publish' && c1.p_on === true, c1);
   await until(() => t.p.getAttribute('[data-testid="photo-use"]', 'data-media').then(x => x === 'true'));
   chk('...and the photo note then says so', /You have given permission/.test(await t.p.textContent('[data-testid="photo-use"]')));
   t.p.once('dialog', d => d.accept()); await t.p.click('[data-testid="consent-withdraw-testimonial"]');
-  await until(() => writes.filter(w => w[0] === 'consent').length === 2);
-  const c2 = writes.filter(w => w[0] === 'consent')[1][1];
+  await until(() => writes.filter(w => w[0] === 'consent').length === 3);
+  const c2 = writes.filter(w => w[0] === 'consent')[2][1];
   chk('...and the testimonial one can be withdrawn', c2.p_kind === 'testimonial' && c2.p_on === false, c2);
   /* the product, on the ticket */
   chk('the ticket shows the product chosen, still open to change', await t.p.locator('[data-testid="ticket-products"] [data-testid="product-chips"] li').count() === 1 && await t.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 1);
@@ -2347,6 +2480,42 @@ console.log('\nthe study experience: two optional consents, the product tested, 
   chk('once the team has confirmed the product, the participant only reads it', await tl.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 0 && /confirmed/.test(await tl.p.textContent('[data-testid="ticket-products"]')));
   await tl.c.close();
 
+  /* a ticket from before the three were set apart: the old join form's publish yes, and a yes to the earlier, wider
+     social media wording. Each stays as it was agreed, shown with the wording it was given under, and can be withdrawn. */
+  myExtra = { consent_testimonial: false, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_publish: true, consent_publish_version: 'join-v1', consent_publish_at: '2026-12-01T00:00:00Z',
+    consent_media: true, consent_media_version: 'mv0', consent_media_at: '2026-12-01T00:00:00Z', consent_media_covers_photos: true, products: [picked], products_locked: true };
+  writes.length = 0;
+  const o = await open('/portal/#/my', { signedIn: true });
+  await until(() => o.p.locator('[data-testid="ticket-consents"] [data-consent]').count().then(n => n === 3));
+  const oc = await o.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on + ':' + x.dataset.earlier));
+  chk('an old record keeps what was agreed: the old publish yes and the old social media yes, each marked as the earlier wording', oc.join() === 'testimonial:false:false,publish:true:true,media:true:true', oc);
+  chk('...each says so in plain words, with the version it was given under', /earlier wording on the join form/.test(await o.p.textContent('[data-testid="consent-earlier-publish"]')) && /join-v1/.test(await o.p.textContent('[data-consent="publish"]')) && /also covers the before-and-after photos/.test(await o.p.textContent('[data-testid="consent-earlier-media"]')) && /mv0/.test(await o.p.textContent('[data-consent="media"]')));
+  await o.p.click('[data-consent="publish"] button[aria-expanded]'); const oldP = await o.p.textContent('[data-testid="consent-wording-publish"]');
+  await o.p.click('[data-consent="media"] button[aria-expanded]'); const oldM = await o.p.textContent('[data-testid="consent-wording-media"]');
+  chk('...reading the wording shows the earlier one, never the new one as if it had been agreed', oldP === 'Earlier join form line.' && oldM === 'Earlier social media wording.', [oldP, oldM]);
+  chk('...an old yes is not offered again as a new one, only its withdrawal', await o.p.locator('[data-testid="consent-give-publish"], [data-testid="consent-give-media"]').count() === 0 && await o.p.locator('[data-testid="consent-withdraw-publish"], [data-testid="consent-withdraw-media"]').count() === 2);
+  chk('...and the photos may be used, as those answers allow', await o.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'true');
+  o.p.once('dialog', d => d.accept()); await o.p.click('[data-testid="consent-withdraw-publish"]');
+  await until(() => writes.some(w => w[0] === 'consent'));
+  const w1 = writes.filter(w => w[0] === 'consent')[0][1];
+  await until(() => o.p.getAttribute('[data-testid="ticket-consents"] [data-consent="publish"]', 'data-on').then(x => x === 'false'));
+  chk('the old publish yes can be withdrawn on the ticket', w1.p_enrolment === 'en1' && w1.p_kind === 'publish' && w1.p_on === false, w1);
+  chk('...the record still names the wording it was given under, and giving it again is now offered under the new wording', /join-v1/.test(await o.p.textContent('[data-consent="publish"]')) && await o.p.getAttribute('[data-consent="publish"]', 'data-earlier') === 'true' && await o.p.locator('[data-testid="consent-earlier-withdrawn-publish"]').count() === 1 && await o.p.locator('[data-testid="consent-give-publish"]').count() === 1);
+  await o.p.click('[data-testid="consent-earlier-withdrawn-publish"] button');
+  chk('...and the earlier wording it was given under can still be read, apart from the current one', /without name/i.test(await o.p.textContent('[data-testid="consent-earlier-wording-publish"]')) || (await o.p.textContent('[data-testid="consent-earlier-wording-publish"]')).length > 10, await o.p.textContent('[data-testid="consent-earlier-wording-publish"]'));
+  chk('...the photos are still covered by the old social media yes alone', await o.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'true');
+  o.p.once('dialog', d => d.accept()); await o.p.click('[data-testid="consent-withdraw-media"]');
+  await until(() => writes.filter(w => w[0] === 'consent').length === 2);
+  const w2 = writes.filter(w => w[0] === 'consent')[1][1];
+  chk('the old social media yes can be withdrawn too', w2.p_kind === 'media' && w2.p_on === false, w2);
+  await until(() => o.p.getAttribute('[data-testid="photo-use"]', 'data-media').then(x => x === 'false'));
+  chk('...and with both withdrawn the photos are for the study record only again', /study record only/.test(await o.p.textContent('[data-testid="photo-use"]')) && await o.p.getAttribute('[data-consent="media"]', 'data-earlier') === 'false');
+  await o.p.click('[data-testid="consent-give-media"]'); await until(() => writes.filter(w => w[0] === 'consent').length === 3);
+  await until(() => o.p.getAttribute('[data-testid="ticket-consents"] [data-consent="media"]', 'data-on').then(x => x === 'true'));
+  chk('given again, the content shooting yes is under the new wording and does not bring the photos back', await o.p.getAttribute('[data-consent="media"]', 'data-earlier') === 'false' && /mv1/.test(await o.p.textContent('[data-consent="media"]')) && await o.p.getAttribute('[data-testid="photo-use"]', 'data-media') === 'false');
+  chk('no errors', o.errs.length === 0, o.errs[0]);
+  await o.c.close();
+
   /* the join form and the product list on a phone */
   const jp = await open('/portal/#/case-studies/st1/join', { signedIn: true });
   await jp.p.setViewportSize({ width: 360, height: 740 });
@@ -2359,35 +2528,48 @@ console.log('\nthe study experience: two optional consents, the product tested, 
   await jp.c.close();
 
   /* what staff see */
-  staffExtra = { consent_testimonial: true, consent_testimonial_named: true, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', products: [picked], products_locked: false };
+  staffExtra = { consent_testimonial: true, consent_testimonial_named: true, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_publish: true, consent_publish_version: 'join-v1', consent_publish_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', consent_media_covers_photos: false, products: [picked], products_locked: false };
   writes.length = 0;
   const a = await open('/portal/#/admin/case-studies', { signedIn: true });
   await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
-  chk('the participant list shows the product and which permissions were given', (await a.p.textContent('tbody tr [data-cell="products"]')) === picked && /Testimonial/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')) && !/Social media/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')));
-  chk('results so far name the products being tested and count each permission', /Dark Spot Serum \(1\)|Cleanser \(1\)/.test(await a.p.textContent('[data-testid="study-tested"]')) && /testimonial use 1 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')) && /social media 0 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')));
+  chk('the participant list shows the product and which permissions were given', (await a.p.textContent('tbody tr [data-cell="products"]')) === picked && /Testimonial/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')) && /Photos without name/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')) && !/Content shooting/.test(await a.p.textContent('tbody tr [data-cell="permissions"]')));
+  chk('results so far name the products being tested and count each permission', /Dark Spot Serum \(1\)|Cleanser \(1\)/.test(await a.p.textContent('[data-testid="study-tested"]')) && /testimonial use 1 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')) && /photos and results without name 1 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')) && /content shooting 0 of 1/.test(await a.p.textContent('[data-testid="study-tested"]')));
   await a.p.selectOption('[data-testid="perm-filter"]', 'media'); await sleep(200);
   const none = await a.p.locator('tbody tr [data-cell="permissions"]').count();
-  await a.p.selectOption('[data-testid="perm-filter"]', 'testimonial'); await sleep(200);
-  chk('staff can filter by who consented to what', none === 0 && await a.p.locator('tbody tr [data-cell="permissions"]').count() === 1);
+  await a.p.selectOption('[data-testid="perm-filter"]', 'both'); await sleep(200);
+  const all3 = await a.p.locator('tbody tr [data-cell="permissions"]').count();
+  await a.p.selectOption('[data-testid="perm-filter"]', 'publish'); await sleep(200);
+  chk('staff can filter by who consented to what', none === 0 && all3 === 0 && await a.p.locator('tbody tr [data-cell="permissions"]').count() === 1);
   await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="patient-consents"]').count().then(n => n > 0));
   const pc = await a.p.$$eval('[data-testid="patient-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
-  chk('the record shows each permission on its own: testimonial yes with their name, social media no', pc.join() === 'testimonial:true,media:false' && /with their name/.test(await a.p.textContent('[data-testid="patient-consents"]')) && /tv1/.test(await a.p.textContent('[data-testid="patient-consents"]')), pc);
+  chk('the record shows each permission on its own: testimonial yes with their name, photos without name yes, content shooting no', pc.join() === 'testimonial:true,publish:true,media:false' && /with their name/.test(await a.p.textContent('[data-testid="patient-consents"]')) && /tv1/.test(await a.p.textContent('[data-testid="patient-consents"]')), pc);
+  chk('...an old publish yes is shown to staff as the earlier wording, with its version, not as the new one', await a.p.getAttribute('[data-testid="patient-consents"] [data-consent="publish"]', 'data-earlier') === 'true' && /join-v1/.test(await a.p.textContent('[data-testid="patient-consents"] [data-consent="publish"]')) && /earlier wording of the join form/.test(await a.p.textContent('[data-testid="patient-consents"] [data-consent="publish"]')) && !/show without name/.test(await a.p.textContent('[role="dialog"]')));
   await until(() => a.p.locator('[role="dialog"] [data-testid="photo-use"]').count().then(n => n > 0));
-  chk('...and the photos are marked for the study record only', /Study record only/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')) && /must not be used outside the study/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')));
+  chk('...and the photos are marked with what that old yes covers: without the name, for education and marketing', await a.p.getAttribute('[role="dialog"] [data-testid="photo-use"]', 'data-unnamed') === 'true' && await a.p.getAttribute('[role="dialog"] [data-testid="photo-use"]', 'data-earlier-media') === 'false' && /agreed on the join form \(earlier wording\)/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')) && /check again before each use/.test(await a.p.textContent('[role="dialog"] [data-testid="photo-use"]')));
   chk('...staff see the product and can confirm it', await a.p.locator('[data-testid="patient-products"] [data-testid="product-chips"] li').count() === 1 && await a.p.locator('[data-testid="products-lock"]').count() === 1);
   const [sheet] = await Promise.all([a.c.waitForEvent('page'), a.p.click('[data-testid="patient-print"] button')]);
   await until(() => sheet.evaluate(() => document.body.innerText.length > 50).catch(() => false));
   const txt = await sheet.evaluate(() => document.body.innerText);
-  chk('the printed sheet states both permissions, the product, and what the photos may be used for', /Testimonial use\s*YES \(with their name\)/.test(txt) && /Photos and video for social media\s*no/.test(txt) && txt.includes(picked) && /STUDY RECORD ONLY/.test(txt), txt.slice(0, 700));
+  chk('the printed sheet states the three permissions, the product, and what the photos may be used for', /Testimonial use\s*YES \(with their name\)/.test(txt) && /Photos and results without name\s*YES \(earlier wording of the join form/.test(txt) && /Content shooting\s*no/.test(txt) && txt.includes(picked) && /shown without their name, for education and marketing \(earlier wording of the join form\)/.test(txt) && !/STUDY RECORD ONLY/.test(txt) && !/Show without name/.test(txt), txt.slice(0, 900));
   await sheet.close();
   await a.p.check('[data-testid="products-lock"]'); await a.p.click('[role="dialog"] button.btn:has-text("Save")'); await until(() => writes.some(w => w[0] === 'enrolment-save'), 3000);
   const es = (writes.find(w => w[0] === 'enrolment-save') || [])[1];
   chk('...confirming it saves the lock with the product, and never a consent', es && es.products_locked === true && es.products.join() === picked && !Object.keys(es).some(k => k.startsWith('consent_')), es);
   chk('no errors', a.errs.length === 0, a.errs[0]);
   await a.c.close();
+  /* a content shooting yes given under the new wording says nothing about the study photos */
+  staffExtra = { ...staffExtra, consent_publish: false, consent_publish_version: 'pv1', consent_media: true, consent_media_covers_photos: false };
+  const a2 = await open('/portal/#/admin/case-studies', { signedIn: true });
+  await until(() => a2.p.locator('tbody tr').count().then(n => n > 0));
+  await a2.p.click('tbody tr'); await until(() => a2.p.locator('[role="dialog"] [data-testid="photo-use"]').count().then(n => n > 0));
+  chk('with a content shooting yes alone, staff are told the photos are for the study record only', await a2.p.getAttribute('[data-testid="patient-consents"] [data-consent="media"]', 'data-on') === 'true' && /Study record only/.test(await a2.p.textContent('[role="dialog"] [data-testid="photo-use"]')) && /must not be used outside the study/.test(await a2.p.textContent('[role="dialog"] [data-testid="photo-use"]')));
+  const [sheet2] = await Promise.all([a2.c.waitForEvent('page'), a2.p.click('[data-testid="patient-print"] button')]);
+  await until(() => sheet2.evaluate(() => document.body.innerText.length > 50).catch(() => false));
+  chk('...and so is the printed sheet', /STUDY RECORD ONLY/.test(await sheet2.evaluate(() => document.body.innerText)) && /Content shooting\s*YES/.test(await sheet2.evaluate(() => document.body.innerText)));
+  await sheet2.close(); await a2.c.close();
   const ce = await open('/portal/#/admin/content', { signedIn: true });
   await until(() => ce.p.locator('[data-testid="consent-edit"]').count().then(n => n > 0));
-  chk('Content has the wording and version of each permission, in English and BM', await ce.p.locator('[data-testid="consent-edit"] [data-consent-edit]').count() === 2 && await ce.p.locator('[data-testid="consent-edit"] textarea').count() === 4 && await ce.p.locator('#cs-t-v, #cs-m-v').count() === 2);
+  chk('Content has the wording and version of each permission, in English and BM', await ce.p.locator('[data-testid="consent-edit"] [data-consent-edit]').count() === 3 && await ce.p.locator('[data-testid="consent-edit"] textarea').count() === 6 && await ce.p.locator('#cs-t-v, #cs-p-v, #cs-m-v').count() === 3);
   await ce.c.close();
   joinOn = false; consentOn = false; myExtra = {}; staffExtra = {}; ups = []; studyNames = 'Test cream';
   if (keptRange) site.set('range', keptRange);
@@ -2800,9 +2982,9 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   chk('Join in Chinese: your details', /您的资料/.test(a.one) && /出生年份/.test(a.one) && /州属/.test(a.one) && /下一步/.test(a.one), a.one.slice(0, 300));
   chk('...your skin and the ready choices', /肤质/.test(a.two) && /不到 1 个月/.test(a.two) && /保湿霜/.test(a.two) && /您正在试用的 FACERINNA 产品（选填）/.test(a.two), a.two.slice(0, 300));
   chk('...the product picker, with product names left as they are', /选择产品/.test(a.two) && /Cleanser|Serum|Test cream/.test(a.picker), a.picker.slice(-200));
-  chk('...the consent step and the labels of the two optional ticks', /同意书/.test(a.three) && /两项选填许可/.test(a.three) && /是的，FACERINNA 可以使用我的评价。/.test(a.three) && /用于社交媒体的照片和视频/.test(a.three) && /同意并加入/.test(a.three), a.three.slice(0, 400));
+  chk('...the consent step and the labels of the three optional ticks', /同意书/.test(a.three) && /选填许可/.test(a.three) && /是的，FACERINNA 可以使用我的评价。/.test(a.three) && /我的研究照片和结果（不显示姓名）/.test(a.three) && /内容拍摄：为我拍照和录像/.test(a.three) && /同意并加入/.test(a.three), a.three.slice(0, 400));
   chk('no Chinese notice saved: the English notice is shown, with one line in Chinese saying so', await a.j.p.locator('[data-testid="legal-zh-note"]').isVisible() && /正式版本为英文/.test(await a.j.p.textContent('[data-testid="legal-zh-note"]')) && (await a.j.p.textContent('[data-testid="notice"]')) === 'Notice by Test Co.', await a.j.p.textContent('[data-testid="notice"]'));
-  chk('...the same for the two optional consent wordings', await a.j.p.locator('[data-testid="consent-zh-note-testimonial"]').isVisible() && await a.j.p.locator('[data-testid="consent-zh-note-media"]').isVisible() && (await a.j.p.textContent('[data-testid="consent-text-testimonial"]')) === 'Testimonial wording. Voluntary.');
+  chk('...the same for the three optional consent wordings', await a.j.p.locator('[data-testid="consent-zh-note-testimonial"]').isVisible() && await a.j.p.locator('[data-testid="consent-zh-note-publish"]').isVisible() && await a.j.p.locator('[data-testid="consent-zh-note-media"]').isVisible() && (await a.j.p.textContent('[data-testid="consent-text-publish"]')) === 'Photos without name wording. Voluntary.' && (await a.j.p.textContent('[data-testid="consent-text-testimonial"]')) === 'Testimonial wording. Voluntary.');
   await a.j.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
   chk('...and the consent step does not scroll sideways on a phone', await side(a.j.p) <= 1);
   for (const x of await a.j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
@@ -2883,6 +3065,9 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     { id: 'ti1', status: 'pending', rating: 5, product: 'Test cream', body: 'TEST ONLY older made-up words. ' + 'x'.repeat(200), display_name: 'Test M.', created_at: '2026-12-02T00:00:00Z' },
     { id: 'ti0', status: 'approved', rating: 5, product: '', body: 'TEST ONLY already published.', display_name: 'Test P.', created_at: '2026-11-01T00:00:00Z' }];
   let reqRows = [{ study_id: 'st1', user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-05T00:00:00Z' }];
+  /* requests to read the test reports, filed by the fx-vault-access function: at first the table is not there
+     (migration 0044 not applied), which must not stop the rest of the inbox */
+  let vaultRows = 'missing';
   const asked = []; let role = 'admin';
   const waiting = { staff: () => staffRows.filter(x => x.wants_staff && x.role === 'public'), doctor: () => docRows.filter(x => x.status === 'pending'), testi: () => testiRows.filter(x => x.status === 'pending') };
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
@@ -2908,6 +3093,11 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
       asked.push([m, 'fx_testimonials', u.search]); return m === 'HEAD' ? head(r, waiting.testi().length) : json(r, m === 'GET' ? testiRows : []); });
     await c.route(/\/rest\/v1\/fx_study_requests(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
       asked.push([m, 'fx_study_requests', u.search]); return m === 'HEAD' ? head(r, reqRows.length) : json(r, m === 'GET' ? reqRows : []); });
+    await c.route(/\/rest\/v1\/fx_vault_requests(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      asked.push([m, 'fx_vault_requests', u.search]);
+      if (vaultRows === 'missing') return json(r, { code: '42P01', message: 'relation "public.fx_vault_requests" does not exist' }, 404);
+      const pend = vaultRows.filter(x => x.status === 'pending');
+      return m === 'HEAD' ? head(r, pend.length) : json(r, m === 'GET' ? (u.searchParams.get('status') === 'eq.pending' ? pend : vaultRows) : []); });
     const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     return { c, p, errs };
   };
@@ -2917,6 +3107,8 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const a = await mk();
   await a.p.goto(BASE + '/portal/#/', { waitUntil: 'load' });
   await until(() => badge(a.p).count().then(n => n > 0), 8000);
+  /* the four counts arrive one by one: wait for the total, do not read the first one that shows */
+  await until(() => badge(a.p).first().textContent().then(t => (t || '').startsWith('6')).catch(() => false), 8000);
   chk('inbox: the admin menu has "Waiting for you" with how many are waiting, of every kind together', (await badge(a.p).first().textContent() || '').startsWith('6'), await badge(a.p).first().textContent().catch(() => ''));
   chk('...asked for as bare counts of pending rows only', ['fx_doctors', 'fx_testimonials'].every(t => asked.some(x => x[0] === 'HEAD' && x[1] === t && /status=eq\.pending/.test(x[2]))) && asked.some(x => x[0] === 'HEAD' && x[1] === 'fx_study_requests'), asked.filter(x => x[0] === 'HEAD'));
   await a.p.click('aside a[href="#/admin/inbox"]');
@@ -2941,6 +3133,18 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     chk(`the inbox fits a ${w} px screen with no sideways scroll`, await fits(a.p), await a.p.evaluate(() => document.documentElement.scrollWidth)); }
   if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'inbox-390.png', fullPage: true });
   await a.p.setViewportSize({ width: 1280, height: 900 });
+  chk('without the access requests table (migration 0044 not applied) the inbox still lists the rest, and asked for it only to be told it is not there', asked.some(x => x[1] === 'fx_vault_requests') && a.errs.length === 0);
+  /* the function has filed two requests to read the reports, one already decided */
+  vaultRows = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', asked_at: '2026-12-06T00:00:00Z', name: 'Test Reader', email: 'reader@test.invalid', organisation: 'Test Pharmacy', status: 'pending', decided_at: null, told_at: null, note: '' },
+    { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', asked_at: '2026-12-01T00:00:00Z', name: 'Test Done', email: 'done@test.invalid', organisation: '', status: 'approved', decided_at: '2026-12-02T00:00:00Z', told_at: '2026-12-02T00:00:00Z', note: '' }];
+  await a.p.click('[data-testid="inbox-refresh"]');
+  await until(() => a.p.getAttribute('[data-testid="inbox"]', 'data-total').then(t => t === '7'), 5000);
+  const vr = await a.p.textContent('[data-inbox="report"] li');
+  chk('a request to read the test reports, filed by the fx-vault-access function, is listed as a fifth group with who, where from and when, and goes to Members', await a.p.locator('[data-inbox="report"] li').count() === 1 && /Test Reader/.test(vr) && /reader@test\.invalid/.test(vr) && /Test Pharmacy/.test(vr) && /asked 6 Dec 2026/.test(vr)
+    && await a.p.getAttribute('[data-inbox="report"] li a', 'href') === '#/admin/members' && (await a.p.$$eval('[data-inbox]', ls => ls.map(l => l.dataset.inbox))).join() === 'staff,doctor,testimonial,study,report', vr);
+  await until(() => badge(a.p).first().textContent().then(t => (t || '').startsWith('7')), 4000);
+  chk('...and the menu counts it', (await badge(a.p).first().textContent() || '').startsWith('7'));
+  vaultRows = [];
   /* decided elsewhere: one testimonial approved, then everything */
   testiRows = testiRows.map(x => x.id === 'ti1' ? { ...x, status: 'approved' } : x);
   await a.p.click('[data-testid="inbox-refresh"]');

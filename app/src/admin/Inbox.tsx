@@ -26,6 +26,9 @@ const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: str
   study: { icon: ClipboardList, title: ['Case study access', 'Akses kajian kes'], to: '/admin/case-studies', go: ['Decide on Case studies', 'Putuskan di Kajian kes'], when: ['asked', 'meminta pada'],
     note: ['Members who pressed Ask for access on a study\'s card. Access is given under "Who can open this study" on that study.', 'Ahli yang menekan Minta akses pada kad kajian. Akses diberikan di bawah "Siapa boleh membuka kajian ini" pada kajian itu.'],
     none: ['Nobody is asking to open a case study.', 'Tiada sesiapa meminta untuk membuka kajian kes.'] },
+  report: { icon: FileSearch, title: ['Test report access', 'Akses laporan ujian'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['asked', 'meminta pada'],
+    note: ['People outside FACERINNA who asked to read the test reports and claims. Approving, under Access requests on Members, mails them to sign in; the reports open only once you tick "May open Test reports and claims" on their account.', 'Orang di luar FACERINNA yang meminta untuk membaca laporan ujian dan tuntutan. Meluluskan, di bawah Permintaan akses pada halaman Ahli, menghantar e-mel kepada mereka untuk log masuk; laporan hanya dibuka setelah anda menandakan "Boleh buka Laporan ujian dan tuntutan" pada akaun mereka.'],
+    none: ['Nobody is asking to read the test reports.', 'Tiada sesiapa meminta untuk membaca laporan ujian.'] },
 };
 
 export default function Inbox() {
@@ -59,7 +62,7 @@ export default function Inbox() {
       {total === 0 && <div className="card grid justify-items-center gap-2 px-4 py-10 text-center" data-testid="inbox-empty">
         <InboxIcon className="h-8 w-8 text-ink-mute" aria-hidden />
         <p className="font-semibold">{tt('Nothing is waiting for you.', 'Tiada apa-apa yang menunggu anda.')}</p>
-        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, testimonial or case study request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, testimoni atau permintaan kajian kes yang memerlukan keputusan sekarang.')}</p>
+        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, testimonial, case study request or test report request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, testimoni, permintaan kajian kes atau permintaan laporan ujian yang memerlukan keputusan sekarang.')}</p>
       </div>}
       {INBOX_KINDS.map(k => { const g = KIND[k], list = lists[k]; if (!list.length) return null; return (
         <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
@@ -82,10 +85,10 @@ export default function Inbox() {
               </li>))}
           </ul>
         </section>); })}
-      {/* the fifth kind is not in the database, so it cannot be listed or counted here */}
+      {/* requests that reached the reports script instead of the fx-vault-access function are not in the database, so they cannot be listed or counted here */}
       <section className="card grid gap-2 p-4 text-sm" data-testid="inbox-reports">
-        <h2 className="flex items-center gap-2 font-semibold"><FileSearch className="h-[18px] w-[18px] shrink-0 text-brand-deep" aria-hidden />{tt('Test report access', 'Akses laporan ujian')}</h2>
-        <p className="text-ink-soft">{tt('Requests to read the test reports are not listed here. The reports script keeps them in its own request list and e-mails you when one comes in, so look for them there. To let someone read the reports, tick "May open Test reports and claims" on their row under Members.', 'Permintaan untuk membaca laporan ujian tidak disenaraikan di sini. Skrip laporan menyimpannya dalam senarai permintaannya sendiri dan menghantar e-mel kepada anda apabila ada yang masuk, jadi semak di sana. Untuk membenarkan seseorang membaca laporan, tandakan "Boleh buka Laporan ujian dan tuntutan" pada baris mereka di bawah Ahli.')}</p>
+        <h2 className="flex items-center gap-2 font-semibold"><FileSearch className="h-[18px] w-[18px] shrink-0 text-brand-deep" aria-hidden />{tt('Test report access through the reports script', 'Akses laporan ujian melalui skrip laporan')}</h2>
+        <p className="text-ink-soft">{tt('Requests to read the test reports that came through the reports script are not listed here. The script keeps them in its own request list and e-mails you when one comes in, so look for them there. Requests taken by the portal\'s own fx-vault-access function are listed above and decided under Access requests on Members. To let someone read the reports, tick "May open Test reports and claims" on their row under Members.', 'Permintaan untuk membaca laporan ujian yang masuk melalui skrip laporan tidak disenaraikan di sini. Skrip menyimpannya dalam senarai permintaannya sendiri dan menghantar e-mel kepada anda apabila ada yang masuk, jadi semak di sana. Permintaan yang diterima oleh fungsi fx-vault-access portal sendiri disenaraikan di atas dan diputuskan di bawah Permintaan akses pada halaman Ahli. Untuk membenarkan seseorang membaca laporan, tandakan "Boleh buka Laporan ujian dan tuntutan" pada baris mereka di bawah Ahli.')}</p>
         <div><Link to="/admin/members" className="btn-ghost min-h-[2.75rem] !py-2 text-sm">{tt('Open Members', 'Buka Ahli')}<ArrowRight className="h-4 w-4" aria-hidden /></Link></div>
       </section>
     </div>

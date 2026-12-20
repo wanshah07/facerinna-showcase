@@ -5,7 +5,7 @@ do $t$
 declare
   a uuid := gen_random_uuid(); s uuid := gen_random_uuid(); p uuid := gen_random_uuid(); q uuid := gen_random_uuid(); g uuid := gen_random_uuid();
   r text := ''; n int; t text; st uuid; e uuid; base int; u uuid;
-  det jsonb := '{"full_name":"Test Patient","phone":"0123456789","birth_year":1990,"gender":"female","state":"Selangor","skin_type":"dry","concerns":["dryness"],"pregnant_or_nursing":"no","consent_pdpa":true,"consent_sensitive":true,"consent_photos":true,"consent_publish":true}';
+  det jsonb := '{"full_name":"Test Patient","phone":"0123456789","birth_year":1990,"gender":"female","state":"Selangor","skin_type":"dry","concerns":["dryness"],"pregnant_or_nursing":"no","consent_pdpa":true,"consent_sensitive":true,"consent_photos":true,"consent_show_unnamed":true}';
 begin
   insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at) values
     (a,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','a@test.invalid',now()),

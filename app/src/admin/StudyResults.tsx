@@ -77,11 +77,11 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
   }
   /* which products the participants say they are testing, and how many of them each */
   const tested = [...enrolments.reduce((m, e) => { for (const p of e.products ?? []) m.set(p, (m.get(p) ?? 0) + 1); return m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]);
-  const perms = { t: enrolments.filter(e => e.consent_testimonial).length, m: enrolments.filter(e => e.consent_media).length };
+  const perms = { t: enrolments.filter(e => e.consent_testimonial).length, p: enrolments.filter(e => e.consent_publish).length, m: enrolments.filter(e => e.consent_media).length };
   const about = (
     <div className="card mb-3 grid gap-1 p-3 text-sm" data-testid="study-tested">
       <p><span className="font-semibold">Products being tested: </span>{tested.length ? tested.map(([n, c]) => `${n} (${c})`).join(', ') : <span className="text-ink-mute">no participant has chosen one yet</span>}</p>
-      <p><span className="font-semibold">Optional permissions: </span>testimonial use {perms.t} of {enrolments.length}; photos and video for social media {perms.m} of {enrolments.length}. A participant's words or photos may be used only with that participant's own yes.</p>
+      <p><span className="font-semibold">Optional permissions: </span>testimonial use {perms.t} of {enrolments.length}; photos and results without name {perms.p} of {enrolments.length}; content shooting {perms.m} of {enrolments.length}. A participant's words or photos may be used only with that participant's own yes, and only as the wording they agreed to allows.</p>
     </div>);
   if (!forms.length) return <section data-testid="study-results"><h2 className="mb-3 font-semibold">Results so far: {study.title}</h2>{about}</section>;
   return (
