@@ -91,6 +91,20 @@ let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
 let dailyOn = false, pingVersion = '2026-12-19';
+/* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
+   made to one, the version they answer, and which of them are down; the access requests table they file into */
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20', fnDown = []; const fnAsked = [];
+let accessRows = null;
+function fnAnswer(fn, q) {
+  if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
+  if (fn === 'fx-mmc-check') return mmcSays || { ok: false, reason: 'unreachable' };
+  if (fn === 'fx-reader') return q.action === 'ai.config' ? { ok: true, baseUrl: 'https://ai.test.invalid/v1', model: 'test-model', hasKey: true, keyEnd: 'ab12', keyWhere: 'secret' } : { ok: true, row: {} };
+  if (fn === 'fx-vault-access') { const r = (accessRows || []).find(x => x.id === q.id); if (r && q.action === 'approve') { r.status = 'approved'; r.decided_at = '2026-12-10T12:00:00Z'; r.told_at = '2026-12-10T12:00:01Z'; return { ok: true, status: 'approved', told: true }; } if (r && q.action === 'decline') { r.status = 'declined'; r.decided_at = '2026-12-10T12:00:00Z'; return { ok: true, status: 'declined', told: false }; } return { ok: false, reason: 'bad' }; }
+  if (q.action === 'test') return { ok: true, sent: 1 };
+  if (q.action === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return { ok: true, sent: 2, left: false }; }
+  if (q.action === 'study.remind') { const n = dueList.length; dueList = []; return { ok: true, sent: n, left: 0 }; }
+  return { ok: true };
+}
 function syncAnswer(q) { if (q.action === 'sync.enable') dailyOn = true; if (q.action === 'sync.off') dailyOn = false;
   return { ok: true, on: dailyOn, hour: 3, last: dailyOn ? { at: '2026-12-14T03:00:00Z', ok: true, total: 52, added: 0, changed: 2, removed: 0 } : null }; }
 function vaultEdit(q) {
@@ -257,6 +271,19 @@ async function db(route) {
     consented_at: '2026-12-01T00:00:00Z', status: 'active', staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: '2026-12-10T00:00:00Z', stop_intent_note: 'Too busy this month', started_on: '2026-12-01', ...staffExtra }]);
   if (p === '/rest/v1/fx_content' && welcomeOn && (u.searchParams.get('key') || '').includes('welcome.screen')) return send([{ key: 'welcome.screen', value: { on: true, staff: { line1: 'Welcome, Facerinarian.', line2: 'Hello {name}.', body: 'Staff body' }, guest: { line1: 'Welcome to FACERINNA.', line2: 'Guest line', body: '' }, staff_ms: { line1: 'Selamat datang, Facerinarian.', line2: 'Hai {name}.', body: '' } } }]);
   if (p === '/rest/v1/fx_content' && m === 'PATCH' && u.searchParams.get('key') === 'eq.people.tabs') { writes.push(['people-tabs', JSON.parse(req.postData() || '{}').value]); return send([]); }
+  /* the route of each server job, as the Scripts page reads and saves it */
+  if (p === '/rest/v1/fx_content' && u.searchParams.get('key') === 'eq.jobs.routes') {
+    if (m === 'PATCH') { const v = JSON.parse(req.postData() || '{}').value; writes.push(['routes', v]); jobRoutes = { ...jobRoutes, ...v }; return send([{ key: 'jobs.routes' }]); }
+    return send(one ? { value: jobRoutes } : [{ key: 'jobs.routes', value: jobRoutes }]);
+  }
+  /* the functions themselves: what was asked, with the sign-in they were shown */
+  if (p.startsWith('/functions/v1/')) {
+    const fn = p.slice('/functions/v1/'.length); let q = {}; try { q = JSON.parse(req.postData() || '{}'); } catch (e) {}
+    fnAsked.push({ fn, body: q, auth: req.headers()['authorization'] || '' });
+    if (fnDown.includes(fn)) return route.abort();
+    return send(fnAnswer(fn, q));
+  }
+  if (p === '/rest/v1/fx_vault_requests') return send(accessRows || []);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items' && evItems) {
@@ -1743,6 +1770,98 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('...and one that does not answer as it should', await until(() => sc.p.locator('[data-script="sheet"]:not([data-state="checking"])').count().then(n => n === 1), 25000));
   chk('the Scripts page: no errors', sc.errs.length === 0, sc.errs[0]);
   await sc.c.close(); pingVersion = '2026-12-19';
+
+  /* the server functions: the route of each job, and Try */
+  console.log('\nserver functions: the route switch and the Scripts page');
+  const wantFn = fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').match(/FUNCTION_VERSION = '([^']+)'/)[1];
+  const haveFn = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/version.ts', 'utf8').match(/VERSION = '([^']+)'/)[1];
+  chk('the function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
+  for (const fn of ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access']) {
+    const src = fs.readFileSync(ROOT + 'app/supabase/functions/' + fn + '/index.ts', 'utf8');
+    chk(`${fn} answers ping, checks the caller through the shared sign-in module, and carries no key or address of its own`, /serveJson\(/.test(src) && /_shared\/auth\.ts/.test(src) && !/sb_secret|service_role_key\s*[:=]\s*'|GMAIL_APP_PASSWORD\s*=\s*'|AKfycb/.test(src));
+  }
+  const mail = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/mail.ts', 'utf8');
+  chk('mail goes over SMTP to Gmail on 465 with TLS, from secrets, with a pinned library and no worker pool', /smtp\.gmail\.com/.test(mail) && /port: 465/.test(mail) && /tls: true/.test(mail) && /Deno\.env\.get\('GMAIL_USER'\)/.test(mail) && /Deno\.env\.get\('GMAIL_APP_PASSWORD'\)/.test(mail) && /denomailer@1\.6\.0/.test(mail) && !/pool:/.test(mail));
+  fnAsked.length = 0; writes.length = 0; jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' };
+  const sf = await open('/portal/#/admin/scripts', { signedIn: true });
+  await until(() => sf.p.locator('[data-job][data-route="scripts"]').count().then(n => n === 3));
+  chk('every job starts on its script, and the three functions and the access function are listed with a Try button', await sf.p.locator('[data-job][data-route="scripts"]').count() === 3 && await sf.p.locator('[data-fn]').count() === 4 && await sf.p.locator('[data-testid="try-fx-vault-access"]').count() === 1);
+  chk('...and nothing has been asked of a function yet', fnAsked.length === 0, fnAsked);
+  await sf.p.click('[data-testid="try-fx-mmc-check"]');
+  await until(() => sf.p.locator('[data-fn="fx-mmc-check"][data-state="ok"]').count().then(n => n === 1));
+  chk('Try pings the function with the admin\'s own sign-in and shows its version', fnAsked.length === 1 && fnAsked[0].fn === 'fx-mmc-check' && fnAsked[0].body.action === 'ping' && fnAsked[0].auth === 'Bearer ' + JWT && new RegExp(fnVersion).test(await sf.p.textContent('[data-fn="fx-mmc-check"]')), fnAsked[0]);
+  fnVersion = '2026-01-01';
+  await sf.p.click('[data-testid="try-fx-reader"]');
+  await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
+  chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
+  fnVersion = '2026-12-20'; fnDown = ['fx-vault-access'];
+  await sf.p.click('[data-testid="try-fx-vault-access"]');
+  await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
+  chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
+  fnDown = [];
+  await sf.p.click('[data-testid="mail-test"]');
+  await until(() => sf.p.locator('[data-testid="mail-test-said"]').count().then(n => n === 1));
+  chk('the mail test asks fx-mail for one mail to the admin and says so', fnAsked.some(x => x.fn === 'fx-mail' && x.body.action === 'test') && /test mail was sent to your own address/.test(await sf.p.textContent('[data-testid="mail-test-said"]')));
+  await sf.p.selectOption('[data-testid="route-mmc"]', 'functions');
+  await until(() => writes.some(w => w[0] === 'routes'));
+  const rw = writes.find(w => w[0] === 'routes')[1];
+  chk('switching one job saves the whole setting, with the other jobs left on their scripts', rw.mmc === 'functions' && rw.mail === 'scripts' && rw.reader === 'scripts' && Object.keys(rw).sort().join() === 'mail,mmc,reader', rw);
+  chk('...and the page shows which route is active', await until(() => sf.p.locator('[data-job="mmc"][data-route="functions"]').count().then(n => n === 1)) && /fx-mmc-check/.test(await sf.p.textContent('[data-job="mmc"]')));
+  chk('Scripts page with functions: no errors', sf.errs.length === 0, sf.errs[0]);
+  await sf.c.close();
+
+  /* with the MMC job on its function, "Check with MMC" goes there and not to the script */
+  docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', clinic_note: 'Test Clinic B, Johor Bahru' }];
+  mmcSays = { ok: true, result: 'found', kind: 'full', reg_no: '2', name: 'TEST BETA', qualification: 'MBBS', graduated: 'UNIVERSITI UJIAN', apc_year: 2027, place: 'Klinik Ujian B', source: 'x' };
+  fnAsked.length = 0; mmcAsked.length = 0; writes.length = 0;
+  const dm = await open('/portal/#/admin/members', { signedIn: true });
+  await until(() => dm.p.locator('[data-testid="doctor-list"] li [data-testid="mmc-ask"]').count().then(n => n > 0));
+  await dm.p.click('[data-testid="doctor-list"] li [data-testid="mmc-ask"]');
+  await until(() => writes.some(x => x[0] === 'doctor-mmc'));
+  const fq = fnAsked.find(x => x.fn === 'fx-mmc-check');
+  chk('the check is asked of fx-mmc-check with the number and the admin\'s sign-in in the header, not in the body, and the script is not asked', fq && fq.body.action === 'mmc.check' && fq.body.mmc_no === '00002' && !('sb' in fq.body) && fq.auth === 'Bearer ' + JWT && mmcAsked.length === 0, fq);
+  chk('...and the answer is filed as before', writes.find(x => x[0] === 'doctor-mmc')[2].mmc_check.result === 'found' && writes.find(x => x[0] === 'doctor-mmc')[2].mmc_check.how === 'register');
+  /* the access requests the function files are decided here */
+  accessRows = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', asked_at: '2026-12-09T08:00:00Z', name: 'Test Asker', email: 'asker@test.invalid', organisation: 'Test Clinic', status: 'pending', decided_at: null, told_at: null, note: '' }];
+  await dm.p.reload({ waitUntil: 'load' });
+  await until(() => dm.p.locator('[data-testid="access-requests"] [data-request]').count().then(n => n === 1));
+  chk('Members lists a request to read the reports as waiting, with Approve and Decline', /Test Asker/.test(await dm.p.textContent('[data-testid="access-requests"]')) && /waiting/i.test(await dm.p.textContent('[data-request][data-status="pending"]')) && await dm.p.locator('[data-request] button:has-text("Approve")').count() === 1 && await dm.p.locator('[data-request] button:has-text("Decline")').count() === 1);
+  await dm.p.click('[data-request] button:has-text("Approve")');
+  await until(() => dm.p.locator('[data-request][data-status="approved"]').count().then(n => n === 1));
+  const aq = fnAsked.find(x => x.fn === 'fx-vault-access');
+  chk('Approve asks fx-vault-access, which mails the person, and the panel says what to do next', aq && aq.body.action === 'approve' && aq.body.id === 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' && aq.auth === 'Bearer ' + JWT && /Approved and mailed/.test(await dm.p.textContent('[data-testid="access-requests"]')) && /May open Test reports and claims/.test(await dm.p.textContent('[data-testid="access-requests"]')), aq);
+  chk('...and the decision is the function\'s, never a direct write to the table', !writes.some(x => x[0] === 'access'));
+  chk('Members with the functions: no errors', dm.errs.length === 0, dm.errs[0]);
+  await dm.c.close(); docList = []; mmcSays = null; accessRows = null;
+
+  /* with mail on its function, news goes there and not to the booth script */
+  jobRoutes = { mail: 'functions', mmc: 'scripts', reader: 'scripts' }; boothAsked.length = 0; fnAsked.length = 0; writes.length = 0;
+  const nf = await open('/portal/#/admin/subscribers', { signedIn: true });
+  await until(() => nf.p.locator('[data-testid="news"]').count().then(x => x > 0));
+  await nf.p.fill('[data-testid="news"] input', 'Our new serum'); await nf.p.fill('[data-testid="news"] textarea', 'Hello, the serum is here. See you at the booth.');
+  nf.p.once('dialog', d => d.accept());
+  await nf.p.click('[data-testid="news"] button.btn');
+  await until(() => nf.p.textContent('[data-testid="news"]').then(t => /2 sent/.test(t)));
+  const nq = fnAsked.find(x => x.fn === 'fx-mail');
+  chk('Send news asks fx-mail with the news id and the sign-in in the header, and the booth script is not asked', nq && nq.body.action === 'news.send' && typeof nq.body.news === 'string' && !('sb' in nq.body) && nq.auth === 'Bearer ' + JWT && !boothAsked.includes('news.send') && /2 sent/.test(await nf.p.textContent('[data-testid="news"]')), nq);
+  await nf.c.close(); newsRows = []; newsSent = [];
+
+  /* with the reader on its function, the key field says the key is a secret */
+  jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'functions' }; fnAsked.length = 0; vaultAsked.length = 0;
+  vaultRows = { reports: [], series: [], skus: [] };
+  const rf = await open('/portal/#/reports/edit', { signedIn: true });
+  await until(() => rf.p.locator('[data-testid="report-ai"]').count().then(n => n === 1));
+  await until(() => fnAsked.some(x => x.fn === 'fx-reader' && x.body.action === 'ai.config'));
+  await rf.p.click('[data-testid="ai-settings"]');
+  await until(() => rf.p.locator('[data-testid="ai-key-secret"]').count().then(n => n === 1));
+  chk('AI settings read from fx-reader: the address and model are shown, and the key field says it is the function secret', (await rf.p.inputValue('#ai-base')) === 'https://ai.test.invalid/v1' && (await rf.p.inputValue('#ai-model')) === 'test-model' && /AI_API_KEY/.test(await rf.p.textContent('[data-testid="ai-key-secret"]')) && /ab12/.test(await rf.p.textContent('[data-testid="ai-key-secret"]')) && !vaultAsked.some(q => q.action === 'ai.config'));
+  await rf.p.click('[data-testid="ai-save"]');
+  await until(() => fnAsked.filter(x => x.fn === 'fx-reader' && x.body.action === 'ai.config').length === 2);
+  const sq = fnAsked.filter(x => x.fn === 'fx-reader' && x.body.action === 'ai.config')[1];
+  chk('saving sends the address and model to the function and no key', sq.body.set && sq.body.set.baseUrl === 'https://ai.test.invalid/v1' && sq.body.set.model === 'test-model' && !('key' in sq.body.set) && !('sb' in sq.body), sq.body);
+  chk('reader on its function: no errors', rf.errs.length === 0, rf.errs[0]);
+  await rf.c.close(); vaultRows = null;
+  jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }; fnAsked.length = 0; writes.length = 0;
 }
 
 console.log('\nEvents and Training by spreadsheet: a template to fill, an upload that shows what it would do first');
