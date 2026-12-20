@@ -4,7 +4,7 @@ import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { STATES } from '../lib/types';
 import { draftChanged, forgetDoctors, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
-import { vaultPost } from '../lib/vault';
+import { jobPost } from '../lib/jobs';
 import { Badge, Note, fmtDate } from '../components/ui';
 import { DoctorCard } from '../components/Doctors';
 
@@ -58,7 +58,8 @@ function MmcPanel({ d, onSaved }: { d: DoctorRow; onSaved: () => void }) {
   async function ask() {
     setBusy('ask'); setMsg('');
     let j: MmcAns;
-    try { j = await vaultPost<MmcAns>({ action: 'mmc.check', sb: (await supabase.auth.getSession()).data.session?.access_token ?? '', mmc_no: d.mmc_no }); }
+    /* the reports script, or the fx-mmc-check function once an admin has switched the job over (lib/jobs.ts) */
+    try { j = await jobPost<MmcAns>('mmc', { action: 'mmc.check', sb: (await supabase.auth.getSession()).data.session?.access_token ?? '', mmc_no: d.mmc_no }); }
     catch { j = { ok: false, reason: 'down' }; }
     if (j.ok === true && (j.result === 'found' || j.result === 'not_found')) {
       const text = (v: unknown) => (typeof v === 'string' ? v : '');
