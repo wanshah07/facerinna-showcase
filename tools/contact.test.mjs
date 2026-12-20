@@ -143,8 +143,11 @@ for (const w of [1460,1520,1920]) {
   await p.click('#burger'); await sleep(400);
   const r=await p.evaluate(()=>{const a=document.querySelector('#navLinks a.nav-cta-contact').getBoundingClientRect();return {w:a.width,h:a.height,in:a.right<=innerWidth};});
   chk('1280: Contact CTA is in the opened menu', r.w>60&&r.h>=28&&r.in, r);
-  await p.click('#navLinks a.nav-cta-contact'); await sleep(900);
-  chk('… tapping it closes the menu and lands on Contact', await p.evaluate(()=>!document.getElementById('navLinks').classList.contains('open')&&document.getElementById('contact').getBoundingClientRect().top<innerHeight*.5));
+  await p.click('#navLinks a.nav-cta-contact');
+  /* the smooth scroll to Contact takes longer on a slow machine: wait for it rather than sleep a fixed time */
+  const landed=()=>p.evaluate(()=>!document.getElementById('navLinks').classList.contains('open')&&document.getElementById('contact').getBoundingClientRect().top<innerHeight*.5);
+  await until(landed, 8000);
+  chk('… tapping it closes the menu and lands on Contact', await landed());
   await c.close();
 }
 

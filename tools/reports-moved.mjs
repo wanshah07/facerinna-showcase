@@ -47,7 +47,7 @@ export function movedPage(up) {
   h1{font-size:1.35rem;line-height:1.25;margin:0 0 .6rem}
   p{line-height:1.55;margin:.5rem 0}
   .ms{color:#44546b;border-top:1px solid #dbe3ee;margin-top:1rem;padding-top:1rem}
-  a.go{display:inline-block;margin-top:1rem;background:#1c5fa8;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px}
+  a.go{display:inline-block;box-sizing:border-box;min-height:44px;line-height:20px;margin-top:1rem;background:#1c5fa8;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px}
   a.go:focus-visible{outline:3px solid #14233a;outline-offset:2px}
 </style>
 </head>
@@ -84,7 +84,7 @@ export function staffPage(up) {
   h1{font-size:1.35rem;line-height:1.25;margin:0 0 .6rem}
   p{line-height:1.55;margin:.5rem 0}
   .ms{color:#44546b;border-top:1px solid #dbe3ee;margin-top:1rem;padding-top:1rem}
-  a.go{display:inline-block;margin-top:1rem;background:#1c5fa8;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px}
+  a.go{display:inline-block;box-sizing:border-box;min-height:44px;line-height:20px;margin-top:1rem;background:#1c5fa8;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px}
   a.go:focus-visible{outline:3px solid #14233a;outline-offset:2px}
 </style>
 </head>
