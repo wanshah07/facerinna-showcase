@@ -68,6 +68,13 @@ pages" commits): if it ever does again, the same publish step turns them back in
 tree and `tools/reports-moved.test.mjs` fails on the checkout, but the page would be in this public repository's
 history again, so the copy must be stopped in the other repository, not worked around here.
 
+**The nightly backup** copies every `fx_` table and every stored file to the owner's Google Drive. `tools/backup.gs` is an
+Apps Script project of its own (daily trigger, one dated folder a night, 30 nights kept plus a first-of-month for 12 months, mail
+only on failure); it reads through the Edge Function `app/supabase/functions/fx-backup/`, which holds the service key in its own
+environment and checks a key the script keeps in Script Properties. Migration `0045_fx_backup.sql` adds the two listings it
+uses and `fx_backup_log`, which the Backups card on Admin > Scripts reads. `tools/restore.md` says how to put a table or file
+back. The repository holds only the names of the secrets, never a value, and the log holds counts and dates, never data.
+
 ## Three languages: English, Bahasa Malaysia, Chinese
 
 A visitor chooses EN, BM or 中文 (Simplified, as Malaysia uses) in the header of the main page or of the portal. The
