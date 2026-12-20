@@ -8,7 +8,102 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request (or to main) replaces the run that was still going.
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # This repository is public. Private content (benchmark pages, report data, workbook ids, keys) lives only in
+  # the database: this fails when something that looks like it is in a tracked file. See AGENTS.md.
+  private:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Nothing private is in the repository
+        run: node tools/private-guard.mjs
+
+  # The browser checks, against the built site. Three jobs side by side: the portal suite (about 750 checks
+  # against a stand-in database, nothing leaves the runner), the layout sweep of every page, and the lighter
+  # page suites.
+  browser:
+    name: browser (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    # the layout sweep loads every page at every width and runs about three times slower on a runner than on a
+    # desk machine (about 35 minutes, 9 locally): it gets the longer limit
+    timeout-minutes: ${{ matrix.minutes }}
+    env:
+      TZ: UTC
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: portal
+            suites: site-editor
+            minutes: 30
+          - name: layout
+            suites: layout-sweep
+            minutes: 60
+          - name: pages
+            suites: mobile-render overflow-layout booth-config contact sw-fresh reports-moved vault-access
+            minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            app/package-lock.json
+      - name: Install Playwright (the version in package-lock.json)
+        id: pw
+        run: |
+          npm ci --no-audit --no-fund
+          echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Keep the browser between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      # With the browser already kept this only installs the system libraries and fonts it needs.
+      - name: Install Chromium for that version
+        run: npx playwright install --with-deps chromium
+      - name: Build the portal and the main page
+        run: |
+          cd app
+          npm ci --no-audit --no-fund
+          npm run build
+          test -s ../portal/index.html
+          test -s ../index.html
+          ls ../home-js/*.js
+      - name: Run the browser checks
+        env:
+          TEST_PORT: 8341
+          SUITES: ${{ matrix.suites }}
+        run: |
+          set -o pipefail
+          bad=0
+          for t in $SUITES; do
+            echo "::group::$t"
+            node "tools/$t.test.mjs" 2>&1 | tee "$RUNNER_TEMP/$t.log" || { bad=1; echo "::error::$t failed"; }
+            echo "::endgroup::"
+            grep -nE "^\s*FAIL" "$RUNNER_TEMP/$t.log" || true
+          done
+          exit $bad
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-${{ matrix.name }}-logs
+          path: ${{ runner.temp }}/*.log
+          if-no-files-found: warn
+          retention-days: 14
+
   qr:
     runs-on: ubuntu-latest
     steps:

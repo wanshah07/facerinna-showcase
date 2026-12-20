@@ -75,6 +75,23 @@ environment and checks a key the script keeps in Script Properties. Migration `0
 uses and `fx_backup_log`, which the Backups card on Admin > Scripts reads. `tools/restore.md` says how to put a table or file
 back. The repository holds only the names of the secrets, never a value, and the log holds counts and dates, never data.
 
+## Private content: in the database, never in this repository
+
+This repository is public, and so is its history. **Private content lives only in the database.** That means:
+the benchmark pages, vault report data, workbook ids (Google Sheets or Drive), patient or client data, tokens
+and keys, decision keys, claim codes. None of it goes in a file here, a test, a test fixture, a screenshot, a
+log kept as an artifact, or a commit message. A test uses made-up people and made-up values that say so
+(`test`, `example`, `.invalid`). A script reads its workbook id and its keys from its own Script Properties.
+
+`node tools/private-guard.mjs` runs on every pull request (job `private` in `.github/workflows/verify.yml`) and
+fails when: either benchmark folder holds anything but the small moved notice; a tracked file has the name or
+the shape of a key (a Supabase service-role key, an `sk-` key, a Google app password, a private key, a GitHub
+token, a `.env` or `.pem` file); or a Google Sheets or Drive id appears outside the short list in that script
+of places where a public one already is. It prints the file and the line, never what it matched. It is a net,
+not the rule: it cannot recognise a patient's name or a claim code, so the rule above is what is followed. If
+something private was pushed, taking it out in a later commit does not take it out of the history: say so to
+the owner at once, and a key must be replaced where it was issued.
+
 ## Three languages: English, Bahasa Malaysia, Chinese
 
 A visitor chooses EN, BM or 中文 (Simplified, as Malaysia uses) in the header of the main page or of the portal. The
@@ -141,6 +158,13 @@ npm ci && npx playwright install --with-deps chromium
 node tools/booth-board.test.mjs      # and the rest of tools/*.test.mjs
 python tools/qr-test.py              # needs libzbar0 + tools/requirements.txt
 ```
+
+On every pull request and every push to `main`, `.github/workflows/verify.yml` builds the site and runs, in
+Chromium: `tools/site-editor.test.mjs` (the portal, against a stand-in database), `tools/layout-sweep.test.mjs`,
+and the lighter page suites (mobile-render, overflow-layout, booth-config, contact, sw-fresh, reports-moved,
+vault-access). Any failed check fails the pull request, and each job keeps its log as an artifact. The same
+commands run here: `cd app && npm run build`, then `TEST_PORT=8341 node tools/site-editor.test.mjs`. The other
+suites in `tools/` are still run by hand.
 
 Browser tests resolve files relative to the checkout, so they run from any cwd.
 On this machine the shared Chromium lives at `/opt/data/lib/playwright-browsers`
