@@ -329,7 +329,7 @@ begin
     (pa, 'patient.one@test.invalid', 'Test Patient One', 'public', '{}'), (pb, 'patient.two@test.invalid', 'Test Patient Two', 'public', '{}')
     on conflict (id) do update set full_name = excluded.full_name;
   update public.fx_content set value = '{"name":"Test Co","address":"1 Test Road","contact":"privacy@test.invalid"}'::jsonb where key = 'pdpa.controller';
-  insert into public.fx_studies (code, title) values ('ZQC1', 'Consent test study') returning id into st;
+  insert into public.fx_studies (code, title) values ('ZQCT', 'Consent test study') returning id into st;
   insert into public.fx_studies (code, title) values ('ZQC2', 'Consent test study two') returning id into st2;
   update public.fx_studies set status = 'open' where id in (st, st2);
   insert into public.fx_study_access (study_id, email) values (st, 'patient.one@test.invalid'), (st, 'patient.two@test.invalid'), (st2, 'patient.one@test.invalid');
