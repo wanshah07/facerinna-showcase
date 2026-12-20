@@ -101,11 +101,8 @@ const IDS_ALLOWED = {
   'app/src/home/events.ts': ['280acf0e22d7'],
   'app/home/legacy-index.html': ['280acf0e22d7'],
   'events/index.html': ['280acf0e22d7'],
-  /* the event registration workbook, linked from its setup notes */
-  'events/registration/README.md': ['d1775bbad557'],
-  /* the pack-shot book the reports script reads by id, and the same id in the script's test */
-  'tools/vault-access.gs': ['a915e14bee20'],
-  'tools/vault-access.test.mjs': ['a915e14bee20'],
+  /* (the event registration workbook and the pack-shot book are not here: their ids are kept out of this
+     public repository, the second in the reports script's own Script Properties as THUMBS_BOOK_ID) */
   /* a made-up id (the alphabet in order) standing for a workbook that is no longer connected */
   'tools/site-editor.test.mjs': ['70202bbdf0f2'],
 };

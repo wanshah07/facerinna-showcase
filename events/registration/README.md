@@ -16,7 +16,7 @@ Cost: nothing. No server, no third-party account.
 **The response sheet exists**, in `ridzuan@skintificmalaysia.com`, with the
 header row the script expects:
 
-**[FACERINNA — Event Registrations (live)](https://docs.google.com/spreadsheets/d/1J9QAO7PUO4caLhDBsKMGZ5tofv4Gqy5-QSVlo_hBEso/edit)**
+**FACERINNA — Event Registrations (live)**. Its address is not kept in this public repository (it is a private workbook); the owner keeps it, and gives it to whoever sets the script up.
 
 | Timestamp | Name | Email | Phone | Which event are you attending? | Ticket code | Ticket sent | Checked in |
 |---|---|---|---|---|---|---|---|
