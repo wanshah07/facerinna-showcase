@@ -36,26 +36,46 @@ export function usePdpa(lang: Lang) {
   return { pdpa, error };
 }
 
-/** The two optional consents (testimonial; photos and video for social media): each has its own wording and its
-    own version, edited under Admin > Content. A consent with no wording or no version is not offered. */
-export type ConsentKind = 'testimonial' | 'media';
-export interface ConsentText { text: string; version: string; ready: boolean; /** shown in English because there is no approved Chinese wording */ fallback: boolean }
-export const CONSENT_KINDS: ConsentKind[] = ['testimonial', 'media'];
+/** The three optional consents, each with its own wording and its own version, edited under Admin > Content:
+      testimonial  what the participant says or writes, with or without their name;
+      publish      the study photographs and results shown without their name;
+      media        being photographed or filmed at a content shooting, where they may be recognisable.
+    A consent with no wording or no version is not offered. `earlier` is the wording a record made before the three
+    were set apart (migration 0043) was given under: the one-line tick of the old join form for publish, and the wider
+    social media wording for media. It is only ever shown beside such a record, never offered. */
+export type ConsentKind = 'testimonial' | 'publish' | 'media';
+export interface ConsentText { text: string; version: string; ready: boolean; /** shown in English because there is no approved Chinese wording */ fallback: boolean; earlier: string }
+export const CONSENT_KINDS: ConsentKind[] = ['testimonial', 'publish', 'media'];
+/** The version written on a publish yes that was given on the old join form. */
+export const PUBLISH_EARLIER = 'join-v1';
 export function useConsentTexts(lang: Lang): Record<ConsentKind, ConsentText> | null {
   const [c, setC] = useState<Record<ConsentKind, ConsentText> | null>(null);
   useEffect(() => {
     let alive = true;
-    const none = { text: '', version: '', ready: false, fallback: false };
-    getContent(CONSENT_KINDS.flatMap(k => [`consent.${k}_version`, `consent.${k}_en`, `consent.${k}_ms`, `consent.${k}_zh`])).then(v => {
+    const none = { text: '', version: '', ready: false, fallback: false, earlier: '' };
+    getContent([...CONSENT_KINDS.flatMap(k => [`consent.${k}_version`, `consent.${k}_en`, `consent.${k}_ms`, `consent.${k}_zh`]),
+      'consent.publish_v1_en', 'consent.publish_v1_ms', 'consent.media_v1_en', 'consent.media_v1_ms']).then(v => {
       if (!alive) return;
       const one = (k: ConsentKind): ConsentText => {
         const own = String(v[`consent.${k}_${lang}`] ?? '').trim();
         const text = own || String(v[`consent.${k}_en`] ?? '').trim(); const version = String(v[`consent.${k}_version`] ?? '').trim();
-        return { text, version, ready: Boolean(text && version && String(v[`consent.${k}_en`] ?? '').trim()), fallback: lang === 'zh' && !own && !!text };
+        const earlier = (lang === 'ms' && String(v[`consent.${k}_v1_ms`] ?? '').trim()) || String(v[`consent.${k}_v1_en`] ?? '').trim();
+        return { text, version, ready: Boolean(text && version && String(v[`consent.${k}_en`] ?? '').trim()), fallback: lang === 'zh' && !own && !!text, earlier };
       };
-      setC({ testimonial: one('testimonial'), media: one('media') });
-    }).catch(() => alive && setC({ testimonial: none, media: none }));
+      setC({ testimonial: one('testimonial'), publish: one('publish'), media: one('media') });
+    }).catch(() => alive && setC({ testimonial: none, publish: none, media: none }));
     return () => { alive = false; };
   }, [lang]);
   return c;
+}
+
+/** What a ticket's answers allow for the photographs added in the study. Two answers can allow it:
+      the publish consent (without the name), under the new wording or the old join form's;
+      a media yes given under the earlier wording, which also covered these photographs (the face may be recognisable).
+    A media yes given since then is for a content shooting only and allows nothing here. No yes: the study record only. */
+export interface PhotoAnswers { consent_publish?: boolean; consent_publish_version?: string | null; consent_media?: boolean; consent_media_covers_photos?: boolean }
+export interface PhotoUse { any: boolean; unnamed: boolean; unnamedEarlier: boolean; earlierMedia: boolean }
+export function photoUse(e: PhotoAnswers): PhotoUse {
+  const unnamed = Boolean(e.consent_publish); const earlierMedia = Boolean(e.consent_media && e.consent_media_covers_photos);
+  return { any: unnamed || earlierMedia, unnamed, unnamedEarlier: unnamed && (!e.consent_publish_version || e.consent_publish_version === PUBLISH_EARLIER), earlierMedia };
 }
