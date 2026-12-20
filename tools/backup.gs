@@ -92,7 +92,9 @@ function runBackup() {
   var cfg = config_();
   dropResumeTriggers_(props);
   var today = todayStr_();
-  var root = rootFolder_(cfg);
+  // the folder may have been deleted or unshared since setup: that is a failure to report, not a silent stop
+  var root;
+  try { root = rootFolder_(cfg); } catch (e) { fail_(cfg, null, String(e && e.message || e)); return; }
   // where a paused run left off is kept as a small file in the backup folder (Script Properties are too small for it)
   var state = readState_(root);
   if (state && state.date !== today) {
