@@ -2,29 +2,32 @@ import { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Stethoscope } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
-import { forgetDoctors, saveCare, useDirectory, type Care, type Credentials, type DoctorCardData } from '../lib/doctor';
+import { forgetDoctors, kindOf, saveCare, useDirectory, type Care, type Credentials, type DoctorCardData } from '../lib/doctor';
 import { Note, fmtDate } from './ui';
 
-/** A doctor's credentials, as a patient is shown them. Only what the doctor entered and FACERINNA verified is
-    drawn: an empty field is left out, nothing is filled in for it. */
+/** A doctor's or an assessor's credentials, as a patient is shown them. Only what they entered and FACERINNA
+    verified is drawn: an empty field is left out, nothing is filled in for it. An assessor is labelled so, with
+    their training, and has no MMC number or practising certificate line. */
 export function DoctorCard({ d, clinic, verifiedAt, compact }: { d: Credentials; clinic?: string; verifiedAt?: string | null; compact?: boolean }) {
-  const { lang } = useLang(); const ms = lang === 'ms';
+  const { lang } = useLang(); const ms = lang === 'ms'; const assessor = kindOf(d) === 'assessor';
   const line = (k: string, v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null
     : <div className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)] gap-2 py-0.5"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words font-medium">{v}</dd></div>);
   return (
-    <div className="rounded-xl border border-line bg-white p-3" data-testid="doctor-card">
+    <div className="rounded-xl border border-line bg-white p-3" data-testid="doctor-card" data-kind={assessor ? 'assessor' : 'doctor'}>
       <div className="flex items-start gap-3">
         {d.photo ? <img src={d.photo} alt="" className={`${compact ? 'h-12 w-12' : 'h-16 w-16'} shrink-0 rounded-full border border-line object-cover`} />
           : <span className={`${compact ? 'h-12 w-12' : 'h-16 w-16'} grid shrink-0 place-items-center rounded-full bg-brand-soft text-brand-deep`}><Stethoscope className="h-6 w-6" aria-hidden /></span>}
         <div className="min-w-0">
           <p className="break-words font-semibold" data-testid="doctor-name">{d.display_name}</p>
+          {assessor && <p className="text-xs font-semibold uppercase tracking-wide text-brand-deep" data-testid="doctor-kind">{ms ? 'Penilai' : z('Assessor')}</p>}
           {d.qualifications && <p className="break-words text-sm text-ink-soft">{d.qualifications}</p>}
           {d.specialty && <p className="break-words text-sm">{d.specialty}</p>}
         </div>
       </div>
       <dl className="mt-2 text-sm">
-        {line(ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.'), d.mmc_no)}
-        {line(ms ? 'Sijil Amalan Tahunan' : z('Annual practising certificate'), d.apc_year)}
+        {!assessor && line(ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.'), d.mmc_no)}
+        {!assessor && line(ms ? 'Sijil Amalan Tahunan' : z('Annual practising certificate'), d.apc_year)}
+        {assessor && line(ms ? 'Latihan' : z('Training'), d.training)}
         {line(ms ? 'Klinik' : z('Clinic'), clinic)}
       </dl>
       {!compact && d.bio && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-soft">{d.bio}</p>}

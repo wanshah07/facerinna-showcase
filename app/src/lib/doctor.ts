@@ -5,7 +5,11 @@ import { useAuth } from '../auth/AuthProvider';
 /* Doctors and medical practitioners. Whether someone is one is decided by the database (fx_doctors), never by
    this page: the menu only draws what the database will also answer. */
 export type DoctorStatus = 'pending' | 'approved' | 'declined' | 'off';
-export interface Credentials { display_name: string; qualifications: string; specialty: string; mmc_no: string; apc_year: number | null; bio: string; photo: string | null }
+/** A doctor holds a Malaysian Medical Council registration; an assessor does not, and gives their qualification
+    and training instead (migration 0046). A record from before then has no kind: it is a doctor. */
+export type DoctorKind = 'doctor' | 'assessor';
+export interface Credentials { kind?: DoctorKind; display_name: string; qualifications: string; specialty: string; mmc_no: string | null; apc_year: number | null; training?: string; bio: string; photo: string | null }
+export const kindOf = (d: { kind?: unknown } | null | undefined): DoctorKind => (d && d.kind === 'assessor' ? 'assessor' : 'doctor');
 /** What the MMC register said about the number a doctor entered, or what an admin saw there by hand. A note for
     the admin who decides; patients are never shown it. */
 export interface MmcCheck {
@@ -13,9 +17,19 @@ export interface MmcCheck {
   kind?: 'full' | 'provisional'; name?: string; qualification?: string; graduated?: string; apc_year?: number; place?: string; note?: string;
 }
 export interface DoctorRow extends Credentials {
-  id: string; status: DoctorStatus; clinic_id: string | null; clinic_note: string;
+  id: string; status: DoctorStatus; clinic_id: string | null; clinic_note: string; mmc_no: string;
   verified: boolean; verified_at: string | null; published: Credentials | null; requested_at: string;
   mmc_check?: MmcCheck | null; mmc_checked_at?: string | null;
+  /** the clinic the person chose on My credentials, or proposed: a wish, never access */
+  clinic_wanted?: string | null;
+}
+/** Is what the person entered enough for an admin to look at: a name, and the MMC number (a doctor) or a
+    qualification or training (an assessor), and a clinic chosen or proposed? Until it is, they are sent to
+    My credentials once after signing in. */
+export function profileIncomplete(d: DoctorRow): boolean {
+  if ((d.display_name || '').trim().length < 3) return true;
+  if (kindOf(d) === 'doctor' ? (d.mmc_no || '').trim().length < 3 : !(d.qualifications || '').trim() && !(d.training || '').trim()) return true;
+  return !d.clinic_id && !d.clinic_wanted && !(d.clinic_note || '').trim();
 }
 /* The Malaysian Medical Council's public register ("Search for Registered Doctor"). */
 const MMC_REGISTER = 'https://merits.mmc.gov.my/search/registeredDoctor';
@@ -31,17 +45,37 @@ export function sameName(entered: string, register: string): boolean {
   const a = norm(entered), b = norm(register);
   return a !== '' && a === b;
 }
-export interface Clinic { id: string; name: string; address: string; state: string; phone: string; active: boolean }
+/** review: 'listed' (every clinic before migration 0046, which has no such column), 'pending' (proposed by a
+    doctor or assessor, switched off until an admin decides) or 'declined'. */
+export interface Clinic { id: string; name: string; address: string; state: string; phone: string; active: boolean; review?: 'listed' | 'pending' | 'declined'; proposed_by?: string | null }
+export const isListed = (c: Clinic) => !c.review || c.review === 'listed';
 /** What a patient is shown of a doctor: only what the doctor entered and an admin verified. */
 export interface DoctorCardData extends Credentials { id: string; clinic_id: string; clinic_name: string; clinic_state: string; verified_at: string }
-/** What goes with a doctor request: the sign-up form and the account page send the same fields. */
-export interface DoctorAsk { on: boolean; display_name: string; mmc_no: string; clinic_note: string; qualifications: string; specialty: string }
-export const NO_ASK: DoctorAsk = { on: false, display_name: '', mmc_no: '', clinic_note: '', qualifications: '', specialty: '' };
+/** What goes with a doctor or assessor request from the Account page. */
+export interface DoctorAsk { on: boolean; kind: DoctorKind; display_name: string; mmc_no: string; clinic_note: string; qualifications: string; specialty: string; training: string }
+export const NO_ASK: DoctorAsk = { on: false, kind: 'doctor', display_name: '', mmc_no: '', clinic_note: '', qualifications: '', specialty: '', training: '' };
 export function askFields(a: DoctorAsk) {
-  return { display_name: a.display_name.trim(), mmc_no: a.mmc_no.trim(), clinic_note: a.clinic_note.trim(), qualifications: a.qualifications.trim(), specialty: a.specialty.trim() };
+  const base = { kind: a.kind, display_name: a.display_name.trim(), clinic_note: a.clinic_note.trim(), qualifications: a.qualifications.trim(), specialty: a.specialty.trim() };
+  return a.kind === 'assessor' ? { ...base, training: a.training.trim() } : { ...base, mmc_no: a.mmc_no.trim() };
 }
-/** For the sign-up form: the request travels with the sign-up and is filed (as a request) at the first log in. */
-export function askMeta(a: DoctorAsk): { doctor?: ReturnType<typeof askFields> } { return a.on ? { doctor: askFields(a) } : {}; }
+/** For the sign-up form: who is signing up. "Doctor or assessor" travels with the sign-up as a request of that
+    kind, filed (pending) at the first log in; the person then completes it on My credentials. */
+export type SignupAs = 'public' | 'doctor' | 'staff';
+export function askMeta(as: SignupAs, kind: DoctorKind): { doctor?: { kind: DoctorKind } } { return as === 'doctor' ? { doctor: { kind } } : {}; }
+/** The person's clinic: one on the list, or a proposal of a new one (stored switched off until an admin decides). */
+export interface ClinicProposal { name: string; state: string; address: string; phone: string }
+export async function chooseClinic(pick: { clinic: string } | { proposal: ClinicProposal }): Promise<string> {
+  const { error } = await supabase.rpc('fx_doctor_clinic', 'clinic' in pick
+    ? { p_clinic: pick.clinic, p_new: null }
+    : { p_clinic: null, p_new: { name: pick.proposal.name.trim(), state: pick.proposal.state, address: pick.proposal.address.trim(), phone: pick.proposal.phone.trim() } });
+  return error ? error.message : '';
+}
+/** The clinic the person proposed and that is still waiting (they may read their own proposal), or null. */
+export async function myProposal(id: string | null | undefined): Promise<Clinic | null> {
+  if (!id) return null;
+  const { data } = await supabase.from('fx_clinics').select('*').eq('id', id).maybeSingle().then(r => r, () => ({ data: null }));
+  return data && typeof (data as Clinic).name === 'string' ? data as Clinic : null;
+}
 
 const row = (d: unknown): DoctorRow | null => (d && typeof d === 'object' && !Array.isArray(d) && typeof (d as DoctorRow).id === 'string' ? d as DoctorRow : null);
 
@@ -96,5 +130,6 @@ export async function saveCare(enrolment: string, c: Care): Promise<string> {
 /** Do the credentials as they are now differ from the copy that was verified? */
 export function draftChanged(d: DoctorRow): boolean {
   const p = d.published; if (!p) return false;
-  return (['display_name', 'qualifications', 'specialty', 'mmc_no', 'apc_year', 'bio', 'photo'] as const).some(k => (d[k] ?? null) !== (p[k] ?? null));
+  if (kindOf(d) !== kindOf(p)) return true;
+  return (['display_name', 'qualifications', 'specialty', 'mmc_no', 'apc_year', 'training', 'bio', 'photo'] as const).some(k => (d[k] || null) !== (p[k] || null));
 }

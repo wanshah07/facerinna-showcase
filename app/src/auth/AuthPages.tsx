@@ -10,8 +10,8 @@ import { Turnstile, useTurnstileKey } from '@/components/Turnstile';
 import { AvatarPicker } from '@/components/ui/avatar';
 import { shrinkPhoto, stashPhoto } from '../lib/pendingAvatar';
 import { Steps, stepValid } from '../components/ui/steps';
-import { DoctorAskFields } from '../components/DoctorRequest';
-import { NO_ASK, askMeta, type DoctorAsk } from '../lib/doctor';
+import { askMeta, type DoctorKind, type SignupAs } from '../lib/doctor';
+import { KindChoice } from '../components/DoctorRequest';
 import { PasswordField } from '../components/PasswordField';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -40,11 +40,11 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const { session } = useAuth(); const { t, lang } = useLang(); const next = useNext(); const nav = useNavigate();
   const [mode, setMode] = useState<'in' | 'up'>(initial);
   const [li, setLi] = useState({ email: '', password: '' }); const [liBusy, setLiBusy] = useState(false); const [liErr, setLiErr] = useState('');
-  const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as 'public' | 'staff', staff_note: '', avatar: 'preset:0' });
+  const [f, setF] = useState({ full_name: '', phone: '', email: '', password: '', as: 'public' as SignupAs, staff_note: '', avatar: 'preset:0' });
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [sent, setSent] = useState(false);
   const [legal, setLegal] = useState({ pdpa: false, cookies: false, terms: false });
   const [photo, setPhoto] = useState<string | null>(null);
-  const [doc, setDoc] = useState<DoctorAsk>(NO_ASK);   // "I am a doctor": a request, filed at the first log in
+  const [docKind, setDocKind] = useState<DoctorKind>('doctor');   // "Doctor or assessor": a request of that kind, filed at the first log in
   const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
   const siteKey = useTurnstileKey();
   const [liToken, setLiToken] = useState(''); const [suToken, setSuToken] = useState('');
@@ -58,7 +58,8 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const setWait = (seconds: number) => { setNow(Date.now()); setResendAt(Date.now() + seconds * 1000); };
   useEffect(() => { if (resendAt <= Date.now()) return; const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, [resendAt]);
   if (session) return <Navigate to={next} replace />;
-  const guest = f.as === 'public';
+  /* a doctor or assessor signs up as a member first, and agrees to the same notices: nothing opens until an admin approves */
+  const guest = f.as !== 'staff';
   const legalOk = !guest || (legal.pdpa && legal.cookies && legal.terms);
   const q = next !== '/' ? `?next=${encodeURIComponent(next)}` : '';
   const switchTo = (m: 'in' | 'up') => { setMode(m); nav(`/${m === 'in' ? 'login' : 'signup'}${q}`, { replace: true }); };
@@ -107,7 +108,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         /* "app" marks the login as a FACERINNA one. The name and phone wait here until the e-mail is confirmed. */
         /* a guest's agreement to the privacy notice, cookie notice and terms is kept with the account, with the time */
         data: { app: 'facerinna', full_name: f.full_name.trim(), phone: f.phone.trim(), wants_staff: f.as === 'staff', staff_note: f.staff_note.trim(), avatar: f.avatar,
-          ...(guest ? { agreed: { privacy: at, cookies: at, terms: at, lang } } : {}), ...(guest ? askMeta(doc) : {}) },
+          ...(guest ? { agreed: { privacy: at, cookies: at, terms: at, lang } } : {}), ...askMeta(f.as, docKind) },
         ...(suToken ? { captchaToken: suToken } : {}),
       },
     });
@@ -147,6 +148,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         <li>{t('mailStep1')}</li>
         <li>{t('mailStep2')}</li>
         {!guest && <li data-testid="mail-staff-step">{t('mailStepStaff')}</li>}
+        {f.as === 'doctor' && <li data-testid="mail-doctor-step">{t('mailStepDoctor')}</li>}
       </ol>
       {siteKey && mode === 'up' && <Turnstile siteKey={siteKey} onToken={setSuToken} resetKey={suReset} lang={lang} />}
       <button type="button" className="btn w-full !rounded-full" data-testid="resend" disabled={againBusy || wait > 0} onClick={() => resend(f.email, suToken, () => { if (siteKey) { setSuToken(''); setSuReset(n => n + 1); } })}>{wait > 0 ? `${t('resendIn')} ${wait}s` : t('resend')}</button>
@@ -176,18 +178,23 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
           uploadLabel={lang === 'ms' ? 'Muat naik gambar anda' : z('Upload your photo')}
           onUpload={file => { shrinkPhoto(file).then(setPhoto).catch(() => setErr(lang === 'ms' ? 'Sila pilih gambar JPEG, PNG atau WebP.' : z('A JPEG, PNG or WebP picture, please.'))); }} />
         {photo && <p className="mt-1 text-xs text-ink-mute">{lang === 'ms' ? 'Gambar anda disimpan dalam pelayar ini dan dipasang apabila anda log masuk kali pertama di sini.' : z('Your photo is kept in this browser and put in place the first time you log in here.')}</p>}</div>
-      <fieldset>
+      <fieldset data-testid="signup-as">
         <legend className="label">{t('iAm')}</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {(['public', 'staff'] as const).map(k => (
+        <div className="grid gap-2">
+          {(['public', 'doctor', 'staff'] as const).map(k => (
             <label key={k} className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${f.as === k ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
               <input type="radio" name="as" value={k} checked={f.as === k} onChange={() => setF(v => ({ ...v, as: k }))} className="h-4 w-4 accent-[#276AA5]" />
-              {t(k === 'public' ? 'asPublic' : 'asStaff')}
+              {t(k === 'public' ? 'asPublic' : k === 'doctor' ? 'asDoctor' : 'asStaff')}
             </label>
           ))}
         </div>
       </fieldset>
-      {guest && <DoctorAskFields value={doc} onChange={setDoc} small />}
+      {f.as === 'doctor' && <div className="grid gap-2" data-testid="signup-doctor">
+        <KindChoice value={docKind} onChange={setDocKind} name="doctor-kind" />
+        <p className="text-xs text-ink-mute" data-testid="signup-doctor-wait">{lang === 'ms'
+          ? 'Selepas anda mengesahkan e-mel dan log masuk, anda melengkapkan profil, kelayakan dan klinik anda. Ini satu permohonan: ruang kerja doktor dibuka hanya selepas admin FACERINNA meluluskannya. Sehingga itu akaun anda ialah akaun ahli biasa.'
+          : z('After you confirm your e-mail and log in, you complete your profile, credentials and clinic. This is a request: the doctor workspace opens only once a FACERINNA admin approves it. Until then your account is an ordinary member account.')}</p>
+      </div>}
       {f.as === 'staff' && <div><label className="label" htmlFor="su-note">{t('staffNote')}</label><input id="su-note" className={fld} maxLength={300} placeholder={lang === 'ms' ? 'cth. Pemasaran, mula Januari' : z('e.g. Marketing team, joined in January')} required value={f.staff_note} onChange={set('staff_note')} /><p className="mt-1 text-xs text-ink-mute">{t('staffWait')}</p></div>}
       </div>
       <div ref={el => { parts.current[2] = el; }} className={step === 2 ? 'space-y-2.5' : 'hidden'}>
