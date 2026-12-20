@@ -11,14 +11,17 @@ import { usePendingStaff } from './pending';
      doctor requests    fx_doctors           decided on Members (Doctors and clinics)
      testimonials       fx_testimonials      decided on Review testimonials
      study access       fx_study_requests    decided on Case studies (who may open a study)
-   Requests to read the test reports are not in the database: the reports script keeps them in its own request
-   list and mails the admin, and the portal cannot read that list. The page says so instead of showing a count. */
+     report access      fx_vault_requests    decided on Members (Access requests)
+   The last list is filled by the fx-vault-access function (app/supabase/functions), which took the requests over
+   from the reports script's own request list. A request that reached the script instead is not in the database
+   and cannot be listed: the page says so. Before migration 0044 the table does not exist, and that read is simply
+   left out, so the inbox still works. */
 
-export type InboxKind = 'staff' | 'doctor' | 'testimonial' | 'study';
+export type InboxKind = 'staff' | 'doctor' | 'testimonial' | 'study' | 'report';
 export interface InboxRow { kind: InboxKind; id: string; who: string; contact: string; what: string; when: string }
 export type Inbox = Record<InboxKind, InboxRow[]>;
 /** the order the groups are shown in */
-export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'testimonial', 'study'];
+export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'testimonial', 'study', 'report'];
 
 const text = (v: unknown, max = 300) => (typeof v === 'string' ? v : '').trim().slice(0, max);
 const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
@@ -27,11 +30,13 @@ const oldest = (a: InboxRow, b: InboxRow) => Date.parse(a.when) - Date.parse(b.w
 
 /** The four lists, oldest first. Each row is checked field by field: a row that is not waiting is left out. */
 export async function loadInbox(): Promise<Inbox> {
-  const [st, dr, te, rq] = await Promise.all([
+  const [st, dr, te, rq, va] = await Promise.all([
     supabase.from('fx_profiles').select('id,email,full_name,staff_note,role,status,wants_staff,created_at').eq('wants_staff', true).eq('role', 'public').eq('status', 'active').order('created_at').limit(500),
     supabase.from('fx_doctors').select('id,status,display_name,clinic_note,requested_at').eq('status', 'pending').order('requested_at').limit(500),
     supabase.from('fx_testimonials').select('id,status,rating,product,body,display_name,created_at').eq('status', 'pending').order('created_at').limit(500),
     supabase.from('fx_study_requests').select('study_id,user_id,email,full_name,created_at').order('created_at').limit(500),
+    /* the table arrives with migration 0044: until then this read fails, and the list is simply empty */
+    supabase.from('fx_vault_requests').select('id,status,name,email,organisation,asked_at').eq('status', 'pending').order('asked_at').limit(500),
   ]);
   const failed = st.error ?? dr.error ?? te.error ?? rq.error;
   if (failed) throw failed;
@@ -53,13 +58,16 @@ export async function loadInbox(): Promise<Inbox> {
       .map(r => { const stars = Math.min(5, Math.max(0, Math.round(Number(r.rating)) || 0)); const body = text(r.body, 600);
         return { kind: 'testimonial' as const, id: String(r.id), who: text(r.display_name, 80), contact: text(r.product, 120), what: `${stars}/5 · ${body.length > 140 ? `${body.slice(0, 140).trimEnd()}…` : body}`, when: r.created_at as string }; }).sort(oldest),
     study: asks.map(r => { const s = study.get(String(r.study_id)); return { kind: 'study' as const, id: `${String(r.study_id)}:${String(r.user_id)}`, who: text(r.full_name, 120), contact: text(r.email, 200), what: [text(s?.code, 40), text(s?.title, 200)].filter(Boolean).join(' · '), when: r.created_at as string }; }).sort(oldest),
+    report: (va.error ? [] : rows(va.data)).filter(r => r.status === 'pending' && isDate(r.asked_at))
+      .map(r => ({ kind: 'report' as const, id: String(r.id), who: text(r.name, 120), contact: text(r.email, 200), what: text(r.organisation, 120), when: r.asked_at as string })).sort(oldest),
   };
 }
 export const inboxTotal = (b: Inbox) => INBOX_KINDS.reduce((n, k) => n + b[k].length, 0);
 
 /* The number on the menu. People asking for staff access are already counted for Members (lib/pending.ts) and
-   that count is used again here; the other three are asked for as bare counts, once, and again whenever one of
-   the pages that decide them saves. Admins only: nobody else is asked. */
+   that count is used again here; the other four are asked for as bare counts, once, and again whenever one of
+   the pages that decide them saves (a table that is not there yet counts as nothing). Admins only: nobody else
+   is asked. */
 let known: number | null = null; let asking: Promise<void> | null = null;
 const listeners = new Set<(n: number) => void>();
 const tell = (n: number) => { known = n; listeners.forEach(f => f(n)); };
@@ -68,14 +76,15 @@ function ask(): Promise<void> {
     supabase.from('fx_doctors').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     supabase.from('fx_testimonials').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     supabase.from('fx_study_requests').select('user_id', { count: 'exact', head: true }),
+    supabase.from('fx_vault_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ]).then(all => tell(all.reduce((n, r) => n + (typeof r.count === 'number' ? r.count : 0), 0)))
     .catch(() => undefined).finally(() => { asking = null; });
   return asking;
 }
-/** Called after a doctor request, a testimonial or a study request is decided, so the menu follows at once. */
+/** Called after a doctor request, a testimonial, a study request or a report access request is decided, so the menu follows at once. */
 export function refreshInbox() { if (listeners.size) void ask(); else known = null; }
 /** The inbox page has just read the lists themselves: the menu takes its number from them. */
-export function inboxSeen(b: Inbox) { tell(b.doctor.length + b.testimonial.length + b.study.length); }
+export function inboxSeen(b: Inbox) { tell(b.doctor.length + b.testimonial.length + b.study.length + b.report.length); }
 export function useInboxCount(): number {
   const { isAdmin } = useAuth(); const staff = usePendingStaff();
   const [n, setN] = useState(isAdmin ? known ?? 0 : 0);

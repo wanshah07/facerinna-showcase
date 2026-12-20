@@ -2996,6 +2996,9 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     { id: 'ti1', status: 'pending', rating: 5, product: 'Test cream', body: 'TEST ONLY older made-up words. ' + 'x'.repeat(200), display_name: 'Test M.', created_at: '2026-12-02T00:00:00Z' },
     { id: 'ti0', status: 'approved', rating: 5, product: '', body: 'TEST ONLY already published.', display_name: 'Test P.', created_at: '2026-11-01T00:00:00Z' }];
   let reqRows = [{ study_id: 'st1', user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-05T00:00:00Z' }];
+  /* requests to read the test reports, filed by the fx-vault-access function: at first the table is not there
+     (migration 0044 not applied), which must not stop the rest of the inbox */
+  let vaultRows = 'missing';
   const asked = []; let role = 'admin';
   const waiting = { staff: () => staffRows.filter(x => x.wants_staff && x.role === 'public'), doctor: () => docRows.filter(x => x.status === 'pending'), testi: () => testiRows.filter(x => x.status === 'pending') };
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
@@ -3021,6 +3024,11 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
       asked.push([m, 'fx_testimonials', u.search]); return m === 'HEAD' ? head(r, waiting.testi().length) : json(r, m === 'GET' ? testiRows : []); });
     await c.route(/\/rest\/v1\/fx_study_requests(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
       asked.push([m, 'fx_study_requests', u.search]); return m === 'HEAD' ? head(r, reqRows.length) : json(r, m === 'GET' ? reqRows : []); });
+    await c.route(/\/rest\/v1\/fx_vault_requests(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      asked.push([m, 'fx_vault_requests', u.search]);
+      if (vaultRows === 'missing') return json(r, { code: '42P01', message: 'relation "public.fx_vault_requests" does not exist' }, 404);
+      const pend = vaultRows.filter(x => x.status === 'pending');
+      return m === 'HEAD' ? head(r, pend.length) : json(r, m === 'GET' ? (u.searchParams.get('status') === 'eq.pending' ? pend : vaultRows) : []); });
     const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
     return { c, p, errs };
   };
@@ -3054,6 +3062,18 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     chk(`the inbox fits a ${w} px screen with no sideways scroll`, await fits(a.p), await a.p.evaluate(() => document.documentElement.scrollWidth)); }
   if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'inbox-390.png', fullPage: true });
   await a.p.setViewportSize({ width: 1280, height: 900 });
+  chk('without the access requests table (migration 0044 not applied) the inbox still lists the rest, and asked for it only to be told it is not there', asked.some(x => x[1] === 'fx_vault_requests') && a.errs.length === 0);
+  /* the function has filed two requests to read the reports, one already decided */
+  vaultRows = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1', asked_at: '2026-12-06T00:00:00Z', name: 'Test Reader', email: 'reader@test.invalid', organisation: 'Test Pharmacy', status: 'pending', decided_at: null, told_at: null, note: '' },
+    { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', asked_at: '2026-12-01T00:00:00Z', name: 'Test Done', email: 'done@test.invalid', organisation: '', status: 'approved', decided_at: '2026-12-02T00:00:00Z', told_at: '2026-12-02T00:00:00Z', note: '' }];
+  await a.p.click('[data-testid="inbox-refresh"]');
+  await until(() => a.p.getAttribute('[data-testid="inbox"]', 'data-total').then(t => t === '7'), 5000);
+  const vr = await a.p.textContent('[data-inbox="report"] li');
+  chk('a request to read the test reports, filed by the fx-vault-access function, is listed as a fifth group with who, where from and when, and goes to Members', await a.p.locator('[data-inbox="report"] li').count() === 1 && /Test Reader/.test(vr) && /reader@test\.invalid/.test(vr) && /Test Pharmacy/.test(vr) && /asked 6 Dec 2026/.test(vr)
+    && await a.p.getAttribute('[data-inbox="report"] li a', 'href') === '#/admin/members' && (await a.p.$$eval('[data-inbox]', ls => ls.map(l => l.dataset.inbox))).join() === 'staff,doctor,testimonial,study,report', vr);
+  await until(() => badge(a.p).first().textContent().then(t => (t || '').startsWith('7')), 4000);
+  chk('...and the menu counts it', (await badge(a.p).first().textContent() || '').startsWith('7'));
+  vaultRows = [];
   /* decided elsewhere: one testimonial approved, then everything */
   testiRows = testiRows.map(x => x.id === 'ti1' ? { ...x, status: 'approved' } : x);
   await a.p.click('[data-testid="inbox-refresh"]');
