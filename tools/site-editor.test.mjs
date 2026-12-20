@@ -2863,6 +2863,174 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   chk('portal table: no empty Chinese and no em dash', vals.length > 600 && vals.every(v => v.trim().length > 0 && !/[\u2014\u2013]/.test(v)), vals.length);
 }
 
+/* ── Waiting for you: one list of everything an admin has to decide, and the count on the menu ── */
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const ME = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z' };
+  const ask = (n, day, name, note) => ({ id: `6666666${n}-6666-4666-8666-666666666666`, email: `inbox${n}@test.invalid`, full_name: name, phone: '0', role: 'public', status: 'active', areas: [], wants_staff: true, staff_note: note, created_at: `2026-12-0${day}T00:00:00Z` });
+  /* made-up rows. Each list also holds one that is NOT waiting, and is handed over in the wrong order: the page
+     must leave the first out and put the oldest first by itself. */
+  let staffRows = [ask(1, 8, 'Inbox Later', 'Sales team'), ask(2, 3, 'Inbox Earlier', 'Medical affairs'), { ...ask(3, 1, 'Inbox Decided', ''), wants_staff: false }];
+  let docRows = [{ id: '55555555-5555-4555-8555-555555555555', status: 'pending', display_name: 'Dr. Inbox Test', clinic_note: 'Test Clinic Z, Test Town', requested_at: '2026-12-04T00:00:00Z' },
+    { id: '55555555-5555-4555-8555-555555555556', status: 'approved', display_name: 'Dr. Already In', clinic_note: '', requested_at: '2026-12-01T00:00:00Z' }];
+  let testiRows = [{ id: 'ti2', status: 'pending', rating: 4, product: '', body: 'TEST ONLY newer made-up words.', display_name: '', created_at: '2026-12-07T00:00:00Z' },
+    { id: 'ti1', status: 'pending', rating: 5, product: 'Test cream', body: 'TEST ONLY older made-up words. ' + 'x'.repeat(200), display_name: 'Test M.', created_at: '2026-12-02T00:00:00Z' },
+    { id: 'ti0', status: 'approved', rating: 5, product: '', body: 'TEST ONLY already published.', display_name: 'Test P.', created_at: '2026-11-01T00:00:00Z' }];
+  let reqRows = [{ study_id: 'st1', user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-05T00:00:00Z' }];
+  const asked = []; let role = 'admin';
+  const waiting = { staff: () => staffRows.filter(x => x.wants_staff && x.role === 'public'), doctor: () => docRows.filter(x => x.status === 'pending'), testi: () => testiRows.filter(x => x.status === 'pending') };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const head = (r, n) => r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + n } });
+  const mk = async () => {
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
+    await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
+    await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+    /* only the four tables the inbox reads, and the study titles; everything else goes to the shared stand-in */
+    await c.route(/\/rest\/v1\/fx_profiles(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      asked.push([m, 'fx_profiles', u.search]);
+      if (m === 'HEAD') return head(r, role === 'admin' ? waiting.staff().length : 0);
+      if (m !== 'GET') return json(r, []);
+      const me = { ...ME, role };
+      if (/vnd\.pgrst\.object/.test(q.headers()['accept'] || '')) return json(r, me);
+      const ids = (u.searchParams.get('id') || '').replace(/^in\.\(|\)$/g, '').split(',').map(x => x.replace(/"/g, ''));
+      if (u.searchParams.get('id')) return json(r, [{ id: '55555555-5555-4555-8555-555555555555', email: 'doctor.inbox@test.invalid', full_name: 'Inbox Doctor' }, me].filter(x => ids.includes(x.id) || u.searchParams.get('id') === 'eq.' + x.id));
+      return json(r, role === 'admin' ? (u.searchParams.get('wants_staff') ? staffRows : [me, ...staffRows]) : [me]); });
+    await c.route(/\/rest\/v1\/fx_doctors(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      asked.push([m, 'fx_doctors', u.search]); return m === 'HEAD' ? head(r, waiting.doctor().length) : json(r, m === 'GET' ? docRows : []); });
+    await c.route(/\/rest\/v1\/fx_testimonials(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      asked.push([m, 'fx_testimonials', u.search]); return m === 'HEAD' ? head(r, waiting.testi().length) : json(r, m === 'GET' ? testiRows : []); });
+    await c.route(/\/rest\/v1\/fx_study_requests(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      asked.push([m, 'fx_study_requests', u.search]); return m === 'HEAD' ? head(r, reqRows.length) : json(r, m === 'GET' ? reqRows : []); });
+    const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    return { c, p, errs };
+  };
+  const badge = p => p.locator('aside a[href="#/admin/inbox"] [data-testid="menu-count"]');
+  const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+  const a = await mk();
+  await a.p.goto(BASE + '/portal/#/', { waitUntil: 'load' });
+  await until(() => badge(a.p).count().then(n => n > 0), 8000);
+  chk('inbox: the admin menu has "Waiting for you" with how many are waiting, of every kind together', (await badge(a.p).first().textContent() || '').startsWith('6'), await badge(a.p).first().textContent().catch(() => ''));
+  chk('...asked for as bare counts of pending rows only', ['fx_doctors', 'fx_testimonials'].every(t => asked.some(x => x[0] === 'HEAD' && x[1] === t && /status=eq\.pending/.test(x[2]))) && asked.some(x => x[0] === 'HEAD' && x[1] === 'fx_study_requests'), asked.filter(x => x[0] === 'HEAD'));
+  await a.p.click('aside a[href="#/admin/inbox"]');
+  await until(() => a.p.locator('[data-testid="inbox"]').count().then(n => n > 0), 8000);
+  const groups = await a.p.$$eval('[data-inbox]', ls => ls.map(l => l.dataset.inbox));
+  chk('the page groups what is waiting by kind: staff, doctors, testimonials, case study access', groups.join() === 'staff,doctor,testimonial,study' && await a.p.getAttribute('[data-testid="inbox"]', 'data-total') === '6', groups);
+  const whos = k => a.p.$$eval(`[data-inbox="${k}"] [data-who]`, ls => ls.map(l => l.textContent));
+  const whens = k => a.p.$$eval(`[data-inbox="${k}"] [data-when]`, ls => ls.map(l => l.dataset.when));
+  chk('each group is oldest first, and a row that is not waiting is left out', (await whos('staff')).join() === 'Inbox Earlier,Inbox Later' && (await whens('testimonial')).join() === '2026-12-02,2026-12-07' && (await whos('doctor')).join() === 'Dr. Inbox Test', [await whos('staff'), await whens('testimonial'), await whos('doctor')]);
+  const st = await a.p.textContent('[data-inbox="staff"] li >> nth=0'), dr = await a.p.textContent('[data-inbox="doctor"] li'), te = await a.p.textContent('[data-inbox="testimonial"] li >> nth=0'), te2 = await a.p.textContent('[data-inbox="testimonial"] li >> nth=1'), rq = await a.p.textContent('[data-inbox="study"] li');
+  chk('a row says who, what and when', /Inbox Earlier/.test(st) && /inbox2@test\.invalid/.test(st) && /Medical affairs/.test(st) && /signed up 3 Dec 2026/.test(st)
+    && /Dr\. Inbox Test/.test(dr) && /doctor\.inbox@test\.invalid/.test(dr) && /Test Clinic Z, Test Town/.test(dr) && /asked 4 Dec 2026/.test(dr)
+    && /Test M\./.test(te) && /Test cream/.test(te) && /5\/5/.test(te) && /older made-up words/.test(te) && /written 2 Dec 2026/.test(te)
+    && /Test Asker/.test(rq) && /FXA · Barrier repair study/.test(rq) && /asked 5 Dec 2026/.test(rq), [st, dr, te, rq]);
+  chk('...a long testimonial is cut short, and one with no name shown says Anonymous', te.length < 330 && /…/.test(te) && /Anonymous/.test(te2), [te.length, te2]);
+  const goes = await a.p.$$eval('[data-inbox] li a', ls => ls.map(l => l.closest('[data-inbox]').dataset.inbox + '>' + l.getAttribute('href')));
+  chk('each row has a button to the page where it is decided', goes.join() === 'staff>#/admin/members,staff>#/admin/members,doctor>#/admin/members,testimonial>#/admin/testimonials,testimonial>#/admin/testimonials,study>#/admin/case-studies', goes);
+  chk('requests for the test reports are said to be kept by the reports script, with no count invented', /not listed here/.test(await a.p.textContent('[data-testid="inbox-reports"]')) && await a.p.locator('[data-testid="inbox-reports"] a[href="#/admin/members"]').count() === 1);
+  chk('the inbox only reads: nothing is written from it', asked.every(x => x[0] === 'GET' || x[0] === 'HEAD'), asked.filter(x => x[0] !== 'GET' && x[0] !== 'HEAD'));
+  chk('...and its page is titled in the admin area', /Waiting for you/.test(await a.p.textContent('h1')));
+  for (const w of [390, 320]) { await a.p.setViewportSize({ width: w, height: 800 }); await sleep(250);
+    chk(`the inbox fits a ${w} px screen with no sideways scroll`, await fits(a.p), await a.p.evaluate(() => document.documentElement.scrollWidth)); }
+  if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'inbox-390.png', fullPage: true });
+  await a.p.setViewportSize({ width: 1280, height: 900 });
+  /* decided elsewhere: one testimonial approved, then everything */
+  testiRows = testiRows.map(x => x.id === 'ti1' ? { ...x, status: 'approved' } : x);
+  await a.p.click('[data-testid="inbox-refresh"]');
+  await until(() => a.p.getAttribute('[data-testid="inbox"]', 'data-total').then(t => t === '5'), 5000);
+  await until(() => badge(a.p).first().textContent().then(t => (t || '').startsWith('5')), 4000);
+  chk('"Check again" reads the lists again, and the count on the menu follows', await a.p.getAttribute('[data-testid="inbox"]', 'data-total') === '5' && (await badge(a.p).first().textContent() || '').startsWith('5'));
+  staffRows = []; docRows = []; testiRows = []; reqRows = [];
+  await a.p.click('[data-testid="inbox-refresh"]');
+  await until(() => a.p.locator('[data-testid="inbox-empty"]').count().then(n => n > 0), 5000);
+  await until(() => badge(a.p).count().then(n => n === 0), 4000);
+  chk('with nothing waiting the page says so, lists no group, and the menu shows no number', /Nothing is waiting for you/.test(await a.p.textContent('[data-testid="inbox-empty"]')) && await a.p.locator('[data-inbox]').count() === 0 && await badge(a.p).count() === 0);
+  await a.p.evaluate(() => localStorage.setItem('fx.portal.lang', 'ms')); await a.p.reload();
+  await until(() => a.p.locator('[data-testid="inbox-empty"]').count().then(n => n > 0), 8000);
+  chk('...in Bahasa Malaysia too', /Tiada apa-apa yang menunggu anda/.test(await a.p.textContent('[data-testid="inbox-empty"]')) && /Menunggu anda/.test(await a.p.textContent('h1')) && /Menunggu anda/.test(await a.p.textContent('aside a[href="#/admin/inbox"]')));
+  chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.c.close();
+
+  /* staff who are not admins: no entry, no page, and the counts are never asked for */
+  role = 'staff'; asked.length = 0; staffRows = [ask(1, 8, 'Inbox Later', 'Sales team')]; testiRows = [{ id: 'ti2', status: 'pending', rating: 4, product: '', body: 'TEST ONLY newer made-up words.', display_name: '', created_at: '2026-12-07T00:00:00Z' }];
+  const s = await mk();
+  await s.p.goto(BASE + '/portal/#/admin/inbox', { waitUntil: 'load' });
+  await until(() => s.p.evaluate(() => location.hash).then(h => /overview/.test(h)), 8000); await sleep(500);
+  chk('someone who is staff but not an admin is sent away from the inbox, has no menu entry for it', /#\/admin\/overview/.test(await s.p.evaluate(() => location.hash)) && await s.p.locator('[data-testid="inbox"]').count() === 0 && await s.p.locator('a[href="#/admin/inbox"]').count() === 0, await s.p.evaluate(() => location.hash));
+  chk('...and is never asked for the waiting counts or lists', !asked.some(x => x[1] !== 'fx_profiles' && (x[0] === 'HEAD' || /status=eq\.pending/.test(x[2]))) && !asked.some(x => x[1] === 'fx_profiles' && /wants_staff=eq/.test(x[2])), asked.filter(x => x[1] !== 'fx_profiles'));
+  chk('no errors', s.errs.length === 0, s.errs[0]);
+  await s.c.close();
+}
+
+/* ── the guide: a few short steps for each kind of reader, the reader's own first ── */
+{
+  const CJK = /[\u4e00-\u9fff]/;
+  const setLang = l => `try { localStorage.setItem('fx.portal.lang', '${l}'); } catch (e) {}`;
+  /* every address the portal has, read from its own routes: a step may only link to one of these */
+  const appSrc = fs.readFileSync(ROOT + 'app/src/App.tsx', 'utf8');
+  const top = [...appSrc.matchAll(/^        <Route path="([^"]+)"/gm)].map(r => '/' + r[1]), adm = [...appSrc.matchAll(/^          <Route path="([^"]+)"/gm)].map(r => '/admin/' + r[1]);
+  const routes = new Set([...top, ...adm]);
+  const known = href => { const h = href.replace(/^#/, ''); return routes.has(h) || (/^\/work\/seg\/people$/.test(h) && routes.has('/work/seg/:key')); };
+  docRow = null;   // nobody here has asked to be a doctor
+  const seen = async (roleNow, lang) => {
+    asRole = roleNow;
+    const g = await open('/portal/#/guide', { signedIn: true, init: lang ? setLang(lang) : undefined });
+    await until(() => g.p.locator('[data-testid="guide"]').count().then(n => n > 0), 8000);
+    return g;
+  };
+  const shape = p => p.evaluate(() => ({ first: document.querySelector('[data-testid="guide"]').dataset.first, all: [...document.querySelectorAll('[data-guide]')].map(x => x.dataset.guide),
+    steps: Object.fromEntries([...document.querySelectorAll('[data-guide]')].map(x => [x.dataset.guide, x.querySelectorAll('li[data-step]').length])),
+    links: [...document.querySelectorAll('[data-guide] li[data-step] a')].map(x => x.getAttribute('href')), text: document.querySelector('[data-testid="guide"]').textContent }));
+  const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+  const ad = await seen('admin');
+  const A = await shape(ad.p);
+  chk('guide: an admin sees all four guides, the admin one first', A.first === 'admin' && A.all.join() === 'admin,staff,doctor,patient', A.all);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 8), A.steps);
+  chk('...every link in a step goes to a page the portal really has', A.links.length >= 15 && A.links.every(known), A.links.filter(h => !known(h)));
+  chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
+  chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
+  chk('the staff guide covers asking for access, People, events and training, the template and the reports', ['#/account', '#/work/seg/people', '#/work/events', '#/work/training', '#/reports'].every(h => A.links.includes(h)) && /Download the template/.test(A.text) && /Ask for staff access/.test(A.text));
+  chk('the menu has the guide for an admin', await ad.p.locator('aside a[href="#/guide"]').count() === 1);
+  chk('no em dash in the guides (English)', !/[\u2014\u2013]/.test(A.text));
+  /* the pages a step sends the reader to are there: none of them is the "not here" page */
+  for (const h of ['#/admin/inbox', '#/reports/edit', '#/work/seg/people']) { await ad.p.goto(BASE + '/portal/' + h); await sleep(700);
+    chk(`...${h} opens`, !/This page is not here/.test(await ad.p.textContent('body')) && new RegExp(h.slice(1).replace(/\//g, '\\/')).test(await ad.p.evaluate(() => location.hash)), await ad.p.evaluate(() => location.hash)); }
+  chk('no errors', ad.errs.length === 0, ad.errs[0]);
+  await ad.c.close();
+
+  const gu = await seen('public');
+  const G = await shape(gu.p);
+  chk('a guest sees the member guide first, then the doctor one, and neither the staff nor the admin guide', G.first === 'patient' && G.all.join() === 'patient,doctor' && !/For admins|For FACERINNA staff/.test(G.text), G.all);
+  chk('...it covers joining, the consents, visit forms, photos from a phone and testimonials', ['#/case-studies', '#/my', '#/testimonials'].every(h => G.links.includes(h)) && /Join a case study/.test(G.text) && /give your consent/.test(G.text) && /forms for each visit/.test(G.text) && /photos from your phone/.test(G.text) && /Write a testimonial/.test(G.text));
+  chk('...the doctor guide covers asking for access, credentials and their own clinic\'s patients', ['#/account', '#/doctor/profile', '#/doctor/patients'].every(h => G.links.includes(h)) && /Ask for doctor access/.test(G.text));
+  chk('...and a guest is told where staff ask for access', /Ask for staff access on your Account page/.test(await gu.p.textContent('[data-testid="guide-staff-hint"]')) && await gu.p.locator('aside a[href="#/guide"]').count() === 1);
+  for (const w of [390, 320]) { await gu.p.setViewportSize({ width: w, height: 800 }); await gu.p.evaluate(() => document.querySelectorAll('details[data-guide]').forEach(d => { d.open = true; })); await sleep(250);
+    chk(`the guide fits a ${w} px screen with no sideways scroll, every guide opened`, await fits(gu.p) && await gu.p.evaluate(() => [...document.querySelectorAll('[data-guide] li[data-step]')].every(l => l.getBoundingClientRect().right <= window.innerWidth + 1)), await gu.p.evaluate(() => document.documentElement.scrollWidth)); }
+  if (process.env.SHOTS) await gu.p.screenshot({ path: process.env.SHOTS + 'guide-320.png', fullPage: true });
+  chk('no errors', gu.errs.length === 0, gu.errs[0]);
+  await gu.c.close();
+
+  const dc = await seen('doctor'); await until(() => dc.p.getAttribute('[data-testid="guide"]', 'data-first').then(f => f === 'doctor'), 5000);
+  const D = await shape(dc.p);
+  chk('a doctor sees the doctor guide first, then the member one', D.first === 'doctor' && D.all.join() === 'doctor,patient', D.all);
+  await dc.c.close();
+  const sf = await seen('staff');
+  const S = await shape(sf.p);
+  chk('staff see the staff guide, and not the admin one', S.first === 'staff' && S.all.join() === 'staff' && !/For admins/.test(S.text) && !S.links.some(h => h.startsWith('#/admin')), S.all);
+  await sf.c.close();
+
+  const zhp = await seen('public', 'zh');
+  const Z = await zhp.p.evaluate(() => ({ title: document.querySelector('h1').textContent, lines: [...document.querySelectorAll('[data-guide] h2, [data-guide] summary, [data-guide] h3, [data-guide] p, [data-guide] li a')].map(x => x.textContent) }));
+  chk('in Chinese, every line of the member and doctor guides is in Chinese', Z.title === '使用指南' && Z.lines.length > 40 && Z.lines.every(l => CJK.test(l)) && Z.lines.every(l => !/[\u2014\u2013]/.test(l)), Z.lines.find(l => !CJK.test(l)));
+  await zhp.c.close();
+  const msp = await seen('admin', 'ms');
+  const M = await shape(msp.p);
+  chk('in Bahasa Malaysia, all four guides are in Bahasa Malaysia with no em dash', /Panduan/.test(await msp.p.textContent('h1')) && /Untuk admin/.test(M.text) && /Untuk kakitangan FACERINNA/.test(M.text) && /Untuk doktor/.test(M.text) && /Untuk ahli dan peserta kajian kes/.test(M.text) && !/For admins|Open Account|Join a case study/.test(M.text) && !/[\u2014\u2013]/.test(M.text));
+  await msp.c.close(); asRole = 'admin';
+}
+
 await b.close(); srv.close();
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);
