@@ -2963,6 +2963,74 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await s.c.close();
 }
 
+/* ── the guide: a few short steps for each kind of reader, the reader's own first ── */
+{
+  const CJK = /[\u4e00-\u9fff]/;
+  const setLang = l => `try { localStorage.setItem('fx.portal.lang', '${l}'); } catch (e) {}`;
+  /* every address the portal has, read from its own routes: a step may only link to one of these */
+  const appSrc = fs.readFileSync(ROOT + 'app/src/App.tsx', 'utf8');
+  const top = [...appSrc.matchAll(/^        <Route path="([^"]+)"/gm)].map(r => '/' + r[1]), adm = [...appSrc.matchAll(/^          <Route path="([^"]+)"/gm)].map(r => '/admin/' + r[1]);
+  const routes = new Set([...top, ...adm]);
+  const known = href => { const h = href.replace(/^#/, ''); return routes.has(h) || (/^\/work\/seg\/people$/.test(h) && routes.has('/work/seg/:key')); };
+  docRow = null;   // nobody here has asked to be a doctor
+  const seen = async (roleNow, lang) => {
+    asRole = roleNow;
+    const g = await open('/portal/#/guide', { signedIn: true, init: lang ? setLang(lang) : undefined });
+    await until(() => g.p.locator('[data-testid="guide"]').count().then(n => n > 0), 8000);
+    return g;
+  };
+  const shape = p => p.evaluate(() => ({ first: document.querySelector('[data-testid="guide"]').dataset.first, all: [...document.querySelectorAll('[data-guide]')].map(x => x.dataset.guide),
+    steps: Object.fromEntries([...document.querySelectorAll('[data-guide]')].map(x => [x.dataset.guide, x.querySelectorAll('li[data-step]').length])),
+    links: [...document.querySelectorAll('[data-guide] li[data-step] a')].map(x => x.getAttribute('href')), text: document.querySelector('[data-testid="guide"]').textContent }));
+  const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+  const ad = await seen('admin');
+  const A = await shape(ad.p);
+  chk('guide: an admin sees all four guides, the admin one first', A.first === 'admin' && A.all.join() === 'admin,staff,doctor,patient', A.all);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 8), A.steps);
+  chk('...every link in a step goes to a page the portal really has', A.links.length >= 15 && A.links.every(known), A.links.filter(h => !known(h)));
+  chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
+  chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
+  chk('the staff guide covers asking for access, People, events and training, the template and the reports', ['#/account', '#/work/seg/people', '#/work/events', '#/work/training', '#/reports'].every(h => A.links.includes(h)) && /Download the template/.test(A.text) && /Ask for staff access/.test(A.text));
+  chk('the menu has the guide for an admin', await ad.p.locator('aside a[href="#/guide"]').count() === 1);
+  chk('no em dash in the guides (English)', !/[\u2014\u2013]/.test(A.text));
+  /* the pages a step sends the reader to are there: none of them is the "not here" page */
+  for (const h of ['#/admin/inbox', '#/reports/edit', '#/work/seg/people']) { await ad.p.goto(BASE + '/portal/' + h); await sleep(700);
+    chk(`...${h} opens`, !/This page is not here/.test(await ad.p.textContent('body')) && new RegExp(h.slice(1).replace(/\//g, '\\/')).test(await ad.p.evaluate(() => location.hash)), await ad.p.evaluate(() => location.hash)); }
+  chk('no errors', ad.errs.length === 0, ad.errs[0]);
+  await ad.c.close();
+
+  const gu = await seen('public');
+  const G = await shape(gu.p);
+  chk('a guest sees the member guide first, then the doctor one, and neither the staff nor the admin guide', G.first === 'patient' && G.all.join() === 'patient,doctor' && !/For admins|For FACERINNA staff/.test(G.text), G.all);
+  chk('...it covers joining, the consents, visit forms, photos from a phone and testimonials', ['#/case-studies', '#/my', '#/testimonials'].every(h => G.links.includes(h)) && /Join a case study/.test(G.text) && /give your consent/.test(G.text) && /forms for each visit/.test(G.text) && /photos from your phone/.test(G.text) && /Write a testimonial/.test(G.text));
+  chk('...the doctor guide covers asking for access, credentials and their own clinic\'s patients', ['#/account', '#/doctor/profile', '#/doctor/patients'].every(h => G.links.includes(h)) && /Ask for doctor access/.test(G.text));
+  chk('...and a guest is told where staff ask for access', /Ask for staff access on your Account page/.test(await gu.p.textContent('[data-testid="guide-staff-hint"]')) && await gu.p.locator('aside a[href="#/guide"]').count() === 1);
+  for (const w of [390, 320]) { await gu.p.setViewportSize({ width: w, height: 800 }); await gu.p.evaluate(() => document.querySelectorAll('details[data-guide]').forEach(d => { d.open = true; })); await sleep(250);
+    chk(`the guide fits a ${w} px screen with no sideways scroll, every guide opened`, await fits(gu.p) && await gu.p.evaluate(() => [...document.querySelectorAll('[data-guide] li[data-step]')].every(l => l.getBoundingClientRect().right <= window.innerWidth + 1)), await gu.p.evaluate(() => document.documentElement.scrollWidth)); }
+  if (process.env.SHOTS) await gu.p.screenshot({ path: process.env.SHOTS + 'guide-320.png', fullPage: true });
+  chk('no errors', gu.errs.length === 0, gu.errs[0]);
+  await gu.c.close();
+
+  const dc = await seen('doctor'); await until(() => dc.p.getAttribute('[data-testid="guide"]', 'data-first').then(f => f === 'doctor'), 5000);
+  const D = await shape(dc.p);
+  chk('a doctor sees the doctor guide first, then the member one', D.first === 'doctor' && D.all.join() === 'doctor,patient', D.all);
+  await dc.c.close();
+  const sf = await seen('staff');
+  const S = await shape(sf.p);
+  chk('staff see the staff guide, and not the admin one', S.first === 'staff' && S.all.join() === 'staff' && !/For admins/.test(S.text) && !S.links.some(h => h.startsWith('#/admin')), S.all);
+  await sf.c.close();
+
+  const zhp = await seen('public', 'zh');
+  const Z = await zhp.p.evaluate(() => ({ title: document.querySelector('h1').textContent, lines: [...document.querySelectorAll('[data-guide] h2, [data-guide] summary, [data-guide] h3, [data-guide] p, [data-guide] li a')].map(x => x.textContent) }));
+  chk('in Chinese, every line of the member and doctor guides is in Chinese', Z.title === '使用指南' && Z.lines.length > 40 && Z.lines.every(l => CJK.test(l)) && Z.lines.every(l => !/[\u2014\u2013]/.test(l)), Z.lines.find(l => !CJK.test(l)));
+  await zhp.c.close();
+  const msp = await seen('admin', 'ms');
+  const M = await shape(msp.p);
+  chk('in Bahasa Malaysia, all four guides are in Bahasa Malaysia with no em dash', /Panduan/.test(await msp.p.textContent('h1')) && /Untuk admin/.test(M.text) && /Untuk kakitangan FACERINNA/.test(M.text) && /Untuk doktor/.test(M.text) && /Untuk ahli dan peserta kajian kes/.test(M.text) && !/For admins|Open Account|Join a case study/.test(M.text) && !/[\u2014\u2013]/.test(M.text));
+  await msp.c.close(); asRole = 'admin';
+}
+
 await b.close(); srv.close();
 console.log(bad ? `\n${bad} FAILED` : '\nall passed');
 process.exit(bad ? 1 : 0);
