@@ -49,4 +49,9 @@ export const ERRORS_MS: Record<string, string> = {
   'You must be 18 or older to join online. Please speak to our team.': 'Anda mesti berumur 18 tahun ke atas untuk menyertai dalam talian. Sila berbincang dengan pasukan kami.',
   'Your account is not active.': 'Akaun anda tidak aktif.',
   'This is the only admin. Make someone else an admin first.': 'Ini satu-satunya admin. Jadikan orang lain admin dahulu.',
+  'You have already asked for this. The answer will show here.': 'Anda sudah memintanya. Jawapan akan dipaparkan di sini.',
+  'You have asked several times today. Please wait for our answer.': 'Anda telah meminta beberapa kali hari ini. Sila tunggu jawapan kami.',
+  'Unknown request.': 'Permintaan tidak dikenali.',
+  'Write the reason, so the person can read it.': 'Tulis sebabnya, supaya orang itu boleh membacanya.',
+  'That request is no longer waiting.': 'Permintaan itu tidak lagi menunggu.',
 };

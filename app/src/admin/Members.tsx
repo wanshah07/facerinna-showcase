@@ -8,6 +8,7 @@ import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components
 import { useLang, z } from '../lib/i18n';
 import DoctorsAdmin from './Doctors';
 import AccessRequests from './AccessRequests';
+import DataRights, { DataLog, NoAccountLookup } from './DataRights';
 
 /* Bahasa Malaysia for the members page. Roles and areas stay stored in English; only their names are shown in BM. */
 const AREA_MS: Record<Area, [string, string]> = {
@@ -35,9 +36,9 @@ function AreaTicks({ value, onChange, disabled, boothOnly }: { value: Area[]; on
   );
 }
 
-function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }) {
+function Row({ p, me, onSaved, onErased }: { p: Profile; me: string; onSaved: () => void; onErased: () => void }) {
   const [role, setRole] = useState<Role>(p.role); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true); const [products, setProducts] = useState(p.products === true);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { ms, tt } = useTt();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { ms, tt } = useTt(); const [rights, setRights] = useState(false);
   const dirty = role !== p.role || status !== p.status || vault !== (p.vault === true) || products !== (p.products === true) || areas.slice().sort().join() !== p.areas.slice().sort().join();
   async function save() {
     setBusy(true); setErr('');
@@ -69,6 +70,10 @@ function Row({ p, me, onSaved }: { p: Profile; me: string; onSaved: () => void }
         <button type="button" className="btn !py-2" disabled={!dirty || busy} onClick={save}>{tt('Save', 'Simpan')}</button>
       </div>
       {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
+      <div className="mt-2" data-testid="member-rights">
+        <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="member-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
+        {rights && <div className="mt-2"><DataRights subject={{ userId: p.id, email: p.email }} name={p.full_name || p.email || undefined} onDone={onErased} /></div>}
+      </div>
     </li>
   );
 }
@@ -109,7 +114,7 @@ export default function Members() {
   const [rows, setRows] = useState<Profile[] | null>(null); const [invites, setInvites] = useState<Invite[]>([]);
   const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Role | 'asking'>('all');
   const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: ['case_studies'] as Area[] }); const [invBusy, setInvBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false); const [stale, setStale] = useState(false); const [logKey, setLogKey] = useState(0);
   const signupLink = `${PORTAL_URL}#/signup`;
 
   const load = useCallback(async () => {
@@ -173,6 +178,10 @@ export default function Members() {
 
       <AccessRequests />
 
+      <NoAccountLookup />
+
+      <DataLog key={logKey} />
+
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search name, e-mail or phone', 'Cari nama, e-mel atau telefon')} aria-label={tt('Search members', 'Cari ahli')} value={q} onChange={e => setQ(e.target.value)} />
@@ -181,9 +190,10 @@ export default function Members() {
             <option value="booth">{tt('Booth crew', 'Kru booth')} ({count('booth')})</option><option value="public">{tt('Public users', 'Pengguna awam')} ({count('public')})</option><option value="asking">{tt('Asking for staff access', 'Minta akses kakitangan')} ({(rows ?? []).filter(p => p.wants_staff).length})</option>
           </select>
         </div>
+        {stale && <div className="mb-3" data-testid="members-stale"><Note>{tt('Someone\'s data was just erased. This list has not changed yet.', 'Data seseorang baru sahaja dipadam. Senarai ini belum berubah.')} <button type="button" className="font-semibold text-brand-deep underline" onClick={() => { setStale(false); void load(); }}>{tt('Refresh the list', 'Muat semula senarai')}</button></Note></div>}
         {!rows && !err && <Spinner label={tt('Loading members', 'Memuatkan ahli')} />}
         {rows && shown.length === 0 && <Empty>{tt('Nobody here yet.', 'Belum ada sesiapa di sini.')}</Empty>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} me={profile?.id ?? ''} onSaved={load} />)}</ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} me={profile?.id ?? ''} onSaved={load} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>
       </section>
     </div>
   );

@@ -75,6 +75,14 @@ environment and checks a key the script keeps in Script Properties. Migration `0
 uses and `fx_backup_log`, which the Backups card on Admin > Scripts reads. `tools/restore.md` says how to put a table or file
 back. The repository holds only the names of the secrets, never a value, and the log holds counts and dates, never data.
 
+**Data subject rights (PDPA)** are admin tools, not a participant feature: an admin exports everything about a person, or erases
+their case study data or their account, from a ticket (Admin > Case studies), a member (Admin > Members) or a request in Waiting
+for you. A participant can only *ask* (Ask for a copy of my data / Ask us to delete my data, on My tickets and Account, in all
+three languages). `docs/data-map.md` lists every table and bucket that holds a person's data and what each erase does and keeps;
+when a table or bucket that holds personal data is added, add it there and to `fx_export_person` / `fx_erase_person` in the same
+change. Retention periods are the owner's decision: nothing deletes on a timer, and the consent and PDPA wordings are not changed
+by this code. Migration `0048_fx_data_rights.sql`, the function `app/supabase/functions/fx-erase/`.
+
 ## Private content: in the database, never in this repository
 
 This repository is public, and so is its history. **Private content lives only in the database.** That means:
