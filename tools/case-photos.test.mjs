@@ -48,6 +48,9 @@ chk('no sign-in: turned away', post({ action: 'add', enrolment: E1 }).error === 
 chk('a made-up sign-in: turned away', add('stranger', E1).error === 'signed out');
 shared = true; chk('folder open by link: the script refuses to keep anything in it', /shared by link/.test(add('subject1', E1).error) && Object.keys(files).length === 1); shared = false;
 props = {}; chk('folder not set: says so', /not set up/.test(add('subject1', E1).error)); props = { FOLDER_ID: 'ROOT' };
+props = { FOLDER_ID: 'GONE' }; chk('a folder it cannot open: says so', /cannot be opened/.test(add('subject1', E1).error));
+for (const f of ['https://drive.google.com/drive/folders/ROOT?usp=sharing', 'https://drive.google.com/drive/u/0/folders/ROOT', ' ROOT ', 'ROOT?usp=drive_link']) { props = { FOLDER_ID: f }; chk('the folder is found from ' + JSON.stringify(f), post({ action: 'get', token: tok('subject1'), id: E2 }).error === 'Not found.'); }
+props = { FOLDER_ID: 'ROOT' };
 chk('someone else\'s ticket: refused, nothing filed', /not open for you/.test(add('subject2', E1).error) && Object.keys(files).length === 1);
 chk('staff cannot add either', /not open for you/.test(add('staff', E1).error));
 chk('a type that is not a picture or PDF: refused', /cannot be added/.test(add('subject1', E1, { mime: 'text/html' }).error));

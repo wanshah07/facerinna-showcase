@@ -4,6 +4,7 @@ import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { fill, useLang, z } from '../lib/i18n';
+import { checkPhotoFolder } from '../components/Uploads';
 
 type W = { line1: string; line2: string; body: string };
 
@@ -106,6 +107,7 @@ export default function Content() {
         <p className="text-sm text-ink-soft">{fill(tt('Empty: in the portal\'s own private storage. To keep them in Google Drive, deploy the script {a} and paste its web app address here (it ends in /exec). The Drive folder must be Restricted, not shared by link; the script refuses to work otherwise. If you change this, say where photographs are stored in the notice above and change its version.',
           'Kosong: dalam storan peribadi portal sendiri. Untuk menyimpannya dalam Google Drive, deploy skrip {a} dan tampal alamat web app skrip itu di sini (ia berakhir dengan /exec). Folder Drive mesti Restricted, bukan dikongsi melalui pautan; jika tidak, skrip enggan berfungsi. Jika anda mengubah ini, nyatakan tempat gambar disimpan dalam notis di atas dan ubah versinya.'), { a: <span className="font-mono">tools/case-photos.gs</span> })}</p>
         <div><label className="label" htmlFor="ct-drive">{tt('Google Drive script address', 'Alamat skrip Google Drive')}</label><input id="ct-drive" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.drive} onChange={e => setC(v => v && ({ ...v, drive: e.target.value }))} /></div>
+        {c.drive.trim() && <FolderCheck url={c.drive.trim()} />}
       </section>}
       {isAdmin && <section className="card grid gap-3 p-4">
         <h2 className="font-semibold">{tt('Person check on log in and sign up (Cloudflare Turnstile)', 'Semakan manusia semasa log masuk dan daftar (Cloudflare Turnstile)')}</h2>
@@ -116,5 +118,23 @@ export default function Content() {
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
       <div><button className="btn" disabled={busy}>{tt('Save content', 'Simpan kandungan')}</button></div>
     </form>
+  );
+}
+
+/** Asks the photograph script whether its Drive folder can be used, and says what to change when it cannot. */
+function FolderCheck({ url }: { url: string }) {
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
+  const [busy, setBusy] = useState(false); const [said, setSaid] = useState<string | null>(null);
+  async function run() { setBusy(true); setSaid(null); setSaid(await checkPhotoFolder(url)); setBusy(false); }
+  const help = (m: string) => /cannot be opened/.test(m)
+    ? tt('The script answers, but it cannot open its folder. In the script, open Project Settings, Script properties, and check FOLDER_ID: only the part of the folder\'s link after /folders/, with nothing after a question mark. The Google account that deployed the script must be able to open that folder. No new deployment is needed.', 'Skrip menjawab, tetapi ia tidak dapat membuka foldernya. Dalam skrip, buka Project Settings, Script properties, dan semak FOLDER_ID: hanya bahagian pautan folder selepas /folders/, tanpa apa-apa selepas tanda soal. Akaun Google yang men-deploy skrip mesti boleh membuka folder itu. Deployment baharu tidak diperlukan.')
+    : /not set up/.test(m) ? tt('The script has no folder yet. In the script, open Project Settings, Script properties, and add FOLDER_ID.', 'Skrip belum mempunyai folder. Dalam skrip, buka Project Settings, Script properties, dan tambah FOLDER_ID.')
+    : /shared by link/.test(m) ? tt('The folder is shared by link. In Google Drive, set it to Restricted.', 'Folder dikongsi melalui pautan. Dalam Google Drive, tetapkannya kepada Restricted.')
+    : `${tt('The script did not answer as expected.', 'Skrip tidak menjawab seperti yang dijangka.')} ${message({ message: m })}`;
+  return (
+    <div className="grid gap-2" data-testid="folder-check">
+      <div><button type="button" className="btn-ghost min-h-[2.75rem] !py-1.5 text-sm" disabled={busy} onClick={() => void run()}>{busy ? tt('Checking…', 'Menyemak…') : tt('Check the photo folder', 'Semak folder gambar')}</button></div>
+      {said !== null && <Note tone={said ? 'error' : 'ok'}>{said ? help(said) : tt('The photo folder works.', 'Folder gambar berfungsi.')}</Note>}
+    </div>
   );
 }

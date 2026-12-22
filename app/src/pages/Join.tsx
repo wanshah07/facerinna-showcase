@@ -126,11 +126,11 @@ export default function Join() {
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourSkin')}</h2>
           <div><label className="label" htmlFor="j-skin">{t('skinType')}</label><select id="j-skin" className="field" required value={f.skin_type} onChange={set('skin_type')}><option value="">{t('choose')}</option>{SKIN_ONE.map(k => <option key={k} value={k}>{two(SKIN[k])}</option>)}{ready && <optgroup label={ms ? 'Dua jenis bersama' : z('Two types together')}>{SKIN_TWO.map(k => <option key={k} value={k}>{two(SKIN[k])}</option>)}</optgroup>}</select></div>
           <div><label className="label" htmlFor="j-preg">{t('pregnant')}</label><select id="j-preg" className="field" required value={f.pregnant_or_nursing} onChange={set('pregnant_or_nursing')}><option value="">{t('choose')}</option><option value="no">{t('no')}</option><option value="yes">{t('yes')}</option><option value="na">{t('na')}</option></select></div>
-          <fieldset className="sm:col-span-2">
+          <fieldset className="ask sm:col-span-2">
             <legend className="label">{t('concerns')}</legend>
-            <div className="flex flex-wrap gap-2">
+            <div className="picks">
               {jf.concerns.map(c => { const on = f.concerns.includes(c); return (
-                <label key={c} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'}`}>
+                <label key={c} className="pick">
                   <input type="checkbox" className="sr-only" checked={on} onChange={() => setF(v => ({ ...v, concerns: on ? v.concerns.filter(x => x !== c) : [...v.concerns, c] }))} />{concernText(c)}
                 </label>); })}
             </div>

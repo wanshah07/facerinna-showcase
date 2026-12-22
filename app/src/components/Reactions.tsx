@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle, HeartPulse, PhoneCall } from 'lucide-react';
 import { message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
-import { ACTION, OUTCOME, SEVERITY, STATUS, URGENT, WHAT, byNeed, clinicReactions, followReaction, myReactions, onReaction, reportReaction, sourceText, staffReactions, urgent, whatText, word,
+import { ACTION, OUTCOME, SEVERITY, STATUS, URGENT, WHAT, byNeed, clinicReactions, clinicTodo, followReaction, myReactions, onReaction, reportReaction, sourceText, staffReactions, urgent, whatText, word,
   type MyReaction, type Reaction, type ReactionStatus } from '../lib/reactions';
 import { Badge, Note, fmtDate } from './ui';
 import { Chips } from './ui/choices';
@@ -59,12 +59,12 @@ export function MyReactions({ enrolmentId, canReport }: { enrolmentId: string; c
   if (!rows || (!canReport && !rows.length)) return null;
   const said: Record<ReactionStatus, string> = { open: tt('With the team', 'Dengan pasukan'), following: tt('The team is following up', 'Pasukan sedang membuat susulan'), closed: tt('Closed', 'Ditutup') };
   return (
-    <div className="mt-4 border-t border-line pt-4" data-testid="my-reactions">
+    <div className="seg" data-testid="my-reactions">
       <h3 className="mb-1 flex items-center gap-2 font-semibold"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('A reaction to the product?', 'Tindak balas terhadap produk?')}</h3>
       {told && !open && <div className="mb-3 grid gap-2" data-testid="reaction-told"><Note tone="ok"><b>{tt('The team has been told.', 'Pasukan telah dimaklumkan.')}</b> {tt('It is on their list to follow up.', 'Ia berada dalam senarai mereka untuk susulan.')}</Note><Advice strong={strong} /></div>}
       {canReport && !open && <>
         {!told && <p className="mb-2 text-sm text-ink-soft">{tt('Tell us at once if your skin or your body reacts. You do not need to wait for your next visit.', 'Beritahu kami dengan segera jika kulit atau badan anda bertindak balas. Anda tidak perlu menunggu lawatan seterusnya.')}</p>}
-        <button type="button" className={`${told ? 'btn-ghost' : 'btn !bg-rose-700 hover:!bg-rose-800'} min-h-[2.75rem] !py-2`} onClick={() => { setOpen(true); setTold(false); setStrong(false); }} data-testid="reaction-report"><AlertTriangle className="h-4 w-4" aria-hidden />{told ? tt('Report something else', 'Laporkan perkara lain') : tt('Report a reaction', 'Laporkan tindak balas')}</button></>}
+        <button type="button" className={`${told ? 'btn-ghost' : 'btn !bg-rose-700 !text-white hover:!bg-rose-800'} min-h-[2.75rem] !py-2`} onClick={() => { setOpen(true); setTold(false); setStrong(false); }} data-testid="reaction-report"><AlertTriangle className="h-4 w-4" aria-hidden />{told ? tt('Report something else', 'Laporkan perkara lain') : tt('Report a reaction', 'Laporkan tindak balas')}</button></>}
       {open && <ReportForm enrolmentId={enrolmentId} own onCancel={() => setOpen(false)} onDone={w => { setOpen(false); setStrong(w.some(x => URGENT.includes(x))); setTold(true); }} />}
       {rows.length > 0 && <ul className="mt-3 grid gap-1.5" data-testid="my-reaction-list">{rows.map((r, i) => (
         <li key={`${r.at}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line px-3 py-2 text-sm" data-status={r.status}><span className="text-ink-mute">{fmtDate(r.at)}</span><span className="min-w-0 flex-1 break-words font-semibold">{whatText(r.what)}</span><Badge tone={r.status === 'closed' ? 'green' : 'blue'}>{said[r.status]}</Badge></li>))}</ul>}
@@ -123,7 +123,7 @@ export function PatientReactions({ enrolmentId, canReport, team = false }: { enr
   useEffect(() => { void load(); return onReaction(s => { if (s.enrolment === enrolmentId) void load(); }); }, [load, enrolmentId]);
   if (!rows) return null;
   return (
-    <div className="mt-4 border-t border-line pt-3" data-testid="patient-reactions">
+    <div className="seg" data-testid="patient-reactions">
       <h3 className="mb-2 flex items-center gap-2 font-semibold"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('Reactions to the product', 'Tindak balas terhadap produk')}</h3>
       {rows.length === 0 && <p className="mb-2 text-sm text-ink-soft">{tt('None reported.', 'Tiada yang dilaporkan.')}</p>}
       <ul className="grid gap-2">{[...rows].sort(byNeed).map(r => (
@@ -139,11 +139,24 @@ export function PatientReactions({ enrolmentId, canReport, team = false }: { enr
   );
 }
 
-/** How many reactions of each patient of the clinic are not closed, for the badge in the list. */
-export function useClinicReactions(on: boolean): Reaction[] {
-  const [rows, setRows] = useState<Reaction[]>([]);
-  useEffect(() => { if (!on) return; const load = () => void clinicReactions().then(r => setRows(r ?? [])); load(); return onReaction(load); }, [on]);
-  return rows;
+/** At the top of a doctor's or assessor's patients: every reaction that is not closed, what waits for them first. It stays
+    there until it has been looked at, so it is also the reminder. */
+export function ClinicReactionList({ rows, names, onOpen }: { rows: Reaction[]; names: Record<string, string>; onOpen: (enrolment: string) => void }) {
+  const { tt } = useTt(); const live = rows.filter(r => r.status !== 'closed' && names[r.enrolment_id]); if (!live.length) return null;
+  const todo = live.filter(clinicTodo); const list = [...live].sort((a, b) => Number(clinicTodo(b)) - Number(clinicTodo(a)) || byNeed(a, b));
+  return (
+    <section className="sect mb-5" data-testid="clinic-reactions" data-todo={todo.length}>
+      <h2 className="sect-head flex flex-wrap items-center gap-2"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('Reactions to the product', 'Tindak balas terhadap produk')}{todo.length > 0 && <Badge tone="red">{todo.length} {tt('to look at', 'perlu dilihat')}</Badge>}</h2>
+      <p className="mb-3 text-sm text-ink-soft">{todo.length > 0
+        ? tt('Open the patient, press "Follow up", say how bad it is and leave a note. A severe or serious one stays marked until it has your note.', 'Buka rekod pesakit, tekan "Susulan", nyatakan seteruk manakah ia dan tinggalkan catatan. Tindak balas yang teruk atau serius kekal bertanda sehingga ada catatan anda.')
+        : tt('None of these waits for you now. Each stays here until the FACERINNA team closes it.', 'Tiada yang menunggu anda sekarang. Setiap satu kekal di sini sehingga pasukan FACERINNA menutupnya.')}</p>
+      <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">{list.map(r => (
+        <li key={r.id} className={`grid grid-cols-1 gap-2 rounded-xl border bg-white p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${clinicTodo(r) ? 'border-rose-300' : 'border-line'}`} data-reaction={r.id} data-todo={clinicTodo(r)}>
+          <div className="min-w-0"><p className="break-words text-sm font-semibold text-brand-deep">{names[r.enrolment_id]}</p><ReactionLine r={r} /></div>
+          <button type="button" className={`${clinicTodo(r) ? 'btn' : 'btn-ghost'} min-h-[2.75rem] justify-self-start !py-1.5 text-sm`} onClick={() => onOpen(r.enrolment_id)}>{tt('Open the patient', 'Buka rekod pesakit')}</button>
+        </li>))}</ul>
+    </section>
+  );
 }
 export function ReactionBadge({ rows, id }: { rows: Reaction[]; id: string }) {
   const { tt } = useTt(); const mine = rows.filter(r => r.enrolment_id === id && r.status !== 'closed');

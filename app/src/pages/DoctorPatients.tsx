@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, type Key, z } from '../lib/i18n';
 import { useDoctor, useDirectory } from '../lib/doctor';
-import { visitDate, visitName } from '../lib/instruments';
+import { visitName } from '../lib/instruments';
 import type { EnrolStatus } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Assessments from '../components/Assessments';
@@ -14,7 +14,10 @@ import TicketAnswers from '../components/TicketExtra';
 import { concernText, skinText } from '../lib/joinForm';
 import type { DoctorStudy } from '../lib/forms';
 import { ClinicGifts } from '../components/Journey';
-import { PatientReactions, ReactionBadge, useClinicReactions } from '../components/Reactions';
+import { ClinicReactionList, PatientReactions, ReactionBadge } from '../components/Reactions';
+import { useClinicReactions } from '../lib/reactions';
+import NextVisit, { inDays } from '../components/NextVisit';
+import { nextVisit } from '../lib/visits';
 import DoctorGrades from '../components/DoctorGrades';
 import { ProductChips } from '../components/ui/product-picker';
 import { NoteOpened } from '../lib/recordTrail';
@@ -29,14 +32,6 @@ interface Patient {
   /** from migration 0049; absent before it */
   products?: string[]; products_locked?: boolean; study_products?: string | null;
 }
-const today = () => new Date().toISOString().slice(0, 10);
-/** The next visit whose day has not passed yet, with its date. */
-function nextVisit(p: Patient): { day: number; on: string } | null {
-  const t = today();
-  for (const d of [...(p.visits ?? [0])].sort((a, b) => a - b)) { const on = visitDate(p.started_on, d); if (on && on >= t) return { day: d, on }; }
-  return null;
-}
-
 function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
   const { t, lang } = useLang(); const ms = lang === 'ms'; const site = useSiteProducts(p.study_products);
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
@@ -49,23 +44,24 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
           <button type="button" onClick={onClose} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
         <p className="mt-2 text-xs text-ink-mute">{ms ? 'Rekod ini untuk dibaca sahaja. Anda boleh mengisi borang penilai bagi pesakit klinik anda; yang lain tidak boleh diubah.' : z('This record is read-only. You can fill in the assessor forms for your clinic\'s patients; nothing else can be changed.')}</p>
-        <dl className="mt-3">
+        <div className="mt-3"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" /></div>
+        <PatientReactions enrolmentId={p.id} canReport={open} />
+        <div className="seg"><h3>{ms ? 'Butiran pesakit' : z('Patient details')}</h3><dl className="sm:grid sm:grid-cols-2 sm:gap-x-6">
           {row(ms ? 'Status' : z('Status'), t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : z('Phone'), p.phone)}{row(ms ? 'Tahun lahir' : z('Born'), p.birth_year)}{row(ms ? 'Jantina' : z('Gender'), p.gender)}{row(ms ? 'Negeri' : z('State'), p.state)}
           {row(ms ? 'Jenis kulit' : z('Skin type'), skinText(p.skin_type))}{row(ms ? 'Masalah kulit' : z('Concerns'), (p.concerns ?? []).map(concernText).join(', '))}{row(ms ? 'Lagi' : z('More'), p.concern_note)}{row(ms ? 'Sedang guna' : z('Now using'), p.current_treatment)}{row(ms ? 'Alahan' : z('Allergies'), p.allergies)}
           {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
-        </dl>
+        </dl></div>
         <TicketAnswers enrolmentId={p.id} />
-        <div className="mt-4 border-t border-line pt-3" data-testid="doctor-products"><h3 className="mb-2 font-semibold">{ms ? 'Produk yang diuji' : z('Product being tested')}</h3>
+        <div className="seg" data-testid="doctor-products"><h3 className="mb-2 font-semibold">{ms ? 'Produk yang diuji' : z('Product being tested')}</h3>
           {(p.products ?? []).length > 0
             ? <><ProductChips names={p.products!} products={site ?? []} /><p className="mt-1 text-xs text-ink-mute">{p.products_locked ? (ms ? 'Disahkan oleh pasukan kajian.' : z('Confirmed by the study team.')) : (ms ? 'Dipilih oleh pesakit; belum disahkan oleh pasukan kajian.' : z('Chosen by the patient; not confirmed by the study team yet.'))}</p></>
             : <p className="text-sm text-ink-soft">{ms ? 'Pesakit belum memilih produk.' : z('The patient has not chosen a product yet.')}{p.study_products ? ` ${ms ? 'Produk kajian' : z('Study product')}: ${p.study_products}` : ''}</p>}</div>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
-        <PatientReactions enrolmentId={p.id} canReport={open} />
         <ClinicGifts enrolmentId={p.id} status={p.status} />
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
+        <div className="seg" id="doctor-visits"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : z('Feedback from the patient')}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
+        <div className="seg"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : z('Feedback from the patient')}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>
+        <div className="seg"><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
         <div className="mt-4"><button type="button" className="btn-ghost" onClick={onClose}>{ms ? 'Tutup' : z('Close')}</button></div>
       </div>
     </div>
@@ -111,6 +107,7 @@ export default function DoctorPatients() {
       <p className="mb-4 max-w-3xl text-sm text-ink-soft" data-testid="doctor-scope">{ms
         ? 'Hanya pesakit kajian kes yang memilih klinik anda ditunjukkan di sini. Pesakit klinik lain tidak dapat dilihat.'
         : z('Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.')}</p>
+      <ClinicReactionList rows={reactions} names={Object.fromEntries((rows ?? []).map(p => [p.id, `${p.ticket} · ${p.full_name}`]))} onOpen={setOpenId} />
       <ClinicStudies />
       <DoctorGrades />
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
@@ -125,13 +122,13 @@ export default function DoctorPatients() {
           <section key={sid} data-study={sid}>
             <h2 className="mb-2 font-display text-lg font-semibold">{title}</h2>
             <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">
-              {shown.filter(p => p.study_id === sid).map(p => { const nv = nextVisit(p); return (
+              {shown.filter(p => p.study_id === sid).map(p => { const nv = nextVisit(p.visits, p.started_on ?? p.consented_at.slice(0, 10)); return (
                 <li key={p.id}><button type="button" onClick={() => setOpenId(p.id)} data-patient={p.ticket}
                   className="card grid w-full grid-cols-1 items-center gap-2 p-3 text-left transition hover:border-brand sm:grid-cols-[150px_minmax(0,1fr)_auto_minmax(0,220px)]">
                   <span className="font-display font-semibold tracking-wide text-brand-deep">{p.ticket}</span>
                   <span className="min-w-0 break-words font-semibold">{p.full_name}{p.doctor_id === doctor?.id && <span className="ml-2 text-xs font-normal text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}{(p.products ?? []).length > 0 && <span className="block text-xs font-normal text-ink-soft" data-products>{p.products!.join(', ')}</span>}</span>
                   <span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge><ReactionBadge rows={reactions} id={p.id} /></span>
-                  <span className="text-sm text-ink-soft" data-next>{nv ? `${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(nv.day, ms)}, ${fmtDate(nv.on)}` : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed'))}</span>
+                  <span className="text-sm text-ink-soft" data-next>{nv ? `${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(nv.day, ms)}, ${fmtDate(nv.on)} (${inDays(nv.days, ms)})` : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed'))}</span>
                 </button></li>); })}
             </ul>
           </section>))}

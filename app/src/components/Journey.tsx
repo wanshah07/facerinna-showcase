@@ -23,7 +23,7 @@ export function JourneyFields({ study, visits, value, onChange }: { study: objec
     <label key={key} className={`flex min-h-[2.75rem] cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
       <input type="checkbox" className="h-4 w-4 shrink-0 accent-[#276AA5]" checked={on} onChange={set} data-step={key} />{label}</label>);
   return (
-    <fieldset className="sm:col-span-2" data-testid="study-journey"><legend className="label">{tt('Gifts and content shooting', 'Hadiah dan penggambaran kandungan')}</legend>
+    <fieldset className="seg" data-testid="study-journey"><legend>{tt('Gifts and content shooting', 'Hadiah dan penggambaran kandungan')}</legend>
       <div className="grid gap-1.5 sm:grid-cols-2">
         {days.map(d => box(`gift:${d}`, value.gifts.includes(d), () => onChange({ ...value, gifts: value.gifts.includes(d) ? value.gifts.filter(x => x !== d) : [...value.gifts, d].sort((a, b) => a - b) }), `${ms ? 'Hadiah pada' : z('A gift at')} ${visitName(d, ms)}`))}
         {box('gift:done', value.complete_gift, () => onChange({ ...value, complete_gift: !value.complete_gift }), tt('A gift to redeem when the study is completed', 'Hadiah untuk ditebus apabila kajian selesai'))}
@@ -60,7 +60,7 @@ export function MyJourney({ ticket }: { ticket: MyTicket }) {
     }
   };
   return (
-    <div className="mt-4 border-t border-line pt-4" data-testid="my-journey">
+    <div className="seg" data-testid="my-journey">
       <h3 className="mb-1 font-semibold">{tt('Your journey', 'Perjalanan anda')}</h3>
       <p className="mb-2 text-sm text-ink-soft">{tt('The gifts thank you for your time at each visit. They do not depend on your optional permissions, on what you say about the product, or on your results.', 'Hadiah ini tanda terima kasih atas masa anda pada setiap lawatan. Ia tidak bergantung pada kebenaran pilihan anda, pada apa yang anda katakan tentang produk, atau pada keputusan anda.')}</p>
       <ol className="grid gap-2">
@@ -85,7 +85,7 @@ export function ClinicGifts({ enrolmentId, status }: { enrolmentId: string; stat
   const can = status === 'accepted' || status === 'active' || status === 'completed';
   async function put(s: Step, to: 'given' | null) { setBusy(s.step); setErr(''); try { setList(await mark(enrolmentId, s.step, to)); } catch (e) { setErr(message(e)); } setBusy(''); }
   return (
-    <div className="mt-4 border-t border-line pt-3" data-testid="clinic-gifts">
+    <div className="seg" data-testid="clinic-gifts">
       <h3 className="mb-1 font-semibold">{tt('Visit gifts', 'Hadiah lawatan')}</h3>
       <p className="mb-2 text-sm text-ink-soft">{tt('Mark a gift when you hand it over. It is a thank you for the visit and never depends on a result or a review.', 'Tandakan hadiah apabila anda menyerahkannya. Ia tanda terima kasih atas lawatan dan tidak bergantung pada keputusan atau ulasan.')}</p>
       <ul className="grid gap-2">{list.map(s => (

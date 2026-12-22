@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { fnPost } from './jobs';
 import { two, z } from './i18n';
@@ -123,3 +124,26 @@ export async function setSafetyMail(on: boolean): Promise<void> {
   if (on) tellTeam();   // what is already open is told now
 }
 export const sendSafetyTest = () => fnPost<{ ok?: boolean; reason?: string }>('fx-mail', { action: 'safety.test' }, 60000);
+
+/* ── the notice for a doctor or an assessor ── */
+/** Still waiting for the clinic: nobody has started on it, and the clinic has neither graded it nor left a note. A severe or
+    serious one waits for a note whoever graded it, so that it is never taken as seen. Closing it is the team's. */
+export const clinicTodo = (r: Reaction) => r.status === 'open' && !r.clinic_note?.trim() && (!r.severity || r.severity === 'severe' || r.severity === 'serious');
+/* one list for the menu, Home and My patients: asked once, and again when something changes or the page is looked at again */
+let clinicList: Reaction[] = []; let clinicAsked = 0; const clinicSubs = new Set<() => void>();
+async function askClinic(force = false) {
+  if (!force && Date.now() - clinicAsked < 60000) return; clinicAsked = Date.now();
+  const r = await clinicReactions(); clinicList = r ?? []; clinicSubs.forEach(f => f());
+}
+/** The reactions of the clinic's patients. `on` is false for anyone who is not an approved doctor or assessor: nothing is asked. */
+export function useClinicReactions(on: boolean): Reaction[] {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!on) { clinicList = []; clinicAsked = 0; return; }
+    if (!clinicSubs.size) { clinicList = []; clinicAsked = 0; }   // nobody else is showing it: never start from another person's list
+    const f = () => tick(n => n + 1), again = () => { if (!document.hidden) void askClinic(); }; clinicSubs.add(f); void askClinic();
+    const off = onReaction(() => void askClinic(true)); document.addEventListener('visibilitychange', again);
+    return () => { clinicSubs.delete(f); off(); document.removeEventListener('visibilitychange', again); };
+  }, [on]);
+  return on ? clinicList : [];
+}

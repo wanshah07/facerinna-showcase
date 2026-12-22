@@ -95,10 +95,10 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
       <p><span className="font-semibold">{tt('Products being tested', 'Produk yang diuji')}: </span>{tested.length ? tested.map(([n, c]) => `${n} (${c})`).join(', ') : <span className="text-ink-mute">{tt('no participant has chosen one yet', 'belum ada peserta memilih')}</span>}</p>
       <p><span className="font-semibold">{tt('Optional permissions', 'Kebenaran pilihan')}: </span>{tt(`testimonial use ${perms.t} of ${enrolments.length}; photos and results without name ${perms.p} of ${enrolments.length}; content shooting ${perms.m} of ${enrolments.length}.`, `penggunaan testimoni ${perms.t} daripada ${enrolments.length}; gambar dan keputusan tanpa nama ${perms.p} daripada ${enrolments.length}; penggambaran kandungan ${perms.m} daripada ${enrolments.length}.`)} {tt('A participant\'s words or photos may be used only with that participant\'s own yes, and only as the wording they agreed to allows.', 'Kata-kata atau gambar peserta hanya boleh digunakan dengan persetujuan peserta itu sendiri, dan hanya seperti yang dibenarkan oleh teks yang dipersetujuinya.')}</p>
     </div>);
-  if (!forms.length) return <section data-testid="study-results"><h2 className="mb-3 font-semibold">{tt('Results so far', 'Keputusan setakat ini')}: {study.title}</h2>{about}</section>;
+  if (!forms.length) return <section className="sect" data-testid="study-results"><h2 className="sect-head break-words">{tt('Results so far', 'Keputusan setakat ini')}: {study.title}</h2>{about}</section>;
   return (
-    <section data-testid="study-results">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <section className="sect" data-testid="study-results">
+      <div className="sect-head flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold">{tt('Results so far', 'Keputusan setakat ini')}: {study.title}</h2>
         <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={download}><Download className="h-4 w-4" aria-hidden />{tt('Forms CSV', 'CSV borang')}</button>
       </div>

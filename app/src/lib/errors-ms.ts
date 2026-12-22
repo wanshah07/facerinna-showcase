@@ -167,6 +167,7 @@ export const ERRORS_MS: Record<string, string> = {
   'The file is over 25 MB.': 'Fail melebihi 25 MB.',
   'A PDF, or a JPEG or PNG picture of the report, please.': 'Sila gunakan PDF, atau gambar JPEG atau PNG laporan itu.',
   'The photograph folder is not connected.': 'Folder gambar tidak disambungkan.',
+  'Your photo is not saved yet. The study team\'s photo folder has to be put right first. Please tell the team, and try again later.': 'Gambar anda belum disimpan. Folder gambar pasukan kajian perlu dibetulkan dahulu. Sila beritahu pasukan, dan cuba lagi kemudian.',
   'That picture could not be read.': 'Gambar itu tidak dapat dibaca.',
   'The browser blocked the new tab. Allow pop-ups for this site and try again.': 'Pelayar menyekat tab baharu. Benarkan tetingkap timbul untuk laman ini dan cuba lagi.',
 };

@@ -27,7 +27,7 @@ export function WhoOpened({ enrolmentId }: { enrolmentId: string }) {
     return () => { live = false; };
   }, [open, rows, enrolmentId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="mt-4 border-t border-line pt-3" data-testid="who-opened">
+    <div className="seg" data-testid="who-opened">
       <button type="button" className="text-left text-sm font-semibold text-brand-deep hover:underline" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? tt('Hide who opened this record', 'Sembunyikan siapa yang membuka rekod ini') : tt('Who opened this record', 'Siapa yang membuka rekod ini')}</button>
       {open && <div className="mt-2 text-sm">
         {err ? <Note>{err}</Note> : !rows ? <Spinner label={tt('Loading', 'Memuatkan')} /> : !rows.length ? <p className="text-ink-soft">{tt('Nobody yet.', 'Belum ada sesiapa.')}</p>

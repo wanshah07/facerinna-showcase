@@ -1056,7 +1056,7 @@ console.log('\nthe test reports, read inside the portal');
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   priv = {}; privAsked.length = 0;
   const r = await open('/portal/#/reports', { signedIn: true });
-  await r.c.route('https://drive.google.com/thumbnail**', q => q.fulfill({ contentType: 'image/png', body: PNG }));
+  await r.c.route('https://drive.google.com/thumbnail**', q => q.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="800"><rect width="200" height="800" fill="#9cf"/></svg>' }));
   await until(() => r.p.locator('[data-testid="reports-open"] [data-sku]').count().then(n => n > 0));
   chk('staff and admins read the reports in the portal itself: no frame, no other page, no code to type', await r.p.locator('[data-testid="reports-open"]').count() === 1 && await r.p.locator('iframe').count() === 0 && !/facerinna-test-reports-claims/.test(await r.p.content()));
   chk('...the reports script was asked with the portal sign-in, then for the rows with that session', vaultAsked.some(q => q.action === 'portal' && q.sb === SESSION.access_token) && vaultAsked.some(q => q.action === 'data' && q.token === 'pv-11111111-1111-4111-8111-111111111111'), vaultAsked.map(q => q.action));
@@ -1068,6 +1068,8 @@ console.log('\nthe test reports, read inside the portal');
   chk('a product with no report says so, and none is made up', /No report yet/.test(await r.p.textContent('[data-sku="T003"]')) && /1 report$/.test((await r.p.textContent('[data-sku="T001"]')).trim()));
   await r.p.reload(); await until(() => r.p.locator('[data-sku="T001"] img').count().then(n => n > 0));
   chk('the pack shot the script names is shown, and an address that is not https is never used', await until(() => r.p.locator('[data-sku="T001"] img').evaluate(i => i.naturalWidth > 0 && /thumbnail\?id=test-shot/.test(i.src) && i.referrerPolicy === 'no-referrer')) && await r.p.locator('[data-sku="T002"] img').count() === 0);
+  /* a pack shot four times as tall as it is wide: the tiles stay square, and all of one size */
+  chk('the pack shots are all one size, however tall the picture is', await r.p.$$eval('[data-shot]', l => { const b = l.map(e => e.getBoundingClientRect()); return b.length >= 4 && b.every(x => Math.abs(x.width - x.height) <= 2 && Math.abs(x.height - b[0].height) <= 1); }));
   chk('reading again in the same tab uses the session it already has', vaultAsked.filter(q => q.action === 'portal').length === 1 && vaultAsked.filter(q => q.action === 'data').length === 2, vaultAsked.map(q => q.action));
 
   await r.p.click('[data-series="Test series"]');
@@ -2536,6 +2538,7 @@ console.log('\nthe study experience: three optional consents, the product tested
   chk('...it goes to the private bucket under the ticket, as a JPEG', /^en1\/[0-9a-f-]{36}\.jpg$/.test(file[1] || '') && file[3] > 0, [file[1], file[3]]);
   chk('...and is filed as the before photo of Day 0', up.kind === 'before' && up.visit === 0 && up.enrolment_id === 'en1' && up.path === file[1], up);
   await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'true'));
+  await until(() => t.p.locator('[data-slot="before:0"] [data-testid="slot-remove"]').count().then(n => n === 1));   // the preview closes a moment after the list has it
   chk('...the slot then shows it saved, with Retake and Remove', /Saved/.test(await t.p.textContent('[data-slot="before:0"]')) && await t.p.locator('[data-slot="before:0"] [data-testid="slot-camera"]:has-text("Retake"), [data-slot="before:0"] [data-testid="slot-remove"]').count() === 2);
   t.p.once('dialog', d => d.accept()); await t.p.click('[data-slot="before:0"] [data-testid="slot-remove"]');
   chk('...and Remove takes it away again', await until(() => writes.some(w => w[0] === 'upload-del')) && await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'false')));
@@ -2682,7 +2685,8 @@ console.log('\navatars and the welcome screen');
   const wv = await open('/portal/#/work/projects/list', { signedIn: true });
   await until(() => wv.p.locator('[data-testid="welcome"]').count().then(n => n > 0));
   chk('staff are welcomed as Facerinarians, by first name', (await wv.p.textContent('[data-testid="welcome"]')).includes('Welcome, Facerinarian.') && (await wv.p.textContent('[data-testid="welcome"]')).includes('Hello Test.'));
-  await wv.p.click('[data-testid="welcome"] .cw-go');
+  /* pressed in the page itself: the screen leaves by itself after a few seconds, and a busy computer can take longer than that to aim */
+  chk('the welcome screen has a way in', await wv.p.$eval('[data-testid="welcome"] .cw-go', b => { b.click(); return b.textContent === 'Enter'; }).catch(() => false));
   await until(() => wv.p.locator('[data-testid="welcome"]').count().then(n => n === 0));
   chk('Enter leaves it for the dashboard', await wv.p.locator('[data-testid="welcome"]').count() === 0);
   await wv.p.reload(); await sleep(1500);
@@ -4643,6 +4647,76 @@ console.log('\nlogin protection: two-step login for doctors and staff, and loggi
   letGo(); await sleep(400); await go(f.p, 14.5); await until(() => f.p.locator(W).count().then(n => n > 0)); chk('...and the count starts again once it is sent', await f.p.locator(W).count() === 1);
   await f.p.click(W + ' button:has-text("Log out now")'); chk('"Log out now" does so', await out(f.p)); chk('no errors', f.errs.length === 0, f.errs[0]); await f.c.close();
   ({ asRole, docPatients, docClinic, joinOn } = keep); writes.length = 0;
+}
+
+console.log('\nparts that can be told apart, the next visit, the clinic\'s reminder of reactions, and the photo folder');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const keep = [docPatients, docClinic, joinOn, asRole];
+  const RX = (id, over) => ({ id, enrolment_id: 'en1', source: 'form_participant', visit: 14, instrument: 'reaction', what: ['stinging'], note: '', known: false, opened_at: '2026-12-10T00:00:00Z', corrected_at: null, severity: null, action: [], outcome: null, clinic_note: '', status: 'open', closed_at: null, ...over });
+  const PT = over => ({ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14, 28], instruments: ['iga'], full_name: 'Test Person One', phone: '0100000000', birth_year: 1990, gender: 'female', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: [], ...over });
+  let list = [], visits = [0, 14, 28], folderSays = 'The photograph folder cannot be opened.', drive = true; const asked = [];
+  const mount = async (hash, role) => { asRole = role; joinOn = role === 'public'; docClinic = 'cl1';
+    const x = await open('/portal/#/', { signedIn: true });
+    await x.c.route(/\/rest\/v1\/rpc\/fx_reactions_(staff|clinic|mine)(\?|$)/, r => { if (r.request().method() === 'OPTIONS') return json(r, {}); const u = new URL(r.request().url()), en = u.searchParams.get('p_enrolment'); return json(r, /_mine/.test(u.pathname) ? [] : list.filter(v => !en || v.enrolment_id === en)); });
+    if (role === 'public') await x.c.route(/\/rest\/v1\/rpc\/fx_my_enrolments(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, [{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', study_code: 'FXA', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1', visits, instruments: ['itch_nrs'], started_on: '2026-12-01', products: [] }]));
+    await x.c.route(/\/rest\/v1\/fx_content\?.*uploads\.drive_url/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : drive ? json(r, [{ key: 'uploads.drive_url', value: 'https://script.google.com/macros/s/AKfycbNEATNEATNEATNEATNEAT/exec' }]) : json(r, []));
+    await x.c.route('https://script.google.com/macros/s/AKfycbNEAT**', r => { const q = JSON.parse(r.request().postData() || '{}'); asked.push(q.action); return json(r, { ok: false, error: folderSays || 'Not found.' }); });
+    await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const wide = async x => { await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); return x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth); };
+  const N = '[data-testid="next-visit"]';
+
+  /* the participant: the next visit is at the top of the ticket and on Home */
+  const t = await mount('#/my', 'public'); await until(() => t.p.locator(N).count().then(n => n > 0));
+  chk('a ticket says when the next visit is, and how far away', await t.p.getAttribute(N, 'data-day') === '14' && /Day 14 · 15 Dec 2026/.test(await txt(t.p, N)) && /in 5 days/.test(await txt(t.p, N + ' [data-in]')), await txt(t.p, N));
+  chk('...above the forms, which it leads to', await t.p.evaluate(n => document.querySelector(n).getBoundingClientRect().top < document.querySelector('[data-testid="my-visits"]').getBoundingClientRect().top, N) && await t.p.locator(N + ' button').count() === 1);
+  await until(() => t.p.locator('[data-testid="photo-slots"]').count().then(n => n > 0));
+  chk('every part of a ticket is a box of its own with a coloured heading', await t.p.evaluate(() => { const s = [...document.querySelectorAll('article .seg')]; return s.length >= 6 && s.every(e => { const h = e.querySelector(':scope > h3'), c = getComputedStyle(e); return h && c.borderTopWidth === '1px' && getComputedStyle(h).backgroundColor !== c.backgroundColor && Math.abs(h.getBoundingClientRect().width - e.getBoundingClientRect().width) <= 3; }); }));
+  const cols = () => t.p.evaluate(() => { const l = [...document.querySelectorAll('article .picks')][1].querySelectorAll('.pick'); const b = [...l].map(e => e.getBoundingClientRect()); return { w: new Set(b.map(x => Math.round(x.width))).size, h: Math.min(...b.map(x => x.height)), rows: new Set(b.map(x => Math.round(x.top))).size, n: b.length }; });
+  await t.p.setViewportSize({ width: 1280, height: 900 }); await sleep(250); const c1 = await cols(); chk('ready answers are all one width, in line', c1.w === 1 && c1.rows === 1 && c1.n === 4, c1);
+  const wd = await wide(t); const c2 = await cols(); chk('...two across on a phone, each large enough for a thumb, with nothing off the side', c2.w === 1 && c2.rows === 2 && c2.h >= 44 && wd <= 1, [c2, wd]);
+  const mark = i => t.p.evaluate(k => getComputedStyle([...document.querySelectorAll('article .picks')][k].querySelector('.pick'), '::before').borderTopLeftRadius, i); chk('one answer has a round mark, several a square one', parseFloat(await mark(0)) > 20 && parseFloat(await mark(2)) < 10, [await mark(0), await mark(2)]);
+
+  /* a photograph the script's folder cannot take */
+  await t.p.setInputFiles('[data-slot="before:0"] [data-testid="slot-gallery-input"]', { name: 'a.png', mimeType: 'image/png', buffer: PNG1 }); await until(() => t.p.locator('[data-testid="slot-save"]').count().then(n => n > 0));
+  await t.p.click('[data-testid="slot-save"]'); await until(() => t.p.locator('[data-slot="before:0"] [role="alert"]').count().then(n => n > 0));
+  const said = await txt(t.p, '[data-slot="before:0"] [role="alert"]'); chk('when the team\'s photo folder cannot be used, the participant is told what that means, and the photo is still there to save', /not saved yet/.test(said) && /tell the team/.test(said) && asked.includes('add') && await t.p.locator('[data-testid="slot-save"]').count() === 1, said);
+  chk('no errors', t.errs.length === 0, t.errs[0]);
+  await t.p.goto(BASE + '/portal/#/'); await until(() => t.p.locator('[data-testid="home-tiles"]').textContent().then(x => /Next visit/.test(x)));
+  chk('Home shows it too', /Next visit: Day 14/.test(await txt(t.p, '[data-testid="home-tiles"]')) && /15 Dec 2026 · in 5 days/.test(await txt(t.p, '[data-testid="home-tiles"]'))); await t.c.close();
+  visits = [0]; const o = await mount('#/my', 'public'); await until(() => o.p.locator(N).count().then(n => n > 0));
+  chk('a study with one visit says so instead of showing a date', await o.p.getAttribute(N, 'data-day') === '' && /one visit only/.test(await txt(o.p, N)), await txt(o.p, N)); await o.c.close(); visits = [0, 14, 28];
+
+  /* the doctor: a reaction waits in the menu, on Home and above the patients, until it has been looked at */
+  docPatients = [PT()]; list = [RX('r1', {}), RX('r2', { status: 'following', what: ['itching'] }), RX('r3', { severity: 'mild', what: ['dryness'] }), RX('r4', { severity: 'serious', what: ['rash'] }), RX('r5', { status: 'closed' }), RX('r6', { enrolment_id: 'elsewhere' })];
+  const L = '[data-testid="clinic-reactions"]'; const d = await mount('#/doctor/patients', 'doctor'); await until(() => d.p.locator(L).count().then(n => n > 0));
+  const rows = await d.p.$$eval(L + ' [data-reaction]', l => l.map(e => e.dataset.reaction + ':' + e.dataset.todo));
+  chk('My patients opens with the reactions that are not closed, what waits for the clinic first', rows.length === 4 && rows.slice(0, 2).every(x => x.endsWith(':true')) && rows.slice(0, 2).map(x => x.slice(0, 2)).sort().join() === 'r1,r4' && rows.slice(2).every(x => x.endsWith(':false')), rows);
+  chk('...a serious one waits for a note even when it has been graded, a mild one does not', rows.includes('r4:true') && rows.includes('r3:false'));
+  chk('...with the patient named, and counted', /FX-TEST-0001 · Test Person One/.test(await txt(d.p, L)) && /2 to look at/.test(await txt(d.p, L + ' h2')));
+  await until(() => d.p.locator('aside a[href="#/doctor/patients"]').textContent().then(x => /reactions to look at/.test(x))); chk('the menu counts them beside My patients', /[23]/.test(await txt(d.p, 'aside a[href="#/doctor/patients"]')));
+  await d.p.click(L + ' [data-todo="true"] button'); await until(() => d.p.locator('[data-testid="doctor-record"] [data-testid="patient-reactions"] [data-reaction]').count().then(n => n > 0));
+  chk('one press opens the patient, the next visit and the reactions first', await d.p.evaluate(() => { const y = s => document.querySelector('[data-testid="doctor-record"] ' + s).getBoundingClientRect().top; return y('[data-testid="next-visit"]') < y('[data-testid="patient-reactions"]') && y('[data-testid="patient-reactions"]') < y('[data-testid="doctor-products"]'); }));
+  chk('nothing runs off the side on a phone', await wide(d) <= 1); chk('no errors', d.errs.length === 0, d.errs[0]);
+  await d.p.goto(BASE + '/portal/#/'); await until(() => d.p.locator('[data-testid="home-tiles"]').textContent().then(x => /to look at/.test(x))); chk('Home reminds them', /reactions to look at/.test(await txt(d.p, '[data-testid="home-tiles"]'))); await d.c.close();
+  list = [RX('r3', { severity: 'mild' })]; const e = await mount('#/doctor/patients', 'doctor'); await until(() => e.p.locator(L).count().then(n => n > 0));
+  chk('once looked at, it stays listed until the team closes it, and nothing is counted', await e.p.getAttribute(L, 'data-todo') === '0' && /None of these waits for you now/.test(await txt(e.p, L)) && !/look at/.test(await txt(e.p, 'aside a[href="#/doctor/patients"]'))); await e.c.close();
+  list = []; const q = await mount('#/doctor/patients', 'doctor'); await until(() => q.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(300); chk('with none, nothing is shown', await q.p.locator(L).count() === 0); await q.c.close();
+
+  /* the admin: a long form in parts, one visit pointed out, the filters readable, and the folder checked */
+  const a = await mount('#/admin/case-studies', 'admin'); await until(() => a.p.locator('[data-testid="study-patients"] input').count().then(n => n > 0)); await a.p.setViewportSize({ width: 1280, height: 900 }); await sleep(250);
+  chk('the patients list has its title on a line of its own, and a search box wide enough to read', await a.p.evaluate(() => { const s = document.querySelector('[data-testid="study-patients"]'), h = s.querySelector('h2').getBoundingClientRect(), i = s.querySelector('input').getBoundingClientRect(); return h.bottom <= i.top && i.width >= 240; }));
+  chk('a study\'s card names its visits', /Visits: Day 0, Day 14, Day 28/.test(await txt(a.p, '[data-visits]')), await txt(a.p, '[data-visits]'));
+  await a.p.click('[data-study] button:text-is("Edit")'); await until(() => a.p.locator('#st-vis').count().then(n => n > 0));
+  chk('the study form is in parts, each with its heading', await a.p.locator('form.segs > .seg').count() >= 5, await a.p.locator('form.segs > .seg').count());
+  await a.p.fill('#st-vis', '0'); chk('one visit only: the form says no next visit will be shown', await a.p.locator('[data-testid="one-visit"]').count() === 1); await a.p.fill('#st-vis', '0, 14'); chk('...and stops saying it once there are two', await a.p.locator('[data-testid="one-visit"]').count() === 0);
+  chk('the page fits a phone', await wide(a) <= 1); chk('no errors', a.errs.length === 0, a.errs[0]);
+  await a.p.evaluate(() => { location.hash = '#/admin/content'; }); await until(() => a.p.locator('#ct-drive').count().then(n => n > 0)); await a.p.fill('#ct-drive', 'https://script.google.com/macros/s/AKfycbNEATNEATNEATNEATNEAT/exec');
+  const F = '[data-testid="folder-check"]'; await a.p.click(F + ' button'); await until(() => a.p.locator(F + ' [role="alert"]').count().then(n => n > 0)); chk('an admin can check the photo folder, and is told what to change', /FOLDER_ID/.test(await txt(a.p, F)) && /No new deployment is needed/.test(await txt(a.p, F)));
+  folderSays = ''; await a.p.click(F + ' button'); await until(() => txt(a.p, F).then(x => /works/.test(x))); chk('...and when it works, that', /The photo folder works/.test(await txt(a.p, F))); await a.c.close();
+  [docPatients, docClinic, joinOn, asRole] = keep; asRole = 'admin'; fnAsked.length = 0;
 }
 
 console.log('\nevery staff and admin page reads in Chinese');

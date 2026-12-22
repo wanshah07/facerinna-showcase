@@ -11,13 +11,14 @@
    SET UP (once)
    1. script.google.com, New project, paste this file, save.
    2. Project Settings, Script properties, add:
-        FOLDER_ID   the id of the Drive folder that will hold the photographs (the part of its link after /folders/)
+        FOLDER_ID   the Drive folder that will hold the photographs: its link, or the part of the link after /folders/
       The folder id is NOT written in this file because this file is public.
    3. Share that folder with nobody: Restricted, not "Anyone with the link". The script refuses to work
       while the folder is open by link, because every photograph in it would be open too.
-   4. Deploy, New deployment, Web app. Execute as: Me. Who has access: Anyone.
+   4. Choose checkFolder above the editor, press Run and allow access. The log must say OK.
+   5. Deploy, New deployment, Web app. Execute as: Me. Who has access: Anyone.
       ("Anyone" lets the portal reach the script. The script itself turns away whoever is not signed in.)
-   5. Copy the web app address (it ends in /exec) into the portal: Admin, Content, "Where photographs are kept".
+   6. Copy the web app address (it ends in /exec) into the portal: Admin, Content, "Where photographs are kept".
 
    Photographs are health-related personal data. Nothing here logs a name, a ticket or a picture. */
 
@@ -53,7 +54,9 @@ function doPost(e) {
 
 /* The folder, and a refusal to use it while it is open to people outside. */
 function root_() {
-  var id = PropertiesService.getScriptProperties().getProperty('FOLDER_ID');
+  /* the whole link works too: only the id in it is used */
+  var id = String(PropertiesService.getScriptProperties().getProperty('FOLDER_ID') || '').trim();
+  var link = /\/folders\/([A-Za-z0-9_-]+)/.exec(id); id = link ? link[1] : id.replace(/[?#].*$/, '');
   if (!id) return { ok: false, error: 'The photograph folder is not set up yet.' };
   var folder;
   try { folder = DriveApp.getFolderById(id); } catch (err) { return { ok: false, error: 'The photograph folder cannot be opened.' }; }
@@ -61,6 +64,13 @@ function root_() {
     return { ok: false, error: 'The photograph folder is shared by link. It must be Restricted before photographs can be kept in it.' };
   }
   return { ok: true, folder: folder };
+}
+
+/* For the owner: choose checkFolder above the editor and press Run. Google asks for access to Drive the first time, and
+   the log then says whether the folder can be used. */
+function checkFolder() {
+  var r = root_();
+  console.log(r.ok ? 'OK: the folder can be used, and it is Restricted.' : 'NOT OK: ' + r.error + ' Check FOLDER_ID under Project Settings, Script properties, and that this Google account can open the folder.');
 }
 
 /* Ask the portal's database something AS the person signed in. Its row rules answer, not this script. */
