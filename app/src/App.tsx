@@ -54,8 +54,8 @@ function SegmentPage() {
 }
 
 function Private({ children }: { children: ReactNode }) {
-  const { session, profile, profileError, refresh, loading } = useAuth(); const { t } = useLang(); const loc = useLocation();
-  if (loading) return <Spinner label={t('loading')} />;
+  const { session, profile, profileError, refresh, loading, finding } = useAuth(); const { t } = useLang(); const loc = useLocation();
+  if (loading || (session && !profile && !profileError && finding)) return <Spinner label={t('loading')} />;
   if (session && !profile && profileError) return (
     <div className="mx-auto max-w-md px-4 py-10"><Note tone="error">{t('loadFailed')}</Note><button type="button" className="btn mt-4" onClick={() => refresh()}>{t('retry')}</button></div>
   );

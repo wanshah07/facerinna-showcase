@@ -6,7 +6,7 @@ import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import { TwoStepGate } from './TwoStep';
 import IdleGuard from './IdleGuard';
-import { SEGMENTS } from '../lib/segments';
+import { SEGMENTS, catName } from '../lib/segments';
 import { supabase } from '../lib/supabase';
 import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
 import { useLang, LANGS, type Key, two, z } from '../lib/i18n';
@@ -19,7 +19,7 @@ import { useInboxCount } from '../lib/inbox';
 export function LangToggle() {
   const { lang, setLang } = useLang();
   return (
-    <div className="inline-flex rounded-full border border-line bg-white p-0.5 text-xs font-bold" role="group" aria-label="Language" data-testid="lang-picker">
+    <div className="inline-flex rounded-full border border-line bg-white p-0.5 text-xs font-bold" role="group" aria-label={two(['Language', 'Bahasa'])} data-testid="lang-picker">
       {LANGS.map(l => (
         <button key={l.key} type="button" onClick={() => setLang(l.key)} aria-pressed={lang === l.key} lang={l.html} title={l.name} data-lang={l.key}
           className={`whitespace-nowrap rounded-full px-2.5 py-1 ${lang === l.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:text-ink'}`}>{l.short}</button>
@@ -81,7 +81,7 @@ function useItems(): Item[] {
     { to: '/admin/site', label: ms ? 'Laman utama' : z('Main page'), icon: PanelsTopLeft, group: adminGroup, show: can('content') },
     { to: '/admin/booth', label: ms ? 'Kawalan booth' : z('Booth controls'), icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
     /* booth crew are not staff: the booth is all they are given */
-    { to: '/booth', label: 'Booth', icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
+    { to: '/booth', label: ms ? 'Booth' : z('Booth'), icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
     { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : z('Subscribers'), icon: Mail, group: 'admin', show: isAdmin },
     { to: '/admin/activity', label: ms ? 'Aktiviti' : z('Activity'), icon: Activity, group: 'admin', show: isAdmin },
     { to: '/admin/scripts', label: ms ? 'Skrip' : z('Scripts'), icon: Server, group: 'admin', show: isAdmin },
@@ -99,7 +99,7 @@ function HoverNav() {
     .map(([g, label]) => ({ g, label: t(label), list: items.filter(i => i.group === g) })).filter(x => x.list.length > 1);
   if (!groups.length) return null;
   return (
-    <nav aria-label="Quick menu" className="hidden items-center gap-1 md:flex" data-testid="hover-nav">
+    <nav aria-label={two(['Quick menu', 'Menu pantas'])} className="hidden items-center gap-1 md:flex" data-testid="hover-nav">
       {groups.map(({ g, label, list }) => (
         <div key={g} className="group relative">
           <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-ink-soft transition hover:bg-page hover:text-brand-deep group-focus-within:bg-page group-focus-within:text-brand-deep">
@@ -127,7 +127,7 @@ function PortalSearch() {
   const PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/products' };
   const actions: Action[] = [
     ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : z('Page') })),
-    ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: w.category, end: w.status })),
+    ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: catName(w.category), end: lang === 'ms' ? w.status : z(w.status) })),
   ];
   return <ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : z('Search pages or work')} label={lang === 'ms' ? 'Cari dalam portal' : z('Search the portal')}
     foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : [z('Ctrl+K to search'), z('Esc to close')]}
@@ -139,8 +139,8 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['work', 'grpWork'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
   return (
     <div className="flex h-full flex-col">
-      <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label="FACERINNA Portal home"><Wordmark /></NavLink></div>
-      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label="Portal">
+      <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink></div>
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label={two(['Portal', 'Portal'])}>
         {groups.map(([g, label]) => { const list = items.filter(i => i.group === g); if (!list.length) return null; return (
           <div key={g}>
             <p className="mb-1 px-3 text-[10.5px] font-semibold uppercase tracking-[.08em] text-ink-mute">{t(label)}</p>
@@ -170,7 +170,7 @@ function Workspace() {
   useEffect(() => setOpen(false), [loc.pathname]);
   const who = profile?.full_name || profile?.email || '';
   const { lang } = useLang(); const { doctor, isDoctor } = useDoctor();
-  const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew'
+  const role = isAdmin ? two(['Admin · full access', 'Admin · akses penuh']) : profile?.role === 'staff' ? two(['FACERINNA staff', 'Kakitangan FACERINNA']) : profile?.role === 'booth' ? two(['Booth crew', 'Kru booth'])
     : isDoctor ? two(CATEGORY_WORDS[kindOf(doctor)])
     : profile?.wants_staff ? (lang === 'ms' ? 'Tetamu · menunggu kelulusan kakitangan' : z('Guest · staff access pending')) : lang === 'ms' ? 'Tetamu' : z('Guest');
   return (
@@ -180,7 +180,7 @@ function Workspace() {
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl">
-            <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-soft hover:bg-page" aria-label="Close menu"><X className="h-5 w-5" /></button>
+            <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-soft hover:bg-page" aria-label={two(['Close menu', 'Tutup menu'])}><X className="h-5 w-5" /></button>
             <Sidebar onNavigate={() => setOpen(false)} />
           </aside>
         </div>
@@ -213,7 +213,7 @@ function OnlineNow() {
   if (!isStaff) return null;
   const others = [...online].filter(id => id !== session?.user.id && people[id]).map(id => ({ ...people[id], online: true }));
   if (!others.length) return null;
-  return <span className="hidden items-center gap-1.5 md:inline-flex" data-testid="online-now" title={`Online now: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[11px] font-semibold text-ink-mute">online</span></span>;
+  return <span className="hidden items-center gap-1.5 md:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[11px] font-semibold text-ink-mute">{two(['online', 'dalam talian'])}</span></span>;
 }
 
 /** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */
@@ -224,8 +224,8 @@ function Front({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
-          <NavLink to="/" aria-label="FACERINNA Portal home"><Wordmark /></NavLink>
-          <nav className="flex flex-1 gap-1" aria-label="Portal"><NavLink to="/" end className={link}>{t('home')}</NavLink></nav>
+          <NavLink to="/" aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink>
+          <nav className="flex flex-1 gap-1" aria-label={two(['Portal', 'Portal'])}><NavLink to="/" end className={link}>{t('home')}</NavLink></nav>
           <div className="ml-auto flex items-center gap-2"><LangToggle /><ModeSwitch /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
         </div>
       </header>

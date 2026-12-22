@@ -38,7 +38,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   const trail = useTrail(enrolmentId, rows);   // the earlier values of changed forms; null where the database keeps none yet
 
   if (!asked && instruments.some(k => k.startsWith('x_'))) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
-  if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : 'No assessment forms are ticked for this study. Tick them under Edit.'}</p>;
+  if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : ms ? 'Tiada borang penilaian ditanda untuk kajian ini. Tandakannya di bawah Sunting.' : z('No assessment forms are ticked for this study. Tick them under Edit.')}</p>;
   if (err && !rows) return <Note tone="error">{err}</Note>;
   if (!rows) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   const got = (v: number, key: string, who: Row['rater']) => rows.find(r => r.visit === v && r.instrument === key && r.rater === who);
@@ -112,7 +112,7 @@ function Result({ f, row, tx }: { f: Instrument; row: Pick<Row, 'scores' | 'tota
   const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
   return (
     <span className="flex items-center gap-1.5 text-sm" data-result>
-      {flag && <AlertTriangle className="h-4 w-4 text-rose-600" aria-label="Needs attention" />}
+      {flag && <AlertTriangle className="h-4 w-4 text-rose-600" aria-label={two(['Needs attention', 'Perlu perhatian'])} />}
       {one ? <span className="max-w-[16rem] truncate font-semibold" title={tx(one[1])}>{tx(one[1])}</span>
         : row.total !== null && <span className="font-semibold tabular-nums">{Number(row.total)}{f.max ? <span className="font-normal text-ink-mute"> / {f.max}</span> : null}</span>}
       {band && <Badge tone={/severe|teruk/i.test(band[0]) ? 'red' : /moderate/i.test(band[0]) ? 'amber' : 'green'}>{tx(band)}</Badge>}
@@ -172,7 +172,7 @@ function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row
       {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{ms ? 'Skor' : z('Score')}: </span><b className="tabular-nums">{total}</b>{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
       {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : z('Add a note (optional)')}</button></div> :
       <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : z('Note (optional)')}</label>
-        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : z('e.g. Itchier at night')) : 'e.g. Assessed under the same light as Day 0'} /></div>}
+        <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : z('e.g. Itchier at night')) : ms ? 'cth. Dinilai di bawah cahaya yang sama seperti Hari 0' : z('e.g. Assessed under the same light as Day 0')} /></div>}
       {asks && <ReasonField id={`as-${f.key}-why`} value={why} onChange={setWhy} />}
       <p className="text-[11px] leading-snug text-ink-mute">{f.own ? tx(OWN_NOTE) : f.source}</p>
       {err && <Note tone="error">{err}</Note>}

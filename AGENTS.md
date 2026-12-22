@@ -165,9 +165,19 @@ Chinese is drawn with the reader's system font (a CJK stack after the page's own
 
 - **Portal.** English and Bahasa Malaysia are written side by side where a word is shown: `t('key')`, `tt('English', 'Melayu')`
   or `ms ? 'Melayu' : z('English')`. Chinese is not a third copy at each place: it is ONE table, `app/src/lib/zh.ts`, keyed by
-  the English sentence, and `z()` (`app/src/lib/i18n.tsx`) looks it up. So a new sentence needs its English wrapped in `z()`
-  (or passed through `tt`), and a line in `zh.ts`. A figure inside a sentence is `#` in the key. A sentence with no entry is
-  shown in English: never empty, never a key. `node tools/zh-missing.mjs` lists what has no Chinese yet.
+  the English sentence, and `z()` (`app/src/lib/i18n.tsx`) looks it up. In a key a number is `#`, any other piece that changes
+  (a name, a title) is `{}`; a link or bold words inside a sentence are `{a}`, `{b}`, put in by `fill()`. Where one English word
+  is two different words in Chinese ("Open" the button, "Open" the status), say all three in place with `pick(en, ms, zh)`.
+- **Every page is in all three languages, staff and admin pages included.** The sentences only staff, admins, booth crew and the
+  readers of the test reports and the product list see are in `app/src/lib/zh-staff.ts`: a file of its own that is fetched only for
+  one of them, reading in Chinese, so a patient's phone never downloads it (`AuthProvider` waits for it before it hands out the
+  profile, so no page is first drawn in English). A sentence anyone else can see goes in `zh.ts`.
+- **A new or changed sentence brings its Bahasa Malaysia and its Chinese in the same change.** `node tools/zh-missing.mjs` fails on a
+  sentence with no Chinese, on one a patient sees that is only in the staff file, and on English written straight into a page; it
+  runs on every pull request (job `private` in `verify.yml`). Its short list of words that are the same in every language is in
+  the script. What is stored stays in English (statuses, categories, roles, form keys, the headings of the spreadsheet
+  templates and the words to choose from in them): only what is shown is translated. In English on purpose: the printed record of
+  a participant, the readable copy of a data export, and every CSV.
 - **Main page.** Its words are English in `app/home/page.html` and `app/src/home/*.ts`. `app/src/home/words.ts` maps each
   English sentence to `[Bahasa Malaysia, Chinese]`, and `app/src/home/lang.ts` swaps every piece of text, and whatever is drawn
   later, when one of those languages is chosen (English does nothing). Changing the language reloads the page. Words an admin

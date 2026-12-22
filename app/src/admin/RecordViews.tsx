@@ -60,7 +60,7 @@ export default function RecordViews() {
       <p className="mb-3 max-w-3xl text-sm text-ink-soft">{tt('Who opened, printed or downloaded a participant\'s record through this portal, and when. It does not say what was in the record, and it cannot show what is read outside the portal.', 'Siapa yang membuka, mencetak atau memuat turun rekod peserta melalui portal ini, dan bila. Ia tidak menyatakan kandungan rekod, dan tidak dapat menunjukkan apa yang dibaca di luar portal.')}</p>
       <div className="mb-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
         <div className="min-w-0"><label className="label" htmlFor="rv-who">{tt('Person', 'Orang')}</label><select id="rv-who" className="field !py-2" value={who} onChange={e => setWho(e.target.value)}><option value="">{tt('Everyone', 'Semua')}</option>{people.map(p => <option key={p.id} value={p.id}>{p.name} ({two(KIND_WORDS[p.kind] ?? KIND_WORDS.system)})</option>)}</select></div>
-        <div><label className="label" htmlFor="rv-from">{tt('From', 'Dari')}</label><input id="rv-from" type="date" className="field !py-2" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></div>
+        <div><label className="label" htmlFor="rv-from">{tt('From date', 'Dari tarikh')}</label><input id="rv-from" type="date" className="field !py-2" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} /></div>
         <div><label className="label" htmlFor="rv-to">{tt('Until', 'Hingga')}</label><input id="rv-to" type="date" className="field !py-2" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} /></div>
       </div>
       {err && <Note>{err}</Note>}

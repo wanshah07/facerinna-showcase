@@ -1,4 +1,4 @@
-import { z } from '../../lib/i18n';
+import { two, z } from '../../lib/i18n';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, Package, X } from 'lucide-react';
 import { productImg, type SiteProduct } from '../../lib/studyProducts';
@@ -18,7 +18,7 @@ export function ProductChips({ names, products, onRemove, removeLabel }: { names
       {names.map(n => (
         <li key={n} className="flex max-w-full items-center gap-2 rounded-xl border border-line bg-white py-1 pl-1 pr-2 text-sm font-semibold">
           <Pack p={products.find(p => p.name === n) ?? { name: n, img: '' }} size="h-8 w-8" /><span className="min-w-0 break-words">{n}</span>
-          {onRemove && <button type="button" onClick={() => onRemove(n)} aria-label={`${removeLabel ?? 'Remove'} ${n}`} className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-rose-50 hover:text-rose-700"><X className="h-4 w-4" /></button>}
+          {onRemove && <button type="button" onClick={() => onRemove(n)} aria-label={`${removeLabel ?? two(['Remove', 'Buang'])} ${n}`} className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-rose-50 hover:text-rose-700"><X className="h-4 w-4" /></button>}
         </li>))}
     </ul>
   );

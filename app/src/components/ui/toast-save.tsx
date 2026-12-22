@@ -4,8 +4,8 @@ import { cn } from '@/lib/utils';
 
 /* The floating "Unsaved changes" pill, from the pasted toast: it widens for Reset and Save, spins while
    saving and ticks when saved. */
-export function ToastSave({ state, onReset, onSave, className, saveText = 'Save', resetText = 'Reset', initialText = 'Unsaved changes', loadingText = 'Saving', successText = 'Changes saved' }:
-  { state: 'initial' | 'loading' | 'success'; onReset?: () => void; onSave?: () => void; className?: string; saveText?: string; resetText?: string; initialText?: string; loadingText?: string; successText?: string }) {
+export function ToastSave({ state, onReset, onSave, className, saveText, resetText, initialText, loadingText, successText }:
+  { state: 'initial' | 'loading' | 'success'; onReset?: () => void; onSave?: () => void; className?: string; saveText: string; resetText: string; initialText: string; loadingText: string; successText: string }) {
   return (
     <motion.div layout role="status" data-testid="toast-save" data-state={state}
       className={cn('inline-flex h-11 items-center overflow-hidden rounded-full border border-black/10 bg-white/95 px-3 text-ink shadow-[0_8px_24px_-6px_rgba(0,0,0,.25)] backdrop-blur', className)}

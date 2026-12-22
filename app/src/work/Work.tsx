@@ -10,10 +10,10 @@ import Flowchart, { type FlowEdge, type FlowStep } from '@/components/ui/flowcha
 import { usePeople, useOnline } from '../lib/people';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, z } from '../lib/i18n';
+import { curLang, dateLocale, pick as pickOf, useLang, z } from '../lib/i18n';
 import { AnimatePresence } from 'motion/react';
 import { AnimatedRow } from '@/components/ui/animated-table-rows';
-import { SEGMENTS, stepOf, type Segment } from '../lib/segments';
+import { SEGMENTS, catName, stepOf, type Segment } from '../lib/segments';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
 
 /* the template and the upload are only fetched on Events and on Training and slides */
@@ -70,7 +70,8 @@ const MS: Record<string, string> = {
   project: 'projek', event: 'acara', entry: 'entri', product: 'produk',
   Idea: 'Idea', Planning: 'Perancangan', 'In progress': 'Sedang berjalan', Review: 'Semakan', Done: 'Selesai', 'On hold': 'Ditangguh', Cancelled: 'Dibatalkan',
   Planned: 'Dirancang', Confirmed: 'Disahkan', Ongoing: 'Sedang berlangsung', Draft: 'Draf', Final: 'Muktamad', Archived: 'Diarkib', Active: 'Aktif', Coming: 'Akan datang', Discontinued: 'Dihentikan',
-  ...Object.fromEntries(SEGMENTS.flatMap(g => g.flow?.steps ?? []).map(x => [x[0], x[2]])), Declined: 'Ditolak',
+  ...Object.fromEntries(SEGMENTS.flatMap(g => g.flow?.steps ?? []).flatMap(x => [[x[0], x[2]], [x[1], x[3]]])), Declined: 'Ditolak',
+  ...Object.fromEntries(SEGMENTS.flatMap(g => [[g.label, g.ms], [g.about, g.about_ms]])),
   Open: 'Terbuka', Overdue: 'Lewat', Pending: 'Belum selesai', All: 'Semua',
   'In progress or not yet started': 'Sedang berjalan atau belum bermula', 'Past the due date': 'Lewat tarikh akhir', 'Waiting on something': 'Menunggu sesuatu', 'Completed projects': 'Projek selesai',
   'Not yet held': 'Belum diadakan', 'Not marked done': 'Belum ditanda selesai', Completed: 'Selesai', 'Every entry': 'Setiap entri',
@@ -89,8 +90,9 @@ function useWorkLang() {
 }
 const many = (one: string) => one === 'entry' ? 'entries' : one + 's';
 const today = () => new Date().toISOString().slice(0, 10);
-const day = (d: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-const when = (i: Item) => [i.starts_on && i.ends_on && i.ends_on !== i.starts_on ? `${day(i.starts_on)} to ${day(i.ends_on)}` : day(i.starts_on) || day(i.ends_on), i.when_note].filter(Boolean).join(' · ');
+const day = (d: string | null) => d ? new Date(d + 'T00:00:00').toLocaleDateString(curLang() === 'en' ? 'en-GB' : dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const between = (a: string, b: string) => pickOf(`${a} to ${b}`, `${a} hingga ${b}`, `${a} 至 ${b}`);
+const when = (i: Item) => [i.starts_on && i.ends_on && i.ends_on !== i.starts_on ? between(day(i.starts_on), day(i.ends_on)) : day(i.starts_on) || day(i.ends_on), i.when_note].filter(Boolean).join(' · ');
 const MAX_FILE = 20 * 1024 * 1024;
 
 export default function Work({ kind, segment, startView }: { kind: Kind; segment?: Segment; startView?: View }) {
@@ -99,7 +101,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
     /* a segment with steps of its own: they are its statuses, and it gets the flow */
     ...(segment.flow ? { statuses: [...segment.flow.steps.map(x => x[0]), ...segment.flow.stopped], done: ['Done'], stopped: segment.flow.stopped, flow: true } : {}) } : CONFIG[kind], [kind, segment]);
   const sheetStatus = useMemo(() => { const flow = segment?.flow; return flow ? (x: string) => stepOf(flow, x) : undefined; }, [segment]);
-  const what = (step: string) => segment?.flow?.steps.find(x => x[0] === step)?.[1] ?? ''; const { isStaff, isAdmin, session } = useAuth();
+  const what = (step: string) => L(segment?.flow?.steps.find(x => x[0] === step)?.[1] ?? ''); const { isStaff, isAdmin, session } = useAuth();
   const { lang } = useLang(); const ms = lang === 'ms'; const L = (en: string) => ms ? (MS[en] ?? en) : z(en); const tt = (en: string, bm: string) => ms ? bm : z(en);
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
@@ -157,7 +159,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
       {!rows && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
       {rows && <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {tiles && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {tiles.map(([label, n, note]) => <div key={label} className="card p-4" data-tile={label}><div className={`text-2xl font-bold ${label === 'Overdue' && n ? 'text-rose-600' : ''}`}>{n}</div><div className="text-sm font-semibold">{L(label)}</div><div className="text-xs text-ink-mute">{L(note)}</div></div>)}
+          {tiles.map(([label, n, note]) => <div key={label} className="card p-4" data-tile={label}><div className={`text-2xl font-bold ${label === 'Overdue' && n ? 'text-rose-600' : ''}`}>{n}</div><div className="text-sm font-semibold">{label === 'Open' ? pickOf('Open', 'Terbuka', '进行中') : label === 'Coming' ? pickOf('Coming', 'Akan datang', '即将举行') : L(label)}</div><div className="text-xs text-ink-mute">{L(note)}</div></div>)}
         </div>}
         {cfg.flow && view !== 'flow' && <div className="card overflow-x-auto p-4" data-testid="flow">
           <h2 className="mb-3 text-sm font-semibold">{tt(`The flow: where each ${cfg.one} stands. Click a step to list what is there.`, `Aliran: kedudukan setiap ${L(cfg.one)}. Klik satu langkah untuk senaraikannya.`)}</h2>
@@ -175,12 +177,12 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
         </div>}
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[200px] flex-1"><span className="sr-only">{tt('Search', 'Cari')}</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} /></label>
-          <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
-          {kind === 'project' && <select className="field !w-auto !py-2" aria-label="Whose work" value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
+          <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
+          {kind === 'project' && <select className="field !w-auto !py-2" aria-label={tt('Whose work', 'Kerja siapa')} value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
           {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !r.ends_on).length})</button>}
-          {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={cfg.categoryLabel} value={cat} onChange={e => setCat(e.target.value)}><option value="">{ms ? `Semua ${L(cfg.categoryLabel).toLowerCase()}` : z(`Every ${cfg.categoryLabel.toLowerCase()}`)}</option>{cats.map(s => <option key={s}>{s}</option>)}</select>}
+          {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={L(cfg.categoryLabel)} value={cat} onChange={e => setCat(e.target.value)}><option value="">{pickOf(`Every ${cfg.categoryLabel.toLowerCase()}`, `Semua ${L(cfg.categoryLabel).toLowerCase()}`, `所有${L(cfg.categoryLabel)}`)}</option>{cats.map(s => <option key={s} value={s}>{catName(s)}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {all.length}</span>
-          <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label="Show as" data-testid="view-toggle">
+          <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={tt('Show as', 'Tunjukkan sebagai')} data-testid="view-toggle">
             {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table'], ...(cfg.dates !== 'none' ? [['timeline', GanttChart, 'Timeline'] as const] : []), ...(cfg.flow ? [['flow', Workflow, 'Flow'] as const] : [])] as const).map(([v, Icon, label]) => (
               <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view={v}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}>
@@ -193,16 +195,16 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
           const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const tones = ['violet', 'sky', 'amber', 'violet', 'emerald'] as const;
           const count = (x: string) => all.filter(r => r.status === x).length;
           const steps: FlowStep[] = [
-            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: segment?.flow ? 420 : 260, kind: `${tt('Step', 'Langkah')} ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: L(x), caption: what(x) || `${count(x)} ${ms ? L(cfg.one) : count(x) === 1 ? cfg.one : many(cfg.one)}` })),
-            ...cfg.stopped.map((x, i) => ({ id: x, row: Math.min(main.length - 1, 2 + i), x: 0.8, w: 200, kind: tt('Stopped', 'Berhenti'), tone: 'rose' as const, icon: count(x), title: L(x), caption: `${count(x)} ${ms ? L(cfg.one) : count(x) === 1 ? cfg.one : many(cfg.one)}` })),
+            ...main.map((x, i) => ({ id: x, row: i, x: 0.36, w: segment?.flow ? 420 : 260, kind: `${tt('Step', 'Langkah')} ${i + 1}`, tone: tones[i % tones.length], icon: count(x), title: L(x), caption: what(x) || pickOf(`${count(x)} ${count(x) === 1 ? cfg.one : many(cfg.one)}`, `${count(x)} ${L(cfg.one)}`, `${count(x)} 项`) })),
+            ...cfg.stopped.map((x, i) => ({ id: x, row: Math.min(main.length - 1, 2 + i), x: 0.8, w: 200, kind: tt('Stopped', 'Berhenti'), tone: 'rose' as const, icon: count(x), title: L(x), caption: pickOf(`${count(x)} ${count(x) === 1 ? cfg.one : many(cfg.one)}`, `${count(x)} ${L(cfg.one)}`, `${count(x)} 项`) })),
           ];
           const edges: FlowEdge[] = [...main.slice(1).map((x, i) => ({ from: main[i], to: x })), ...cfg.stopped.map((x, i) => ({ from: main[Math.min(main.length - 2, 1 + i)], to: x, label: L(x).toLowerCase() }))];
-          return <div><p className="mb-2 text-sm text-ink-soft">{ms ? `Aliran ${L(cfg.one)}. Tekan satu langkah untuk senaraikan apa yang ada di situ.` : <>The flow of {/^[aeiou]/.test(cfg.one) ? 'an' : 'a'} {cfg.one}. Press a step to list what stands there.</>}</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
+          return <div><p className="mb-2 text-sm text-ink-soft">{ms ? `Aliran ${L(cfg.one)}. Tekan satu langkah untuk senaraikan apa yang ada di situ.` : z(`The flow of ${/^[aeiou]/.test(cfg.one) ? 'an' : 'a'} ${cfg.one}. Press a step to list what stands there.`)}</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
         })()}
         {shown.length === 0 ? <Empty>{all.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`Nothing here yet. Use "Add ${cfg.one}".`, `Belum ada apa-apa. Gunakan "Tambah ${L(cfg.one)}".`)}</Empty> : view === 'timeline' ? (
           <ProjectTimeline today={today()} title={ms ? `Garis masa ${L(cfg.title)}` : z(`${cfg.title} timeline`)} description={tt('From start to due date. A dashed bar has no due date yet. Press a bar to open it.', 'Dari mula hingga tarikh akhir. Bar putus-putus belum ada tarikh akhir. Tekan bar untuk membukanya.')} onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
             items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
-              return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, cfg), status: r.status, accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
+              return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, cfg), status: L(r.status), accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
         ) : view === 'cards' || view === 'flow' ? (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2000px]:grid-cols-5" data-testid="work-cards">
             {shown.map(r => {
@@ -216,7 +218,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
                       <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
                       {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge>}
                     </div>
-                    {r.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{r.category}</span>}
+                    {r.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{catName(r.category)}</span>}
                     {r.summary && <p className="line-clamp-3 text-sm text-ink-soft">{r.summary}</p>}
                     <dl className="mt-auto grid gap-1 text-sm">
                       {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && tt(' (overdue)', ' (lewat)')}</dd></div>}
@@ -227,7 +229,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
                   </button>
                   {cfg.dates !== 'none' && pending(r) && <div className="-mt-2 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-line bg-page/60 px-4 pb-2.5 pt-4 text-sm" data-quick={r.title}>
                     <label className="inline-flex items-center gap-1.5 text-ink-soft">{cfg.dates === 'due' || kind === 'project' ? tt('Due', 'Tarikh akhir') : tt('Ends', 'Tamat')}
-                      <input type="date" className="field !w-auto !py-1 text-sm" value={r.ends_on ?? ''} aria-label={`Due date of ${r.title}`} onChange={ev => void quick(r, { ends_on: ev.target.value || null })} /></label>
+                      <input type="date" className="field !w-auto !py-1 text-sm" value={r.ends_on ?? ''} aria-label={tt(`Due date of ${r.title}`, `Tarikh akhir ${r.title}`)} onChange={ev => void quick(r, { ends_on: ev.target.value || null })} /></label>
                     {kind === 'project' && !r.assignees.includes(me) && me && <button type="button" className="ml-auto font-semibold text-brand-deep hover:underline" onClick={() => void quick(r, { assignees: [...r.assignees, me] })}>{tt('Take it', 'Saya ambil')}</button>}
                   </div>}
                 </li>
@@ -240,12 +242,12 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
               <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
                 <th className="px-3 py-2.5">{cfg.title === 'Products' ? tt('Product', 'Produk') : tt('Title', 'Tajuk')}</th><th className="px-3 py-2.5">{L(cfg.categoryLabel)}</th>
                 {cfg.dates !== 'none' && <th className="px-3 py-2.5">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</th>}
-                {cfg.place && <th className="px-3 py-2.5">{tt('Place', 'Tempat')}</th>}{kind === 'project' ? <><th className="px-3 py-2.5">{tt('Assigned to', 'Diberikan kepada')}</th><th className="px-3 py-2.5">{tt('Assigned by', 'Diberikan oleh')}</th></> : <th className="px-3 py-2.5">{L(cfg.ownerLabel)}</th>}<th className="px-3 py-2.5">Status</th>
+                {cfg.place && <th className="px-3 py-2.5">{tt('Place', 'Tempat')}</th>}{kind === 'project' ? <><th className="px-3 py-2.5">{tt('Assigned to', 'Diberikan kepada')}</th><th className="px-3 py-2.5">{tt('Assigned by', 'Diberikan oleh')}</th></> : <th className="px-3 py-2.5">{L(cfg.ownerLabel)}</th>}<th className="px-3 py-2.5">{tt('Status', 'Status')}</th>
               </tr></thead>
               <tbody><AnimatePresence initial={false}>{shown.map((r, i) => (
                 <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
                   <td className="max-w-[340px] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
-                  <td className="px-3 py-2.5 text-ink-soft">{r.category || '-'}</td>
+                  <td className="px-3 py-2.5 text-ink-soft">{catName(r.category) || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && tt(' (overdue)', ' (lewat)')}</td>}
                   {cfg.place && <td className="max-w-[200px] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
                   {kind === 'project'
@@ -301,9 +303,9 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
         <div {...part(0)}>
         <div className="sm:col-span-2"><label className="label" htmlFor="w-title">{tt('Title', 'Tajuk')}</label><input id="w-title" className="field" required maxLength={300} placeholder={ms ? `cth. ${kind === 'event' ? 'Hari terbuka klinik, Kuala Lumpur' : kind === 'training' ? 'Latihan produk untuk kakitangan klinik' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talker untuk kaunter klinik'}` : z(`e.g. ${kind === 'event' ? 'Clinic open day, Kuala Lumpur' : kind === 'training' ? 'Product training for clinic staff' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talkers for clinic counters'}`)} value={f.title} onChange={set('title')} autoFocus /></div>
         <div><label className="label" htmlFor="w-cat">{L(cfg.categoryLabel)}</label>{fixedCats
-          ? <select id="w-cat" className="field" value={f.category} onChange={set('category')}>{cats.map(c => <option key={c}>{c}</option>)}</select>
+          ? <select id="w-cat" className="field" value={f.category} onChange={set('category')}>{cats.map(c => <option key={c} value={c}>{catName(c)}</option>)}</select>
           : <><input id="w-cat" className="field" maxLength={120} placeholder={tt('Type, or choose one used before', 'Taip, atau pilih yang pernah digunakan')} list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></>}</div>
-        <div><label className="label" htmlFor="w-status">Status</label><select id="w-status" className="field" value={f.status} onChange={set('status')}>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select></div>
+        <div><label className="label" htmlFor="w-status">{tt('Status', 'Status')}</label><select id="w-status" className="field" value={f.status} onChange={set('status')}>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select></div>
         </div>
         <div {...part(1)}>
         {cfg.dates === 'range' && <div><label className="label" htmlFor="w-start">{tt('Date (or first day)', 'Tarikh (atau hari pertama)')}</label><input id="w-start" type="date" className="field" value={f.starts_on} onChange={set('starts_on')} /></div>}
@@ -324,7 +326,7 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
         <div className="sm:col-span-2"><label className="label" htmlFor="w-sum">{tt('Details', 'Butiran')}</label><textarea id="w-sum" className="field" rows={5} maxLength={8000} placeholder={tt('What it is for, what is needed and what done looks like', 'Tujuannya, apa yang diperlukan dan bagaimana rupanya apabila siap')} value={f.summary} onChange={set('summary')} /></div>
         <fieldset className="grid gap-2 sm:col-span-2"><legend className="label">{tt('Links (Google Drive folders, slides, sheets)', 'Pautan (folder Google Drive, slaid, helaian)')}</legend>
           {links.map((l, i) => <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
-            <input className="field !py-2" aria-label={tt('Link label', 'Label pautan')} placeholder="Label" maxLength={200} value={l.label} onChange={e => setLinks(v => v.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} />
+            <input className="field !py-2" aria-label={tt('Link label', 'Label pautan')} placeholder={tt('Label', 'Label')} maxLength={200} value={l.label} onChange={e => setLinks(v => v.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} />
             <input className="field !py-2" aria-label={tt('Link address', 'Alamat pautan')} placeholder="https://" maxLength={1000} value={l.url} onChange={e => setLinks(v => v.map((x, j) => j === i ? { ...x, url: e.target.value } : x))} />
             <button type="button" className="rounded-lg p-2 text-rose-700 hover:bg-page" aria-label={tt('Remove link', 'Buang pautan')} onClick={() => setLinks(v => v.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></button></div>)}
           {links.length < 30 && <div><button type="button" className="text-sm font-semibold text-brand-deep hover:underline" onClick={() => setLinks(v => [...v, { label: '', url: '' }])}>{tt('+ Add a link', '+ Tambah pautan')}</button></div>}
@@ -383,13 +385,13 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
   return (
     <Shellbox label={item.title} onClose={onClose}>
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><div className="mb-1 flex flex-wrap items-center gap-2">{item.status && <Badge tone={TONE[item.status] ?? 'slate'}>{L(item.status)}</Badge>}{item.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{item.category}</span>}</div>
+        <div className="min-w-0"><div className="mb-1 flex flex-wrap items-center gap-2">{item.status && <Badge tone={TONE[item.status] ?? 'slate'}>{L(item.status)}</Badge>}{item.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{catName(item.category)}</span>}</div>
           <h2 className="break-words text-lg font-semibold">{item.title}</h2></div>
         <button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
       </div>
       {(() => { const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const at = main.indexOf(item.status); const halted = cfg.stopped.includes(item.status);
         return <Tracker className="mt-3" current={halted ? 0 : Math.max(0, at)} stopped={halted ? L(item.status) : undefined}
-          steps={main.map((x, i) => ({ label: L(x), note: i === 0 ? tt('Added', 'Ditambah') : i === at ? tt('Where it stands now', 'Kedudukan sekarang') : undefined, when: i === 0 ? day(item.created_at.slice(0, 10)) : i === at ? `${tt('since', 'sejak')} ${day(item.updated_at.slice(0, 10))}` : i === main.length - 1 && item.ends_on ? `${tt('due', 'tarikh akhir')} ${day(item.ends_on)}` : undefined }))} />; })()}
+          steps={main.map((x, i) => ({ label: L(x), note: i === 0 ? tt('Added', 'Ditambah') : i === at ? tt('Where it stands now', 'Kedudukan sekarang') : undefined, when: i === 0 ? day(item.created_at.slice(0, 10)) : i === at ? `${tt('since', 'sejak')} ${day(item.updated_at.slice(0, 10))}` : i === main.length - 1 && item.ends_on ? `${pickOf('due', 'tarikh akhir', '截止')} ${day(item.ends_on)}` : undefined }))} />; })()}
       <dl className="mt-3">{fact(cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh'), cfg.dates === 'due' ? [day(item.ends_on), item.when_note].filter(Boolean).join(' · ') : when(item))}{fact(tt('Place', 'Tempat'), item.place)}{item.kind === 'project' ? <>{fact(tt('Assigned to', 'Diberikan kepada'), names(item.assignees, dir, ms))}{fact(tt('Assigned by', 'Diberikan oleh'), item.assigned_by ? names([item.assigned_by], dir, ms) : '')}</> : fact(L(cfg.ownerLabel), item.owner_name)}{fact(tt('Details', 'Butiran'), item.summary)}{fact(tt('Last changed', 'Kali terakhir diubah'), fmtDate(item.updated_at))}</dl>
       {item.links.length > 0 && <ul className="mt-3 grid gap-1.5" data-testid="links">{item.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer noopener" className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-brand-deep hover:underline"><ExternalLink className="h-4 w-4 shrink-0" aria-hidden /><span className="truncate">{l.label || l.url}</span></a></li>)}</ul>}
       <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn-ghost !py-2" onClick={onEdit}>{tt('Edit', 'Sunting')}</button>{canRemove && <button type="button" className="btn-ghost !py-2 !text-rose-700" onClick={removeItem}>{tt('Remove', 'Buang')}</button>}</div>

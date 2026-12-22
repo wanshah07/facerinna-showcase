@@ -131,7 +131,7 @@ export async function saveClinics(study: string, before: string[], after: string
 
 /* ── putting a study away, and removing it for good ── */
 export function PutAway({ study, onDone }: { study: Study; onDone: () => void }) {
-  const { tt, ms } = useTt(); const { isAdmin } = useAuth(); const [ask, setAsk] = useState(false); const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const { tt } = useTt(); const { isAdmin } = useAuth(); const [ask, setAsk] = useState(false); const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   async function put(status: Study['status']) {
     if (status === 'archived' && !confirm(tt('Archive this case study? It leaves the list, the members\' cards, the reminders and the join form, and anyone still asking for access is cleared. Nothing is deleted, participants keep their tickets, and you can bring it back.', 'Arkibkan kajian kes ini? Ia keluar daripada senarai, kad ahli, peringatan dan borang penyertaan, dan sesiapa yang masih meminta akses dikosongkan. Tiada apa-apa dipadam, peserta mengekalkan tiket mereka, dan anda boleh mengembalikannya.'))) return;
     setBusy(true); setErr('');
@@ -143,7 +143,7 @@ export function PutAway({ study, onDone }: { study: Study; onDone: () => void })
     const { data, error } = await supabase.rpc('fx_remove_study', { p_study: study.id, p_code: code.trim() });
     if (error) {
       setBusy(false);
-      setErr(ms && /ticket\(s\)/.test(error.message) ? 'Kajian kes ini mempunyai tiket. Arkibkan, atau padam setiap tiket di bawah Hak data peribadi dahulu.' : message(error)); return;
+      setErr(message(error)); return;
     }
     /* the rows are gone; its stored attachments go next. A file that stays behind is unreachable, so it is said, not hidden. */
     const files = ((data as { files?: unknown } | null)?.files ?? []) as string[];

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
+import { catName } from '../lib/segments';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { Note } from '../components/ui';
 import { KINDS, type Kind } from '../lib/peopleImport';
@@ -104,7 +105,7 @@ export default function PeopleUpload({ kind, onSaved }: { kind: Kind; onSaved: (
         <div className="mt-3 grid gap-3 text-sm" data-testid="people-preview">
           <div className="grid gap-3 sm:grid-cols-3">
             {pre.sheets.length > 1 && <div><label className="label" htmlFor="pu-sheet">{tt('Sheet of the file', 'Helaian fail')}</label><select id="pu-sheet" className="field !py-2" value={pre.sheet} onChange={e => void again({ sheet: e.target.value })}>{pre.sheets.map(n => <option key={n}>{n}</option>)}</select></div>}
-            <div><label className="label" htmlFor="pu-kind">{tt(`Rows that say no kind (${noKind}) are`, `Baris tanpa jenis (${noKind}) ialah`)}</label><select id="pu-kind" className="field !py-2" value={pre.kind} onChange={e => void again({ kind: e.target.value as Kind })}>{KINDS.map(k => <option key={k}>{k}</option>)}</select></div>
+            <div><label className="label" htmlFor="pu-kind">{tt(`Rows that say no kind (${noKind}) are`, `Baris tanpa jenis (${noKind}) ialah`)}</label><select id="pu-kind" className="field !py-2" value={pre.kind} onChange={e => void again({ kind: e.target.value as Kind })}>{KINDS.map(k => <option key={k} value={k}>{catName(k)}</option>)}</select></div>
             <div><label className="label" htmlFor="pu-source">{tt('Rows that say no source come from', 'Baris tanpa sumber datang daripada')}</label><input id="pu-source" className="field !py-2" maxLength={200} value={pre.source} onChange={e => void again({ source: e.target.value })} /></div>
           </div>
           {!pre.place && pre.read.present.some(f => f === 'address' || f === 'state') && <Note>{tt('The directory does not keep an address or a state yet, so those two columns are left out for now.', 'Direktori belum menyimpan alamat atau negeri, jadi dua lajur itu ditinggalkan buat masa ini.')}</Note>}
@@ -119,7 +120,7 @@ export default function PeopleUpload({ kind, onSaved }: { kind: Kind; onSaved: (
             <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('Row', 'Baris')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('What happens', 'Apa yang berlaku')}</th></tr></thead>
             <tbody className="divide-y divide-line/70">{p.rows.filter(r => r.action === 'new' || r.action === 'changed').slice(0, 300).map(r => <tr key={r.line} data-action={r.action}>
               <td className="px-3 py-2 text-ink-mute">{r.line}</td><td className="px-3 py-2 font-semibold">{r.name}</td>
-              <td className="px-3 py-2 text-ink-soft">{r.action === 'new' ? `${tt('Added as', 'Ditambah sebagai')} ${r.row?.kind}` : `${tt('Changed', 'Berubah')}: ${r.changed.map(f => fieldName(f, ms)).join(', ')}`}</td></tr>)}</tbody></table>
+              <td className="px-3 py-2 text-ink-soft">{r.action === 'new' ? `${tt('Added as', 'Ditambah sebagai')} ${catName(r.row?.kind ?? '')}` : `${tt('Changed', 'Berubah')}: ${r.changed.map(f => fieldName(f, ms)).join(', ')}`}</td></tr>)}</tbody></table>
             {todo > 300 && <p className="p-2 text-center text-xs text-ink-mute">{tt(`and ${todo - 300} more`, `dan ${todo - 300} lagi`)}</p>}</div>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn !py-2" disabled={!!busy || todo === 0 || pre.source.trim().length < 2} onClick={() => void confirm()} data-testid="people-upload-save">{busy === 'save' ? tt('Saving…', 'Menyimpan…') : todo === 0 ? tt('Nothing to save', 'Tiada apa untuk disimpan') : tt(`Save: ${p.counts.new} new, ${p.counts.changed} changed`, `Simpan: ${p.counts.new} baharu, ${p.counts.changed} berubah`)}</button>

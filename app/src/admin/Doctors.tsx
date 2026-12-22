@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Copy, ExternalLink, Mail, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, z } from '../lib/i18n';
+import { dateLocale, pick, useLang, z } from '../lib/i18n';
 import { STATES } from '../lib/types';
 import { draftChanged, forgetDoctors, isListed, kindOf, mmcDigits, mmcRegisterUrl, sameName, type Clinic, type DoctorRow, type DoctorStatus, type MmcCheck } from '../lib/doctor';
 import { inviteText, sendInvite, whyLine, type MailWhy } from '../lib/doctorInvite';
@@ -113,7 +113,7 @@ function MmcPanel({ d, onSaved }: { d: DoctorRow; onSaved: () => void }) {
           : c.result === 'not_found' ? tt('Checked by hand: not found on the register.', 'Disemak secara manual: tidak ditemui dalam daftar.') : tt('Checked by hand: could not tell.', 'Disemak secara manual: tidak dapat dipastikan.')}</p>}
         {c.how === 'hand' && c.note && <p className="mt-1 break-words text-ink-soft">{c.note}</p>}
         <p className="mt-1 text-xs text-ink-mute" data-testid="mmc-when">{c.how === 'hand' ? tt('Recorded by hand', 'Direkod secara manual') : tt('Looked up in the register', 'Dicari dalam daftar')}
-          {d.mmc_checked_at ? ` ${tt('on', 'pada')} ${fmtDate(d.mmc_checked_at)}, ${new Date(d.mmc_checked_at).toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}` : ''}{c.by ? ` ${tt('by', 'oleh')} ${c.by}` : ''}</p>
+          {d.mmc_checked_at ? ` ${pick('on', 'pada', '于')} ${fmtDate(d.mmc_checked_at)}, ${new Date(d.mmc_checked_at).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })}` : ''}{c.by ? ` ${tt('by', 'oleh')} ${c.by}` : ''}</p>
       </div>}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <button type="button" className="btn-ghost !py-2" disabled={busy !== '' || !digits} onClick={ask} data-testid="mmc-ask">{busy === 'ask' ? tt('Checking…', 'Menyemak…') : c ? tt('Check with MMC again', 'Semak dengan MPM sekali lagi') : tt('Check with MMC', 'Semak dengan MPM')}</button>
@@ -255,7 +255,7 @@ function InviteRow({ i, clinic, mailed, onSend, onRemove }: { i: Invite; clinic?
         </span>
       </div>
       <p className="text-xs text-ink-mute" data-testid="invite-mailed">{when
-        ? tt(`Invitation e-mailed on ${fmtDate(i.mailed_at!)}, ${when.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}`, `E-mel jemputan dihantar pada ${fmtDate(i.mailed_at!)}, ${when.toLocaleTimeString('en-MY', { hour: '2-digit', minute: '2-digit' })}`)
+        ? tt(`Invitation e-mailed on ${fmtDate(i.mailed_at!)}, ${when.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })}`, `E-mel jemputan dihantar pada ${fmtDate(i.mailed_at!)}, ${when.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })}`)
         : tt('No invitation e-mail has gone to this address yet.', 'Belum ada e-mel jemputan dihantar ke alamat ini.')}</p>
       {mailed && !mailed.busy && mailed.ok && <p className="text-xs font-semibold text-emerald-700" data-testid="invite-sent">{tt('Invitation e-mail sent.', 'E-mel jemputan dihantar.')}</p>}
       {failed && <div className="grid gap-2" data-testid="invite-not-sent">

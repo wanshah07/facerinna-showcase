@@ -1,4 +1,4 @@
-import { z } from '../lib/i18n';
+import { pick, z } from '../lib/i18n';
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Search, TriangleAlert } from 'lucide-react';
 import { compareRows, type CompareBy, type VaultView } from '../lib/reportsView';
@@ -43,7 +43,7 @@ export function Compare({ view, ms, onPick }: { view: VaultView; ms: boolean; on
           <tbody>{c.rows.map(r => <tr key={r.key} className="border-b border-line"><td className="break-words px-2 py-2 text-ink">{r.name}{sub(r) && <span className="block text-xs text-ink-mute">{sub(r)}</span>}</td><td className="px-2 py-2 text-right font-semibold tabular-nums text-ink">{r.value}</td></tr>)}</tbody>
         </table></div>
       ) : (
-        <ul className="grid gap-0.5" data-testid="compare-chart" aria-label={tt(`Test reports per ${head.toLowerCase()}`, `Laporan ujian bagi setiap ${head.toLowerCase()}`)}>
+        <ul className="grid gap-0.5" data-testid="compare-chart" aria-label={`${tt('Test reports', 'Laporan ujian')}: ${kinds.find(k => k[0] === by)![1]}`}>
           {c.rows.map(r => {
             const inner = (<>
               <span className="min-w-0"><span className="block break-words text-sm text-ink">{r.name}</span>{sub(r) && <span className="block break-words text-xs text-ink-mute">{sub(r)}</span>}</span>
@@ -58,8 +58,8 @@ export function Compare({ view, ms, onPick }: { view: VaultView; ms: boolean; on
           })}
         </ul>)}
 
-      {c.rows.length > 0 && <p className="text-sm text-ink-mute" data-testid="compare-foot">{tt(
-        `${reports(c.total)} across ${c.rows.length} ${groups}, highest ${c.max}`, `${reports(c.total)} merentas ${c.rows.length} ${groups}, tertinggi ${c.max}`)}{c.unplaced > 0 ? `; ${left}` : ''}</p>}
+      {c.rows.length > 0 && <p className="text-sm text-ink-mute" data-testid="compare-foot">{pick(
+        `${reports(c.total)} across ${c.rows.length} ${groups}, highest ${c.max}`, `${reports(c.total)} merentas ${c.rows.length} ${groups}, tertinggi ${c.max}`, `共 ${c.total} 份报告，涉及 ${c.rows.length} 个${groups}，最多 ${c.max} 份`)}{c.unplaced > 0 ? `; ${left}` : ''}</p>}
       {c.merged.length > 0 && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="compare-merged">
         {tt('Counted as one laboratory, because the workbook spells it more than one way: ', 'Dikira sebagai satu makmal, kerana buku kerja mengejanya lebih daripada satu cara: ')}{c.merged.map(g => g.join(' / ')).join('; ')}</p>}
     </section>

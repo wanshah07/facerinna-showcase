@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { tellTelegram } from '../lib/telegram';
 import type { Area, Profile } from '../lib/types';
+import { staffWords } from '../lib/i18n';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
 
 /* Logging out leaves nothing of this person in the tab: the booth session the booth
@@ -13,6 +14,10 @@ function leaveNothing() {
   try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith('fx.sheet.')) sessionStorage.removeItem(k); } } catch { /* nothing kept */ }
 }
 
+/* Does this person have pages whose Chinese is in the staff part of the table (lib/zh-staff.ts)? Their profile is
+   handed out once those words are here, so that no such page is first drawn in English. */
+const words = async (p: Profile | null) => { if (p && p.status === 'active' && (p.role !== 'public' || p.vault || p.products)) await staffWords(); };
+
 interface AuthState {
   loading: boolean;
   session: Session | null;
@@ -21,6 +26,8 @@ interface AuthState {
   recovering: boolean;
   /** The profile could not be read (no connection, usually). Not the same as having none. */
   profileError: boolean;
+  /** Somebody has just signed in and their profile is on its way: not yet known to be missing. */
+  finding: boolean;
   isAdmin: boolean;
   isStaff: boolean;
   can: (area: Area) => boolean;
@@ -38,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [recovering, setRecovering] = useState(false);
-  const [profileError, setProfileError] = useState(false);
+  const [profileError, setProfileError] = useState(false); const [finding, setFinding] = useState(false); const seen = useRef('');
 
   /* several things ask for the profile at once on a fresh sign-in (the stored session, then each auth event):
      they share one answer instead of racing each other */
@@ -68,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-    setProfile(row);
+    await words(row); setProfile(row);
     /* a photo chosen on the sign up form, waiting in this browser for the first log in */
     if (row && await placeWaitingPhoto(row.id, row.email)) {
       const again = await supabase.from('fx_profiles').select('*').eq('id', row.id).maybeSingle();
@@ -87,7 +94,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true);
       if (event === 'SIGNED_OUT') leaveNothing();   // also a log out in another tab, or a sign-in that ran out
       setSession(s);
-      setTimeout(() => { load(s); }, 0);            // never call the client from inside its own callback
+      if (s && s.user.id !== seen.current) setFinding(true);
+      seen.current = s?.user.id ?? '';
+      setTimeout(() => { void load(s).finally(() => setFinding(false)); }, 0);            // never call the client from inside its own callback
     });
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, [load]);
@@ -109,20 +118,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isAdmin = Boolean(active && profile?.role === 'admin');
     const isStaff = Boolean(active && (profile?.role === 'admin' || profile?.role === 'staff'));
     return {
-      loading, session, profile, recovering, profileError, isAdmin, isStaff,
+      loading, session, profile, recovering, profileError, finding, isAdmin, isStaff,
       hasBooth: isAdmin || Boolean(active && (profile?.role === 'staff' || profile?.role === 'booth') && profile.areas.some(a => a.startsWith('booth_'))),
       can: (area: Area) => isAdmin || Boolean(active && profile?.role === 'staff' && profile.areas.includes(area)),
       join: async (fullName, phone, wantsStaff, staffNote) => {
         const { data, error } = await supabase.rpc('fx_join', { p_full_name: fullName, p_phone: phone, p_wants_staff: wantsStaff, p_staff_note: staffNote });
         if (error) return error.message;
         if ((data as Profile | null)?.wants_staff) tellTelegram();
-        setProfile(data as Profile); return null;
+        await words(data as Profile | null); setProfile(data as Profile); return null;
       },
       refresh: () => load(session),
       signOut: async () => { leaveNothing(); await supabase.auth.signOut(); setProfile(null); },
       doneRecovering: () => setRecovering(false),
     };
-  }, [loading, session, profile, recovering, profileError, load]);
+  }, [loading, session, profile, recovering, profileError, finding, load]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

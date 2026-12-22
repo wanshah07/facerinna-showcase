@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, z } from '../lib/i18n';
+import { pick, useLang, z } from '../lib/i18n';
 import { Page, Spinner } from '../components/ui';
 
 /* The team: every active FACERINNA staff member and admin, as a card each, with the face they chose, whether they
@@ -29,9 +29,9 @@ export default function Team() {
             <li key={p.id} className="card flex flex-col items-center gap-2 p-5 text-center transition hover:border-brand">
               <Avatar name={p.name} avatar={p.avatar} size={84} online={online.has(p.id)} />
               <h2 className="min-w-0 break-words font-semibold leading-tight">{p.name}</h2>
-              <p className="text-sm text-ink-soft">{p.role === 'admin' ? 'Admin' : ms ? 'Kakitangan FACERINNA' : z('FACERINNA staff')}</p>
+              <p className="text-sm text-ink-soft">{p.role === 'admin' ? (ms ? 'Admin' : z('Admin')) : ms ? 'Kakitangan FACERINNA' : z('FACERINNA staff')}</p>
               <p className="mt-auto border-t border-line pt-2 text-xs text-ink-mute">{online.has(p.id) ? (ms ? 'Dalam portal sekarang' : z('In the portal now')) : (ms ? 'Tidak dalam portal' : z('Not in the portal'))}
-                <span className="block">{l.open} {ms ? 'kerja terbuka' : z('open')}{l.late ? <b className="text-rose-700"> · {l.late} {ms ? 'lewat' : z('late')}</b> : null}</span></p>
+                <span className="block">{l.open} {pick('open', 'kerja terbuka', '项进行中')}{l.late ? <b className="text-rose-700"> · {l.late} {pick('late', 'lewat', '项逾期')}</b> : null}</span></p>
             </li>); })}
         </ul>)}
     </Page>
