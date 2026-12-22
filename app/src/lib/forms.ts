@@ -13,7 +13,10 @@ export type FormItem =
 export interface FormRow {
   key: string; title_en: string; title_ms: string; title_zh: string; about_en: string; about_ms: string; about_zh: string;
   rater: 'patient' | 'assessor'; items: FormItem[]; total: boolean; active: boolean; created_at?: string;
+  /** from migration 0054: a grade a doctor or assessor wrote waits ('pending') until an admin lists it; absent means listed */
+  review?: 'listed' | 'pending' | 'declined'; wanted_for?: string | null; created_by?: string | null;
 }
+export const isListedForm = (f: FormRow) => !f.review || f.review === 'listed';
 export const OWN_NOTE: L = ['A scale defined by the study team, not a validated instrument.', 'Skala yang ditakrifkan oleh pasukan kajian, bukan instrumen yang disahkan.'];
 
 /** An own form, in the shape of the built-in ones. */

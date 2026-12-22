@@ -46,7 +46,7 @@ PDPA notice or any consent wording.
 | `fx_data_log` | every export and erase: when, which admin, kind, counts, a hashed reference | none (a hash) | not exported | written | written |
 | `fx_consent_stubs` | see "What an erase keeps" | none (ticket number and a hash) | not exported | written | written |
 
-Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_forms` (the admin's own assessment forms: wording only), `fx_study_clinics` (which clinics run a study), `fx_ticket_counters`,
+Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_forms` (own assessment forms, by an admin or a doctor: wording only, and who added it, which is emptied when that account is erased), `fx_study_clinics` (which clinics run a study), `fx_ticket_counters`,
 The Telegram tables hold admins only, never a participant (migration `0052`): `fx_telegram_links` (an admin's id and chat number),
 `fx_telegram_codes` (a hash, ten minutes), `fx_telegram_tasks` (ids of the request a message was about, seven days). They are deleted
 with the admin's profile, when the admin disconnects, or when that person stops being an admin.

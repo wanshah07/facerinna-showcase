@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { usePendingStaff } from './pending';
+import type { FormRow } from './forms';
 
 /* Everything waiting for an admin's decision, in one place (Admin > Waiting for you).
 
@@ -10,6 +11,7 @@ import { usePendingStaff } from './pending';
      staff access       fx_profiles          decided on Members
      doctor requests    fx_doctors           decided on Members (Doctors, assessors and clinics)
      proposed clinics   fx_clinics           decided on Members (a clinic a doctor or assessor proposed, migration 0046)
+     doctors' grades    fx_forms             decided here (a grade a doctor or assessor wrote, migration 0054)
      testimonials       fx_testimonials      decided on Review testimonials
      study access       fx_study_requests    decided on Case studies (who may open a study)
      report access      fx_vault_requests    decided on Members (Access requests)
@@ -19,13 +21,15 @@ import { usePendingStaff } from './pending';
    and cannot be listed: the page says so. Before migration 0044 the table does not exist, and that read is simply
    left out, so the inbox still works; likewise before 0046 for proposed clinics (fx_clinics has no review column). */
 
-export type InboxKind = 'staff' | 'doctor' | 'clinic' | 'testimonial' | 'study' | 'report' | 'data';
+export type InboxKind = 'staff' | 'doctor' | 'clinic' | 'form' | 'testimonial' | 'study' | 'report' | 'data';
 export interface InboxRow { kind: InboxKind; id: string; who: string; contact: string; what: string; when: string; assessor?: boolean; userId?: string; email?: string;
   /** a doctor request: the clinic an admin set or the person chose, and the MMC number they gave */
-  clinic?: string; mmc?: string }
+  clinic?: string; mmc?: string;
+  /** a grade a doctor wrote: the grade itself, and the study they wrote it for */
+  form?: FormRow; forStudy?: string }
 export type Inbox = Record<InboxKind, InboxRow[]>;
 /** the order the groups are shown in */
-export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'clinic', 'testimonial', 'study', 'report', 'data'];
+export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'clinic', 'form', 'testimonial', 'study', 'report', 'data'];
 
 const text = (v: unknown, max = 300) => (typeof v === 'string' ? v : '').trim().slice(0, max);
 const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
@@ -34,7 +38,7 @@ const oldest = (a: InboxRow, b: InboxRow) => Date.parse(a.when) - Date.parse(b.w
 
 /** The four lists, oldest first. Each row is checked field by field: a row that is not waiting is left out. */
 export async function loadInbox(): Promise<Inbox> {
-  const [st, dr, te, rq, va, cl, dq] = await Promise.all([
+  const [st, dr, te, rq, va, cl, dq, gr] = await Promise.all([
     supabase.from('fx_profiles').select('id,email,full_name,staff_note,role,status,wants_staff,created_at').eq('wants_staff', true).eq('role', 'public').eq('status', 'active').order('created_at').limit(500),
     /* every column: the kind (doctor or assessor) arrives with migration 0046, and a list of columns would fail before it */
     supabase.from('fx_doctors').select('*').eq('status', 'pending').order('requested_at').limit(500),
@@ -46,6 +50,8 @@ export async function loadInbox(): Promise<Inbox> {
     supabase.from('fx_clinics').select('id,name,state,review,proposed_by,created_at').eq('review', 'pending').order('created_at').limit(500),
     /* a person's request for a copy of their data, or to have it erased: the table arrives with migration 0048; until then this read fails, and the list is empty */
     supabase.from('fx_data_requests').select('id,user_id,kind,status,created_at').eq('status', 'open').order('created_at').limit(500),
+    /* a grade a doctor or assessor wrote: the column arrives with migration 0054; until then this read fails, and the list is empty */
+    supabase.from('fx_forms').select('*').eq('review', 'pending').order('updated_at').limit(200),
   ]);
   const failed = st.error ?? dr.error ?? te.error ?? rq.error;
   if (failed) throw failed;
@@ -55,10 +61,11 @@ export async function loadInbox(): Promise<Inbox> {
   const props = (cl.error ? [] : rows(cl.data)).filter(r => r.review === 'pending' && typeof r.name === 'string' && isDate(r.created_at));
   const asks = rows(rq.data).filter(r => typeof r.study_id === 'string' && typeof r.user_id === 'string' && isDate(r.created_at));
   const dreqs = (dq.error ? [] : rows(dq.data)).filter(r => r.status === 'open' && typeof r.id === 'string' && ['export', 'erase_study', 'erase_account'].includes(String(r.kind)) && isDate(r.created_at));
+  const grades = (gr.error ? [] : rows(gr.data)).filter(r => r.review === 'pending' && typeof r.key === 'string' && Array.isArray(r.items) && isDate(r.updated_at ?? r.created_at));
   /* the account behind a doctor request, and the title of a study somebody asked to open */
   const [who, studies] = await Promise.all([
-    docs.length || props.length || dreqs.length ? supabase.from('fx_profiles').select('id,email,full_name').in('id', [...new Set([...docs.map(d => String(d.id)), ...props.filter(c => typeof c.proposed_by === 'string').map(c => String(c.proposed_by)), ...dreqs.filter(c => typeof c.user_id === 'string').map(c => String(c.user_id))])]) : Promise.resolve({ data: [] as unknown[] }),
-    asks.length ? supabase.from('fx_studies').select('id,code,title').in('id', [...new Set(asks.map(a => String(a.study_id)))]) : Promise.resolve({ data: [] as unknown[] }),
+    docs.length || props.length || dreqs.length || grades.length ? supabase.from('fx_profiles').select('id,email,full_name').in('id', [...new Set([...docs.map(d => String(d.id)), ...props.filter(c => typeof c.proposed_by === 'string').map(c => String(c.proposed_by)), ...dreqs.filter(c => typeof c.user_id === 'string').map(c => String(c.user_id)), ...grades.filter(c => typeof c.created_by === 'string').map(c => String(c.created_by))])]) : Promise.resolve({ data: [] as unknown[] }),
+    asks.length || grades.some(g => g.wanted_for) ? supabase.from('fx_studies').select('id,code,title').in('id', [...new Set([...asks.map(a => String(a.study_id)), ...grades.filter(g => typeof g.wanted_for === 'string').map(g => String(g.wanted_for))])]) : Promise.resolve({ data: [] as unknown[] }),
   ]);
   const account = new Map(rows(who.data).map(r => [String(r.id), r]));
   const study = new Map(rows(studies.data).map(r => [String(r.id), r]));
@@ -66,6 +73,9 @@ export async function loadInbox(): Promise<Inbox> {
     staff: staff.sort(oldest),
     doctor: docs.map(r => { const a = account.get(String(r.id)); return { kind: 'doctor' as const, id: String(r.id), who: text(r.display_name, 120) || text(a?.full_name, 120), contact: text(a?.email, 200), what: text(r.clinic_note), when: r.requested_at as string, assessor: r.kind === 'assessor', clinic: text(r.clinic_id, 40) || text(r.clinic_wanted, 40) || undefined, mmc: text(r.mmc_no, 20) || undefined }; }).sort(oldest),
     clinic: props.map(r => { const a = typeof r.proposed_by === 'string' ? account.get(r.proposed_by) : undefined; return { kind: 'clinic' as const, id: String(r.id), who: [text(r.name, 160), text(r.state, 60)].filter(Boolean).join(', '), contact: [text(a?.full_name, 120), text(a?.email, 200)].filter(Boolean).join(' · '), what: '', when: r.created_at as string }; }).sort(oldest),
+    form: grades.map(r => { const a = typeof r.created_by === 'string' ? account.get(r.created_by) : undefined; const s = typeof r.wanted_for === 'string' ? study.get(r.wanted_for) : undefined;
+      return { kind: 'form' as const, id: String(r.key), who: text(r.title_en, 120), contact: [text(a?.full_name, 120), text(a?.email, 200)].filter(Boolean).join(' · '), what: '', when: (r.updated_at ?? r.created_at) as string,
+        form: r as unknown as FormRow, forStudy: s ? [text(s.code, 40), text(s.title, 200)].filter(Boolean).join(' · ') : undefined }; }).sort(oldest),
     testimonial: rows(te.data).filter(r => r.status === 'pending' && isDate(r.created_at))
       .map(r => { const stars = Math.min(5, Math.max(0, Math.round(Number(r.rating)) || 0)); const body = text(r.body, 600);
         return { kind: 'testimonial' as const, id: String(r.id), who: text(r.display_name, 80), contact: text(r.product, 120), what: `${stars}/5 · ${body.length > 140 ? `${body.slice(0, 140).trimEnd()}…` : body}`, when: r.created_at as string }; }).sort(oldest),
@@ -94,6 +104,7 @@ function ask(): Promise<void> {
     supabase.from('fx_vault_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
     supabase.from('fx_clinics').select('id', { count: 'exact', head: true }).eq('review', 'pending'),
     supabase.from('fx_data_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    supabase.from('fx_forms').select('key', { count: 'exact', head: true }).eq('review', 'pending'),
   ]).then(all => tell(all.reduce((n, r) => n + (typeof r.count === 'number' ? r.count : 0), 0)))
     .catch(() => undefined).finally(() => { asking = null; });
   return asking;
@@ -101,7 +112,7 @@ function ask(): Promise<void> {
 /** Called after a doctor request, a proposed clinic, a testimonial, a study request, a report access request or a data request is decided, so the menu follows at once. */
 export function refreshInbox() { if (listeners.size) void ask(); else known = null; }
 /** The inbox page has just read the lists themselves: the menu takes its number from them. */
-export function inboxSeen(b: Inbox) { tell(b.doctor.length + b.clinic.length + b.testimonial.length + b.study.length + b.report.length + b.data.length); }
+export function inboxSeen(b: Inbox) { tell(b.doctor.length + b.clinic.length + b.form.length + b.testimonial.length + b.study.length + b.report.length + b.data.length); }
 export function useInboxCount(): number {
   const { isAdmin } = useAuth(); const staff = usePendingStaff();
   const [n, setN] = useState(isAdmin ? known ?? 0 : 0);

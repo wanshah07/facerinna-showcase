@@ -14,6 +14,7 @@ import TicketAnswers from '../components/TicketExtra';
 import { concernText, skinText } from '../lib/joinForm';
 import type { DoctorStudy } from '../lib/forms';
 import { ClinicGifts } from '../components/Journey';
+import DoctorGrades from '../components/DoctorGrades';
 import { ProductChips } from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
 
@@ -107,6 +108,7 @@ export default function DoctorPatients() {
         ? 'Hanya pesakit kajian kes yang memilih klinik anda ditunjukkan di sini. Pesakit klinik lain tidak dapat dilihat.'
         : z('Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.')}</p>
       <ClinicStudies />
+      <DoctorGrades />
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, Inbox as InboxIcon, RefreshCw, ShieldCheck, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, Inbox as InboxIcon, ListChecks, RefreshCw, ShieldCheck, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { message, supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, refreshInbox, type Inbox as Lists, type InboxKind, type InboxRow } from '../lib/inbox';
@@ -28,6 +28,9 @@ const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: str
   clinic: { icon: Building2, title: ['Proposed clinics', 'Klinik yang dicadangkan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['proposed', 'dicadangkan pada'],
     note: ['Clinics a doctor or assessor proposed because theirs was not listed. Each stays switched off until you approve it. To correct its details first, use Doctors, assessors and clinics on Members.', 'Klinik yang dicadangkan oleh doktor atau penilai kerana klinik mereka tiada dalam senarai. Setiap satu kekal dimatikan sehingga anda meluluskannya. Untuk membetulkan butirannya dahulu, gunakan Doktor, penilai dan klinik pada halaman Ahli.'],
     none: ['No proposed clinic is waiting.', 'Tiada klinik cadangan yang menunggu.'] },
+  form: { icon: ListChecks, title: ['Grades from doctors', 'Gred daripada doktor'], to: '/admin/case-studies', go: ['See more on Case studies', 'Lihat lagi di Kajian kes'], when: ['sent', 'dihantar pada'],
+    note: ['Grades a doctor or assessor wrote. No study can use one until you approve it. Do not approve a copy of a licensed questionnaire.', 'Gred yang ditulis oleh doktor atau penilai. Tiada kajian boleh menggunakannya sehingga anda meluluskannya. Jangan luluskan salinan soal selidik berlesen.'],
+    none: ['No grade is waiting.', 'Tiada gred yang menunggu.'] },
   testimonial: { icon: Star, title: ['Testimonials to review', 'Testimoni untuk disemak'], to: '/admin/testimonials', go: ['Review it', 'Semak'], when: ['written', 'ditulis pada'],
     note: ['What members wrote. Nothing is public until it is approved.', 'Apa yang ditulis oleh ahli. Tiada yang dipaparkan kepada umum sehingga diluluskan.'],
     none: ['No testimonial is waiting for review.', 'Tiada testimoni yang menunggu semakan.'] },
@@ -108,7 +111,7 @@ export default function Inbox() {
       {total === 0 && <div className="card grid justify-items-center gap-2 px-4 py-10 text-center" data-testid="inbox-empty">
         <InboxIcon className="h-8 w-8 text-ink-mute" aria-hidden />
         <p className="font-semibold">{tt('Nothing is waiting for you.', 'Tiada apa-apa yang menunggu anda.')}</p>
-        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, proposed clinic, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, klinik cadangan, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
+        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, klinik cadangan, gred daripada doktor, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
       </div>}
       {INBOX_KINDS.map(k => { const g = KIND[k], list = lists[k]; if (!list.length) return null; return (
         <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
