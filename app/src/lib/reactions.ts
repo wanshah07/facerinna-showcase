@@ -42,7 +42,7 @@ export interface Reaction {
   what: string[]; note: string; known: boolean; opened_at: string; corrected_at: string | null; severity: string | null; action: string[]; outcome: string | null;
   clinic_note: string; status: ReactionStatus; closed_at: string | null;
   /* the team's list only */
-  ticket?: string; study_id?: string; study_code?: string; study_title?: string; clinic?: string | null; staff_note?: string; notified_at?: string | null;
+  ticket?: string; is_test?: boolean; batches?: string[]; study_id?: string; study_code?: string; study_title?: string; clinic?: string | null; staff_note?: string; notified_at?: string | null;
   severity_at?: string | null; severity_by?: string | null; action_at?: string | null; action_by?: string | null; staff_note_at?: string | null; staff_note_by?: string | null; clinic_note_at?: string | null; clinic_note_by?: string | null;
   followed_at?: string | null; followed_by?: string | null; closed_by?: string | null;
 }
@@ -103,7 +103,7 @@ export const byNeed = (a: Reaction, b: Reaction) => rank[a.status] - rank[b.stat
 /** The list as a CSV for a spreadsheet, in English. A cell that starts with = + - or @ would run as a formula: it is written as text. */
 export function reactionsCsv(rows: Reaction[]): string {
   const en = (l: Choice[], v: string | null) => l.find(x => x[0] === v)?.[1] ?? '';
-  const cols: [string, (r: Reaction) => unknown][] = [['ticket', r => r.ticket], ['study', r => r.study_code], ['clinic', r => r.clinic], ['reported_at', r => r.opened_at], ['visit_day', r => r.visit], ['from', r => SOURCE[r.source][0]],
+  const cols: [string, (r: Reaction) => unknown][] = [['ticket', r => r.ticket], ['study', r => r.study_code], ['clinic', r => r.clinic], ['batches', r => (r.batches ?? []).join('; ')], ['reported_at', r => r.opened_at], ['visit_day', r => r.visit], ['from', r => SOURCE[r.source][0]],
     ['what', r => r.what.map(k => (WORDS[k] ?? WORDS.other)[0]).join('; ')], ['note', r => r.note], ['severity', r => en(SEVERITY, r.severity)], ['action', r => r.action.map(a => en(ACTION, a)).join('; ')], ['outcome', r => en(OUTCOME, r.outcome)],
     ['status', r => en(STATUS, r.status)], ['closed_at', r => r.closed_at], ['answers_changed_to_clear_at', r => r.corrected_at], ['clinic_note', r => r.clinic_note], ['staff_note', r => r.staff_note]];
   const cell = (v: unknown) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };

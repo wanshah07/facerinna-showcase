@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { during } from '../lib/idle';
+import { drive, driveBlob, getDriveUrl } from '../lib/photos';
 import { photoVisit } from '../lib/visits';
 import { useLang, type Key, z, zDay } from '../lib/i18n';
-import { getContent, type PhotoUse } from '../lib/content';
+import { type PhotoUse } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 
 interface Upload { id: string; enrolment_id: string; kind: 'before' | 'progress' | 'after' | 'result'; path: string | null; drive_id: string | null; caption: string; note: string; created_at: string; visit?: number | null }
@@ -26,29 +26,6 @@ async function shrink(file: File): Promise<Blob> {
   return out;
 }
 
-/* Where photographs are kept. An admin may point the portal at the Drive script (tools/case-photos.gs); with
-   nothing set they stay in this project's private storage. Asked once per visit. */
-const DRIVE = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,200}\/exec$/;
-let driveUrl: Promise<string> | null = null;
-function getDriveUrl() {
-  return driveUrl ??= getContent(['uploads.drive_url']).then(c => { const u = String(c['uploads.drive_url'] ?? ''); return DRIVE.test(u) ? u : ''; }).catch(() => '');
-}
-/* The script decides nothing on its own: it takes the person's sign-in and asks the database, as them. A
-   plain-text body keeps this a simple request, which is the only kind an Apps Script web app answers. */
-/* what the script says when its folder is not usable */
-const FOLDER = /^The photograph folder /;
-export async function checkPhotoFolder(url: string): Promise<string> {
-  /* asks for a photograph that cannot exist: the script opens its folder first, and only then finds nothing */
-  try { await drive(url, { action: 'get', id: '00000000-0000-4000-8000-000000000000' }); return ''; } catch (e) { const m = e instanceof Error ? e.message : ''; return m === 'Not found.' ? '' : m || 'Something went wrong.'; }
-}
-async function drive(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const { data } = await supabase.auth.getSession();
-  const res = await during(fetch(url, { method: 'POST', body: JSON.stringify({ ...body, token: data.session?.access_token ?? '' }) }));
-  const out = await res.json() as Record<string, unknown>;
-  /* a folder that is not usable is the team's to put right, so somebody adding a photo is told that */
-  if (!out.ok) throw new Error(body.action === 'add' && FOLDER.test(String(out.error)) ? 'Your photo is not saved yet. The study team\'s photo folder has to be put right first. Please tell the team, and try again later.' : String(out.error || 'Something went wrong.'));
-  return out;
-}
 function toBase64(b: Blob): Promise<string> {
   return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 }
@@ -150,10 +127,8 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
     for (const r of inDrive) {
       if (made.current[r.id]) continue;
       try {
-        const out = await drive(url, { action: 'get', id: r.id });
-        const bin = atob(String(out.data)); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        made.current[r.id] = URL.createObjectURL(new Blob([bytes], { type: String(out.mime) }));
-        setUrls(m => ({ ...m, [r.id]: made.current[r.id] })); if (out.mime === 'application/pdf') setPdfs(m => ({ ...m, [r.id]: true }));
+        const pic = await driveBlob(url, r.id); made.current[r.id] = URL.createObjectURL(pic);
+        setUrls(m => ({ ...m, [r.id]: made.current[r.id] })); if (pic.type === 'application/pdf') setPdfs(m => ({ ...m, [r.id]: true }));
       } catch { /* the entry stays listed without its picture */ }
     }
   }, [enrolmentId]);

@@ -4,8 +4,9 @@ import { ArrowRight, Camera, ClipboardList } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { two, useLang, z } from '../lib/i18n';
 import { useForms } from '../lib/forms';
-import { visitDate, visitName } from '../lib/instruments';
-import { photoVisit, todayHere } from '../lib/visits';
+import { visitName } from '../lib/instruments';
+import { useAppointments } from '../lib/clinicDay';
+import { photoVisit, todayHere, visitOn } from '../lib/visits';
 import type { MyTicket } from '../lib/types';
 
 interface Job { to: string; form?: string; day: number; ticket: string }
@@ -15,7 +16,7 @@ type Filled = { enrolment_id: string; visit: number; instrument: string }; type 
     come, else that visit's photograph. Only the latest due visit counts: an earlier one cannot be filled in as it was. */
 export default function DoNow({ tickets }: { tickets: MyTicket[] }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const { forms, asked } = useForms(); const [got, setGot] = useState<{ a: Filled[]; u: Shot[] } | null>(null);
-  const ids = tickets.map(t => t.id).join();
+  const ids = tickets.map(t => t.id).join(); const times = useAppointments(null);
   useEffect(() => { let live = true; setGot(null); if (!ids) return; const list = ids.split(',');
     void Promise.all([supabase.from('fx_assessments').select('enrolment_id,visit,instrument').in('enrolment_id', list).eq('rater', 'patient'), supabase.from('fx_uploads').select('*').in('enrolment_id', list)])
       .then(([a, u]) => { if (live && !a.error && !u.error && Array.isArray(a.data) && Array.isArray(u.data)) setGot({ a: a.data as Filled[], u: u.data as Shot[] }); }, () => undefined);
@@ -24,7 +25,7 @@ export default function DoNow({ tickets }: { tickets: MyTicket[] }) {
   const today = todayHere(); const jobs: Job[] = [];
   for (const t of tickets) {
     const days = [...(t.visits?.length ? t.visits : [0])].sort((a, b) => a - b), start = t.started_on ?? t.consented_at.slice(0, 10);
-    const day = days.filter(d => { const on = visitDate(start, d); return on !== null && on <= today; }).pop(); if (day === undefined) continue;
+    const day = days.filter(d => { const on = visitOn(start, d, times.filter(x => x.enrolment_id === t.id)); return on !== null && on <= today; }).pop(); if (day === undefined) continue;
     for (const f of forms) if (f.rater === 'patient' && (t.instruments ?? []).includes(f.key) && !got.a.some(x => x.enrolment_id === t.id && x.visit === day && x.instrument === f.key)) jobs.push({ to: `/my?do=form:${t.id}:${day}:${f.key}`, form: two(f.title), day, ticket: t.ticket });
     const kind = day === days[0] ? 'before' : 'after';
     if (!got.u.some(x => x.enrolment_id === t.id && x.kind === kind && (x.path || x.drive_id) && (days.length === 1 || photoVisit(x) === day || (kind === 'before' && photoVisit(x) === null)))) jobs.push({ to: `/my?do=photo:${t.id}:${day}`, day, ticket: t.ticket });

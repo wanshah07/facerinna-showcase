@@ -15,11 +15,17 @@
  *         files/                      the stored files (uploads, photographs, site pictures), one copy each
  *           fx-case/ ...              a file that has not changed since the last night is not copied again:
  *           fx-site/ ...              the manifest points at the copy already here
- *           _previous/                the earlier version of a file that changed, kept while a manifest still names it
+ *           drive-photos/ ...         case study photographs kept in Drive by tools/case-photos.gs: a second copy, named by
+ *                                     ids only (never by a person's name)
+ *           _previous/                the earlier version of a file that changed, kept while a manifest still names it. A
+ *                                     photograph that was removed or erased in the portal stays there for 30 days only
  *         index.json                  what has been copied so far (bucket, path, size, last change, Drive id)
  *         _state.json                 only while a run is paused between two 6-minute slices
  *
  *   It keeps the last 30 nightly folders and the first folder of each month for 12 months, and trashes the rest.
+ *   The photographs are copied only if this script runs under the Google account that keeps them (or one their folder is
+ *   shared with). The Scripts page says how many could not be reached.
+ *
  *   It mails the owner ONLY when a backup fails. Nothing is mailed, logged or kept outside Drive and the portal's own
  *   fx_backup_log table (counts and dates only).
  *
@@ -58,10 +64,10 @@
  *   - About 20 000 requests a day; a backup is one per table plus one per changed file.
  */
 
-var SCRIPT_VERSION = '2026-12-20';
+var SCRIPT_VERSION = '2026-12-22';
 var ROOT_NAME = 'FACERINNA backup';
-var FILES_NAME = 'files', PREVIOUS_NAME = '_previous', INDEX_NAME = 'index.json';
-var KEEP_DAILY = 30, KEEP_MONTHS = 12;
+var FILES_NAME = 'files', PREVIOUS_NAME = '_previous', PHOTOS_NAME = 'drive-photos', INDEX_NAME = 'index.json';
+var KEEP_DAILY = 30, KEEP_MONTHS = 12, KEEP_PHOTOS_DAYS = 30;
 var TIME_BUDGET_MS = 270000;            // 4.5 of the 6 minutes
 var RESUME_AFTER_MS = 60000;
 var TZ = 'Asia/Kuala_Lumpur';
@@ -113,7 +119,7 @@ function runBackup() {
     }
     deleteState_(root);
     Logger.log('Backup ' + today + ' done: ' + state.tables.length + ' tables, ' + state.rows + ' rows, ' + state.copied + ' files copied, ' +
-      state.same + ' unchanged, ' + humanBytes_(state.bytes) + ' written.');
+      state.same + ' unchanged, ' + photoNote_(state) + ', ' + humanBytes_(state.bytes) + ' written.');
   } catch (e) {
     deleteState_(root);
     fail_(cfg, state, String(e && e.message || e));
@@ -131,6 +137,7 @@ function begin_(cfg, root, today) {
   return { date: today, startedAt: new Date().toISOString(), folderId: day.getId(), step: 'tables',
     tables: manifest.tables.map(function (t) { return { name: t.name, pk: t.pk || [], expected: t.rows, rows: null, bytes: null }; }), tIdx: 0,
     files: manifest.files, fIdx: 0, buckets: manifest.buckets || [],
+    photos: [], pIdx: 0, photosCopied: 0, photosSame: 0, photosMissing: 0,
     rows: 0, bytes: 0, copied: 0, same: 0, moved: 0, manifestAt: manifest.at };
 }
 
@@ -150,6 +157,7 @@ function work_(cfg, root, state, started) {
       // the function streams the rows; a stream cut short still arrives as 200, so the count must reach what the manifest counted
       if (t.expected !== null && t.expected !== undefined && lines.length < Number(t.expected)) throw new Error('table ' + t.name + ': got ' + lines.length + ' rows, the manifest counted ' + t.expected + ' (the answer was cut short)');
       replaceFile_(day, t.name + '.jsonl.gz', gz);
+      if (t.name === 'fx_uploads') state.photos = drivePhotos_(lines);
       t.rows = lines.length; t.bytes = gz.getBytes().length;
       state.rows += t.rows; state.bytes += t.bytes; state.tIdx++;
     }
@@ -183,26 +191,60 @@ function work_(cfg, root, state, started) {
     }
     index.updated = new Date().toISOString(); index.version = SCRIPT_VERSION;
     writeIndex_(root, index);
+    state.step = 'photos';
+  }
+
+  if (state.step === 'photos') {
+    if (copyPhotos_(root, childFolder_(root, FILES_NAME), state, timeLeft) === 'later') return 'later';
     state.step = 'finish';
   }
 
   if (state.step === 'finish') {
-    var idx = readIndex_(root).files;
+    var whole = readIndex_(root), idx = whole.files, pics = whole.photos || {};
     var manifest = {
       version: SCRIPT_VERSION, backup_date: state.date, started_at: state.startedAt, finished_at: new Date().toISOString(), source_manifest_at: state.manifestAt,
       tables: state.tables.map(function (t) { return { name: t.name, file: t.name + '.jsonl.gz', primary_key: t.pk, rows: t.rows, expected_rows: t.expected, gzip_bytes: t.bytes }; }),
       buckets: state.buckets,
       files: state.files.map(function (f) { var e = idx[fileKey_(f)] || {}; return { bucket: f.bucket, path: f.path, bytes: f.bytes, updated_at: f.updated_at, mime: f.mime,
         drive_file_id: e.fileId || null, drive_name: FILES_NAME + '/' + f.bucket + '/' + safeFileName_(f.path), copied_on: e.backup || null, copied_tonight: e.backup === state.date }; }),
-      totals: { rows: state.rows, files: state.files.length, files_copied: state.copied, files_unchanged: state.same, bytes_written: state.bytes }
+      drive_photos: state.photos.map(function (p) { var c = pics[p.id] || {}; return { upload_id: p.id, enrolment_id: p.enrolment_id, original_drive_id: p.drive_id, copy_drive_id: c.fileId || null, copied_on: c.backup || null }; }),
+      totals: { rows: state.rows, files: state.files.length, files_copied: state.copied, files_unchanged: state.same, bytes_written: state.bytes, drive_photos: state.photos.length, drive_photos_not_found: state.photosMissing }
     };
     replaceFile_(day, 'manifest.json', Utilities.newBlob(JSON.stringify(manifest, null, 2), 'application/json', 'manifest.json'));
-    replaceFile_(day, 'README.txt', Utilities.newBlob(readmeText_(state.date, state.tables.length, state.files.length, state.copied), 'text/plain', 'README.txt'));
+    replaceFile_(day, 'README.txt', Utilities.newBlob(readmeText_(state.date, state.tables.length, state.files.length, state.copied, state.photos.length), 'text/plain', 'README.txt'));
     prune_(root, state.date);
     report_(cfg, { ok: true, backup_date: state.date, tables: state.tables.length, rows: state.rows, files: state.files.length, bytes: state.bytes, script_version: SCRIPT_VERSION,
-      note: state.copied + ' files copied, ' + state.same + ' unchanged' + (state.moved ? ', ' + state.moved + ' earlier versions kept' : '') });
+      note: state.copied + ' files copied, ' + state.same + ' unchanged' + (state.moved ? ', ' + state.moved + ' earlier versions kept' : '') + '; ' + photoNote_(state) });
     state.step = 'done';
   }
+  return 'done';
+}
+
+/** A second copy of every case study photograph kept in Drive. A photograph never changes once it is there, so each is copied
+    once. One that cannot be opened is counted and tried again the next night: it never stops the rest of the backup. */
+function copyPhotos_(root, store, state, timeLeft) {
+  var index = readIndex_(root); index.photos = index.photos || {};
+  var plan = photosToCopy_(state.photos, index.photos), dirty = false, folder = null;
+  if (state.pIdx === 0) plan.gone.forEach(function (id) {
+    var e = index.photos[id];
+    if (e && e.fileId) { try { movePrevious_(root, store, { fileId: e.fileId, bucket: PHOTOS_NAME, path: e.name }, state.date); } catch (x) { /* the copy is gone already */ } }
+    delete index.photos[id]; dirty = true;
+  });
+  for (; state.pIdx < state.photos.length; state.pIdx++) {
+    if (!timeLeft()) { if (dirty) writeIndex_(root, index); return 'later'; }
+    var p = state.photos[state.pIdx];
+    if (plan.copy.indexOf(p.id) < 0) { state.photosSame++; continue; }
+    try {
+      var from = DriveApp.getFileById(p.drive_id);
+      if (from.isTrashed()) throw new Error('in the bin');
+      folder = folder || childFolder_(store, PHOTOS_NAME);
+      var name = photoName_(p, from.getName()), made = from.makeCopy(name, folder);
+      index.photos[p.id] = { fileId: made.getId(), of: p.drive_id, name: name, backup: state.date };
+      state.photosCopied++; state.bytes += made.getSize(); dirty = true;
+      if (state.photosCopied % 20 === 0) { writeIndex_(root, index); dirty = false; }
+    } catch (x2) { state.photosMissing++; }
+  }
+  if (dirty) writeIndex_(root, index);
   return 'done';
 }
 
@@ -220,7 +262,7 @@ function prune_(root, today) {
   while (buckets.hasNext()) {
     var b = buckets.next(), files = b.getFiles(), list = [], byFile = {};
     while (files.hasNext()) { var pf = files.next(); list.push(pf.getName()); byFile[pf.getName()] = pf; }
-    previousToDrop_(list, oldest).forEach(function (n) { byFile[n].setTrashed(true); });
+    previousToDrop_(list, b.getName() === PHOTOS_NAME ? daysBack_(today, KEEP_PHOTOS_DAYS) : oldest).forEach(function (n) { byFile[n].setTrashed(true); });
   }
 }
 
@@ -267,6 +309,26 @@ function previousToDrop_(names, oldestKept) {
   return names.filter(function (n) { var m = /~(\d{4}-\d{2}-\d{2})$/.exec(n); return m && m[1] < oldestKept; });
 }
 
+/** The photographs kept in Drive, out of the rows of fx_uploads as they were just backed up. */
+function drivePhotos_(lines) {
+  var out = [];
+  lines.forEach(function (l) { var r = JSON.parse(l); if (r && r.drive_id) out.push({ id: r.id, enrolment_id: r.enrolment_id, drive_id: r.drive_id }); });
+  return out;
+}
+/** Which have no copy yet, and which copies are of a photograph the portal no longer has. */
+function photosToCopy_(photos, index) {
+  var seen = {}, copy = [];
+  photos.forEach(function (p) { seen[p.id] = true; var e = index[p.id]; if (!e || !e.fileId || e.of !== p.drive_id) copy.push(p.id); });
+  return { copy: copy, gone: Object.keys(index).filter(function (k) { return !seen[k]; }) };
+}
+/** Ids and the kind of file, nothing that says who. */
+function photoName_(p, original) { var m = /\.([A-Za-z0-9]{2,5})$/.exec(String(original || '')); return p.enrolment_id + '__' + p.id + (m ? '.' + m[1].toLowerCase() : ''); }
+function photoNote_(s) {
+  return s.photosCopied + ' Drive photographs copied, ' + s.photosSame + ' already copied' + (s.photosMissing ? ', ' + s.photosMissing + ' NOT FOUND in Drive' : '');
+}
+/** 'YYYY-MM-DD' n days before that day. */
+function daysBack_(dateStr, n) { return new Date(Date.parse(dateStr + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10); }
+
 function fileKey_(f) { return f.bucket + '/' + f.path; }
 
 /** Which of the portal's files need copying (new, or changed since the index saw them), and which index entries are
@@ -293,7 +355,7 @@ function humanBytes_(n) {
   return (n / 1073741824).toFixed(2) + ' GB';
 }
 
-function readmeText_(date, tables, files, copied) {
+function readmeText_(date, tables, files, copied, photos) {
   return [
     'FACERINNA backup of ' + date,
     '',
@@ -304,6 +366,9 @@ function readmeText_(date, tables, files, copied) {
     'The stored files themselves are in the folder "files" next to the dated folders, one copy per file: ' + copied + ' of',
     files + ' were copied tonight, the rest had not changed since an earlier night. A file that changed since is',
     'under files/_previous, named with the date of the night that replaced it.',
+    '',
+    'Case study photographs that the portal keeps in Google Drive (' + (photos || 0) + ') have a second copy in files/drive-photos,',
+    'named by ids. manifest.json (drive_photos) says which ticket and entry each belongs to.',
     '',
     'HOW TO RESTORE: read tools/restore.md in the repository (github.com/wanshah07/facerinna-showcase). In short:',
     '  1. a table: unzip <table>.jsonl.gz and run node tools/restore-table.mjs with the portal address, the table',

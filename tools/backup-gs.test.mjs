@@ -67,10 +67,38 @@ console.log('\nwhich stored files need copying');
   chk('an empty index copies everything', g.filesToCopy_(files, {}).copy.length === 4);
 }
 
+console.log('\ncase study photographs kept in Drive');
+{
+  const lines = ['{"id":"u1","enrolment_id":"e1","drive_id":"D1","path":null}', '{"id":"u2","enrolment_id":"e1","drive_id":null,"path":"e1/a.jpg"}', '{"id":"u3","enrolment_id":"e2","drive_id":"D3"}'];
+  const pics = g.drivePhotos_(lines); chk('only the rows kept in Drive are taken, by their ids', JSON.stringify(pics) === JSON.stringify([{ id: 'u1', enrolment_id: 'e1', drive_id: 'D1' }, { id: 'u3', enrolment_id: 'e2', drive_id: 'D3' }]), pics);
+  const plan = g.photosToCopy_(pics, { u1: { fileId: 'C1', of: 'D1' }, u9: { fileId: 'C9', of: 'D9' } }); chk('one already copied is not copied again, a new one is, and one that is gone is named', plan.copy.join() === 'u3' && plan.gone.join() === 'u9', plan);
+  chk('the copy is named by ids, never by a person', g.photoName_(pics[0], 'after-20270105-093000-1a2b3c4d.JPG') === 'e1__u1.jpg' && g.photoName_(pics[0], 'noending') === 'e1__u1');
+  chk('30 days are counted back across a month and a year', g.daysBack_('2027-01-10', 30) === '2026-12-11');
+  chk('a photograph taken away goes after 30 days, whatever nights are kept', JSON.stringify(g.previousToDrop_(['e9__u9.jpg~2026-12-10', 'e9__u8.jpg~2026-12-11'], g.daysBack_('2027-01-10', 30))) === '["e9__u9.jpg~2026-12-10"]');
+
+  /* the step itself, with Drive stood in for */
+  let n = 0; const it = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; };
+  const file = (name, extra = {}) => ({ id: 'F' + (++n), name, bin: false, getId() { return this.id; }, getName() { return this.name; }, getSize: () => 10, isTrashed() { return this.bin; }, setTrashed(v) { this.bin = v; }, setName(x) { this.name = x; }, setContent(t) { this.text = t; }, getBlob() { return { getDataAsString: () => this.text }; },
+    moveTo(f) { this.home.files = this.home.files.filter(x => x !== this); this.home = f; f.files.push(this); }, makeCopy(name2, f) { const c = file(name2); c.home = f; f.files.push(c); all[c.id] = c; return c; }, ...extra });
+  const folder = name => ({ name, files: [], subs: [], getName() { return this.name; }, getFoldersByName(x) { return it(this.subs.filter(f => f.name === x)); }, getFolders() { return it(this.subs); }, getFiles() { return it(this.files); }, createFolder(x) { const f = folder(x); this.subs.push(f); return f; },
+    getFilesByName(x) { return it(this.files.filter(f => f.name === x && !f.bin)); }, createFile(b) { const f = file(b.name, { text: b.text }); f.home = this; this.files.push(f); all[f.id] = f; return f; } });
+  const all = { D1: file('before-1.jpg'), D3: file('after-1.png'), DB: file('x.jpg', { bin: true }) };
+  g.DriveApp = { getFileById: id => { if (!all[id]) throw new Error('no'); return all[id]; } }; g.Utilities = { newBlob: (text, mime, name) => ({ text, name }) };
+  const root = folder('root'), store = root.createFolder('files'); const state = p => ({ date: '2027-01-10', photos: p, pIdx: 0, photosCopied: 0, photosSame: 0, photosMissing: 0, bytes: 0 });
+  const two = [...pics, { id: 'u4', enrolment_id: 'e3', drive_id: 'GONE' }, { id: 'u5', enrolment_id: 'e3', drive_id: 'DB' }];
+  let s1 = state(two); const r1 = g.copyPhotos_(root, store, s1, () => true); const box = store.subs.find(f => f.name === 'drive-photos');
+  chk('each is copied once, and one that cannot be found or is in the bin is counted, not fatal', r1 === 'done' && s1.photosCopied === 2 && s1.photosMissing === 2 && box.files.map(f => f.name).sort().join() === 'e1__u1.jpg,e2__u3.png', [s1, box && box.files.map(f => f.name)]);
+  chk('the note says so for the Scripts page', /2 Drive photographs copied/.test(g.photoNote_(s1)) && /2 NOT FOUND/.test(g.photoNote_(s1)), g.photoNote_(s1));
+  s1 = state(two); g.copyPhotos_(root, store, s1, () => true); chk('the next night copies nothing again', s1.photosCopied === 0 && s1.photosSame === 2 && box.files.length === 2, s1);
+  s1 = state(pics.slice(0, 1)); g.copyPhotos_(root, store, s1, () => true); const old = store.subs.find(f => f.name === '_previous').subs.find(f => f.name === 'drive-photos');
+  chk('the copy of a photograph taken away moves aside, with its date', box.files.length === 1 && old.files.map(f => f.name).join() === 'e2__u3.png~2027-01-10', old.files.map(f => f.name));
+  s1 = state([...pics, { id: 'u6', enrolment_id: 'e4', drive_id: 'D1' }]); let ticks = 0; const later = g.copyPhotos_(root, store, s1, () => ++ticks <= 1); chk('a long night stops in time and goes on where it was', later === 'later' && s1.pIdx === 1 && g.copyPhotos_(root, store, s1, () => true) === 'done' && s1.pIdx === 3, s1);
+}
+
 console.log('\nnames and sizes');
 chk('a storage path becomes one Drive name', g.safeFileName_('x/y/c.png') === 'x__y__c.png' && g.safeFileName_('plain.pdf') === 'plain.pdf');
 chk('sizes read as people write them', g.humanBytes_(0) === '0 B' && g.humanBytes_(2048) === '2.0 KB' && g.humanBytes_(12.3 * 1048576) === '12.3 MB' && g.humanBytes_(3 * 1073741824) === '3.00 GB');
-const readme = g.readmeText_('2026-12-20', 40, 120, 3);
+const readme = g.readmeText_('2026-12-20', 40, 120, 3, 7);
 chk('the README says how to restore and names the restore script', /restore-table\.mjs/.test(readme) && /tools\/restore\.md/.test(readme) && /40 tables/.test(readme) && !/[\u2014\u2013]/.test(readme));
 chk('the manifest and README are the only hand-written names a reader needs', /manifest\.json/.test(readme) && /_previous/.test(readme));
 

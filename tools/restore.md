@@ -68,6 +68,19 @@ List the columns as they are in the table. This is fine for a few hundred rows; 
 4. Supabase > Storage > the bucket > the same folder > Upload. Keep the same name, or the row that points at it
    (a `fx_uploads` row, a site picture, a doctor's photograph) will not find it.
 
+## Restore a case study photograph kept in Google Drive
+
+When the portal keeps photographs in Drive, a second copy of each is in `files/drive-photos/`, named
+`<ticket id>__<entry id>.jpg`. `drive_photos` in `manifest.json` says which is which.
+
+1. If the original is only in the bin of Drive, take it out of the bin: nothing else is needed.
+2. Otherwise open the ticket's folder in the photograph folder (or make it again by opening the ticket in the portal), and
+   make a copy of the second copy in it.
+3. Put the new file's id in the row: SQL editor, `update public.fx_uploads set drive_id = '<new id>' where id = '<entry id>';`.
+   The portal shows a photograph only from inside its own ticket's folder.
+
+A photograph the participant removed, or that was erased, must not be put back.
+
 ## Restore everything
 
 That is the order to work in, and the migrations in `app/supabase/migrations/` make the empty tables first:

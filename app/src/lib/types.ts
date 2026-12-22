@@ -44,6 +44,8 @@ export interface Enrolment {
   products?: string[]; products_locked?: boolean;
   /* 0053: the answers to the study's own questions, and a clinic that is not on the list */
   answers?: import('./joinForm').Answer[]; clinic_name?: string; clinic_phone?: string;
+  /* 0058: made to try the portal out, and left out of every count */
+  is_test?: boolean;
 }
 export interface MyTicket {
   id: string; ticket: string; study_id: string; study_title: string; study_code: string; status: EnrolStatus;

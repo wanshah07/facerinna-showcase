@@ -33,6 +33,10 @@ import JumpNav from '../components/ui/jump';
 import { typedDays } from '../lib/visits';
 import { visitName } from '../lib/instruments';
 import JourneyTable from './JourneyTable';
+import ProductBatches from '../components/Batches';
+import SummaryButton from '../components/SummaryButton';
+import BatchesCard from './BatchesCard';
+import TestTicket from './TestTicket';
 import { JourneyFields } from '../components/Journey';
 import type { JourneySet } from '../lib/journey';
 
@@ -134,7 +138,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   const [day0, setDay0] = useState(e.started_on ?? ''); const [stop, setStop] = useState(e.stop_intent_at);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
   const root = useRef<HTMLDivElement>(null); const [withName, setWithName] = useState(false); const { ms, tt, st } = useTt();
-  const { isAdmin } = useAuth(); const [rights, setRights] = useState(false); const [gone, setGone] = useState(false);
+  const { isAdmin } = useAuth(); const [test, setTest] = useState(Boolean(e.is_test)); const [rights, setRights] = useState(false); const [gone, setGone] = useState(false);
   const [prods, setProds] = useState<string[]>(e.products ?? []); const [lock, setLock] = useState(Boolean(e.products_locked)); const siteProducts = useSiteProducts(study?.products);
   const when = (x?: string | null) => x ? new Date(x).toLocaleString(dateLocale()) : ''; const use = photoUse(e);
   async function print() { setErr(''); try { await printPatient(e, study, withName); void noteView([e.id], 'printed'); } catch (x) { setErr(message(x)); } }
@@ -149,10 +153,10 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   return (
     <Window label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClose={onClose} testid="patient-window">{close => <div ref={root}><NoteOpened id={e.id} />
         <div className="flex items-start justify-between gap-3">
-          <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div></div>
+          <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div>{test && <Badge tone="amber">{tt('test ticket', 'tiket ujian')}</Badge>}</div>
           <button type="button" onClick={close} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
-        <div className="mt-3"><NextVisit visits={study?.visits} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" /></div>
+        <div className="mt-3"><NextVisit visits={study?.visits} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" enrolmentId={e.id} canSet={e.status !== 'withdrawn' && e.status !== 'declined'} /></div>
         <JumpNav root={root} inWindow />
         <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         <div className="seg" data-jump={tt('Details', 'Butiran')}><h3>{tt('Patient details', 'Butiran pesakit')}</h3>
@@ -193,6 +197,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <ProductPicker ms={ms} products={siteProducts ?? []} value={prods} onChange={setProds} />
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={lock} onChange={ev => setLock(ev.target.checked)} data-testid="products-lock" />{tt('Confirmed: the participant can no longer change it', 'Disahkan: peserta tidak lagi boleh mengubahnya')}</label>
           <p className="mt-1 text-xs text-ink-mute">{tt('Chosen by the participant when joining or on their ticket. Press Save after changing it.', 'Dipilih oleh peserta semasa menyertai atau pada tiket mereka. Tekan Simpan selepas mengubahnya.')}</p>
+          <ProductBatches enrolmentId={e.id} products={prods} canWrite={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         </div>
         <div className="seg" data-jump={tt('Visits', 'Lawatan')} id="patient-visits" data-testid="patient-visits">
           <h3 className="mb-2 font-semibold">{tt('Visits and assessments', 'Lawatan dan penilaian')}</h3>
@@ -213,13 +218,15 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">{tt('This patient withdrew their consent. Their data must not be used for the study any more.', 'Pesakit ini telah menarik balik persetujuan. Data mereka tidak boleh digunakan untuk kajian ini lagi.')}</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
         {isAdmin && <WhoOpened enrolmentId={e.id} />}
+        {isAdmin && e.is_test !== undefined && !gone && <TestTicket id={e.id} ticket={e.ticket} on={test} onChanged={v => { setTest(v); onErased?.(); }} onRemoved={onSaved} />}
         {isAdmin && <div className="seg" data-jump={tt('Data rights', 'Hak data')} data-testid="patient-rights">
           <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="patient-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
           {rights && <div className="mt-2"><DataRights subject={{ userId: e.user_id, email: e.email, ticket: e.ticket }} name={e.ticket} onDone={() => { setGone(true); onErased?.(); }} /></div>}
         </div>}
         <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy || gone} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={close}>{tt('Close', 'Tutup')}</button>
           <span className="ml-auto inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm" data-nosave><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />{tt('Include name and contact', 'Sertakan nama dan hubungan')}</label>
-            <button type="button" className="btn-ghost" onClick={print}><Printer className="h-4 w-4" aria-hidden />{tt('Print or PDF', 'Cetak atau PDF')}</button></span></div>
+            <button type="button" className="btn-ghost" onClick={print}><Printer className="h-4 w-4" aria-hidden />{tt('Print or PDF', 'Cetak atau PDF')}</button>
+            <SummaryButton of={{ id: e.id, ticket: e.ticket, study: study?.title ?? '', name: e.full_name, visits: study?.visits ?? [0], instruments: study?.instruments ?? [], startedOn: e.started_on ?? e.consented_at.slice(0, 10), products: e.products ?? [], team: true }} withName={withName} /></span></div>
       </div>}</Window>
   );
 }
@@ -326,9 +333,11 @@ export default function Studies() {
     if (study) setSel(study); setOpen(data as Enrolment);
   }
   const current = studies?.find(s => s.id === sel) ?? null;
+  /* a ticket made to try things out stays on the list, marked and last, and is left out of every count, file and result */
+  const real = useMemo(() => rows?.filter(r => !r.is_test) ?? null, [rows]);
   const shown = useMemo(() => (rows ?? []).filter(r => (st === 'all' || r.status === st)
     && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'publish' ? Boolean(r.consent_publish) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_publish && r.consent_media) : !r.consent_testimonial && !r.consent_publish && !r.consent_media))
-    && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st, perm]);
+    && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => Number(Boolean(a.is_test)) - Number(Boolean(b.is_test))), [rows, q, st, perm]);
 
   const card = (s: Study) => (
       <li key={s.id} className={`rounded-2xl border border-line bg-white p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''} ${editing && editing !== 'new' && editing.id === s.id ? 'col-span-full' : ''}`} data-study={s.code}>
@@ -352,10 +361,10 @@ export default function Studies() {
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
-      <CaseTabs tab={tab} onTab={setTab} counts={{ reactions: toDo, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: rows?.length ?? 0 }} />
+      <CaseTabs tab={tab} onTab={setTab} counts={{ reactions: toDo, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: real?.length ?? 0 }} />
       {(tab === 'patients' || tab === 'gifts' || tab === 'results') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
         <select id="case-study" className="field" value={sel} onChange={ev => setSel(ev.target.value)}>{studies.map(x => <option key={x.id} value={x.id}>{x.title} ({x.code})</option>)}</select></div>}
-      <Part name="reactions" tab={tab}><ReactionsCard onOpen={openTicket} onCount={setToDo} /></Part>
+      <Part name="reactions" tab={tab}><ReactionsCard onOpen={openTicket} onCount={setToDo} /><BatchesCard onOpen={openTicket} /></Part>
       <Part name="studies" tab={tab}>
       <section className="sect">
         <div className="sect-head flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{tt('Studies', 'Kajian')}</h2>
@@ -388,21 +397,21 @@ export default function Studies() {
         <Reminders />
       {current && (
         <section className="sect" data-testid="study-patients">
-          <h2 className="sect-head break-words">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({rows?.length ?? 0})</h2>
+          <h2 className="sect-head break-words">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({real?.length ?? 0}){real && rows && rows.length > real.length && <span className="font-normal text-ink-soft" data-testid="test-count"> · {tt(`${rows.length - real.length} test`, `${rows.length - real.length} ujian`)}</span>}</h2>
           <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_auto_auto_auto] [&>*]:min-w-0">
             <input className="field !py-2" placeholder={tt('Search ticket, name, phone', 'Cari tiket, nama, telefon')} aria-label={tt('Search patients', 'Cari pesakit')} value={q} onChange={e => setQ(e.target.value)} />
             <select className="field !py-2" aria-label={tt('Status', 'Status')} value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">{tt('Every status', 'Semua status')}</option>{ENROL_STATUSES.map(s => <option key={s} value={s}>{stName(s)}</option>)}</select>
             <select className="field !py-2" aria-label={tt('Optional permissions', 'Kebenaran pilihan')} value={perm} onChange={e => setPerm(e.target.value as typeof perm)} data-testid="perm-filter">
               <option value="all">{tt('Every permission', 'Semua kebenaran')}</option><option value="testimonial">{tt('Testimonial: yes', 'Testimoni: ya')}</option><option value="publish">{tt('Photos without name: yes', 'Gambar tanpa nama: ya')}</option><option value="media">{tt('Content shooting: yes', 'Penggambaran kandungan: ya')}</option>
               <option value="both">{tt('All three: yes', 'Ketiga-tiganya: ya')}</option><option value="none">{tt('None', 'Tiada')}</option></select>
-            <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => { csv(shown, current.code); void noteView(shown.map(x => x.id), 'csv'); }}><Download className="h-4 w-4" aria-hidden />CSV</button>
+            <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => { const out = shown.filter(x => !x.is_test); csv(out, current.code); void noteView(out.map(x => x.id), 'csv'); }}><Download className="h-4 w-4" aria-hidden />CSV</button>
           </div>
           {!rows && <Spinner label={tt('Loading patients', 'Memuatkan pesakit')} />}
           {rows && shown.length === 0 && <Empty>{rows.length ? tt('Nobody matches these filters.', 'Tiada sesiapa sepadan dengan penapis ini.') : tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}
           {shown.length > 0 && (
             <ul className="grid gap-2 md:hidden" data-testid="patient-cards">{shown.map(r => (
               <li key={r.id}><button type="button" onClick={() => setOpen(r)} className="grid w-full gap-1 rounded-xl border border-line bg-white p-3 text-left">
-                <span className="flex flex-wrap items-center justify-between gap-2"><span className="font-display font-semibold tracking-wide text-brand-deep">{r.ticket}</span><span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[r.status]}>{stName(r.status)}</Badge>{r.stop_intent_at && <Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge>}</span></span>
+                <span className="flex flex-wrap items-center justify-between gap-2"><span className="font-display font-semibold tracking-wide text-brand-deep">{r.ticket}</span><span className="flex flex-wrap gap-1">{r.is_test && <Badge tone="amber">{tt('test', 'ujian')}</Badge>}<Badge tone={STATUS_TONE[r.status]}>{stName(r.status)}</Badge>{r.stop_intent_at && <Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge>}</span></span>
                 <span className="break-words font-semibold">{r.full_name}</span><span className="break-words text-sm text-ink-soft">{[r.phone, r.state, fmtDate(r.consented_at)].filter(Boolean).join(' · ')}</span>
                 {(r.products ?? []).length > 0 && <span className="break-words text-sm text-ink-soft">{r.products!.join(', ')}</span>}
               </button></li>))}</ul>)}
@@ -413,7 +422,7 @@ export default function Studies() {
                 <tbody>
                   {shown.map(r => (
                     <tr key={r.id} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40" onClick={() => setOpen(r)}>
-                      <td className="px-3 py-2 font-semibold text-brand-deep"><button type="button" className="hover:underline">{r.ticket}</button></td>
+                      <td className="px-3 py-2 font-semibold text-brand-deep"><button type="button" className="hover:underline">{r.ticket}</button>{r.is_test && <span className="ml-1.5"><Badge tone="amber">{tt('test', 'ujian')}</Badge></span>}</td>
                       <td className="px-3 py-2">{r.full_name}</td><td className="px-3 py-2">{r.phone}</td><td className="px-3 py-2">{r.state}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.consented_at)}</td>
                       <td className="px-3 py-2" data-cell="products">{(r.products ?? []).join(', ') || <span className="text-ink-mute">-</span>}</td>
@@ -428,8 +437,8 @@ export default function Studies() {
         </section>
       )}
       </Part>
-      <Part name="gifts" tab={tab}>{current && rows && rows.length > 0 ? <JourneyTable study={current} enrolments={rows} /> : tab === 'gifts' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
-      <Part name="results" tab={tab}>{current && rows && rows.length > 0 ? <StudyResults study={current} enrolments={rows} /> : tab === 'results' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
+      <Part name="gifts" tab={tab}>{current && real && real.length > 0 ? <JourneyTable study={current} enrolments={real} skip={rows?.filter(r => r.is_test).map(r => r.id)} /> : tab === 'gifts' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
+      <Part name="results" tab={tab}>{current && real && real.length > 0 ? <StudyResults study={current} enrolments={real} /> : tab === 'results' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
       <Part name="grades" tab={tab}><OwnForms /></Part>
       {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} onErased={() => loadRows(sel)} />}
     </div>

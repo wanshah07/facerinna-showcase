@@ -4,6 +4,7 @@
      add     a subject files a photograph or PDF on their own ticket
      get     the subject, or staff with the Case studies area, opens one
      remove  the subject removes one of theirs
+     erase   an admin, after a person's records were erased in the portal: the ticket's folder goes to the Drive bin
    It never decides by itself who may do what. Each request carries the person's sign-in with the portal's
    database; the script asks that database, as that person, whether the ticket or the entry is theirs to
    touch. The database's own rules give the answer.
@@ -34,7 +35,7 @@ var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
 var MAX_BYTES = 6 * 1024 * 1024;
 var TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-var VERSION = '2026-12-22';
+var VERSION = '2026-12-22b';
 var ZONE = 'Asia/Kuala_Lumpur';
 var KINDS = { before: 1, progress: 1, after: 1, result: 1 };
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -56,6 +57,7 @@ function doPost(e) {
     if (b.action === 'add') return add_(b, token, root.folder);
     if (b.action === 'get') return get_(b, token, root.folder);
     if (b.action === 'remove') return remove_(b, token, root.folder);
+    if (b.action === 'erase') return erase_(b, token, root.folder);
     return fail_('unknown action');
   } catch (err) {
     return fail_('Something went wrong. Please try again.');
@@ -239,4 +241,41 @@ function remove_(b, token, root) {
   if (gone.status !== 200 || !gone.data || gone.data.length !== 1) return fail_('That entry is not yours to remove.');
   if (file) { var up = file.getParents(), from = up.hasNext() ? up.next() : null; file.setTrashed(true); sweep_(from); }
   return json_({ ok: true });
+}
+
+/* After an erase in the portal: the folder of a ticket whose photographs the database no longer has. The database says, as the
+   person signed in, whether it may go (fx_photo_gone, migration 0058): only for an admin, and only once no photograph of that
+   ticket is on record, so a ticket that is still in use cannot be cleared this way. The folder goes to the bin of this Drive,
+   which Google empties after 30 days. Asked again, it answers that nothing is left. */
+function erase_(b, token, root) {
+  var enrolment = String(b.enrolment || '');
+  if (!UUID.test(enrolment)) return fail_('Not found.');
+  var may = db_(token, 'post', '/rest/v1/rpc/fx_photo_gone', { p_enrolment: enrolment });
+  if (may.status === 401) return fail_('signed out');
+  if (may.status !== 200 || may.data !== true) return fail_('These photographs are still on record, or you are not an admin.');
+  var lock = LockService.getScriptLock(), n = 0; lock.waitLock(20000);
+  try {
+    var mark = 'facerinna-ticket:' + enrolment;
+    folders_(root, mark, enrolment).forEach(function (f) { n += count_(f); f.setTrashed(true); });
+    store_().deleteProperty('F:' + mark);
+  } finally { lock.releaseLock(); }
+  return json_({ ok: true, removed: n });
+}
+/* Every folder of this ticket under the main one: the one remembered, any other that carries its mark (somebody may have moved
+   or copied it), and the one from before that is named by its id. */
+function folders_(root, mark, enrolment) {
+  var found = {}, id = store_().getProperty('F:' + mark), it, f;
+  if (id) { try { f = DriveApp.getFolderById(id); if (!f.isTrashed() && f.getDescription() === mark && within_(f, root.getId(), 8)) found[id] = f; } catch (err) { /* gone already */ } }
+  it = root.getFoldersByName(enrolment); while (it.hasNext()) { f = it.next(); if (!f.isTrashed()) found[f.getId()] = f; }
+  walk_(root, 3, function (x) { if (x.getDescription() === mark) found[x.getId()] = x; });
+  return Object.keys(found).map(function (k) { return found[k]; });
+}
+function walk_(folder, levels, visit) {
+  var it = folder.getFolders();
+  while (it.hasNext()) { var f = it.next(); if (f.isTrashed()) continue; visit(f); if (levels > 1 && String(f.getDescription() || '').indexOf('facerinna-ticket:') !== 0) walk_(f, levels - 1, visit); }
+}
+function count_(folder) {
+  var n = 0, it = folder.getFiles(); while (it.hasNext()) if (!it.next().isTrashed()) n++;
+  it = folder.getFolders(); while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) n += count_(f); }
+  return n;
 }

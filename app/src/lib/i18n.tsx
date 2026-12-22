@@ -1,5 +1,8 @@
 import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ZH } from './zh';
+
+/* The Chinese is a file of its own (zh.ts, and zh-staff.ts for the team's pages), fetched only for somebody who reads in Chinese:
+   before the first page is drawn (main.tsx), or when the language is chosen. */
+const ZH: Record<string, string> = {};
 
 /* The portal is read in English, Bahasa Malaysia or Simplified Chinese (the form Malaysia uses).
 
@@ -63,7 +66,13 @@ export function z(en: string): string {
 export function fill(text: string, parts: Record<string, ReactNode>): ReactNode {
   return text.split(/(\{[a-z]\})/).map((x, i) => <Fragment key={i}>{/^\{[a-z]\}$/.test(x) ? parts[x[1]] ?? x : x}</Fragment>);
 }
-/* ── the staff part of the table ── */
+/* ── the table itself, and its staff part ── */
+let commonIn = false; let commonFlight: Promise<void> | null = null;
+/** The Chinese every page shares. Without it (no connection) the portal is read in English, and it is asked for again next time. */
+export function commonWords(): Promise<void> {
+  if (commonIn) return Promise.resolve();
+  return commonFlight ??= import('./zh').then(m => { Object.assign(ZH, m.ZH); SHAPES = null; done = new Map(); commonIn = true; }, () => undefined).finally(() => { commonFlight = null; });
+}
 let staffIn = false, staffWanted = false; let staffFlight: Promise<void> | null = null;
 function fetchStaffWords(): Promise<void> {
   if (staffIn) return Promise.resolve();
@@ -177,7 +186,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
     lang,
     setLang: (l: Lang) => {
       const go = () => { if (asked.current !== l) return; CUR = l; set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } document.documentElement.lang = htmlLang(l); };
-      asked.current = l; if (l === 'zh' && staffWanted && !staffIn) void fetchStaffWords().then(go); else go();
+      asked.current = l; if (l === 'zh' && (!commonIn || (staffWanted && !staffIn))) void Promise.all([commonWords(), staffWanted ? fetchStaffWords() : null]).then(go); else go();
     },
     t: (k: Key) => (lang === 'ms' ? D[k][1] : lang === 'zh' ? (ZH[D[k][0]] || D[k][0]) : D[k][0]),
   }), [lang]);

@@ -112,7 +112,7 @@ function ask(): Promise<void> {
     supabase.from('fx_clinics').select('id', { count: 'exact', head: true }).eq('review', 'pending'),
     supabase.from('fx_data_requests').select('id', { count: 'exact', head: true }).eq('status', 'open'),
     supabase.from('fx_forms').select('key', { count: 'exact', head: true }).eq('review', 'pending'),
-    supabase.from('fx_reactions').select('id', { count: 'exact', head: true }).eq('status', 'open'),
+    supabase.from('fx_reactions').select('id, fx_enrolments!inner(id)', { count: 'exact', head: true }).eq('status', 'open').eq('fx_enrolments.is_test', false),
   ]).then(all => tell(all.reduce((n, r) => n + (typeof r.count === 'number' ? r.count : 0), 0)))
     .catch(() => undefined).finally(() => { asking = null; });
   return asking;

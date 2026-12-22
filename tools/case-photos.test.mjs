@@ -30,9 +30,10 @@ const T1 = { study_id: 's1', study: 'FXA - Barrier/repair study', clinic_id: 'c1
 const canRead = (who, r) => who === 'staff' || OWNER[r.enrolment_id] === who;
 const UrlFetchApp = { fetch(url, opt) {
   const who = String(opt.headers.Authorization).replace('Bearer ', '').split('.')[0]; const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
-  if (!['subject1', 'subject2', 'staff'].includes(who)) return reply(401, { message: 'bad token' });
+  if (!['subject1', 'subject2', 'staff', 'admin'].includes(who)) return reply(401, { message: 'bad token' });
   const u = new URL(url); const body = opt.payload ? JSON.parse(opt.payload) : null;
   if (u.pathname.endsWith('/rpc/fx_my_open_enrolment')) return reply(200, OWNER[body.p_enrolment] === who && !WITHDRAWN.has(body.p_enrolment));
+  if (u.pathname.endsWith('/rpc/fx_photo_gone')) return reply(200, who === 'admin' && !rows.some(r => r.enrolment_id === body.p_enrolment && r.drive_id));
   if (u.pathname.endsWith('/rpc/fx_photo_folder')) return place === null ? reply(404, { code: 'PGRST202' }) : reply(200, who === 'staff' || OWNER[body.p_enrolment] === who ? place[body.p_enrolment] ?? null : null);
   if (u.pathname.endsWith('/fx_uploads') && u.searchParams.get('enrolment_id')) return reply(200, rows.filter(r => 'eq.' + r.enrolment_id === u.searchParams.get('enrolment_id') && canRead(who, r)));
   if (u.pathname.endsWith('/fx_uploads')) { const id = (u.searchParams.get('id') || '').replace('eq.', '');
@@ -109,4 +110,18 @@ rows.push({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003', enrolment_id: E2, kind: 
 place[E2] = { ...place[E2], clinic: E1 }; const y = add('subject2', E2, { caption: 'Day 0' }); rows.push({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000004', enrolment_id: E1, kind: 'after', drive_id: y.row.drive_id }); chk('nor through a clinic named like a ticket', get('subject1', 'bbbbbbbb-bbbb-4bbb-8bbb-000000000004').error === 'Not found.');
 for (const r of [z, y]) rm('subject2', r.row.id); chk('when the last photograph goes, the folder with the name in it goes too', folders.filter(f => !f.trashed && /Test Person Two/.test(f.name)).length === 0 && live('FXA - Barrier repair study') === 1);
 const again = add('subject2', E2, { caption: 'Day 0' }); chk('...and is made again when it is needed', again.ok && get('subject2', again.row.id).ok);
+console.log('\nafter an erase');
+{
+  const E3 = '33333333-3333-4333-8333-333333333333'; OWNER[E3] = 'subject1'; place = { [E3]: { ...T1, ticket: 'FXA-26-0003', name: 'Test Person Three' } };
+  const one = add('subject1', E3, { caption: 'Day 0' }), two = add('subject1', E3, { caption: 'Day 14' }); const home = folders.find(f => f.desc === 'facerinna-ticket:' + E3 && !f.trashed); const erase = (who, enrolment) => post({ action: 'erase', token: tok(who), enrolment });
+  chk('two photographs are there to begin with', one.ok && two.ok && Boolean(home), [one, two]);
+  chk('not while they are on record, not even for an admin', /still on record/.test(erase('admin', E3).error) && !home.trashed);
+  const clinic = home.parent, others = folders.filter(f => !f.trashed && f !== home && f.parent !== home); rows = rows.filter(r => r.enrolment_id !== E3);
+  chk('once the records are gone: not for staff, not for the subject, not signed out', ['staff', 'subject1', 'stranger'].every(w => !erase(w, E3).ok) && !home.trashed);
+  const done = erase('admin', E3); chk('an admin clears the ticket\'s folder, and is told how many photographs were in it', done.ok && done.removed === 2 && home.trashed, done);
+  chk('nothing else is touched: the clinic\'s folder and every other one stay', !clinic.trashed && others.length > 3 && others.every(f => !f.trashed));
+  const again = erase('admin', E3); chk('asked again, nothing is left and nothing goes wrong', again.ok && again.removed === 0, again);
+  chk('an id that is not one is refused', !erase('admin', '../x').ok && !erase('admin', '').ok); place = null;
+}
+
 console.log(bad ? '\n' + bad + ' FAILED' : '\nall passed'); process.exit(bad ? 1 : 0);

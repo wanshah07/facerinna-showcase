@@ -54,7 +54,7 @@ export async function exportPerson(s: Subject): Promise<ExportData> {
 /* ── the readable copy: one CSV, a block per part, the parts a person would look for ── */
 const PARTS: [string, string][] = [
   ['account', 'Account'], ['sign_in', 'Sign-in'], ['tickets', 'Case study tickets'], ['assessments', 'Visit forms'], ['reactions', 'Reactions'], ['photos_and_results', 'Photographs and results (rows)'],
-  ['feedback', 'Feedback'], ['journey', 'Gifts and content shooting'], ['study_requests', 'Requests to open a case study'], ['study_invitations', 'Case study invitations'], ['testimonials', 'Testimonials'],
+  ['feedback', 'Feedback'], ['journey', 'Gifts and content shooting'], ['appointments', 'Appointments'], ['product_batches', 'Batches of the product given'], ['study_requests', 'Requests to open a case study'], ['study_invitations', 'Case study invitations'], ['testimonials', 'Testimonials'],
   ['doctor_record', 'Doctor or assessor record'], ['doctor_invitations', 'Doctor invitations'], ['staff_invitations', 'Staff invitations'], ['newsletter', 'Newsletter'],
   ['report_access_requests', 'Requests to read the test reports'], ['contact_list', 'Contact list'], ['data_requests', 'Data requests'], ['activity', 'Activity log'], ['stored_files', 'Stored files'],
 ];

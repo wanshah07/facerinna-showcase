@@ -118,7 +118,15 @@ the image `absolute inset-0`, so a tall picture cannot stretch it. The next visi
 out from the study's visits and Day 0. A clinic's reactions are counted by `clinicTodo` (`lib/reactions.ts`) in the menu, Home and My patients.
 
 **Photographs in Drive** (`tools/case-photos.gs`, migration `0057_fx_photo_folder.sql`): sorted by study, clinic, ticket and name, then day and
-date. A folder is known by the mark in its description, never by its name, and a photograph is served only from under its own ticket's mark.
+date. After an erase the ticket's folder goes to the bin (`erase`, allowed by `fx_photo_gone`). A folder is known by the mark in its description, never by its name, and a photograph is served only from under its own ticket's mark.
+
+**The clinic's day** (migration `0058_fx_clinic_day.sql`, `lib/clinicDay.ts`). A visit falls on the day of its appointment, else on the
+day counted from Day 0: ask `visitOn` / `nextVisit(..., times)`, never `visitDate`, for anything a person acts on. Times are always the clock
+of Malaysia. A test ticket (`fx_enrolments.is_test`) is left out of every count, list of reactions, mail, digest, reminder, result and CSV:
+a new count of tickets must leave it out too. Batches trace a reaction; the page never says that a batch was the cause.
+
+**What a phone downloads.** A page of the team, an admin or a doctor is `later(() => import(...))` in `App.tsx` (`lib/later.tsx`), and the
+Chinese table is fetched only for a reader of Chinese (`main.tsx`). Do not import such a page, `motion` or `gsap` from anything a participant opens.
 
 **Record trail and login protection** (migration `0056_fx_record_trail.sql`). A trigger on `fx_assessments` keeps the values a form had
 before a real change in `fx_assessment_history`; send the reason as `change_reason` in the same write. Any page that shows, prints or

@@ -4,7 +4,7 @@ import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { fill, useLang, z } from '../lib/i18n';
-import { checkPhotoFolder } from '../components/Uploads';
+import { checkPhotoFolder } from '../lib/photos';
 
 type W = { line1: string; line2: string; body: string };
 

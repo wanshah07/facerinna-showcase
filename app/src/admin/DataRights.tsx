@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
+import { eraseDrive } from '../lib/photos';
 import { useLang, z } from '../lib/i18n';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 import { COUNT_WORDS, KEPT_WORDS, exportName, exportPerson, previewErase, retryFiles, runErase, saveFile, toCsv,
@@ -25,7 +26,7 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
   const { ms, tt } = useTt();
   const [exp, setExp] = useState<ExportData | null>(null); const [busy, setBusy] = useState(''); const [err, setErr] = useState('');
   const [mode, setMode] = useState<EraseMode>(request?.kind === 'erase_account' ? 'account' : 'study'); const [eraseOpen, setEraseOpen] = useState(request?.kind === 'erase_study' || request?.kind === 'erase_account');
-  const [plan, setPlan] = useState<Plan | null>(null); const [typed, setTyped] = useState(''); const [result, setResult] = useState<EraseResult | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(null); const [typed, setTyped] = useState(''); const [drive, setDrive] = useState<{ removed: number; left: string[] } | null>(null); const [result, setResult] = useState<EraseResult | null>(null);
   const [fileWorks, setFileWorks] = useState('');
   const started = useRef(false);
 
@@ -58,7 +59,10 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
   async function erase() {
     if (!plan || !typedOk) return;
     setBusy('erase'); setErr('');
-    try { const r = await runErase(subject, mode, typed.trim(), request && request.kind !== 'export' ? request.id : null); setResult(r); setPlan(null); setTyped(''); refreshInbox(); onDone?.(); }
+    try {
+      /* the ids of the tickets, asked for while they are still there: their Drive folders are cleared once the records are gone */
+      let ids: string[] = []; if (plan.drive_files > 0 && subject.userId) { const { data } = await supabase.from('fx_enrolments').select('id').eq('user_id', subject.userId); ids = ((data ?? []) as { id: string }[]).map(x => x.id); }
+      const r = await runErase(subject, mode, typed.trim(), request && request.kind !== 'export' ? request.id : null); setResult(r); if (r.drive_files > 0) { setDrive(null); setDrive(await eraseDrive(ids)); } setPlan(null); setTyped(''); refreshInbox(); onDone?.(); }
     catch (e) { setErr(message(e)); }
     setBusy('');
   }
@@ -67,6 +71,7 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
     try { const f = await retryFiles(result.log_id); setResult({ ...result, files: { ...result.files, removed: result.files.removed + f.removed, left: f.left } }); setFileWorks(''); }
     catch (e) { setFileWorks(message(e)); }
   }
+  async function againDrive() { if (!drive) return; const more = await eraseDrive(drive.left); setDrive({ removed: drive.removed + more.removed, left: more.left }); }
   const words = (m: Record<string, [string, string]>, k: string) => (ms ? m[k][1] : m[k][0]);
   const erasing = plan ? Object.entries(plan.counts).filter(([k, v]) => v > 0 && COUNT_WORDS[k]) : [];
   const keeping = plan ? Object.entries(plan.kept).filter(([k, v]) => v > 0 && KEPT_WORDS[k]) : [];
@@ -118,13 +123,13 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
                 {plan.auth_user && <li data-count="auth">{tt('The sign-in account itself (the e-mail address and password in Supabase Auth)', 'Akaun log masuk itu sendiri (alamat e-mel dan kata laluan dalam Supabase Auth)')}</li>}
                 {erasing.length === 0 && plan.files.length === 0 && !plan.auth_user && <li>{tt('Nothing but the sign-in account', 'Tiada selain akaun log masuk')}</li>}
               </ul></div>
-            {plan.drive_files > 0 && <Note tone="warn">{tt(`${plan.drive_files} photographs are stored in Google Drive. This cannot remove them: delete the folder named with the ticket number and the person's name there by hand.`, `${plan.drive_files} gambar disimpan di Google Drive. Ini tidak dapat membuangnya: padam folder yang dinamakan dengan nombor tiket dan nama orang itu di sana secara manual.`)}</Note>}
+            {plan.drive_files > 0 && <Note tone="warn">{tt(`${plan.drive_files} photographs are stored in Google Drive. Their folder is moved to the bin of that Drive, which Google empties after 30 days.`, `${plan.drive_files} gambar disimpan di Google Drive. Foldernya dipindahkan ke tong sampah Drive itu, yang dikosongkan oleh Google selepas 30 hari.`)}</Note>}
             {(plan.counts.other_tickets_losing_the_named_doctor ?? 0) > 0 && <Note tone="warn">{tt(`${plan.counts.other_tickets_losing_the_named_doctor} tickets of other people name this person as their doctor. They keep their clinic and lose only the named doctor.`, `${plan.counts.other_tickets_losing_the_named_doctor} tiket orang lain menamakan orang ini sebagai doktor mereka. Mereka mengekalkan klinik mereka dan hanya kehilangan nama doktor.`)}</Note>}
             <div><p className="font-semibold">{tt('This is kept, and why', 'Ini disimpan, dan sebabnya')}</p>
               <ul className="mt-1 list-disc pl-5" data-testid="dr-will-keep">
                 {keeping.map(([k, v]) => <li key={k} data-kept={k}>{words(KEPT_WORDS, k)} ({v})</li>)}
                 <li data-kept="log">{tt('This erase\'s log line: date, your name as the admin, counts and a reference, never a name or e-mail address', 'Baris log pemadaman ini: tarikh, nama anda sebagai admin, bilangan dan rujukan, tidak pernah nama atau alamat e-mel')}</li>
-                <li data-kept="backups">{tt('The nightly backup copies on Google Drive, until they are rotated out. Erasing here does not reach them.', 'Salinan sandaran malam di Google Drive, sehingga ia dikitar semula. Pemadaman di sini tidak sampai kepadanya.')}</li>
+                <li data-kept="backups">{tt('The nightly backup copies on Google Drive, until they are rotated out. Erasing here does not reach them; the second copies of photographs go within 30 days.', 'Salinan sandaran malam di Google Drive, sehingga ia dikitar semula. Pemadaman di sini tidak sampai kepadanya; salinan kedua gambar dibuang dalam masa 30 hari.')}</li>
               </ul>
               <p className="mt-1 text-xs text-ink-mute">{tt('How long a consent record must be kept is the owner\'s decision. See docs/data-map.md.', 'Berapa lama rekod persetujuan mesti disimpan ialah keputusan pemilik. Lihat docs/data-map.md.')}</p></div>
             <div className="grid gap-1.5">
@@ -145,7 +150,9 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
         </ul>
         {result.files.left > 0 && <div className="flex flex-wrap items-center gap-2"><Note tone="warn">{tt(`${result.files.left} stored files could not be deleted. They are listed in the log, and you can try again.`, `${result.files.left} fail disimpan tidak dapat dipadam. Ia disenaraikan dalam log, dan anda boleh mencuba lagi.`)}</Note>
           <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => void again()} data-testid="dr-retry">{tt('Try the files again', 'Cuba fail sekali lagi')}</button>{fileWorks && <span className="text-xs">{fileWorks}</span>}</div>}
-        {result.drive_files > 0 && <Note tone="warn">{tt(`${result.drive_files} photographs in Google Drive were not touched. Delete the folder named with the ticket number and the person's name there by hand.`, `${result.drive_files} gambar di Google Drive tidak disentuh. Padam folder yang dinamakan dengan nombor tiket dan nama orang itu di sana secara manual.`)}</Note>}
+        {result.drive_files > 0 && !drive && <Spinner label={tt('Clearing the photographs in Google Drive', 'Membersihkan gambar di Google Drive')} />}
+        {result.drive_files > 0 && drive && drive.left.length === 0 && <p data-testid="dr-drive-done">{tt(`${drive.removed} photographs in Google Drive moved to its bin, which Google empties after 30 days.`, `${drive.removed} gambar di Google Drive dipindahkan ke tong sampahnya, yang dikosongkan oleh Google selepas 30 hari.`)}</p>}
+        {result.drive_files > 0 && drive && drive.left.length > 0 && <div className="flex flex-wrap items-center gap-2" data-testid="dr-drive-left"><button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => void againDrive()}>{tt('Try Google Drive again', 'Cuba Google Drive sekali lagi')}</button><Note tone="warn">{tt(`${result.drive_files} photographs in Google Drive were not touched. Delete the folder named with the ticket number and the person's name there by hand.`, `${result.drive_files} gambar di Google Drive tidak disentuh. Padam folder yang dinamakan dengan nombor tiket dan nama orang itu di sana secara manual.`)}</Note></div>}
       </div>}
       {err && <Note tone="error">{err}</Note>}
     </section>
