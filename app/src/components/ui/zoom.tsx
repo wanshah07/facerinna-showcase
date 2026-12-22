@@ -1,3 +1,4 @@
+import { two } from '@/lib/i18n';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Minus, Plus, X } from 'lucide-react';
@@ -30,7 +31,7 @@ export function Zoom({ src, alt, onClose }: { src: string; alt: string; onClose:
 
   const dist = () => { const [a, b] = [...pts.current.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
   return createPortal(
-    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={alt || 'Picture'} data-testid="zoom">
+    <div className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={alt || two(['Picture', 'Gambar'])} data-testid="zoom">
       <div
         className="absolute inset-0 touch-none select-none overflow-hidden"
         style={{ cursor: k > 1 ? (drag.current ? 'grabbing' : 'grab') : 'zoom-in' }}
@@ -62,11 +63,11 @@ export function Zoom({ src, alt, onClose }: { src: string; alt: string; onClose:
         />
       </div>
       <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/95 p-1 shadow-lg">
-        <button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label="Zoom out" onClick={() => zoomTo(k - 0.5)} disabled={k <= 1}><Minus size={18} /></button>
+        <button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label={two(['Zoom out', 'Zum keluar'])} onClick={() => zoomTo(k - 0.5)} disabled={k <= 1}><Minus size={18} /></button>
         <span className="w-14 text-center text-sm font-semibold tabular-nums text-slate-800" aria-live="polite">{Math.round(k * 100)}%</span>
-        <button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label="Zoom in" onClick={() => zoomTo(k + 0.5)} disabled={k >= 6}><Plus size={18} /></button>
+        <button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label={two(['Zoom in', 'Zum masuk'])} onClick={() => zoomTo(k + 0.5)} disabled={k >= 6}><Plus size={18} /></button>
       </div>
-      <button ref={closeBtn} type="button" className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-slate-800 shadow-lg hover:bg-white" aria-label="Close" onClick={onClose}><X size={20} /></button>
+      <button ref={closeBtn} type="button" className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-slate-800 shadow-lg hover:bg-white" aria-label={two(['Close', 'Tutup'])} onClick={onClose}><X size={20} /></button>
     </div>,
     document.body,
   );
@@ -77,7 +78,7 @@ export function ZoomThumb({ src, alt, className = '', children }: { src: string;
   const [on, setOn] = useState(false);
   return (
     <>
-      <button type="button" className={`group relative shrink-0 cursor-zoom-in overflow-hidden ${className}`} onClick={() => setOn(true)} aria-label={`Look closer: ${alt || 'picture'}`} data-zoom>
+      <button type="button" className={`group relative shrink-0 cursor-zoom-in overflow-hidden ${className}`} onClick={() => setOn(true)} aria-label={`${two(['Look closer', 'Lihat lebih dekat'])}: ${alt || two(['picture', 'gambar'])}`} data-zoom>
         {children ?? <img src={src} alt="" className="h-full w-full object-contain transition group-hover:scale-105" />}
       </button>
       {on && <Zoom src={src} alt={alt} onClose={() => setOn(false)} />}

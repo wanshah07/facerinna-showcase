@@ -154,7 +154,7 @@ export default function Join() {
           <h2 className="font-display text-lg font-semibold">{t('consent')}</h2>
           <p className="text-sm text-ink-soft">{t('readNotice')}</p>
           {pdpa.fallback && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" lang="zh-Hans" data-testid="legal-zh-note">{ZH_LEGAL_NOTE}</p>}
-          <div lang={pdpa.shown === 'zh' ? 'zh-Hans' : pdpa.shown} className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label="PDPA notice" data-testid="notice">{pdpa.notice}</div>
+          <div lang={pdpa.shown === 'zh' ? 'zh-Hans' : pdpa.shown} className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label={two(['PDPA notice', 'Notis PDPA'])} data-testid="notice">{pdpa.notice}</div>
           <p className="text-xs text-ink-mute">{t('noticeVersion')}: {pdpa.version}</p>
           {consent('consent_pdpa', 'cPdpa', true)}
           {consent('consent_sensitive', 'cSensitive', true)}

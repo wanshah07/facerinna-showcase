@@ -64,7 +64,7 @@ export default function Reports() {
       {state === 'noaccess' && <div data-testid="reports-locked"><Note tone="warn">{tt(
         'The test reports are open to FACERINNA staff, and to anyone else only when an admin allows it. Please ask a FACERINNA admin to give you access.',
         'Laporan ujian dibuka untuk staf FACERINNA, dan untuk orang lain hanya dengan kebenaran admin. Sila minta admin FACERINNA memberi anda akses.')}</Note></div>}
-      {state === 'old' && <Note tone="warn">The reports script does not know the portal yet. Paste tools/vault-access.gs over it and deploy a new version.</Note>}
+      {state === 'old' && <Note tone="warn">{tt('The reports script does not know the portal yet. Paste tools/vault-access.gs over it and deploy a new version.', 'Skrip laporan belum mengenali portal. Tampal tools/vault-access.gs ke atasnya dan deploy versi baharu.')}</Note>}
       {state === 'down' && <div><Note tone="error">{tt('The reports could not be opened just now. Please try again.', 'Laporan tidak dapat dibuka sekarang. Sila cuba lagi.')}</Note>
         <button type="button" className="btn-ghost mt-3" onClick={() => setRound(x => x + 1)}>{tt('Try again', 'Cuba lagi')}</button></div>}
     </Page>

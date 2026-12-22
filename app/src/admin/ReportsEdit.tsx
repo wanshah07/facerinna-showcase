@@ -19,12 +19,12 @@ import { AnimatedRow, Table, TableBody, TableCell, TableHead, TableHeader } from
 
 type Row = Record<string, string | number> & { no: number };
 type TabKey = 'reports' | 'series' | 'skus';
-type F = { k: string; en: string; ms: string; long?: boolean; hint?: string };
+type F = { k: string; en: string; ms: string; long?: boolean; hint?: [string, string] };
 const TABS: Record<TabKey, { en: string; ms: string; one: string; oneMs: string; fields: F[]; cols: string[] }> = {
   reports: { en: 'Reports', ms: 'Laporan', one: 'report', oneMs: 'laporan', cols: ['code', 'sku', 'reportNo', 'lab', 'date'], fields: [
     { k: 'code', en: 'SKU code', ms: 'Kod SKU' }, { k: 'sku', en: 'Product (SKU)', ms: 'Produk (SKU)' },
     { k: 'reportNo', en: 'Report number', ms: 'Nombor laporan' }, { k: 'lab', en: 'Laboratory', ms: 'Makmal' },
-    { k: 'date', en: 'Report date', ms: 'Tarikh laporan', hint: 'As it should read, e.g. 31 March 2026' },
+    { k: 'date', en: 'Report date', ms: 'Tarikh laporan', hint: ['As it should read, e.g. 31 March 2026', 'Seperti yang patut dibaca, cth. 31 March 2026'] },
     { k: 'subject', en: 'Test subject', ms: 'Subjek ujian', long: true }, { k: 'param', en: 'Parameters tested', ms: 'Parameter diuji', long: true },
     { k: 'claimsInstrument', en: 'Claims: instrument results', ms: 'Tuntutan: keputusan instrumen', long: true },
     { k: 'claimsPanel', en: 'Claims: panel results', ms: 'Tuntutan: keputusan panel', long: true },
@@ -120,7 +120,7 @@ export default function ReportsEdit() {
         {state === 'ready' && (rows.length === 0 ? <Empty>{q ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt('No rows yet.', 'Belum ada baris.')}</Empty> : (
           <div className="card overflow-x-auto">
             <Table>
-              <TableHeader><tr><TableHead className="w-14">No.</TableHead>{spec.cols.map(c => { const f = spec.fields.find(x => x.k === c)!; return <TableHead key={c}>{tt(f.en, f.ms)}</TableHead>; })}<TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead></tr></TableHeader>
+              <TableHeader><tr><TableHead className="w-14">{tt('No.', 'No.')}</TableHead>{spec.cols.map(c => { const f = spec.fields.find(x => x.k === c)!; return <TableHead key={c}>{tt(f.en, f.ms)}</TableHead>; })}<TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead></tr></TableHeader>
               <TableBody><AnimatePresence initial={false}>{rows.map((r, i) => (
                 <AnimatedRow key={`${tab}-${r.no}`} index={Math.min(i, 12)} data-row={r.no}>
                   <TableCell className="tabular-nums text-ink-mute">{r.no}</TableCell>
@@ -145,7 +145,7 @@ export default function ReportsEdit() {
                 {f.long
                   ? <textarea id={`re-${f.k}`} className="field" rows={3} maxLength={6000} value={edit.f[f.k]} onChange={e => setEdit({ ...edit, f: { ...edit.f, [f.k]: e.target.value } })} />
                   : <input id={`re-${f.k}`} className="field" maxLength={300} required={i === 0} value={edit.f[f.k]} onChange={e => setEdit({ ...edit, f: { ...edit.f, [f.k]: e.target.value } })} />}
-                {f.hint && !ms && <p className="mt-1 text-xs text-ink-mute">{f.hint}</p>}
+                {f.hint && <p className="mt-1 text-xs text-ink-mute">{tt(f.hint[0], f.hint[1])}</p>}
               </div>))}
             {msg && !msg.ok && <div className="sm:col-span-2"><Note tone="error">{msg.text}</Note></div>}
             <div className="flex justify-end gap-2 sm:col-span-2">

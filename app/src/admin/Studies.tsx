@@ -12,7 +12,7 @@ import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
 import StudyFiles, { type StudyFile } from '../components/StudyFiles';
-import { two, useLang, z } from '../lib/i18n';
+import { dateLocale, fill, two, useLang, z } from '../lib/i18n';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { answersLine, concernText, skinEn, skinText } from '../lib/joinForm';
 import TicketAnswers from '../components/TicketExtra';
@@ -30,6 +30,10 @@ import type { JourneySet } from '../lib/journey';
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
   draft: 'draf', open: 'dibuka', closed: 'ditutup', archived: 'diarkibkan' };
 function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)), st: (x: string) => (ms ? STATUS_MS[x] ?? x : z(x)) }; }
+
+/* two of the answers on a ticket are kept as short words: this is how they read */
+const WORDS: Record<string, readonly [string, string]> = { female: ['Female', 'Perempuan'], male: ['Male', 'Lelaki'], undisclosed: ['Prefer not to say', 'Tidak mahu nyatakan'], yes: ['Yes', 'Ya'], no: ['No', 'Tidak'], na: ['Not applicable', 'Tidak berkenaan'] };
+const word = (x: string | null | undefined) => (x && Object.prototype.hasOwnProperty.call(WORDS, x) ? two(WORDS[x]) : x ?? '');
 
 const blank = { code: '', title: '', summary: '', details: '', objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: '0, 14, 28' };
 
@@ -113,7 +117,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   const [withName, setWithName] = useState(false); const { ms, tt, st } = useTt();
   const { isAdmin } = useAuth(); const [rights, setRights] = useState(false); const [gone, setGone] = useState(false);
   const [prods, setProds] = useState<string[]>(e.products ?? []); const [lock, setLock] = useState(Boolean(e.products_locked)); const siteProducts = useSiteProducts(study?.products);
-  const when = (x?: string | null) => x ? new Date(x).toLocaleString('en-MY') : ''; const use = photoUse(e);
+  const when = (x?: string | null) => x ? new Date(x).toLocaleString(dateLocale()) : ''; const use = photoUse(e);
   async function print() { setErr(''); try { await printPatient(e, study, withName); } catch (x) { setErr(message(x)); } }
   async function save() {
     if (status === 'withdrawn' && e.status !== 'withdrawn' && !confirm(tt('Record that this patient withdrew? It cannot be undone: they would have to join again themselves.', 'Rekodkan bahawa pesakit ini menarik diri? Ini tidak boleh dibatalkan: mereka perlu menyertai semula sendiri.'))) return;
@@ -131,9 +135,9 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
         <dl className="mt-3">
-          {row(tt('E-mail', 'E-mel'), e.email)}{row(tt('Phone', 'Telefon'), e.phone)}{row(tt('Born', 'Tahun lahir'), e.birth_year)}{row(tt('Gender', 'Jantina'), e.gender)}{row(tt('State', 'Negeri'), e.state)}
+          {row(tt('E-mail', 'E-mel'), e.email)}{row(tt('Phone', 'Telefon'), e.phone)}{row(tt('Born', 'Tahun lahir'), e.birth_year)}{row(tt('Gender', 'Jantina'), word(e.gender))}{row(tt('State', 'Negeri'), e.state)}
           {row(tt('Skin type', 'Jenis kulit'), skinText(e.skin_type))}{row(tt('Concerns', 'Masalah kulit'), e.concerns.map(concernText).join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
-          {row(tt('Pregnant / nursing', 'Hamil / menyusu'), e.pregnant_or_nursing)}
+          {row(tt('Pregnant / nursing', 'Hamil / menyusu'), word(e.pregnant_or_nursing))}
           {row(tt('Consent', 'Persetujuan'), tt('PDPA, sensitive data, photos for assessment: yes', 'PDPA, data sensitif, gambar untuk penilaian: ya'))}
           {/* the optional permissions: each its own answer, never implied by another or by taking part. A yes from before
               the three were set apart is shown with the wording it was given under, and is never read as the new one. */}
@@ -149,10 +153,10 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
               <span className="text-xs text-ink-mute">{tt('Only the participant can give or withdraw these, on their ticket. Without a yes, their words and photos stay in the study record only.', 'Hanya peserta boleh memberi atau menarik balik kebenaran ini, pada tiket mereka. Tanpa jawapan ya, kata-kata dan gambar mereka kekal dalam rekod kajian sahaja.')}</span>
             </dd>
           </div>
-          {row(tt('Signed', 'Ditandatangani'), `${e.signature_name} · ${new Date(e.consented_at).toLocaleString('en-MY')} · ${tt('notice', 'notis')} ${e.consent_version} (${e.consent_lang === 'ms' ? 'BM' : 'EN'})`)}
-          {e.withdrawn_at && row(tt('Withdrew', 'Menarik diri'), `${new Date(e.withdrawn_at).toLocaleString('en-MY')} ${e.withdrawn_reason ?? ''}`)}
+          {row(tt('Signed', 'Ditandatangani'), `${e.signature_name} · ${new Date(e.consented_at).toLocaleString(dateLocale())} · ${tt('notice', 'notis')} ${e.consent_version} (${e.consent_lang === 'ms' ? 'BM' : e.consent_lang === 'zh' ? '中文' : 'EN'})`)}
+          {e.withdrawn_at && row(tt('Withdrew', 'Menarik diri'), `${new Date(e.withdrawn_at).toLocaleString(dateLocale())} ${e.withdrawn_reason ?? ''}`)}
         </dl>
-        <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{ms ? `${showNotice ? 'Sembunyikan' : 'Tunjukkan'} notis yang ditandatangani pesakit ini` : <>{showNotice ? 'Hide' : 'Show'} the notice this patient signed</>}</button>
+        <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{showNotice ? tt('Hide the notice this patient signed', 'Sembunyikan notis yang ditandatangani pesakit ini') : tt('Show the notice this patient signed', 'Tunjukkan notis yang ditandatangani pesakit ini')}</button>
         {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}
         {stop && <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="stop-notice">
           <p className="font-semibold text-amber-900">{tt('This patient said they are thinking of stopping', 'Pesakit ini berkata mereka sedang berfikir untuk berhenti')} ({fmtDate(stop)}).</p>
@@ -262,7 +266,7 @@ export default function Studies() {
   const [editing, setEditing] = useState<Study | 'new' | null>(null); const [sel, setSel] = useState<string>('');
   const [rows, setRows] = useState<Enrolment[] | null>(null); const [open, setOpen] = useState<Enrolment | null>(null);
   const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all'); const [perm, setPerm] = useState<'all' | 'testimonial' | 'publish' | 'media' | 'both' | 'none'>('all');
-  const { ms, tt, st: stName } = useTt();
+  const { tt, st: stName } = useTt();
   /* one study form is open at a time: opening another asks first when the open one holds changes */
   const dirty = useRef(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
   const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
@@ -327,25 +331,15 @@ export default function Studies() {
         {!studies && !err && <Spinner label={tt('Loading studies', 'Memuatkan kajian')} />}
         <details className="mb-3 rounded-xl border border-line bg-white p-3 text-sm" data-testid="study-how">
           <summary className="cursor-pointer font-semibold text-brand-deep">{tt('How to invite patients, and what they can see', 'Cara menjemput pesakit, dan apa yang boleh mereka lihat')}</summary>
-          {ms ? <>
           <ol className="mt-2 grid list-decimal gap-1 pl-5 text-ink-soft">
-            <li>Tambah kajian dengan <b>Kajian baharu</b>. Ia bermula sebagai draf yang tidak boleh dilihat oleh sesiapa selain kakitangan.</li>
-            <li>Tekan <b>Buka kepada pesakit yang dijemput</b> apabila ia sudah sedia.</li>
-            <li>Di bawah kajian, dalam <b>Siapa boleh membuka kajian ini</b>, taip alamat e-mel setiap pesakit dan tekan <b>Jemput</b>.</li>
-            <li>Minta pesakit mendaftar dalam portal sebagai Tetamu dengan alamat e-mel yang sama. Selepas mereka mengesahkannya dan log masuk, mereka membuka kajian, mengisi borang dan mendapat tiket.</li>
-            <li>Atau biarkan pesakit mendaftar dahulu: mereka melihat kad kajian, menekan <b>Minta akses</b>, dan anda menekan <b>Beri akses</b> di sini.</li>
+            <li>{fill(tt('Add the study with {a}. It starts as a draft that nobody outside staff can see.', 'Tambah kajian dengan {a}. Ia bermula sebagai draf yang tidak boleh dilihat oleh sesiapa selain kakitangan.'), { a: <b>{tt('New study', 'Kajian baharu')}</b> })}</li>
+            <li>{fill(tt('Press {a} when it is ready.', 'Tekan {a} apabila ia sudah sedia.'), { a: <b>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</b> })}</li>
+            <li>{fill(tt("Under the study, in {a}, type each patient's e-mail address and press {b}.", 'Di bawah kajian, dalam {a}, taip alamat e-mel setiap pesakit dan tekan {b}.'), { a: <b>{tt('Who can open this study', 'Siapa boleh membuka kajian ini')}</b>, b: <b>{tt('Invite', 'Jemput')}</b> })}</li>
+            <li>{tt('Tell the patient to sign up in the portal as a Guest with that same e-mail address. After they confirm it and log in, they open the study, fill in the form and get a ticket.', 'Minta pesakit mendaftar dalam portal sebagai Tetamu dengan alamat e-mel yang sama. Selepas mereka mengesahkannya dan log masuk, mereka membuka kajian, mengisi borang dan mendapat tiket.')}</li>
+            <li>{fill(tt("Or let the patient sign up first: they see the study's card, press {a}, and you press {b} here.", 'Atau biarkan pesakit mendaftar dahulu: mereka melihat kad kajian, menekan {a}, dan anda menekan {b} di sini.'), { a: <b>{tt('Ask for access', 'Minta akses')}</b>, b: <b>{tt('Give access', 'Beri akses')}</b> })}</li>
           </ol>
-          <p className="mt-2 text-ink-soft">Setiap ahli melihat kad kajian yang dibuka: tajuk dan ringkasan satu barisnya, tidak lebih. Hanya pesakit yang mempunyai akses boleh membukanya dan menyertai. Di bawah <b>Tiket saya</b> pesakit boleh menambah, mengubah dan membuang maklum balas mereka, serta menambah atau membuang gambar mereka. Mereka tidak boleh melihat pesakit, tiket, gambar atau nota lain, dan tidak melihat apa-apa daripada ruang kerja atau admin.</p>
-          </> : <>
-          <ol className="mt-2 grid list-decimal gap-1 pl-5 text-ink-soft">
-            <li>Add the study with <b>New study</b>. It starts as a draft that nobody outside staff can see.</li>
-            <li>Press <b>Open to invited patients</b> when it is ready.</li>
-            <li>Under the study, in <b>Who can open this study</b>, type each patient's e-mail address and press <b>Invite</b>.</li>
-            <li>Tell the patient to sign up in the portal as a Guest with that same e-mail address. After they confirm it and log in, they open the study, fill in the form and get a ticket.</li>
-            <li>Or let the patient sign up first: they see the study's card, press <b>Ask for access</b>, and you press <b>Give access</b> here.</li>
-          </ol>
-          <p className="mt-2 text-ink-soft">Every member sees the card of an open study: its title and one-line summary, nothing more. Only a patient with access can open it and join. Under <b>My tickets</b> a patient can add, change and remove their feedback, and add or remove their photos. They cannot see any other patient, ticket, photo or note, and they see nothing of the workspace or admin.</p>
-          </>}
+          <p className="mt-2 text-ink-soft">{fill(tt('Every member sees the card of an open study: its title and one-line summary, nothing more. Only a patient with access can open it and join. Under {a} a patient can add, change and remove their feedback, and add or remove their photos. They cannot see any other patient, ticket, photo or note, and they see nothing of the workspace or admin.',
+            'Setiap ahli melihat kad kajian yang dibuka: tajuk dan ringkasan satu barisnya, tidak lebih. Hanya pesakit yang mempunyai akses boleh membukanya dan menyertai. Di bawah {a} pesakit boleh menambah, mengubah dan membuang maklum balas mereka, serta menambah atau membuang gambar mereka. Mereka tidak boleh melihat pesakit, tiket, gambar atau nota lain, dan tidak melihat apa-apa daripada ruang kerja atau admin.'), { a: <b>{tt('My tickets', 'Tiket saya')}</b> })}</p>
         </details>
         {studies && studies.length === 0 && !editing && <Empty>{tt('No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.', 'Belum ada kajian kes. Tambah satu: ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
         <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{studies?.filter(s => s.status !== 'archived').map(card)}</ul>
@@ -361,7 +355,7 @@ export default function Studies() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h2 className="mr-auto w-full font-semibold sm:w-auto">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({rows?.length ?? 0})</h2>
             <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search ticket, name, phone', 'Cari tiket, nama, telefon')} aria-label={tt('Search patients', 'Cari pesakit')} value={q} onChange={e => setQ(e.target.value)} />
-            <select className="field !w-auto !py-2" aria-label="Status" value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">{tt('Every status', 'Semua status')}</option>{ENROL_STATUSES.map(s => <option key={s} value={s}>{stName(s)}</option>)}</select>
+            <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">{tt('Every status', 'Semua status')}</option>{ENROL_STATUSES.map(s => <option key={s} value={s}>{stName(s)}</option>)}</select>
             <select className="field !w-auto !py-2" aria-label={tt('Optional permissions', 'Kebenaran pilihan')} value={perm} onChange={e => setPerm(e.target.value as typeof perm)} data-testid="perm-filter">
               <option value="all">{tt('Every permission', 'Semua kebenaran')}</option><option value="testimonial">{tt('Testimonial: yes', 'Testimoni: ya')}</option><option value="publish">{tt('Photos without name: yes', 'Gambar tanpa nama: ya')}</option><option value="media">{tt('Content shooting: yes', 'Penggambaran kandungan: ya')}</option>
               <option value="both">{tt('All three: yes', 'Ketiga-tiganya: ya')}</option><option value="none">{tt('None', 'Tiada')}</option></select>
@@ -372,7 +366,7 @@ export default function Studies() {
           {shown.length > 0 && (
             <div className="card overflow-x-auto">
               <table className="w-full min-w-[860px] text-left text-sm">
-                <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('Ticket', 'Tiket')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Phone', 'Telefon')}</th><th className="px-3 py-2">{tt('State', 'Negeri')}</th><th className="px-3 py-2">{tt('Joined', 'Menyertai')}</th><th className="px-3 py-2">{tt('Product', 'Produk')}</th><th className="px-3 py-2">{tt('Permissions', 'Kebenaran')}</th><th className="px-3 py-2">Status</th></tr></thead>
+                <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('Ticket', 'Tiket')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Phone', 'Telefon')}</th><th className="px-3 py-2">{tt('State', 'Negeri')}</th><th className="px-3 py-2">{tt('Joined', 'Menyertai')}</th><th className="px-3 py-2">{tt('Product', 'Produk')}</th><th className="px-3 py-2">{tt('Permissions', 'Kebenaran')}</th><th className="px-3 py-2">{tt('Status', 'Status')}</th></tr></thead>
                 <tbody>
                   {shown.map(r => (
                     <tr key={r.id} className="cursor-pointer border-b border-line/70 last:border-0 hover:bg-brand-soft/40" onClick={() => setOpen(r)}>

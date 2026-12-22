@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { visitName, visitDate } from '../lib/instruments';
+import { visitDate } from '../lib/instruments';
 import { allForms, loadForms } from '../lib/forms';
 import { concernEn, skinEn } from '../lib/joinForm';
 import type { Enrolment, Study } from '../lib/types';
@@ -8,7 +8,7 @@ import { photoUse } from '../lib/content';
 /* One participant's record on paper, for the study file or the sponsor: the visits with every form's total, the
    list of photographs and results, and the participant's own feedback. Without their name and contact unless the
    person printing ticks that in; the ticket number is what ties it back to them. It opens in a new tab ready to
-   print, where "Save as PDF" makes the file. Everything is written as text, never as markup. */
+   print, where "Save as PDF" makes the file. The record is in English whatever the portal is read in. Everything is written as text, never as markup. */
 export async function printPatient(e: Enrolment, study: Study | null, withName: boolean): Promise<void> {
   const win = window.open('', '_blank');
   if (!win) throw new Error('The browser blocked the new tab. Allow pop-ups for this site and try again.');
@@ -53,7 +53,7 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   const visits = [...(study?.visits ?? [0])].sort((x, y) => x - y);
   const forms = allForms().filter(i => (study?.instruments ?? []).includes(i.key));
   const t = el('table'); const hr = el('tr', undefined, el('thead', undefined, t));
-  el('th', 'Form', hr); visits.forEach(v => el('th', `${visitName(v)}${visitDate(e.started_on ?? e.consented_at.slice(0, 10), v) ? ` (${day(visitDate(e.started_on ?? e.consented_at.slice(0, 10), v))})` : ''}`, hr));
+  el('th', 'Form', hr); visits.forEach(v => el('th', `Day ${v}${visitDate(e.started_on ?? e.consented_at.slice(0, 10), v) ? ` (${day(visitDate(e.started_on ?? e.consented_at.slice(0, 10), v))})` : ''}`, hr));
   const tb = el('tbody', undefined, t);
   forms.forEach(fm => { const r = el('tr', undefined, tb); el('td', `${fm.title[0]} (${fm.rater === 'patient' ? 'participant' : 'assessor'}${fm.own ? ', a scale of this study, not a validated instrument' : ''})`, r);
     visits.forEach(v => { const m = marks.find(x => x.instrument === fm.key && x.visit === v); el('td', m ? `${m.total ?? '-'}${m.note ? ` · ${m.note}` : ''}` : '', r); }); });

@@ -3,6 +3,8 @@
    the records saved to the portal. The columns come from the page's own configuration (its statuses, whether it has
    a place, what it calls the person), so the template cannot drift from what a record holds. */
 
+import { curLang, z } from './i18n';
+
 export interface SheetCfg { title: string; one: string; statuses: string[]; ownerLabel: string; place: boolean; categoryLabel: string }
 export type Field = 'id' | 'title' | 'category' | 'status' | 'starts_on' | 'ends_on' | 'when_note' | 'place' | 'owner_name' | 'summary' | 'links';
 export interface Col { field: Field; en: string; ms: string; width: number; date?: boolean; list?: string[]; strict?: boolean; max?: number }
@@ -116,13 +118,15 @@ export async function bookBytes(cfg: SheetCfg, cols: Col[], ms: (en: string) => 
   return writeBook(cfg.title, cols.map(c => ({ head: heading(c), name: c.en, width: c.width, date: c.date, list: c.list, strict: c.strict })), rows, howToFill(cfg, ms));
 }
 export interface OutCol { head: string; name: string; width: number; date?: boolean; list?: string[]; strict?: boolean }
-/** Any such workbook: the first sheet is the list under its headings, the second is "How to fill", English beside Bahasa Malaysia. */
+/** Any such workbook: the first sheet is the list under its headings, the second is "How to fill", English beside Bahasa Malaysia (and Chinese, for somebody who reads the portal in Chinese). */
 export async function writeBook(title: string, cols: OutCol[], rows: { cells: Out[]; example?: boolean }[], how: [string, string][]): Promise<Uint8Array> {
   const { zipSync, strToU8 } = await import('fflate');
   const name = title.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31);
   const data = sheetXml(cols.map(c => c.width), cols.map(c => !!c.date), [{ cells: cols.map(c => c.head), kind: 'head' }, ...rows.map(r => ({ cells: r.cells, kind: r.example ? 'example' as const : 'row' as const }))],
     cols.map((c, i) => ({ col: i, name: c.name, items: c.list ?? [], strict: !!c.strict })));
-  const guide = sheetXml([70, 70], [false, false], [{ cells: ['English', 'Bahasa Malaysia'], kind: 'head' }, ...how.map(r => ({ cells: r as Out[], kind: 'row' as const }))], []);
+  /* the headings and the words to choose from are the ones the reader knows, so they stay; only the guide gains Chinese */
+  const zh = curLang() === 'zh';
+  const guide = sheetXml(zh ? [70, 70, 70] : [70, 70], zh ? [false, false, false] : [false, false], [{ cells: ['English', 'Bahasa Malaysia', ...(zh ? ['中文'] : [])], kind: 'head' }, ...how.map(r => ({ cells: [...r, ...(zh ? [z(r[0])] : [])] as Out[], kind: 'row' as const }))], []);
   const files: Record<string, string> = {
     '[Content_Types].xml': `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`,
     '_rels/.rels': `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,

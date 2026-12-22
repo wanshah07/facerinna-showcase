@@ -8,7 +8,7 @@ import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Spinner } from '../components/ui';
 import { BoothFrame } from './Booth';
 import { SECTIONS, SETTINGS, TR_LANGS, TR_NAMES, cleanSection, type Field, type Opt, type Section, type SiteData, type TrLang } from '../site/schema';
-import { useLang, z } from '../lib/i18n';
+import { curLang, useLang, z } from '../lib/i18n';
 
 /* The main page, section by section, from the hero to the footer. Each section starts from what the page
    shows today (read from the page's own code at build time), and nothing reaches the public page until the
@@ -26,8 +26,8 @@ function useBm() {
   const { lang } = useLang(); const ms = lang === 'ms';
   return {
     ms, tt: (en: string, my: string) => (ms ? my : z(en)),
-    lab: (x: { label: string; ms?: string }) => (ms ? x.ms ?? x.label : x.label),
-    opt: (o: Opt) => (ms ? o[2] ?? o[1] : o[1]),
+    lab: (x: { label: string; ms?: string }) => (ms ? x.ms ?? x.label : z(x.label)),
+    opt: (o: Opt) => (ms ? o[2] ?? o[1] : z(o[1])),
   };
 }
 
@@ -112,7 +112,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
     setMsg({ ok: true, text: live ? tt('Saved. It is on the main page now.', 'Disimpan. Ia kini dipaparkan di laman utama.') : tt('Saved as a draft. The main page still shows what it showed before.', 'Disimpan sebagai draf. Laman utama masih memaparkan apa yang dipaparkan sebelum ini.') });
   }
   async function reset() {
-    if (!confirm(ms ? `Kembalikan "${lab(sec)}" kepada apa yang ditunjukkan oleh kod halaman itu sendiri? Apa yang disimpan di sini akan dibuang.` : z(`Put "${sec.label}" back to what the page's own code shows? What was saved here is removed.`))) return;
+    if (!confirm(ms ? `Kembalikan "${lab(sec)}" kepada apa yang ditunjukkan oleh kod halaman itu sendiri? Apa yang disimpan di sini akan dibuang.` : z(`Put "${curLang() === 'zh' ? lab(sec) : sec.label}" back to what the page's own code shows? What was saved here is removed.`))) return;
     setBusy(true); setMsg(null);
     const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
     setBusy(false);
@@ -131,7 +131,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="site-sec-title" className="text-lg font-semibold">{lab(sec)}</h2>
-            <p className="text-sm text-ink-soft">{ms ? sec.aboutMs ?? sec.about : sec.about}</p>
+            <p className="text-sm text-ink-soft">{ms ? sec.aboutMs ?? sec.about : z(sec.about)}</p>
           </div>
           <div className="flex items-center gap-2">
             {row ? (row.live ? <Badge tone="green">{tt('On the main page', 'Di laman utama')}</Badge> : <Badge tone="amber">{tt('Draft, not shown', 'Draf, tidak dipaparkan')}</Badge>) : <Badge>{tt('The page\'s own', 'Asal halaman')}</Badge>}
@@ -164,7 +164,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
 
       {/* the floating reminder: Save keeps the section as it is (live stays live, a draft stays a draft) */}
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
-        <AnimatePresence>{toast !== 'hidden' && <ToastSave className="pointer-events-auto" state={toast} {...(ms ? { saveText: 'Simpan', resetText: 'Set semula', initialText: 'Perubahan belum disimpan', loadingText: 'Menyimpan', successText: 'Perubahan disimpan' } : {})} onSave={() => save(row?.live === true)}
+        <AnimatePresence>{toast !== 'hidden' && <ToastSave className="pointer-events-auto" state={toast} saveText={tt('Save', 'Simpan')} resetText={tt('Reset', 'Set semula')} initialText={tt('Unsaved changes', 'Perubahan belum disimpan')} loadingText={tt('Saving', 'Menyimpan')} successText={tt('Changes saved', 'Perubahan disimpan')} onSave={() => save(row?.live === true)}
           onReset={() => { setData(row ? { ...starting(sec.key), ...row.data } : starting(sec.key)); onDirty(false); setToast('hidden'); }} />}</AnimatePresence>
       </div>
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
@@ -190,7 +190,7 @@ const useId = (p: string) => useMemo(() => `${p}-${++uid}`, [p]);
 function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onChange: (v: unknown) => void; sec: string }) {
   const id = useId('sf-' + f.k); const { ms, tt, lab, opt } = useBm();
   const label = <label className="label" htmlFor={id}>{lab(f)}</label>;
-  const hint = f.hint ? <p className="mt-1 text-xs text-ink-mute">{ms ? f.hintMs ?? f.hint : f.hint}</p> : null;
+  const hint = f.hint ? <p className="mt-1 text-xs text-ink-mute">{ms ? f.hintMs ?? f.hint : z(f.hint)}</p> : null;
   const str = typeof value === 'string' ? value : value == null ? '' : String(value);
   switch (f.type) {
     case 'text':
@@ -219,7 +219,7 @@ function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onCh
       return (
         <div>{label}
           <textarea id={id} className="field" rows={Math.max(2, list.length + 1)} value={list.join('\n')} onChange={e => onChange(e.target.value.split('\n').slice(0, f.max ?? 12))} data-field={f.k} />
-          <p className="mt-1 text-xs text-ink-mute">{ms ? `Satu setiap baris${f.max ? `, sehingga ${f.max}` : ''}.` : z(`One per line${f.max ? `, up to ${f.max}` : ''}.`)}</p>
+          <p className="mt-1 text-xs text-ink-mute">{ms ? `Satu setiap baris${f.max ? `, sehingga ${f.max}` : ''}.` : z(f.max ? `One per line, up to ${f.max}.` : 'One per line.')}</p>
         </div>
       );
     }
@@ -298,7 +298,7 @@ function Spin_({ f, value, onChange, sec, label }: { f: Extract<Field, { type: '
         </label>
         {n > 0 && !busy && <button type="button" className="btn-ghost text-rose-700" onClick={() => { if (confirm(tt('Take the turntable photos off this product?', 'Buang foto meja putar daripada produk ini?'))) onChange([]); }}>{tt('Remove', 'Buang')}</button>}
       </div>
-      {f.hint && <p className="mt-1 text-xs text-ink-mute">{ms ? f.hintMs ?? f.hint : f.hint}</p>}
+      {f.hint && <p className="mt-1 text-xs text-ink-mute">{ms ? f.hintMs ?? f.hint : z(f.hint)}</p>}
       <p className="mt-1 text-xs text-ink-mute">{tt('Slide to check the pack turns smoothly and the right way. Everything uploaded here is public.', 'Luncurkan untuk menyemak pek berpusing dengan lancar dan ke arah yang betul. Semua yang dimuat naik di sini adalah awam.')}</p>
       {err && <p className="mt-1 text-sm text-rose-700" role="alert">{err}</p>}
     </div>
@@ -342,7 +342,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
         <span>{lab(f)} <span className="font-normal text-ink-mute">({value.length}){value.some(r => r.off === true) ? `, ${value.filter(r => r.off === true).length} ${tt('hidden', 'disembunyikan')}` : ''}</span></span>
       </legend>
       <div className="-mt-1 flex justify-end">
-        <div className="inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={ms ? `Tunjukkan ${lab(f).toLowerCase()} sebagai` : z(`Show ${f.label.toLowerCase()} as`)}>
+        <div className="inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={ms ? `Tunjukkan ${lab(f).toLowerCase()} sebagai` : z(`Show ${curLang() === 'zh' ? lab(f) : f.label.toLowerCase()} as`)}>
           {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table']] as const).map(([v, Icon, label]) => (
             <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view-btn={v}
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}><Icon size={14} aria-hidden />{label === 'Cards' ? tt('Cards', 'Kad') : tt('Table', 'Jadual')}</button>

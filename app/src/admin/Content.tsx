@@ -3,7 +3,7 @@ import { supabase, message } from '../lib/supabase';
 import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, z } from '../lib/i18n';
+import { fill, useLang, z } from '../lib/i18n';
 
 type W = { line1: string; line2: string; body: string };
 
@@ -54,7 +54,7 @@ export default function Content() {
       <section className="card grid gap-3 p-4" data-testid="welcome-edit">
         <h2 className="font-semibold">{tt('Welcome screen after log in', 'Skrin alu-aluan selepas log masuk')}</h2>
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={c.welcome_on} onChange={e => setC(v => v && ({ ...v, welcome_on: e.target.checked }))} />{tt('Show the welcome screen', 'Tunjukkan skrin alu-aluan')}</label>
-        <p className="text-sm text-ink-soft">{ms ? <>Ditunjukkan sekali setiap kali seseorang log masuk. Tulis {'{name}'} di tempat nama pertama mereka. Teks Bahasa Malaysia ditunjukkan kepada orang yang menggunakan portal dalam BM; jika dibiarkan kosong, mereka melihat teks Inggeris.</> : <>Shown once each time someone logs in. Write {'{name}'} where their first name should go. The Bahasa Malaysia wording is shown to people who use the portal in BM; left empty, they see the English.</>}</p>
+        <p className="text-sm text-ink-soft">{tt('Shown once each time someone logs in. Write {name} where their first name should go. The Bahasa Malaysia wording is shown to people who use the portal in BM; left empty, they see the English. People who use it in Chinese see the English.', 'Ditunjukkan sekali setiap kali seseorang log masuk. Tulis {name} di tempat nama pertama mereka. Teks Bahasa Malaysia ditunjukkan kepada orang yang menggunakan portal dalam BM; jika dibiarkan kosong, mereka melihat teks Inggeris. Orang yang menggunakannya dalam bahasa Cina melihat teks Inggeris.')}</p>
         {(['ws', 'wsm', 'wg', 'wgm'] as const).map(k => (
           <fieldset key={k} className="grid gap-2 rounded-xl border border-line p-3 sm:grid-cols-2">
             <legend className="px-1 text-sm font-semibold">{k === 'ws' ? tt('For staff and admins', 'Untuk kakitangan dan admin') : k === 'wsm' ? tt('For staff and admins (Bahasa Malaysia)', 'Untuk kakitangan dan admin (Bahasa Malaysia)') : k === 'wg' ? tt('For guests', 'Untuk tetamu') : tt('For guests (Bahasa Malaysia)', 'Untuk tetamu (Bahasa Malaysia)')}</legend>
@@ -65,7 +65,7 @@ export default function Content() {
       </section>
       <section className="card grid gap-3 p-4 sm:grid-cols-2">
         <div className="sm:col-span-2"><h2 className="font-semibold">{tt('Who is responsible for patients\' data (PDPA)', 'Siapa yang bertanggungjawab atas data pesakit (PDPA)')}</h2>
-          <p className="text-sm text-ink-soft">{ms ? <>Ketiga-tiga ini dimasukkan ke dalam notis di tempat {'{name}'}, {'{address}'} dan {'{contact}'}. Kajian kes tidak boleh dibuka kepada pesakit selagi mana-mana daripadanya kosong.</> : <>These three go into the notice where it says {'{name}'}, {'{address}'} and {'{contact}'}. A case study cannot be opened to patients while any of them is empty.</>}</p></div>
+          <p className="text-sm text-ink-soft">{tt('These three go into the notice where it says {name}, {address} and {contact}. A case study cannot be opened to patients while any of them is empty.', 'Ketiga-tiga ini dimasukkan ke dalam notis di tempat {name}, {address} dan {contact}. Kajian kes tidak boleh dibuka kepada pesakit selagi mana-mana daripadanya kosong.')}</p></div>
         <div><label className="label" htmlFor="ct-name">{tt('Company name (the legal entity)', 'Nama syarikat (entiti undang-undang)')}</label><input id="ct-name" className="field" maxLength={200} value={c.controller.name} onChange={ctl('name')} /></div>
         <div><label className="label" htmlFor="ct-contact">{tt('Contact for data requests (e-mail or phone)', 'Hubungan untuk permintaan data (e-mel atau telefon)')}</label><input id="ct-contact" className="field" maxLength={200} value={c.controller.contact} onChange={ctl('contact')} /></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="ct-addr">{tt('Address', 'Alamat')}</label><input id="ct-addr" className="field" maxLength={300} value={c.controller.address} onChange={ctl('address')} /></div>
@@ -103,12 +103,14 @@ export default function Content() {
       </section>
       {isAdmin && <section className="card grid gap-3 p-4">
         <h2 className="font-semibold">{tt('Where photographs are kept', 'Tempat gambar disimpan')}</h2>
-        <p className="text-sm text-ink-soft">{ms ? <>Kosong: dalam storan peribadi portal sendiri. Untuk menyimpannya dalam Google Drive, deploy skrip <span className="font-mono">tools/case-photos.gs</span> dan tampal alamat web app skrip itu di sini (ia berakhir dengan /exec). Folder Drive mesti Restricted, bukan dikongsi melalui pautan; jika tidak, skrip enggan berfungsi. Jika anda mengubah ini, nyatakan tempat gambar disimpan dalam notis di atas dan ubah versinya.</> : <>Empty: in the portal's own private storage. To keep them in Google Drive, deploy the script <span className="font-mono">tools/case-photos.gs</span> and paste its web app address here (it ends in /exec). The Drive folder must be Restricted, not shared by link; the script refuses to work otherwise. If you change this, say where photographs are stored in the notice above and change its version.</>}</p>
+        <p className="text-sm text-ink-soft">{fill(tt('Empty: in the portal\'s own private storage. To keep them in Google Drive, deploy the script {a} and paste its web app address here (it ends in /exec). The Drive folder must be Restricted, not shared by link; the script refuses to work otherwise. If you change this, say where photographs are stored in the notice above and change its version.',
+          'Kosong: dalam storan peribadi portal sendiri. Untuk menyimpannya dalam Google Drive, deploy skrip {a} dan tampal alamat web app skrip itu di sini (ia berakhir dengan /exec). Folder Drive mesti Restricted, bukan dikongsi melalui pautan; jika tidak, skrip enggan berfungsi. Jika anda mengubah ini, nyatakan tempat gambar disimpan dalam notis di atas dan ubah versinya.'), { a: <span className="font-mono">tools/case-photos.gs</span> })}</p>
         <div><label className="label" htmlFor="ct-drive">{tt('Google Drive script address', 'Alamat skrip Google Drive')}</label><input id="ct-drive" className="field font-mono !text-sm" maxLength={300} placeholder="https://script.google.com/macros/s/…/exec" value={c.drive} onChange={e => setC(v => v && ({ ...v, drive: e.target.value }))} /></div>
       </section>}
       {isAdmin && <section className="card grid gap-3 p-4">
         <h2 className="font-semibold">{tt('Person check on log in and sign up (Cloudflare Turnstile)', 'Semakan manusia semasa log masuk dan daftar (Cloudflare Turnstile)')}</h2>
-        <p className="text-sm text-ink-soft">{ms ? <>Tampal <b>site key</b> widget di sini (ia bermula dengan 0x dan bersifat awam). Selepas itu sahaja, hidupkan perlindungan CAPTCHA dalam Supabase (Authentication, Attack protection, provider Turnstile) dengan <b>secret key</b> widget. Secret key tidak sekali-kali dimasukkan di sini. Kosong: tiada semakan ditunjukkan.</> : <>Paste the widget's <b>site key</b> here (it starts with 0x and is public). Then, and only then, switch on CAPTCHA protection in Supabase (Authentication, Attack protection, provider Turnstile) with the widget's <b>secret key</b>. The secret key never goes here. Empty: no check is shown.</>}</p>
+        <p className="text-sm text-ink-soft">{fill(tt('Paste the widget\'s {a} here (it starts with 0x and is public). Then, and only then, switch on CAPTCHA protection in Supabase (Authentication, Attack protection, provider Turnstile) with the widget\'s {b}. The secret key never goes here. Empty: no check is shown.',
+          'Tampal {a} widget di sini (ia bermula dengan 0x dan bersifat awam). Selepas itu sahaja, hidupkan perlindungan CAPTCHA dalam Supabase (Authentication, Attack protection, provider Turnstile) dengan {b} widget. Secret key tidak sekali-kali dimasukkan di sini. Kosong: tiada semakan ditunjukkan.'), { a: <b>site key</b>, b: <b>secret key</b> })}</p>
         <div><label className="label" htmlFor="ct-ts">{tt('Turnstile site key', 'Site key Turnstile')}</label><input id="ct-ts" className="field font-mono !text-sm" maxLength={90} placeholder="0x4AAAAAAA…" value={c.turnstile} onChange={e => setC(v => v && ({ ...v, turnstile: e.target.value }))} /></div>
       </section>}
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}

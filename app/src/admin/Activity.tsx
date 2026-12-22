@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { supabase, message } from '../lib/supabase';
-import { Empty, Note, Spinner } from '../components/ui';
-import { useLang, z } from '../lib/i18n';
+import { Empty, Note, Spinner, fmtWhen } from '../components/ui';
+import { two, useLang, z } from '../lib/i18n';
 
 interface Row { id: number; at: string; actor: string | null; action: string; target: string | null; detail: Record<string, unknown> | null }
-const LABEL: Record<string, string> = {
-  'member.access': 'Changed a member\'s access', 'member.invited_join': 'An invited person joined', 'content.save': 'Saved content',
-  'study.status': 'Case study status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'Ticket status',
+const LABEL: Record<string, readonly [string, string]> = {
+  'member.access': ['Changed a member\'s access', 'Mengubah akses ahli'], 'member.invited_join': ['An invited person joined', 'Orang yang dijemput telah menyertai'],
+  'content.save': ['Saved content', 'Menyimpan kandungan'], 'study.status': ['Case study status', 'Status kajian kes'],
+  'enrolment.join': ['A patient joined', 'Seorang pesakit menyertai'], 'enrolment.status': ['Ticket status', 'Status tiket'],
 };
-const LABEL_MS: Record<string, string> = {
-  'member.access': 'Mengubah akses ahli', 'member.invited_join': 'Orang yang dijemput telah menyertai', 'content.save': 'Menyimpan kandungan',
-  'study.status': 'Status kajian kes', 'enrolment.join': 'Seorang pesakit menyertai', 'enrolment.status': 'Status tiket',
+/* what the log holds is kept in English: a status is shown by its name, anything else as it was written */
+const STATUS: Record<string, readonly [string, string]> = {
+  submitted: ['submitted', 'dihantar'], screening: ['screening', 'saringan'], accepted: ['accepted', 'diterima'], active: ['active', 'aktif'], completed: ['completed', 'selesai'], declined: ['declined', 'ditolak'], withdrawn: ['withdrawn', 'ditarik balik'],
+  draft: ['draft', 'draf'], open: ['open', 'dibuka'], closed: ['closed', 'ditutup'], archived: ['archived', 'diarkibkan'],
 };
+const word = (v: unknown) => { const x = String(v); return Object.prototype.hasOwnProperty.call(STATUS, x) ? two(STATUS[x]) : x; };
 const short = (d: Row['detail']) => !d ? '' : 'from' in d && 'to' in d
-  ? `${typeof d.from === 'object' ? JSON.stringify(d.from) : d.from} → ${typeof d.to === 'object' ? JSON.stringify(d.to) : d.to}` : Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(', ');
+  ? `${typeof d.from === 'object' ? JSON.stringify(d.from) : word(d.from)} → ${typeof d.to === 'object' ? JSON.stringify(d.to) : word(d.to)}` : Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(', ');
 
 /** Who changed what. Written by the database itself, so it cannot be edited from any page. Admin only. */
 export default function Activity() {
@@ -37,12 +40,12 @@ export default function Activity() {
   return (
     <div className="card overflow-x-auto">
       <table className="w-full min-w-[620px] text-left text-sm">
-        <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('When', 'Bila')}</th><th className="px-3 py-2">{tt('Who', 'Siapa')}</th><th className="px-3 py-2">{tt('What', 'Apa')}</th><th className="px-3 py-2">{tt('On', 'Pada')}</th><th className="px-3 py-2">{tt('Detail', 'Butiran')}</th></tr></thead>
+        <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('When', 'Bila')}</th><th className="px-3 py-2">{tt('Who', 'Siapa')}</th><th className="px-3 py-2">{tt('What', 'Apa')}</th><th className="px-3 py-2">{tt('Record', 'Rekod')}</th><th className="px-3 py-2">{tt('Detail', 'Butiran')}</th></tr></thead>
         <tbody>{rows.map(r => (
           <tr key={r.id} className="border-b border-line/70 align-top last:border-0">
-            <td className="whitespace-nowrap px-3 py-2">{new Date(r.at).toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+            <td className="whitespace-nowrap px-3 py-2">{fmtWhen(r.at)}</td>
             <td className="px-3 py-2">{r.actor ? who[r.actor] ?? r.actor.slice(0, 8) : tt('System', 'Sistem')}</td>
-            <td className="px-3 py-2">{(ms ? LABEL_MS[r.action] : z(LABEL[r.action])) ?? r.action}</td>
+            <td className="px-3 py-2">{LABEL[r.action] ? two(LABEL[r.action]) : r.action}</td>
             <td className="px-3 py-2">{r.action === 'member.access' && r.target ? who[r.target] ?? r.target.slice(0, 8) : r.target}</td>
             <td className="break-words px-3 py-2 text-ink-soft">{short(r.detail)}</td>
           </tr>))}</tbody>

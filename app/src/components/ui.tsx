@@ -1,4 +1,4 @@
-import { curLang, two } from '../lib/i18n';
+import { dateLocale, two } from '../lib/i18n';
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
@@ -42,5 +42,9 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="card px-4 py-10 text-center text-ink-soft">{children}</div>;
 }
 export function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString(curLang() === 'zh' ? 'zh-CN' : 'en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+}
+/** A day and the time on it, in the reader's language. */
+export function fmtWhen(iso: string, year = false) {
+  return new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' });
 }

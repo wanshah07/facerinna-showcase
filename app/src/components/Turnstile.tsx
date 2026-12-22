@@ -1,4 +1,4 @@
-import { z } from '../lib/i18n';
+import { two } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -54,7 +54,7 @@ export function Turnstile({ siteKey, onToken, resetKey = 0, lang }: { siteKey: s
     loadScript().then(() => {
       if (gone || !box.current || !window.turnstile) return;
       id.current = window.turnstile.render(box.current, {
-        sitekey: siteKey, size: 'flexible', theme: 'auto', language: lang === 'ms' ? 'ms' : z('en'),
+        sitekey: siteKey, size: 'flexible', theme: 'auto', language: lang === 'ms' ? 'ms' : lang === 'zh' ? 'zh-cn' : 'en',
         callback: (t: string) => cb.current(t),
         'expired-callback': () => cb.current(''),
         'error-callback': () => { cb.current(''); },
@@ -66,7 +66,7 @@ export function Turnstile({ siteKey, onToken, resetKey = 0, lang }: { siteKey: s
   return (
     <div>
       <div ref={box} className="min-h-[65px]" data-testid="turnstile" />
-      {err && <p className="mt-1 text-xs text-rose-700">The person check could not load. Check your connection and reload the page.</p>}
+      {err && <p className="mt-1 text-xs text-rose-700">{two(['The person check could not load. Check your connection and reload the page.', 'Semakan manusia tidak dapat dimuatkan. Semak sambungan anda dan muatkan semula halaman.'])}</p>}
     </div>
   );
 }

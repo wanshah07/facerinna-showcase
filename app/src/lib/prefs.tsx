@@ -5,21 +5,21 @@ import { useAuth } from '../auth/AuthProvider';
 export type Mode = 'light' | 'dark' | 'system';
 export type Glass = 'clear' | 'frosted' | 'solid';
 export type Font = 'inter' | 'aptos' | 'calibri';
-export const FONTS: { key: Font; label: string }[] = [{ key: 'inter', label: 'Current' }, { key: 'aptos', label: 'Aptos' }, { key: 'calibri', label: 'Calibri' }];
+export const FONTS: { key: Font; label: readonly [string, string] }[] = [{ key: 'inter', label: ['Current', 'Semasa'] }, { key: 'aptos', label: ['Aptos', 'Aptos'] }, { key: 'calibri', label: ['Calibri', 'Calibri'] }];
 export interface Prefs { mode: Mode; preset: string; glassOn: boolean; glass: Glass; blur: number; opacity: number; bg: string; bgBlur: number; font: Font }
 
 /** 'facerinna' is the brand's own blue and carries no class: it is what the stylesheet starts with. */
-export const PRESETS: { key: string; label: string; swatch: string }[] = [
-  { key: 'facerinna', label: 'FACERINNA', swatch: '#4898D8' }, { key: 'hutan', label: 'Forest', swatch: '#1f7a55' }, { key: 'lautan', label: 'Ocean', swatch: '#0e7490' },
-  { key: 'senja', label: 'Sunset', swatch: '#c2410c' }, { key: 'lavender', label: 'Lavender', swatch: '#6d28d9' }, { key: 'mawar', label: 'Rose', swatch: '#be185d' }, { key: 'grafit', label: 'Graphite', swatch: '#334155' },
+export const PRESETS: { key: string; label: readonly [string, string]; swatch: string }[] = [
+  { key: 'facerinna', label: ['FACERINNA', 'FACERINNA'], swatch: '#4898D8' }, { key: 'hutan', label: ['Forest', 'Hutan'], swatch: '#1f7a55' }, { key: 'lautan', label: ['Ocean', 'Lautan'], swatch: '#0e7490' },
+  { key: 'senja', label: ['Sunset', 'Senja'], swatch: '#c2410c' }, { key: 'lavender', label: ['Lavender', 'Lavender'], swatch: '#6d28d9' }, { key: 'mawar', label: ['Rose', 'Mawar'], swatch: '#be185d' }, { key: 'grafit', label: ['Graphite', 'Grafit'], swatch: '#334155' },
 ];
 /* Pictures come from Unsplash, and only once the person opens the panel or picks one. */
 const U = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=1600&q=70`;
-export const BACKGROUNDS: { key: string; label: string; url: string }[] = [
-  { key: 'serum', label: 'Serum', url: U('photo-1741896136069-f3588d8993b5') }, { key: 'cosmetic', label: 'Cosmetic', url: U('photo-1583209814683-c023dd293cc6') },
-  { key: 'oil', label: 'Facial oil', url: U('photo-1629732048532-d809cada61c6') }, { key: 'dropper', label: 'Dropper', url: U('photo-1579165466741-7f35e4755660') },
-  { key: 'pipette', label: 'Pipette', url: U('photo-1532187863486-abf9dbad1b69') }, { key: 'microscope', label: 'Laboratory', url: U('photo-1582719471384-894fbb16e074') },
-  { key: 'lab', label: 'Lab', url: U('photo-1658387575528-88b316c42371') }, { key: 'coat', label: 'White coat', url: U('photo-1576091160399-112ba8d25d1d') }, { key: 'office', label: 'Office', url: U('photo-1606857521015-7f9fcf423740') },
+export const BACKGROUNDS: { key: string; label: readonly [string, string]; url: string }[] = [
+  { key: 'serum', label: ['Serum', 'Serum'], url: U('photo-1741896136069-f3588d8993b5') }, { key: 'cosmetic', label: ['Cosmetic', 'Kosmetik'], url: U('photo-1583209814683-c023dd293cc6') },
+  { key: 'oil', label: ['Facial oil', 'Minyak muka'], url: U('photo-1629732048532-d809cada61c6') }, { key: 'dropper', label: ['Dropper', 'Penitis'], url: U('photo-1579165466741-7f35e4755660') },
+  { key: 'pipette', label: ['Pipette', 'Pipet'], url: U('photo-1532187863486-abf9dbad1b69') }, { key: 'microscope', label: ['Laboratory', 'Makmal'], url: U('photo-1582719471384-894fbb16e074') },
+  { key: 'lab', label: ['Lab', 'Bilik makmal'], url: U('photo-1658387575528-88b316c42371') }, { key: 'coat', label: ['White coat', 'Kot putih'], url: U('photo-1576091160399-112ba8d25d1d') }, { key: 'office', label: ['Office', 'Pejabat'], url: U('photo-1606857521015-7f9fcf423740') },
 ];
 export const DEFAULTS: Prefs = { mode: 'light', preset: 'facerinna', glassOn: false, glass: 'solid', blur: 0, opacity: 100, bg: '', bgBlur: 0, font: 'inter' };
 const KEY = 'fx.portal.prefs', BG_KEY = 'fx.portal.bg';

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ScanText, Settings2, Upload } from 'lucide-react';
 import { useLang, z } from '../lib/i18n';
-import { supabase } from '../lib/supabase';
+import { supabase, message } from '../lib/supabase';
 import { jobPost } from '../lib/jobs';
 import { readReport } from '../lib/reportRead';
 import { Note } from '../components/ui';
@@ -58,7 +58,7 @@ export default function ReportAI({ onRow }: { onRow: (row: Record<string, string
       const j = await jobPost<Ans & { row?: Record<string, string> }>('reader', { action: 'ai.read', sb: await token(), name: r.name, text: r.text, images: r.images });
       if (j.ok !== true || !j.row) { setMsg({ ok: false, text: why(j) }); setBusy(''); return; }
       onRow(j.row, r.name);
-    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    } catch (e) { setMsg({ ok: false, text: message(e) }); }
     setBusy('');
   }
   const ready = !!conf && !!conf.baseUrl && !!conf.model && conf.hasKey;
