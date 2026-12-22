@@ -76,6 +76,12 @@ function piece(e) {
   if (t.isUnion() && t.types.every(x => x.flags & (ts.TypeFlags.Number | ts.TypeFlags.NumberLiteral | ts.TypeFlags.Undefined | ts.TypeFlags.Null))) return ['#'];
   return ['{}'];
 }
+/** The words a variable can hold, when its type names them one by one. */
+function literals(n) { const t = types.getTypeAtLocation(n); const l = t.isUnion() ? t.types : [t]; return l.length && l.every(x => x.isStringLiteral()) ? l.map(x => x.value) : []; }
+/** Is a pair [English, Bahasa Malaysia] expected here (a tuple of two strings)? */
+function isPair(t) { return Boolean(t && types.isTupleType(t) && types.getTypeArguments(t).length === 2 && types.getTypeArguments(t).every(x => x.flags & ts.TypeFlags.String)); }
+/** [key, Label] is not a pair of texts. */
+const isKey = n => says(n.elements[0]).every(s => /^[a-z_]+$/.test(s)) && says(n.elements[1]).every(s => /^[A-Z]/.test(s));
 const word = s => /[A-Za-z]{2}/.test(s.replace(/\{[a-z]*\}|&\w+;/g, ' ')) && !SAME.has(s.trim()) && !NOT_SHOWN.some(r => r.test(s.trim()));
 /* ── English written straight into a page ── */
 const PLAIN_ATTR = new Set(['title', 'label', 'placeholder', 'alt', 'aria-label', 'aria-description', 'aria-roledescription', 'eyebrow', 'note', 'description', 'text', 'hint', 'summary', 'unit', 'about', 'foot', 'legend', 'heading']);
@@ -86,7 +92,8 @@ let total = 0, bad = 0;
 for (const f of files) {
   const rel = path.relative(root, f); if (LEAVE.some(r => r.test(rel)) || (only.length && !only.some(o => rel.includes(o)))) continue;
   const sf = program.getSourceFile(f), found = new Map(), loose = new Map(); const line = n => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
-  const add = n => { for (const s of says(n) ?? []) if (word(s)) found.set(s, line(n)); };
+  /* `sure`: the words are certainly shown, however short; a variable that can only hold certain words counts as each of them */
+  const add = (n, sure) => { for (const s of says(n) ?? (sure ? literals(n) : [])) if (sure ? /[A-Za-z]{2}/.test(s.replace(/\{[a-z]*\}/g, ' ')) && !SAME.has(s.trim()) : word(s)) found.set(s, line(n)); };
   const plain = e => {   // the words an expression shows without having been through the helpers
     if (!e) return;
     if (ts.isParenthesizedExpression(e)) return plain(e.expression);
@@ -96,12 +103,14 @@ for (const f of files) {
   };
   (function visit(n) {
     if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.arguments[0]) {
-      const who = n.expression.text; if (['z', 'tt', 'L', 'bad'].includes(who)) add(n.arguments[0]);
+      const who = n.expression.text; if (['z', 'tt', 'L', 'bad'].includes(who)) add(n.arguments[0], true);
       if (SHOWS.test(who)) n.arguments.forEach(a => { plain(a); if (ts.isObjectLiteralExpression(a)) for (const p of a.properties) if (ts.isPropertyAssignment(p) && p.name.getText(sf) === 'text') plain(p.initializer); });
       if ((who === 'T' || who === 'P') && rel === 'site/schema.ts') add(n.arguments[1]);
     }
     /* what goes wrong is said in English and read back through message(): lib/supabase.ts */
     if (ts.isNewExpression(n) && n.expression.getText(sf) === 'Error' && n.arguments?.[0]) add(n.arguments[0]);
+    /* [English, Melayu], where a pair of texts is what is asked for */
+    if (ts.isArrayLiteralExpression(n) && n.elements.length === 2 && n.elements.every(e => says(e)) && !isKey(n) && isPair(types.getContextualType(n))) add(n.elements[0], true);
     /* [English, Melayu] pairs, and [key, English, Melayu] choices */
     if (ts.isArrayLiteralExpression(n) && n.elements.length && n.elements.every(e => says(e))) {
       const first = says(n.elements[0]), t = n.elements.length;
@@ -114,8 +123,9 @@ for (const f of files) {
     if (ts.isObjectLiteralExpression(n)) {
       const p = Object.fromEntries(n.properties.filter(x => ts.isPropertyAssignment(x)).map(x => [x.name.getText(sf).replace(/['"]/g, ''), x.initializer]));
       for (const [en, my] of [['en', 'ms'], ['label', 'ms'], ['hint', 'hintMs'], ['about', 'aboutMs'], ['about', 'about_ms'], ['one', 'oneMs']]) if (p[en] && p[my]) add(p[en]);
+      if (p.one && p.oneMs) add(p.one, true);
       if (rel === 'lib/errors-ms.ts') n.properties.forEach(x => { if (ts.isStringLiteral(x.name)) add(x.name); });
-      if (rel === 'work/Work.tsx' && p.statuses && p.ownerLabel) { for (const k of ['title', 'one', 'intro', 'categoryLabel', 'ownerLabel']) add(p[k]); for (const k of ['statuses', 'stopped']) p[k].elements.forEach(add); }
+      if (rel === 'work/Work.tsx' && p.statuses && p.ownerLabel) { for (const k of ['title', 'one', 'intro', 'categoryLabel', 'ownerLabel']) add(p[k], true); for (const k of ['statuses', 'stopped']) p[k].elements.forEach(x => add(x, true)); }
     }
     if (ts.isJsxText(n) && word(n.text.trim())) loose.set(n.text.replace(/\s+/g, ' ').trim(), line(n));
     if (ts.isJsxAttribute(n) && n.initializer && PLAIN_ATTR.has(n.name.getText(sf))) plain(ts.isJsxExpression(n.initializer) ? n.initializer.expression : n.initializer);
@@ -123,6 +133,8 @@ for (const f of files) {
     if (ts.isConditionalExpression(n) && MALAY.test(n.condition.getText(sf))) return visit(n.whenFalse);   // the other side is Bahasa Malaysia
     ts.forEachChild(n, visit);
   })(sf);
+  /* a page's own tt() has to end in z(): one that hands back the English as it came leaves the whole page in English */
+  for (const m of sf.text.matchAll(/=> \(?(?:ms|lang === 'ms') \? \w+ : en\b/g)) loose.set(m[0], sf.getLineAndCharacterOfPosition(m.index).line + 1);
   const forStaff = STAFF.some(r => r.test(rel)); const out = [];
   for (const [s, at] of found) { total++; if (has(common, s)) continue; if (!has(staff, s)) out.push([at, 'no Chinese', s]); else if (!forStaff) out.push([at, 'only in zh-staff.ts, but this page is not only for staff', s]); }
   for (const [s, at] of loose) out.push([at, 'written straight into the page', s]);
