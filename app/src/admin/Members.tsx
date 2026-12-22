@@ -10,6 +10,7 @@ import DoctorsAdmin from './Doctors';
 import { CATEGORY_WORDS, categoryOf, forgetDoctors, isListed, type Category, type Clinic, type DoctorRow } from '../lib/doctor';
 import { refreshInbox } from '../lib/inbox';
 import AccessRequests from './AccessRequests';
+import LoginSafety, { TwoStepBadge, useTwoStepOn } from './LoginSafety';
 import DataRights, { DataLog, NoAccountLookup } from './DataRights';
 
 /* Bahasa Malaysia for the members page. Roles and areas stay stored in English; only their names are shown in BM. */
@@ -50,7 +51,7 @@ export function repeats(rows: Profile[]): { by: 'email' | 'phone'; who: string[]
   return [...group('email', p => (p.email ? inbox(p.email) : '')), ...group('phone', p => phone(p.phone ?? ''))];
 }
 
-function Row({ p, d, clinics, me, onSaved, onErased }: { p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
+function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> | null; p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
   /* the category is what an admin sees and sets; a doctor's or assessor's stored role stays "public" (lib/doctor.ts) */
   const was = categoryOf(p.role, d); const [cat, setCat] = useState<Category>(was); const clinical = cat === 'doctor' || cat === 'assessor';
   const role: Role = cat === 'doctor' || cat === 'assessor' ? 'public' : cat;
@@ -81,7 +82,7 @@ function Row({ p, d, clinics, me, onSaved, onErased }: { p: Profile; d?: DoctorR
           <div className="truncate text-sm text-ink-soft">{p.email}{p.phone ? ` · ${p.phone}` : ''} · {tt('joined', 'menyertai pada')} {fmtDate(p.created_at)}</div>
           {p.wants_staff && <div className="mt-1 text-sm"><Badge tone="amber">{tt('asks for staff access', 'minta akses kakitangan')}</Badge> <span className="text-ink-soft">{p.staff_note}</span></div>}
         </div>
-        <div className="flex gap-1.5"><Badge tone={STATUS_TONE[was]}><span data-testid="member-category">{tt(...CATEGORY_WORDS[was])}</span></Badge>{d?.status === 'pending' && <Badge tone="amber">{tt('asks for doctor access', 'minta akses doktor')}</Badge>}{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
+        <div className="flex flex-wrap gap-1.5">{two && !['public', 'booth'].includes(was) && <TwoStepBadge on={two.has(p.id)} />}<Badge tone={STATUS_TONE[was]}><span data-testid="member-category">{tt(...CATEGORY_WORDS[was])}</span></Badge>{d?.status === 'pending' && <Badge tone="amber">{tt('asks for doctor access', 'minta akses doktor')}</Badge>}{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[190px_minmax(0,1fr)_150px_auto] sm:items-center [&>*]:min-w-0">
         <select className="field !py-2" aria-label={tt(`Category of ${p.email}`, `Kategori ${p.email}`)} value={cat} onChange={e => setCat(e.target.value as Category)}>
@@ -143,7 +144,7 @@ function Waiting({ p, onDone }: { p: Profile; onDone: () => void }) {
 }
 
 export default function Members() {
-  const { profile } = useAuth(); const { ms, tt } = useTt();
+  const { profile } = useAuth(); const { ms, tt } = useTt(); const twoStep = useTwoStepOn();
   const [rows, setRows] = useState<Profile[] | null>(null); const [invites, setInvites] = useState<Invite[]>([]);
   const [docs, setDocs] = useState<Record<string, DoctorRow>>({}); const [clinics, setClinics] = useState<Clinic[]>([]); const [docKey, setDocKey] = useState(0);
   const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Category | 'asking'>('all');
@@ -214,6 +215,8 @@ export default function Members() {
 
       <DoctorsAdmin key={`doctors-${docKey}`} onChanged={load} />
 
+      {rows && <LoginSafety on={twoStep} people={rows.filter(p => p.status === 'active' && !['public', 'booth'].includes(cat(p))).map(p => p.id)} />}
+
       <AccessRequests />
 
       <NoAccountLookup />
@@ -234,7 +237,7 @@ export default function Members() {
         {stale && <div className="mb-3" data-testid="members-stale"><Note>{tt('Someone\'s data was just erased. This list has not changed yet.', 'Data seseorang baru sahaja dipadam. Senarai ini belum berubah.')} <button type="button" className="font-semibold text-brand-deep underline" onClick={() => { setStale(false); void load(); }}>{tt('Refresh the list', 'Muat semula senarai')}</button></Note></div>}
         {!rows && !err && <Spinner label={tt('Loading members', 'Memuatkan ahli')} />}
         {rows && shown.length === 0 && <Empty>{tt('Nobody here yet.', 'Belum ada sesiapa di sini.')}</Empty>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${docs[p.id]?.status}:${docs[p.id]?.kind}:${docs[p.id]?.clinic_id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} d={docs[p.id]} clinics={clinics} me={profile?.id ?? ''} onSaved={() => { void load(); setDocKey(k => k + 1); }} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${docs[p.id]?.status}:${docs[p.id]?.kind}:${docs[p.id]?.clinic_id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} d={docs[p.id]} clinics={clinics} me={profile?.id ?? ''} two={twoStep} onSaved={() => { void load(); setDocKey(k => k + 1); }} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>
       </section>
     </div>
   );

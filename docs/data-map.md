@@ -1,7 +1,7 @@
 # Where personal data is held, and what erasing a person does
 
 This is the map behind the PDPA tools (Admin > Case studies > a ticket, Admin > Members, and Waiting for you). It was read
-from the migrations `0001` to `0046`, and `0053` and the stored-file buckets, not from the live database: if a table has been added
+from the migrations `0001` to `0046`, `0053`, `0055` and `0056`, and the stored-file buckets, not from the live database: if a table has been added
 since, add it here and to `fx_export_person` / `fx_erase_person` (migration `0048_fx_data_rights.sql`).
 
 Malaysia's PDPA 2010 gives a person the right to ask for access to their data, to ask for it to be corrected, and to
@@ -26,11 +26,14 @@ PDPA notice or any consent wording.
 | `fx_profiles` | e-mail, name, phone, role, status, the staff request and note, picture, settings, what they agreed to at sign-up, report and product access | `id` | all of it | kept | name, phone, e-mail, picture, settings, staff note **cleared** and switched off (the versions and date of the notices agreed to at sign-up stay, put back by the database's own guard); the row goes with the sign-in account. Refused for admin, staff and booth accounts (change them to a public user first) |
 | `fx_enrolments` (the ticket) | everything declared on joining: name, e-mail, phone, birth year, gender, state, skin and health answers, allergies, pregnancy, the answers to the study's own questions (`answers`), the name and phone number of a clinic that is not on the list (`clinic_name`, `clinic_phone`), the signed notice and consents, user agent, staff note, products, withdrawal | `user_id`, `id` | all of it | **deleted** (a consent stub is kept, below) | same |
 | `fx_assessments` | the visit forms the person filled in, and the assessor forms about them | `enrolment_id` | all rows (the assessor's id is taken out) | **deleted** with the ticket | same |
+| `fx_assessment_history` (migration `0056`) | the values a visit form had before it was changed or removed, what the person who entered and changed them was (participant, doctor, assessor, staff, admin), when, and the reason given | `enrolment_id` | `fx_export_person()` through `fx_export_trail()`: all rows (ids of others taken out) | **deleted** with the ticket | same |
+| `fx_record_views` (migration `0056`, the access log) | that the ticket's record was opened, printed or downloaded **through the portal**, when, and by which account. Nothing that was in the record. Reading the database in the Supabase dashboard, a backup, a printed page or a file already downloaded does not appear here. **OWNER DECISION:** how long it is kept | `enrolment_id` | `fx_export_trail()`: when, what was done, and what kind of person did it (no name) | **deleted** with the ticket | same; where the erased account had itself opened records, the row stays without a name, as "doctor" or "staff" |
 | `fx_uploads` | the rows for photographs and written results: kind, caption, note, visit, file path or Google Drive id | `enrolment_id` | all rows, plus the list of stored file paths | rows **deleted** with the ticket; the files are deleted by `fx-erase`; Drive photographs are **not** reachable (see below) | same |
 | `fx_feedback` | the person's feedback notes | `enrolment_id` | all rows | **deleted** with the ticket | same |
 | `fx_reminders` | when a visit reminder was sent | `enrolment_id` | all rows | **deleted** with the ticket | same |
 | `fx_enrolment_clinic` | which clinic and doctor the ticket goes through | `enrolment_id` | clinic name and doctor id | **deleted** with the ticket | same |
 | `fx_journey_marks` | which gifts were handed over and when, and where a content shooting stands (a day, a short staff note, who marked it) | `enrolment_id` | all rows without who marked them, by `fx_export_journey` | **deleted** with the ticket | same |
+| `fx_reactions` | reactions to the product, from the visit forms or reported between visits: what (from a list), the person's note, how bad, what was done, how it ended, the clinic's and the team's notes, who and when for each step | `enrolment_id` | all rows without the ids of the people who followed them up | counted, and **deleted** with the ticket | same |
 | `fx_study_requests` | a request to open a case study: name, e-mail | `user_id` | all rows | **deleted** | same |
 | `fx_study_access` | the invitation to a case study, by e-mail address | `email` | all rows | **deleted** | same |
 | `fx_testimonials` | the star rating, words, how the name is shown, the moderator's note | `user_id` | all rows | kept | **deleted** (and the moderator's note is taken out of the log line the delete writes) |
@@ -45,6 +48,9 @@ PDPA notice or any consent wording.
 | `fx_audit` (the activity log) | what happened, to which ticket number or id, when, by which admin | `target` (ticket number or id) | rows about the person's tickets, account, testimonials and report request (never the other people's, never the admin's id) | kept | kept; the notes that could carry a registration number or a moderator's remark are cleared |
 | `fx_data_log` | every export and erase: when, which admin, kind, counts, a hashed reference | none (a hash) | not exported | written | written |
 | `fx_consent_stubs` | see "What an erase keeps" | none (ticket number and a hash) | not exported | written | written |
+
+The log out when idle (`security.idle_minutes`) keeps one entry in the browser, `fx.idle`: the last characters of the sign-in's id, times and
+a number of minutes. It holds no name and nothing that was typed.
 
 Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_forms` (own assessment forms, by an admin or a doctor: wording only, and who added it, which is emptied when that account is erased), `fx_study_clinics` (which clinics run a study), `fx_ticket_counters`,
 The Telegram tables hold admins only, never a participant (migration `0052`): `fx_telegram_links` (an admin's id and chat number),
@@ -77,7 +83,7 @@ These are not reached by the tools. Each needs a person to look.
 - **The nightly backup** (`tools/backup.gs`, migration `0045`) copies every table and file to Google Drive: 30 nights, plus the first of each month for 12 months. **An erase does not reach the backups.** The erased person's data stays in them until those copies are rotated out (up to about 12 months). **OWNER DECISION:** accept that, or delete the copies on request, or shorten the monthly copies. `tools/restore.md` explains that a restore puts rows back: after restoring a table, run the erase again for anyone who was erased since that backup (the log has a hashed reference for each).
 - **Supabase Auth** holds the sign-in account (above). A short-lived copy of requests may sit in Supabase's own logs.
 - **Google Workspace scripts and sheets**: the booth script, the activation and events workbooks, the old report-request sheet. Anything a person typed there is outside the database.
-- **Mail**: mail the portal or the scripts sent (reminders, invitations, news) stays in the sender's mailbox and the recipient's.
+- **Mail**: mail the portal or the scripts sent (reminders, invitations, news, and the reaction alerts, which hold a ticket number and a visit only) stays in the sender's mailbox and the recipient's.
 - **Telegram**, if an admin switched it on (`docs/telegram.md`): the messages already sent (a name, an address with its first letter only) stay in the admins' chats and on Telegram's servers. No tool here reaches them: each admin deletes the chat by hand.
 - **What was already published**: a testimonial or a photograph shown on the website, printed or posted before consent was withdrawn. The consent wording says this itself; take it down from FACERINNA's own pages by hand.
 - **Results already used**: a person's data inside a report or a figure already issued cannot be taken back out of it.

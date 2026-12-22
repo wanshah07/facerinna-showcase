@@ -4,6 +4,8 @@ import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { FinishJoin, Forgot, Login, NewPassword, Signup } from './auth/AuthPages';
 import { LangProvider, useLang } from './lib/i18n';
 import Shell from './components/Shell';
+import { TwoStepGate } from './components/TwoStep';
+import { IdleOut } from './components/IdleGuard';
 import { Link } from 'react-router-dom';
 import { Note, Spinner } from './components/ui';
 import Home from './pages/Home';
@@ -87,11 +89,11 @@ function Routed() {
       <div className="mt-4 flex gap-2"><Link to="/login" className="btn">{t('login')}</Link><Link to="/forgot" className="btn-ghost">{t('forgot')}</Link></div></div>
   );
   if (/^(access_token|type|refresh_token)=/.test(tail) || (loading && loc.pathname === '/')) return <Spinner label={t('signingIn')} />;
-  if (recovering) return <NewPassword />;
+  if (recovering) return <TwoStepGate><NewPassword /></TwoStepGate>;   // with two-step login on, a new password needs the code too
   return (
     <Routes>
       {/* log in and sign up: the sliding frame on the deep-blue background, without the portal's frame */}
-      <Route path="login" element={<DeepBlue><Login /></DeepBlue>} />
+      <Route path="login" element={<DeepBlue><div className="grid w-full justify-items-center gap-3 [&>*]:min-w-0"><IdleOut /><Login /></div></DeepBlue>} />
       <Route path="signup" element={<DeepBlue><Signup /></DeepBlue>} />
       <Route path="forgot" element={<DeepBlue><Forgot /></DeepBlue>} />
       <Route element={<Shell />}>

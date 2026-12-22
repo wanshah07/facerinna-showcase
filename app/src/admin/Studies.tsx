@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
+import ReactionsCard from './ReactionsCard';
+import { PatientReactions } from '../components/Reactions';
 import { printPatient } from './patientSheet';
+import { NoteOpened, noteView } from '../lib/recordTrail';
+import { WhoOpened } from './RecordViews';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
 import { Download, Plus, X, Printer } from 'lucide-react';
@@ -114,7 +118,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   const { isAdmin } = useAuth(); const [rights, setRights] = useState(false); const [gone, setGone] = useState(false);
   const [prods, setProds] = useState<string[]>(e.products ?? []); const [lock, setLock] = useState(Boolean(e.products_locked)); const siteProducts = useSiteProducts(study?.products);
   const when = (x?: string | null) => x ? new Date(x).toLocaleString('en-MY') : ''; const use = photoUse(e);
-  async function print() { setErr(''); try { await printPatient(e, study, withName); } catch (x) { setErr(message(x)); } }
+  async function print() { setErr(''); try { await printPatient(e, study, withName); void noteView([e.id], 'printed'); } catch (x) { setErr(message(x)); } }
   async function save() {
     if (status === 'withdrawn' && e.status !== 'withdrawn' && !confirm(tt('Record that this patient withdrew? It cannot be undone: they would have to join again themselves.', 'Rekodkan bahawa pesakit ini menarik diri? Ini tidak boleh dibatalkan: mereka perlu menyertai semula sendiri.'))) return;
     setBusy(true); setErr('');
@@ -125,7 +129,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   return (
     <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}>
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}><NoteOpened id={e.id} />
         <div className="flex items-start justify-between gap-3">
           <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div></div>
           <button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
@@ -160,6 +164,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <p className="mt-1 text-amber-900">{tt('Get in touch with them. Their ticket is unchanged until they withdraw.', 'Hubungi mereka. Tiket mereka tidak berubah sehingga mereka menarik diri.')}</p>
           <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>{tt('Mark as dealt with (then Save)', 'Tanda sebagai sudah diuruskan (kemudian Simpan)')}</button>
         </div>}
+        <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         <TicketAnswers enrolmentId={e.id} answers={e.answers ?? []} />
         <TicketClinic enrolmentId={e.id} studyId={e.study_id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
         <div className="mt-4 border-t border-line pt-3" data-testid="patient-products">
@@ -186,6 +191,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
         {gone && <div className="mt-3" data-testid="patient-gone"><Note tone="warn">{tt('This person\'s case study data was erased. What is shown above is no longer held. Close this window.', 'Data kajian kes orang ini telah dipadam. Apa yang ditunjukkan di atas tidak lagi disimpan. Tutup tetingkap ini.')}</Note></div>}
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">{tt('This patient withdrew their consent. Their data must not be used for the study any more.', 'Pesakit ini telah menarik balik persetujuan. Data mereka tidak boleh digunakan untuk kajian ini lagi.')}</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
+        {isAdmin && <WhoOpened enrolmentId={e.id} />}
         {isAdmin && <div className="mt-4 border-t border-line pt-3" data-testid="patient-rights">
           <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="patient-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
           {rights && <div className="mt-2"><DataRights subject={{ userId: e.user_id, email: e.email, ticket: e.ticket }} name={e.ticket} onDone={() => { setGone(true); onErased?.(); }} /></div>}
@@ -292,6 +298,12 @@ export default function Studies() {
     const { error } = await supabase.from('fx_studies').update({ status }).eq('id', s.id);
     if (error) setErr(message(error)); else loadStudies();
   }
+  /* from the list of reactions: that patient, over their own study */
+  async function openTicket(id: string, study: string) {
+    const { data, error } = await supabase.from('fx_enrolments').select('*').eq('id', id).maybeSingle();
+    if (error || !data) throw error ?? new Error('Not found');
+    if (study) setSel(study); setOpen(data as Enrolment);
+  }
   const current = studies?.find(s => s.id === sel) ?? null;
   const shown = useMemo(() => (rows ?? []).filter(r => (st === 'all' || r.status === st)
     && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'publish' ? Boolean(r.consent_publish) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_publish && r.consent_media) : !r.consent_testimonial && !r.consent_publish && !r.consent_media))
@@ -318,6 +330,7 @@ export default function Studies() {
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
+      <ReactionsCard onOpen={openTicket} />
       <Reminders />
       <OwnForms />
       <section>
@@ -365,7 +378,7 @@ export default function Studies() {
             <select className="field !w-auto !py-2" aria-label={tt('Optional permissions', 'Kebenaran pilihan')} value={perm} onChange={e => setPerm(e.target.value as typeof perm)} data-testid="perm-filter">
               <option value="all">{tt('Every permission', 'Semua kebenaran')}</option><option value="testimonial">{tt('Testimonial: yes', 'Testimoni: ya')}</option><option value="publish">{tt('Photos without name: yes', 'Gambar tanpa nama: ya')}</option><option value="media">{tt('Content shooting: yes', 'Penggambaran kandungan: ya')}</option>
               <option value="both">{tt('All three: yes', 'Ketiga-tiganya: ya')}</option><option value="none">{tt('None', 'Tiada')}</option></select>
-            <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => csv(shown, current.code)}><Download className="h-4 w-4" aria-hidden />CSV</button>
+            <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => { csv(shown, current.code); void noteView(shown.map(x => x.id), 'csv'); }}><Download className="h-4 w-4" aria-hidden />CSV</button>
           </div>
           {!rows && <Spinner label={tt('Loading patients', 'Memuatkan pesakit')} />}
           {rows && shown.length === 0 && <Empty>{rows.length ? tt('Nobody matches these filters.', 'Tiada sesiapa sepadan dengan penapis ini.') : tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}

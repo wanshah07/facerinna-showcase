@@ -7,7 +7,7 @@ scripts (`tools/*.gs`) are untouched and keep working meanwhile.
 
 | Function | Replaces | Who may call |
 |---|---|---|
-| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test`, and `doctor.invite` (the invitation to the doctor workspace, sent when an admin presses Invite or Send again under Doctors and clinics) | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` and `doctor.invite` are admin only. `digest` (the daily "waiting for you" mail, see below) is called with the secret header `x-digest-key` by `tools/digest-trigger.gs`, or by an admin's own sign-in for Send a digest now |
+| `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test`, and `doctor.invite` (the invitation to the doctor workspace, sent when an admin presses Invite or Send again under Doctors and clinics) | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` and `doctor.invite` are admin only. `digest` (the daily "waiting for you" mail, see below) is called with the secret header `x-digest-key` by `tools/digest-trigger.gs`, or by an admin's own sign-in for Send a digest now. `safety.alert` (a reaction was reported, see below): anyone signed in, and it answers nothing about what it found; `safety.test`: admin |
 | `fx-mmc-check` | `mmc.check` in the reports script: a doctor's number against the MMC register | admin |
 | `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
 | `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
@@ -46,7 +46,7 @@ and reading the invite row as them; and, by every function that sends mail, to n
 
 `fx-mail` action `digest` (code in `_shared/digest.ts`, words in `_shared/digest-text.ts`) counts, with the service role and
 through `fx_digest_counts()` (migration 0047), what waits in Admin > Waiting for you (staff access, doctor and assessor requests,
-proposed clinics, testimonials, case study access, test report access) and sends ONE plain-text mail, English then Bahasa
+proposed clinics, testimonials, case study access, test report access, and from migration 0055 the reactions nobody has started on) and sends ONE plain-text mail, English then Bahasa
 Malaysia, counts only, to `MAIL_NOTIFY_TO` (one address or several separated by commas) or, when that is unset, to every
 active admin, with the link to the inbox. The same mail carries two alerts when they apply: three or more mails that could
 not be sent in 24 hours (`fx_job_failures`, filled by `sendMail` in `_shared/mail.ts` with the reason stripped of any address),
@@ -64,6 +64,16 @@ its own timer, because it needs nothing from the database (no extension, no key 
 
 After the mail, the timer's call also runs the Telegram sweep (`_shared/telegram.ts`), so a request nobody announced is announced within a
 day. Its own switch decides (`telegram.on`); the daily mail's switch does not matter to it.
+
+## The reaction mail
+
+`fx-mail` action `safety.alert` (code in `_shared/safety.ts`, words in `_shared/safety-text.ts`, migration `0055_fx_safety.sql`) tells the
+admins, the case study staff, and the approved doctors and assessors of the ticket's clinic that a reaction was reported. The portal
+calls it after a report or a form that says there is one; the timer's `digest` call runs it first, for what was missed (whatever the
+daily mail's own switch says). `safety.mail` (Admin > Case studies > Reactions) is OFF until an admin switches it on, and while it is off
+nothing is handed over. `fx_reactions_claim()` gives each alert to one run; `fx_reactions_told()` records what was sent and puts the rest
+back, so a failed send is tried again. A run that died is given up on after an hour. The mail has ticket numbers, visits and a link, in
+English and Bahasa Malaysia: no name, symptom or note. No new secret. `node tools/digest.test.mjs` runs it against stand-ins.
 
 Mail goes out over SMTP to `smtp.gmail.com` port 465 with TLS (the platform blocks 25 and 587, not 465). A
 consumer Gmail account sends a few hundred mails a day at most; the functions cap one call at 30 reminders and

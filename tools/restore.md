@@ -42,7 +42,8 @@ version; a row that exists only in the database is left alone. Nothing is delete
 it was that night, empty it first (SQL editor: `delete from public.<table>;`) and then run the script.
 
 Order matters when a table points at another: restore the one pointed at first (for example `fx_studies` before
-`fx_enrolments`, `fx_profiles` before anything with a `user_id`). If the API answers 409 or 23503, that is why.
+`fx_enrolments`, `fx_profiles` before anything with a `user_id`). Restore `fx_reactions` before `fx_assessments`:
+a form that says there is a reaction opens a row there by itself when none is found. If the API answers 409 or 23503, that is why.
 
 A column the table no longer has stops the whole batch with a 400; leave it out with `--skip column_name`.
 

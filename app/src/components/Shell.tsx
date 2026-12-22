@@ -5,6 +5,7 @@ import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import { TwoStepGate } from './TwoStep';
+import IdleGuard from './IdleGuard';
 import { SEGMENTS } from '../lib/segments';
 import { supabase } from '../lib/supabase';
 import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
@@ -241,6 +242,6 @@ function Front({ children }: { children: ReactNode }) {
 
 export default function Shell() {
   const { session, profile } = useAuth();
-  /* an admin with two-step login gives the code before anything else is shown */
-  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /></TwoStepGate> : <Front><Outlet /></Front>;
+  /* whoever has two-step login on gives the code before anything else is shown */
+  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /><IdleGuard /></TwoStepGate> : <Front><Outlet /></Front>;
 }

@@ -15,6 +15,12 @@
                                                 as the schedule, which does nothing while the admin's switch is off or when
                                                 a mail went in the last 20 hours; an admin's own sign-in runs it at once
                                                 ("Send a digest now"). Nothing is sent when nothing waits and nothing is wrong.
+   Body: {action:'safety.alert'}                a reaction was reported (a form, or the button on a ticket): any signed-in
+                                                caller. Tells the team and the ticket's clinic by mail what nobody has been
+                                                told yet, if an admin has switched that on (_shared/safety.ts). The answer
+                                                is {ok:true} and nothing about what was found. The daily digest call does
+                                                the same, for what was missed.
+   Body: {action:'safety.test'}                 an admin sends themselves one mail as it would read, marked as a test
    Body: {action:'ping'}                        {ok:true, fn, version}
 
    Who may: the database decides, exactly as it did for the script. Each job asks the portal's own functions AS
@@ -28,6 +34,8 @@ import { noAddress } from '../_shared/failures.ts';
 import { sameKey, callerAddress, paused, wrongTry } from '../_shared/key.ts';
 import { runDigest } from '../_shared/digest.ts';
 import { sweepTelegram } from '../_shared/telegram.ts';
+import { runSafetyAlerts } from '../_shared/safety.ts';
+import { safetyMail } from '../_shared/safety-text.ts';
 import { VERSION } from '../_shared/version.ts';
 
 const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
@@ -185,6 +193,8 @@ async function digestCall(req: Request, body: Record<string, unknown>): Promise<
       via = 'manual';
     }
     if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
+    /* first, any reaction the team was not told about when it was reported (its own switch decides, safety.mail) */
+    if (via === 'schedule') await runSafetyAlerts().catch(() => undefined);
     const r = await runDigest(via);
     /* once a day, also tell connected admins on Telegram what nobody told them yet (its own switch decides, telegram.on) */
     if (via === 'schedule') await sweepTelegram().catch(() => 0);
@@ -215,6 +225,19 @@ serveJson('fx-mail', VERSION, async (req, body) => {
           console.error(`fx-mail test: ${err instanceof Error ? err.message : 'send failed'}`);
           return refuse(req, 'sendfail', 502, { detail: err instanceof Error ? oneLine(err.message, 160) : '' });
         }
+        return json(req, { ok: true, sent: 1 });
+      }
+      case 'safety.alert': {
+        if (!(await whoIs(token))) return refuse(req, 'signedout', 401, { error: 'signed out' });
+        try { await runSafetyAlerts(); } catch (err) { console.error(`fx-mail safety: ${err instanceof Error ? noAddress(err.message) : 'failed'}`); }
+        return json(req, { ok: true });
+      }
+      case 'safety.test': {
+        const me = await whoIs(token);
+        if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
+        const m = safetyMail([{ ticket: 'TEST-00-0000', visit: 14 }], 'team', true);
+        try { await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: m.subject, text: m.text, job: 'fx-mail', kind: 'safety.test' }); }
+        catch { return refuse(req, 'sendfail', 502); }
         return json(req, { ok: true, sent: 1 });
       }
       default: return refuse(req, 'unknown', 400, { error: 'unknown action' });

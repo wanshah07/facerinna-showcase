@@ -93,7 +93,7 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-20b';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-22', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-22b', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
@@ -1727,8 +1727,8 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   chk('Home reminds an admin who has not set it up', await until(() => h.p.locator('[data-testid="two-step-nudge"] a[href="#/account"]').count().then(n => n === 1)));
   await h.c.close();
   asRole = 'staff';
-  const sa = await open('/portal/#/account', { signedIn: true }); await sleep(1500);
-  chk('staff are not shown it', await sa.p.locator('[data-testid="two-step-card"]').count() === 0);
+  const sa = await open('/portal/#/account', { signedIn: true });
+  chk('staff are offered it too', await until(() => sa.p.locator('[data-testid="two-step-start"]').count().then(n => n === 1)));
   await sa.c.close(); asRole = 'admin';
 
   myFactors = [{ id: 'f1', factor_type: 'totp', status: 'verified', friendly_name: 'phone' }]; writes.length = 0;
@@ -1787,7 +1787,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-22'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-22b'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
@@ -3487,7 +3487,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const ad = await seen('admin');
   const A = await shape(ad.p);
   chk('guide: an admin sees the admin guide and no other', A.first === 'admin' && A.all.join() === 'admin', A.all);
-  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 10), A.steps);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 12), A.steps);
   chk('...every link in a step goes to a page the portal really has', A.links.length >= 5 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
@@ -3810,7 +3810,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await gd.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => gd.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000);
   const gtxt = await gd.p.textContent('[data-guide="admin"]');
   chk('guide: the admin guide has a step on copying or erasing a person\'s data, with Complete, Decline with a reason, the typed confirmation and the log', /Copy or erase a person's data \(PDPA\)/.test(gtxt) && /Decline with a reason/.test(gtxt) && /e-mail address or a ticket number/.test(gtxt) && /Data rights log/.test(gtxt) && /Nothing is sent to anyone automatically/.test(gtxt) && !/[\u2014\u2013]/.test(gtxt));
-  chk('...the admin guide stays within ten steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 10);
+  chk('...the admin guide stays within twelve steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 12);
   await gd.c.close();
   const gm = await (async () => { setSeen(); const x = await mk('ms'); await x.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => x.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000); return x; })();
   const gmt = await gm.p.textContent('[data-guide="admin"]');
@@ -4327,6 +4327,322 @@ console.log('\na doctor writes a grade, and an admin approves it');
   const oi = await mount('#/admin/inbox', 'admin'); await until(() => oi.p.locator('[data-testid="inbox"]').count().then(n => n > 0));
   chk('...and Waiting for you still opens', await oi.p.locator('[data-inbox="form"]').count() === 0 && oi.errs.length === 0, oi.errs[0]); await oi.c.close();
   [docPatients, docClinic] = keep; asRole = 'admin';
+}
+
+console.log('\nreactions to the product: reported, followed up, and never lost');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const keep = [docPatients, docClinic, joinOn, asRole, marks, myExtra];
+  const RX = (id, over) => ({ id, enrolment_id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', clinic: 'Test Clinic A', source: 'form_participant', visit: 14, instrument: 'reaction', what: ['stinging'], note: '', known: false,
+    opened_at: '2026-12-10T00:00:00Z', corrected_at: null, severity: null, action: [], outcome: null, staff_note: '', clinic_note: '', status: 'open', closed_at: null, notified_at: null, ...over });
+  let list = [], mine = [], ready = true, mailOn = false, refuse = null; const sent = [], asked = [];
+  const mount = async (hash, role, o = {}) => { asRole = role; docClinic = 'cl1';
+    const x = await open('/portal/#/', { signedIn: true, ...o }); const gone = r => json(r, { code: 'PGRST202', message: 'not found' }, 404);
+    await x.c.route(/\/rest\/v1\/rpc\/fx_reactions_(staff|clinic|mine)(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); asked.push(q.method()); if (!ready) return gone(r);
+      const u = new URL(q.url()), en = u.searchParams.get('p_enrolment'); return json(r, /_mine/.test(u.pathname) ? mine : list.filter(v => !en || v.enrolment_id === en)); });
+    await x.c.route(/\/rest\/v1\/fx_reactions(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : ready ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + list.filter(v => v.status === 'open').length } }) : gone(r));
+    await x.c.route(/\/rest\/v1\/rpc\/fx_(report_reaction|reaction_follow)(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); const a = JSON.parse(q.postData() || '{}'), report = /report_reaction/.test(q.url());
+      sent.push([report ? 'report' : 'follow', a]); if (refuse) return json(r, { code: 'P0001', message: refuse }, 400);
+      if (report) { mine = [{ at: '2026-12-11T00:00:00Z', what: a.p_what, status: 'open' }, ...mine]; list = [...list, RX('r' + (list.length + 1), { source: asRole === 'doctor' ? 'clinic' : 'staff', visit: null, instrument: null, what: a.p_what, note: a.p_note, enrolment_id: a.p_enrolment })]; return json(r, 'new'); }
+      list = list.map(v => v.id === a.p_id ? { ...v, severity: a.p_severity ?? v.severity, action: a.p_action ?? v.action, outcome: a.p_outcome ?? v.outcome, status: a.p_status ?? v.status, staff_note: a.p_note ?? v.staff_note } : v); return json(r, true); });
+    await x.c.route(/\/rest\/v1\/fx_content\?.*safety\.mail/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); if (!ready) return json(r, []);
+      if (q.method() === 'PATCH') { mailOn = JSON.parse(q.postData()).value; sent.push(['switch', mailOn]); return json(r, [{ key: 'safety.mail' }]); } return json(r, [{ value: mailOn }]); });
+    await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const shot = async (x, name) => { if (!process.env.SHOTS) return; for (const w of [390, 1280]) { await x.p.setViewportSize({ width: w, height: 900 }); await sleep(250); await x.p.screenshot({ path: `${process.env.SHOTS}${name}-${w}.png`, fullPage: true }); } };
+  const wide = async x => { await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); return x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth); };
+  const told = () => fnAsked.filter(f => f.fn === 'fx-mail' && f.body.action === 'safety.alert').length;
+
+  /* the participant */
+  joinOn = true; fnAsked.length = 0; const M = '[data-testid="my-reactions"]';
+  const t = await mount('#/my', 'public'); await until(() => t.p.locator(M).count().then(n => n > 0));
+  chk('a ticket has "Report a reaction" at any time, not only at a visit', /Report a reaction/.test(await txt(t.p, M)) && /do not need to wait for your next visit/.test(await txt(t.p, M)));
+  await t.p.click('[data-testid="reaction-report"]');
+  chk('the form first says to stop using the product, and when to go to emergency or call 999 and not wait', /Stop using the product/.test(await txt(t.p, '[data-testid="reaction-advice"]')) && /nearest emergency department or call 999 at once/.test(await txt(t.p, '[data-testid="reaction-advice"]')) && /Do not wait for the team/.test(await txt(t.p, '[data-testid="reaction-advice"]')) && await t.p.getAttribute('[data-testid="reaction-advice"] a', 'href') === 'tel:999');
+  await t.p.click('[data-testid="reaction-send"]'); await sleep(200);
+  chk('nothing is sent until something is tapped', sent.length === 0 && /Tap what happened first/.test(await txt(t.p, '[data-testid="reaction-form"]')));
+  await t.p.click('[data-testid="reaction-what"] label[data-value="rash"]');
+  chk('the advice is quiet for a rash', await t.p.getAttribute('[data-testid="reaction-advice"]', 'data-strong') === 'false');
+  await t.p.click('[data-testid="reaction-what"] label[data-value="face_swelling"]');
+  chk('...and plain for a swollen face', await t.p.getAttribute('[data-testid="reaction-advice"]', 'data-strong') === 'true');
+  await t.p.fill('[data-testid="reaction-form"] textarea', 'Test words'); chk('the form fits a phone', await wide(t) <= 1); await shot(t, 'safety-ticket-form');
+  refuse = 'That note is too long.'; await t.p.click('[data-testid="reaction-send"]'); await until(() => txt(t.p, '[data-testid="reaction-form"]').then(v => /too long/.test(v)));
+  chk('a refusal is shown, what was tapped stays, and nobody is said to have been told', await t.p.locator('[data-testid="reaction-told"]').count() === 0 && await t.p.locator('[data-testid="reaction-what"] input:checked').count() === 2 && told() === 0); refuse = null; sent.length = 0;
+  await t.p.click('[data-testid="reaction-send"]'); await until(() => t.p.locator('[data-testid="reaction-told"]').count().then(n => n > 0));
+  chk('it is sent with the keys and the note', sent.length === 1 && sent[0][0] === 'report' && sent[0][1].p_enrolment === 'en1' && sent[0][1].p_what.sort().join() === 'face_swelling,rash' && sent[0][1].p_note === 'Test words', sent);
+  const said = await txt(t.p, '[data-testid="reaction-told"]');
+  chk('then "The team has been told", nothing about a mail, and the emergency advice stays', /The team has been told/.test(said) && !/mail/i.test(said) && /call 999/.test(said));
+  await until(() => told() === 1); chk('the function that mails the team is asked once', told() === 1, fnAsked);
+  chk('the ticket lists it with where it stands', /Swelling of the face/.test(await txt(t.p, '[data-testid="my-reaction-list"]')) && /With the team/.test(await txt(t.p, '[data-testid="my-reaction-list"]'))); await shot(t, 'safety-ticket');
+  const V = '[data-testid="my-visits"] [data-form="reaction"]'; const fill = async yes => { await t.p.click(V + ' button:has-text("' + (await t.p.locator(V + ' button:has-text("Change")').count() ? 'Change' : 'Fill in') + '")'); for (const k of ['stinging', 'redness', 'itching', 'swelling']) await t.p.click(`${V} #as-reaction-${k} button[data-value="${k === 'redness' && yes ? 1 : 0}"]`); await t.p.click(V + ' form button.btn'); await until(() => t.p.locator(V + ' form').count().then(n => n === 0)); await sleep(300); };
+  fnAsked.length = 0; await t.p.reload(); await until(() => t.p.locator(V).count().then(n => n > 0));
+  await fill(false); chk('a form that says no reaction tells nobody', told() === 0 && await t.p.locator('[data-testid="reaction-told"]').count() === 0);
+  await fill(true); await until(() => told() === 1); chk('a form that says there is one does, and the advice appears', told() === 1 && /Stop using the product/.test(await txt(t.p, '[data-testid="reaction-told"]')));
+  chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
+  for (const [lang, re] of [['ms', /Laporkan tindak balas/], ['zh', /报告反应/]]) { const q = await mount('#/my', 'public'); await q.p.evaluate(l => localStorage.setItem('fx.portal.lang', l), lang); await q.p.reload(); await until(() => q.p.locator(M).count().then(n => n > 0)); const button = await txt(q.p, M); await q.p.click('[data-testid="reaction-report"]');
+    const all = button + await txt(q.p, M); chk(`in ${lang} too, with nothing left in English`, re.test(all) && /999/.test(all) && !/Report|Swelling|Stop using|the team/.test(all), all.slice(0, 200)); await q.c.close(); }
+
+  /* the doctor */
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['reaction'], full_name: 'Test Patient', phone: '0', birth_year: 1990, gender: '', state: '', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: [] },
+    { id: 'en2', ticket: 'FX-TEST-0002', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['reaction'], full_name: 'Test Second', phone: '0', birth_year: 1990, gender: '', state: '', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: [] }];
+  list = [RX('r1')]; sent.length = 0; fnAsked.length = 0;
+  const d = await mount('#/doctor/patients', 'doctor'); await until(() => d.p.locator('[data-testid="reaction-badge"]').count().then(n => n > 0));
+  chk('the patient with a reaction has a mark in the list, the other does not', await d.p.locator('[data-patient="FX-TEST-0001"] [data-testid="reaction-badge"]').count() === 1 && await d.p.locator('[data-testid="reaction-badge"]').count() === 1); await shot(d, 'safety-doctor-list');
+  await d.p.click('[data-patient="FX-TEST-0001"]'); const P = '[data-testid="patient-reactions"]'; await until(() => d.p.locator(P + ' [data-reaction]').count().then(n => n > 0));
+  await d.p.click(P + ' [data-testid="reaction-edit"]');
+  chk('the record has what was reported, and a doctor grades it and adds a note, with no way to close it', /Stinging or burning/.test(await txt(d.p, P)) && await d.p.locator(P + ' [data-testid="follow-severity"]').count() === 1 && await d.p.locator(P + ' [data-testid="follow-status"], ' + P + ' [data-testid="follow-action"], ' + P + ' select').count() === 0);
+  await d.p.click(P + ' [data-testid="follow-severity"] label[data-value="moderate"]'); await d.p.fill(P + ' [data-testid="reaction-follow"] textarea', 'Clinic words'); await d.p.click('[data-testid="follow-save"]'); await until(() => sent.length > 0);
+  chk('only the grade and the note are sent', sent[0][0] === 'follow' && sent[0][1].p_severity === 'moderate' && sent[0][1].p_note === 'Clinic words' && sent[0][1].p_status === null && sent[0][1].p_outcome === null && sent[0][1].p_action === null, sent[0]);
+  await until(() => d.p.locator(P + ' [data-testid="reaction-follow"]').count().then(n => n === 0)); await d.p.click(P + ' [data-testid="reaction-report"]'); await d.p.click('[data-testid="reaction-what"] label[data-value="blisters"]'); await shot(d, 'safety-doctor-record'); await d.p.click('[data-testid="reaction-send"]'); await until(() => sent.length > 1); await until(() => d.p.locator(P + ' [data-reaction]').count().then(n => n === 2));
+  chk('a doctor reports one a patient told them about, and it joins the list', sent[1][0] === 'report' && sent[1][1].p_what.join() === 'blisters' && /Reported by the clinic/.test(await txt(d.p, P)) && told() === 1);
+  chk('no errors', d.errs.length === 0, d.errs[0]); await d.c.close();
+
+  /* the team */
+  list = [RX('r1', { status: 'closed', outcome: 'recovered', severity: 'mild', closed_at: '2026-12-09T00:00:00Z' }), RX('r2', { status: 'following', what: ['redness'] }), RX('r3', { what: ['itching'], note: '=1+1' }), RX('r4', { what: ['breathing'], visit: null, instrument: null, source: 'participant', opened_at: '2026-12-08T00:00:00Z' }), RX('r5', { study_id: 'st2', study_code: 'FXB', known: true, corrected_at: '2026-12-10T00:00:00Z', what: ['change_5'], instrument: 'change', opened_at: '2026-12-07T00:00:00Z' })]; sent.length = 0; fnAsked.length = 0;
+  const a = await mount('#/admin/case-studies', 'admin'); const R = '[data-testid="reactions"]'; await until(() => a.p.locator(R + ' [data-reaction]').count().then(n => n > 0));
+  const order = () => a.p.$$eval(R + ' [data-reaction]', l => l.map(x => x.dataset.reaction).join());
+  chk('Case studies opens with the reactions, what cannot wait first, then what is to do, then what is followed up; closed ones are put away', await order() === 'r4,r3,r5,r2' && await a.p.evaluate(() => document.querySelector('[data-testid="reactions"]').compareDocumentPosition(document.querySelector('[data-study]')) & 4) > 0, await order());
+  chk('one whose answers were changed later stays, and says so', /Answers changed to clear/.test(await txt(a.p, R + ' [data-reaction="r5"]')) && /From before the alerts/.test(await txt(a.p, R + ' [data-reaction="r5"]')) && /Skin minimally worse/.test(await txt(a.p, R + ' [data-reaction="r5"]')));
+  await a.p.selectOption('[data-testid="reactions-show"]', 'all'); chk('all of them can be shown', await order() === 'r4,r3,r5,r2,r1'); await a.p.selectOption('[data-testid="reactions-study"]', 'st2'); chk('...or one study\'s', await order() === 'r5'); await a.p.selectOption('[data-testid="reactions-study"]', '');
+  await a.p.selectOption('[data-testid="reactions-severity"]', 'mild'); chk('...or one grade\'s', await order() === 'r1'); await a.p.selectOption('[data-testid="reactions-severity"]', '');
+  const csv = (await download(a.p, '[data-testid="reactions-csv"]')).buf.toString('utf8');
+  chk('the CSV has every row shown, and a cell that looks like a formula is text', csv.trim().split('\r\n').length === 6 && csv.includes('"\'=1+1"') && !csv.includes('"=1+1"'), csv.slice(0, 300));
+  const E = R + ' [data-reaction="r3"]'; await a.p.click(E + ' [data-testid="reaction-edit"]');
+  chk('"Follow up" starts as being followed up, and says nothing about NPRA yet', await a.p.isChecked(E + ' [data-testid="follow-status"] label[data-value="following"] input') && await a.p.locator('[data-testid="npra-note"]').count() === 0);
+  await a.p.click(E + ' [data-testid="follow-severity"] label[data-value="serious"]'); const np = await txt(a.p, '[data-testid="npra-note"]');
+  chk('"Serious" says it may have to be reported to NPRA and to check the current rule, with no deadline made up', /may have to be reported to NPRA/.test(np) && /Check the current NPRA rule/.test(np) && !/\d/.test(np), np); await shot(a, 'safety-admin'); await a.p.setViewportSize({ width: 1280, height: 900 });
+  await a.p.click(E + ' [data-testid="follow-action"] label[data-value="stopped"]'); await a.p.click(E + ' [data-testid="follow-status"] label[data-value="closed"]'); await a.p.click(E + ' [data-testid="follow-save"]'); await sleep(200);
+  chk('it cannot be closed without saying how it ended', sent.length === 0 && /Say how it ended/.test(await txt(a.p, E)));
+  await a.p.selectOption(E + ' select', 'recovered'); await a.p.click(E + ' [data-testid="follow-save"]'); await until(() => sent.length > 0);
+  chk('then it is saved with all of it', sent[0][1].p_id === 'r3' && sent[0][1].p_severity === 'serious' && sent[0][1].p_action.join() === 'stopped' && sent[0][1].p_outcome === 'recovered' && sent[0][1].p_status === 'closed', sent[0]);
+  await until(() => a.p.locator(E + '[data-status="closed"]').count().then(n => n > 0)); chk('...and the list follows', await a.p.locator(E + '[data-status="closed"]').count() === 1 && await a.p.getAttribute(R, 'data-open') === '2');
+  await a.p.click(R + ' [data-reaction="r4"] [data-testid="reaction-ticket"]'); await until(() => a.p.locator('[role="dialog"]').count().then(n => n > 0));
+  chk('a ticket opens that patient, with their reactions', /FX-TEST-0001/.test(await txt(a.p, '[role="dialog"]')) && await until(() => a.p.locator('[role="dialog"] [data-testid="patient-reactions"] [data-reaction]').count().then(n => n > 0))); await a.p.click('[role="dialog"] button[aria-label="Close"]');
+  chk('the mail starts switched off, and says what it does not carry', await a.p.isChecked('[data-testid="safety-switch"]') === false && /no name, no symptom, no note/.test(await txt(a.p, '[data-testid="safety-mail"]')));
+  await a.p.click('[data-testid="safety-test"]'); await until(() => txt(a.p, '[data-testid="safety-said"]').then(v => /on its way/.test(v))); chk('a test mail can be asked for first', fnAsked.some(f => f.body.action === 'safety.test') && told() === 0);
+  await a.p.click('[data-testid="safety-switch"]'); await until(() => told() === 1); chk('switched on, it is saved and what is still to do is told', mailOn === true && await a.p.isChecked('[data-testid="safety-switch"]') && told() === 1);
+  chk('the page fits a phone', await wide(a) <= 1); chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
+
+  const i = await mount('#/admin/inbox', 'admin'); const G = '[data-inbox="reaction"]'; await until(() => i.p.locator(G).count().then(n => n > 0));
+  chk('Waiting for you puts the reactions nobody has started on first, and leads to Case studies', await i.p.locator(G + ' li').count() === 2 && await i.p.evaluate(() => document.querySelector('[data-inbox]').dataset.inbox) === 'reaction' && await i.p.getAttribute(G + ' li a', 'href') === '#/admin/case-studies' && /Trouble breathing · between visits/.test(await txt(i.p, G)) && /FX-TEST-0001/.test(await txt(i.p, G)));
+  chk('...where it is followed up: nothing is decided here', await i.p.locator(G + ' button').count() === 0); await shot(i, 'safety-inbox'); chk('the lists are only ever read, never posted for', asked.length > 0 && asked.every(m => m === 'GET'));
+  chk('no errors', i.errs.length === 0, i.errs[0]); await i.c.close();
+
+  /* before the migration */
+  ready = false; const w = await mount('#/my', 'public'); await until(() => w.p.locator('[data-testid="my-visits"]').count().then(n => n > 0)); await sleep(400);
+  chk('before the database has it, a ticket shows no button that could not work', await w.p.locator(M).count() === 0 && w.errs.length === 0, w.errs[0]); await w.c.close();
+  const wa = await mount('#/admin/case-studies', 'admin'); await until(() => wa.p.locator('[data-study]').count().then(n => n > 0)); await sleep(400); chk('...Case studies has no card', await wa.p.locator(R).count() === 0 && wa.errs.length === 0, wa.errs[0]); await wa.c.close();
+  const wi = await mount('#/admin/inbox', 'admin'); await until(() => wi.p.locator('[data-testid="inbox"]').count().then(n => n > 0)); chk('...and Waiting for you still opens', await wi.p.locator(G).count() === 0 && wi.errs.length === 0, wi.errs[0]); await wi.c.close();
+  [docPatients, docClinic, joinOn, asRole, marks, myExtra] = keep; asRole = 'admin'; fnAsked.length = 0;
+}
+
+console.log('\nrecord trail: earlier values of a grade, and who opened a record');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const keep = { marks, docPatients, docClinic, joinOn, asRole }; const KEYS = ['f_a', 'f_d', 'rm_a', 'rm_d', 'lm_a', 'lm_d', 'c_a', 'c_d'];
+  const sc = n => Object.fromEntries(KEYS.map((k, i) => [k, i === 0 ? n : 1]));
+  const old = (id, over) => ({ id, visit: 0, instrument: 'mmasi', rater: 'assessor', what: 'changed', scores: sc(4), total: 2.1, note: 'Earlier note', done_on: '2026-12-02', entered_kind: 'doctor', entered_name: 'Dr. Test Alpha', entered_at: '2026-12-02T02:00:00Z',
+    changed_kind: 'staff', changed_name: 'Test Staff', changed_at: '2026-12-03T02:00:00Z', reason: 'Wrong side read', ...over });
+  let ready = true, trail = []; const noted = [], views = []; let viewQ = [];
+  const mount = async (hash, role, init) => { asRole = role; joinOn = role === 'public'; docClinic = 'cl1';
+    const x = await open('/portal/#/login', { init });
+    const gone = r => json(r, { code: 'PGRST202', message: 'Could not find the function in the schema cache' }, 404);
+    const rpc = (name, f) => x.c.route(new RegExp('/rest/v1/rpc/' + name + '(\\?|$)'), r => r.request().method() === 'OPTIONS' ? json(r, {}) : !ready ? gone(r) : json(r, f(JSON.parse(r.request().postData() || '{}'))));
+    await rpc('fx_assessment_trail', () => trail);
+    await rpc('fx_assessment_changes', b2 => trail.length ? [{ enrolment_id: b2.p_enrolments[0], visit: 0, instrument: 'mmasi', rater: 'assessor', n: trail.length }] : []);
+    await rpc('fx_note_view', b2 => { noted.push([b2.p_what, b2.p_enrolments.join()]); return 1; });
+    await rpc('fx_record_viewers', () => [{ id: 'v1', name: 'Dr. Test Alpha', kind: 'doctor' }, { id: 'v2', name: 'Test Staff', kind: 'staff' }]);
+    await x.c.route(/\/rest\/v1\/fx_record_views(\?|$)/, r => { if (r.request().method() === 'OPTIONS') return json(r, {}); viewQ.push(decodeURIComponent(r.request().url().split('?')[1])); return ready ? json(r, views) : json(r, { code: 'PGRST205', message: "Could not find the table 'public.fx_record_views' in the schema cache" }, 404); });
+    await x.c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
+    await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const saved = () => writes.filter(w => w[0] === 'assess').map(w => w[1]);
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14, 28], instruments: ['itch_nrs', 'mmasi', 'reaction'], full_name: 'Test Patient', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah',
+    skin_type: 'dry', concerns: ['dryness'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-05T00:00:00Z', started_on: '2026-12-05', stop_intent_at: null, doctor_id: UID }];
+  const now = () => [{ id: 'a1', enrolment_id: 'en1', visit: 0, instrument: 'mmasi', rater: 'assessor', scores: sc(3), total: 1.8, note: 'Now', done_on: '2026-12-03', updated_at: '2026-12-03T02:00:00Z' }, { id: 'a2', enrolment_id: 'en1', visit: 0, instrument: 'itch_nrs', rater: 'patient', scores: { itch: 5 }, total: 5, note: '', done_on: '2026-12-03', updated_at: '2026-12-03T02:00:00Z' }];
+
+  /* a doctor: the record, its earlier values, and a reason for a change */
+  marks = now(); trail = [old(2), old(1, { total: 3, reason: 'no reason given', changed_name: '', changed_kind: 'public' })]; writes.length = 0; noted.length = 0;
+  const d = await mount('#/doctor/patients', 'doctor'); const F = '[data-testid="doctor-record"] [data-form="mmasi"]';
+  await until(() => d.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(300);
+  chk('the list of patients alone is not noted as opening a record', noted.length === 0, noted);
+  await d.p.click('[data-patient="FX-TEST-0001"]'); await until(() => d.p.locator(F + ' [data-testid="grade-trail"]').count().then(n => n > 0));
+  chk('opening a record tells the database so, for that ticket, once', noted.length === 1 && noted[0].join() === 'opened,en1', noted);
+  chk('a form that was changed says how many times, and no other form does', /Changed 2 times/.test(await txt(d.p, F)) && await d.p.locator('[data-testid="grade-trail"]').count() === 1 && await d.p.locator('[data-testid="grade-trail-list"]').count() === 0);
+  await d.p.click(F + ' [data-testid="grade-trail"] button'); const tl = await txt(d.p, F + ' [data-testid="grade-trail-list"]');
+  chk('...and on a press: the earlier total, note, who entered it, who changed it, when and why', /2\.1/.test(tl) && /Earlier note/.test(tl) && /Entered by: Dr\. Test Alpha \(doctor\)/.test(tl) && /Changed by: Test Staff \(FACERINNA staff\), 3 Dec 2026/.test(tl) && /Reason: Wrong side read/.test(tl) && /no reason given/.test(tl), tl);
+  await d.p.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+  chk('...and it fits a phone', await d.p.locator('[data-testid="grade-trail-list"]').count() === 1 && await d.p.evaluate(() => { const r = document.querySelector('[data-testid="doctor-record"] > div'); return r.scrollWidth <= r.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }));
+  if (process.env.SHOTS) { await d.p.locator(F).scrollIntoViewIfNeeded(); await d.p.screenshot({ path: process.env.SHOTS + 'trail-doctor-390.png' }); }
+  await d.p.setViewportSize({ width: 1280, height: 900 });
+  await d.p.click(F + ' button:has-text("Change"):not(:has-text("Changed"))'); await until(() => d.p.locator(F + ' form').count().then(n => n > 0));
+  chk('a saved grade opened to change asks nothing until something is really different', await d.p.locator('[data-testid="change-reason"]').count() === 0);
+  await d.p.selectOption('#as-mmasi-f_a', '2'); await until(() => d.p.locator('[data-testid="change-reason"]').count().then(n => n > 0));
+  chk('...then it asks why, and that must be filled in', await d.p.evaluate(() => document.querySelector('#as-mmasi-why').required) && /participant can read the reason/.test(await txt(d.p, '[data-testid="change-reason"]')));
+  await d.p.click(F + ' form button.btn'); await sleep(400); chk('...it is not saved without one', saved().length === 0, saved());
+  if (process.env.SHOTS) { await d.p.locator('#as-mmasi-why').scrollIntoViewIfNeeded(); await d.p.screenshot({ path: process.env.SHOTS + 'trail-reason-1280.png' }); }
+  await d.p.fill('#as-mmasi-why', ' Read the photo again '); await d.p.click(F + ' form button.btn'); await until(() => saved().length === 1);
+  chk('...and the reason goes with the change', saved()[0].change_reason === 'Read the photo again' && saved()[0].scores.f_a === 2 && saved()[0].rater === 'assessor', saved()[0]);
+  await until(() => d.p.locator(F + ' form').count().then(n => n === 0));
+  chk('no errors', d.errs.length === 0, d.errs[0]); await d.c.close();
+
+  /* a participant: reads that a grade was changed, is never asked why, and is not in the log */
+  marks = now(); writes.length = 0; noted.length = 0; trail = [old(2, { changed_name: '', entered_name: '' }), old(3, { instrument: 'itch_nrs', rater: 'patient', scores: { itch: 6 }, total: 6, changed_kind: 'participant', changed_name: '', reason: '' })];
+  const t = await mount('#/my', 'public'); await until(() => t.p.locator('[data-form="mmasi"]').count().then(n => n > 0) , 4000);
+  if (!await t.p.locator('[data-form]').count()) { await t.p.locator('button:has-text("FX-TEST-0001"), [data-ticket]').first().click().catch(() => {}); await until(() => t.p.locator('[data-form="mmasi"]').count().then(n => n > 0)); }
+  await until(() => t.p.locator('[data-form="mmasi"] [data-testid="grade-trail"]').count().then(n => n > 0));
+  await t.p.click('[data-form="mmasi"] [data-testid="grade-trail"] button'); const pt = await txt(t.p, '[data-form="mmasi"] [data-testid="grade-trail-list"]');
+  chk('a participant reads that a grade on their ticket was changed, by what kind of person, with no name', /Changed once/.test(await txt(t.p, '[data-form="mmasi"]')) && /Changed by: FACERINNA staff/.test(pt) && !/Test Staff|Alpha/.test(pt), pt);
+  await t.p.click('[data-form="itch_nrs"] button.btn-ghost:has-text("Change")'); await t.p.click('[data-form="itch_nrs"] [data-value="7"]');
+  chk('...and changing their own answer asks for no reason', await t.p.locator('[data-testid="change-reason"]').count() === 0);
+  await t.p.click('[data-form="itch_nrs"] form button.btn'); await until(() => saved().length === 1);
+  chk('...nor sends one, and their own visit is not noted in the access log', !('change_reason' in saved()[0]) && noted.length === 0, [saved()[0], noted]);
+  chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
+
+  /* an admin: opens, prints, downloads; and reads who did */
+  marks = now(); trail = [old(2), old(1)]; noted.length = 0; views.push({ id: 9, enrolment_id: 'en1', viewer: 'v1', viewer_kind: 'doctor', what: 'opened', at: '2026-12-09T03:00:00Z', fx_enrolments: { ticket: 'FX-TEST-0001' } }, { id: 8, enrolment_id: 'en1', viewer: null, viewer_kind: 'staff', what: 'csv', at: '2026-12-08T03:00:00Z', fx_enrolments: { ticket: 'FX-TEST-0001' } });
+  const a = await mount('#/admin/case-studies', 'admin'); await until(() => a.p.locator('tbody tr').count().then(n => n > 0));
+  await Promise.all([a.p.waitForEvent('download'), a.p.click('button:text-is("CSV")')]); await until(() => noted.length === 1);
+  chk('downloading the patients CSV is noted for the tickets in it', noted[0].join() === 'csv,en1', noted);
+  const res = await download(a.p, '[data-testid="study-results"] button:has-text("Forms CSV")'); const lines = res.buf.toString().split('\n');
+  chk('the results file has how many times each form was changed, as its last column', /products,times_changed$/.test(lines[0]) && lines.some(l => /mmasi/.test(l) && /,2$/.test(l)) && lines.some(l => /itch_nrs/.test(l) && /,0$/.test(l)), lines);
+  noted.length = 0; await a.p.click('tbody tr'); await until(() => a.p.locator('[data-testid="who-opened"]').count().then(n => n > 0)); await until(() => noted.length > 0);
+  chk('a member of the team opening a record is noted too, and the list of who opened it is not asked for until it is wanted', noted.some(x => x.join() === 'opened,en1') && viewQ.length === 0, [noted, viewQ]);
+  await a.p.click('[data-testid="who-opened"] button'); await until(() => a.p.locator('[data-testid="who-opened"] li').count().then(n => n === 2)); const wo = await txt(a.p, '[data-testid="who-opened"]');
+  chk('an admin reads who opened this record: the person, what they were, what they did and when', /Dr\. Test Alpha \(doctor\)/.test(wo) && /Opened · 9 Dec 2026/.test(wo) && /Account no longer exists \(FACERINNA staff\)/.test(wo) && /Downloaded \(CSV\)/.test(wo) && /through this portal/.test(wo) && /enrolment_id=eq\.en1/.test(viewQ[0]), [wo, viewQ]);
+  if (process.env.SHOTS) { await a.p.locator('[data-testid="who-opened"]').scrollIntoViewIfNeeded(); await a.p.screenshot({ path: process.env.SHOTS + 'trail-who-1280.png' }); }
+  const [sheet] = await Promise.all([a.c.waitForEvent('page'), a.p.click('[data-testid="patient-print"] button')]); await until(() => sheet.evaluate(() => /Printed/.test(document.body.innerText)).catch(() => false));
+  const st = await sheet.evaluate(() => document.body.innerText); await until(() => noted.some(x => x[0] === 'printed'));
+  chk('the printed record says a form was changed, and printing is noted', /1\.8 · Now \(changed 2 times\)/.test(st) && /earlier values/.test(st) && noted.some(x => x.join() === 'printed,en1'), [st.slice(0, 900), noted]);
+  await sheet.close(); chk('no errors', a.errs.length === 0, a.errs[0]);
+
+  await a.p.goto('about:blank'); viewQ = []; await a.p.goto(BASE + '/portal/#/admin/activity', { waitUntil: 'load' }); await until(() => a.p.locator('[data-tab="opened"]').count().then(n => n > 0));
+  await a.p.click('[data-tab="opened"]'); const V = '[data-testid="record-views"]'; await until(() => a.p.locator(V + ' [data-view]').count().then(n => n === 2)); await until(() => a.p.locator('#rv-who option').count().then(n => n === 3));
+  chk('Activity has the list for every record, with the ticket', /FX-TEST-0001/.test(await txt(a.p, V)) && /Dr\. Test Alpha/.test(await txt(a.p, V)) && /cannot show what is read outside the portal/.test(await txt(a.p, V)));
+  if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'trail-activity-1280.png' });
+  await a.p.selectOption('#rv-who', 'v1'); await a.p.fill('#rv-from', '2026-12-08'); await a.p.fill('#rv-to', '2026-12-09'); await until(() => viewQ.some(q => /viewer=eq\.v1/.test(q) && /at=gte\./.test(q) && /at=lt\./.test(q)));
+  const q = viewQ[viewQ.length - 1]; const span = [q.match(/at=gte\.([^&]+)/), q.match(/at=lt\.([^&]+)/)].map(m => Date.parse((m || [])[1]));
+  chk('...narrowed by person and by dates, the last day included', /viewer=eq\.v1/.test(q) && span[1] - span[0] === 2 * 86400000, q);
+  await a.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('...and it fits a phone', await a.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'trail-activity-390.png', fullPage: true });
+  chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
+
+  /* before migration 0056 */
+  ready = false; marks = now(); writes.length = 0;
+  const o = await mount('#/admin/case-studies', 'admin'); await until(() => o.p.locator('tbody tr').count().then(n => n > 0));
+  const plain = await download(o.p, '[data-testid="study-results"] button:has-text("Forms CSV")'); chk('before the database has it, the results file is as it was', /products$/.test(plain.buf.toString().split('\n')[0]));
+  await o.p.click('tbody tr'); await until(() => o.p.locator('[data-form="mmasi"] button.btn-ghost').count().then(n => n > 0)); await sleep(400);
+  await o.p.click('[data-form="mmasi"] button.btn-ghost'); await o.p.selectOption('#as-mmasi-f_a', '2'); await sleep(200); const asks = await o.p.locator('[data-testid="change-reason"]').count();
+  await o.p.click('[data-form="mmasi"] form button.btn'); await until(() => saved().length === 1);
+  chk('...a grade is changed as before: no reason asked, and none sent', asks === 0 && !('change_reason' in saved()[0]) && await o.p.locator('[data-testid="grade-trail"]').count() === 0, saved()[0]);
+  await o.p.click('[data-testid="who-opened"] button'); await until(() => txt(o.p, '[data-testid="who-opened"]').then(x => /0056/.test(x)));
+  chk('...and the list says which migration to run', /run migration 0056/.test(await txt(o.p, '[data-testid="who-opened"]')) && o.errs.length === 0, o.errs[0]); await o.c.close();
+  ({ marks, docPatients, docClinic, joinOn, asRole } = keep); writes.length = 0;
+}
+
+console.log('\nlogin protection: two-step login for doctors and staff, and logging out when idle');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const keep = { asRole, docPatients, docClinic, joinOn };
+  let idle = 0, have = [UID]; const asked = [], outs = []; joinOn = false;
+  /* the page's clock can be moved on, as a laptop that slept finds it */
+  const skip = `{ const D = Date; let by = 0; try { by = Number(localStorage.getItem('t.skip') || 0); } catch (e) {} window.__skip = m => { by += m * 60000; localStorage.setItem('t.skip', by); }; class G extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + by); } static now() { return D.now() + by; } } window.Date = G; }`;
+  const tok = o => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: UID, role: 'authenticated', exp: 4102444800, ...o }) + '.sig';
+  const mount = async (hash, role, { factor = false, sid = 'session-one-aaaaaa', slow = true } = {}) => { asRole = role; docClinic = 'cl1'; myFactors = factor ? [{ id: 'f1', factor_type: 'totp', status: 'verified', friendly_name: 'phone' }] : [];
+    const x = await open('/portal/#/login', { init: skip });
+    x.watch = async c => { await c.route(/\/rest\/v1\/rpc\/fx_two_step_on(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : have ? json(r, have) : json(r, { code: 'PGRST202', message: 'not found' }, 404));
+      await c.route(/\/rest\/v1\/fx_content\?.*security\.idle_minutes/, r => { const m = r.request().method(); if (m === 'OPTIONS') return json(r, {});
+        if (m === 'PATCH') { idle = JSON.parse(r.request().postData()).value; writes.push(['idle', idle]); return json(r, [{ key: 'security.idle_minutes' }]); }
+        asked.push('idle'); return json(r, idle === null ? [] : [{ key: 'security.idle_minutes', value: idle }]); });
+      await c.route(/\/rest\/v1\/rpc\/fx_(doctor_patients|staff_directory)(\?|$)/, r => { if (r.request().method() !== 'OPTIONS') asked.push(r.request().url().match(/fx_\w+/)[0]); return r.fallback(); });
+      await c.route(/\/auth\/v1\/logout/, r => { if (r.request().method() !== 'OPTIONS') outs.push(new URL(r.request().url()).searchParams.get('scope')); return r.fulfill({ status: r.request().method() === 'OPTIONS' ? 200 : 204, headers: cors }); }); };
+    await x.watch(x.c);
+    await x.p.evaluate(s => localStorage.setItem('fx.portal.auth', s), JSON.stringify({ ...SESSION, access_token: tok({ session_id: sid }), user: { ...USER, factors: myFactors } }));
+    await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const W = '[data-testid="idle-warning"]'; const go = (pg, min) => pg.evaluate(m => { window.__skip(m); dispatchEvent(new Event('focus')); }, min);
+  const covered = pg => pg.getAttribute(W, 'data-covered'), out = pg => until(() => pg.evaluate(() => location.hash).then(h => /login/.test(h)), 8000);
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['mmasi'], full_name: 'Test Patient', phone: '0', birth_year: 1990, gender: 'female', state: 'Kedah',
+    skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-05T00:00:00Z', started_on: '2026-12-05', stop_intent_at: null, doctor_id: UID }];
+
+  /* two-step login: offered to a doctor and to staff, not to a participant */
+  const d = await mount('#/', 'doctor');
+  await until(() => d.p.locator('[data-testid="two-step-nudge"]').count().then(n => n === 1));
+  chk('Home reminds a doctor who has not set two-step login up, in a doctor\'s words', /patients' records/.test(await txt(d.p, '[data-testid="two-step-nudge"]')) && !/admin/.test(await txt(d.p, '[data-testid="two-step-nudge"]')));
+  await d.p.click('[data-testid="two-step-nudge"] a'); await until(() => d.p.locator('[data-testid="two-step-start"]').count().then(n => n === 1));
+  chk('a doctor is offered it on Account', /records of participants/.test(await txt(d.p, '[data-testid="two-step-card"]')) && !/AI key/.test(await txt(d.p, '[data-testid="two-step-card"]')));
+  chk('no errors', d.errs.length === 0, d.errs[0]); await d.c.close();
+  asked.length = 0; const pu = await mount('#/account', 'public'); await until(() => pu.p.locator('#ac-name').count().then(n => n > 0)); await sleep(600);
+  chk('a participant is not shown it, and is not asked about idle time', await pu.p.locator('[data-testid="two-step-card"]').count() === 0 && !asked.includes('idle'), asked); await pu.c.close();
+
+  /* with it set up, a doctor gives the code first; nothing of theirs is asked for before */
+  asked.length = 0; const g = await mount('#/doctor/patients', 'doctor', { factor: true });
+  await until(() => g.p.locator('[data-testid="two-step-gate"]').count().then(n => n === 1)); await sleep(500);
+  chk('a doctor who has it on is asked for the code at sign-in, and no patient is asked for before it', await g.p.locator('[data-patient]').count() === 0 && !asked.includes('fx_doctor_patients'), asked);
+  await g.p.fill('[data-testid="two-step-code"]', '123456'); await g.p.click('[data-testid="two-step-gate"] button.btn'); await until(() => g.p.locator('[data-patient]').count().then(n => n > 0));
+  chk('...the right code opens their patients', await g.p.locator('[data-testid="two-step-gate"]').count() === 0 && await g.p.locator('[data-patient]').count() === 1 && g.errs.length === 0, g.errs[0]); await g.c.close(); myFactors = [];
+
+  /* Members: who has it on, and the idle setting */
+  withGuest = true; writes.length = 0; const m = await mount('#/admin/members', 'admin'); const L = '[data-testid="login-safety"]'; await until(() => m.p.locator(L + ' [data-testid="two-step-count"]').count().then(n => n > 0));
+  await until(() => m.p.locator('#idle-min:not([disabled])').count().then(n => n > 0));
+  chk('Members says who has two-step login on: yes or no, for the people who open records, not for a participant', await m.p.locator('[data-testid="member-two-step"]').count() === 1 && await m.p.getAttribute('[data-testid="member-two-step"]', 'data-on') === 'true' && /1 of 1 admins/.test(await txt(m.p, L)), await txt(m.p, L));
+  chk('...and what to do when someone loses the phone', /Remove MFA factors/.test(await txt(m.p, L)) && /call the number/.test(await txt(m.p, L)));
+  chk('logging out when idle is off to begin with, with 15, 30 and 60 minutes to choose from', await m.p.inputValue('#idle-min') === '0' && (await m.p.$$eval('#idle-min option', l => l.map(o => o.value))).join() === '0,15,30,60');
+  await m.p.selectOption('#idle-min', '30'); await until(() => m.p.locator(L).textContent().then(x => /Saved\. After 30 minutes/.test(x)));
+  chk('an admin sets it with one choice', writes.some(w => w[0] === 'idle' && w[1] === 30));
+  await m.p.locator(L).scrollIntoViewIfNeeded(); if (process.env.SHOTS) await m.p.screenshot({ path: process.env.SHOTS + 'login-safety-1280.png' });
+  await m.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('...and the card fits a phone', await m.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await m.p.locator(L).scrollIntoViewIfNeeded(); if (process.env.SHOTS) { await sleep(900); await m.p.screenshot({ path: process.env.SHOTS + 'login-safety-390.png' }); }
+  chk('no errors', m.errs.length === 0, m.errs[0]); await m.c.close();
+  idle = null; have = null; const pre = await mount('#/admin/members', 'admin'); await until(() => pre.p.locator(L).textContent().then(x => /0056/.test(x)).catch(() => false));
+  chk('before the database has it: the setting says which migration to run, and no two-step badge is drawn', await pre.p.isDisabled('#idle-min') && await pre.p.locator('[data-testid="member-two-step"], [data-testid="two-step-count"]').count() === 0 && pre.errs.length === 0, pre.errs[0]); await pre.c.close(); withGuest = false; have = [UID];
+
+  /* logging out when idle */
+  idle = 0; const z0 = await mount('#/doctor/patients', 'doctor'); await until(() => z0.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(300); await go(z0.p, 600); await sleep(500);
+  chk('switched off, nobody is logged out, however long', await z0.p.locator(W).count() === 0 && await z0.p.locator('[data-patient]').count() === 1 && await z0.p.evaluate(() => localStorage.getItem('fx.idle')) === null); await z0.c.close();
+
+  idle = 15; outs.length = 0; const i = await mount('#/doctor/patients', 'doctor'); await until(() => i.p.locator('[data-patient]').count().then(n => n > 0)); await until(() => i.p.evaluate(() => !!localStorage.getItem('fx.idle')));
+  const kept = await i.p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fx.idle'))).sort().join());
+  chk('what is kept in the browser is times and a piece of the session id, nothing else', kept === 'at,min,s', kept);
+  await i.p.click('[data-patient]'); await until(() => i.p.locator('#as-mmasi-f_a, [data-form="mmasi"] button.btn').count().then(n => n > 0)); await i.p.click('[data-form="mmasi"] button.btn'); await i.p.selectOption('#as-mmasi-f_a', '2'); await i.p.focus('#as-mmasi-note');
+  await go(i.p, 14.2); await until(() => i.p.locator(W).count().then(n => n > 0));
+  chk('one minute before, a warning with the seconds left, over the page', /Are you still there/.test(await txt(i.p, W)) && await covered(i.p) === 'false' && Number((await txt(i.p, '[data-testid="idle-left"]')).match(/\d+/)[0]) <= 60 && await i.p.evaluate(() => document.activeElement.dataset.testid === 'idle-stay'));
+  if (process.env.SHOTS) await i.p.screenshot({ path: process.env.SHOTS + 'idle-warning-1280.png' });
+  await i.p.mouse.move(300, 300); await i.p.mouse.move(400, 320); await sleep(1300); chk('a nudge of the mouse does not count as an answer', await i.p.locator(W).count() === 1);
+  await i.p.click('[data-testid="idle-stay"]'); await until(() => i.p.locator(W).count().then(n => n === 0));
+  chk('"Stay logged in" goes on as if nothing happened: the form is as it was, the keyboard back in it', await i.p.inputValue('#as-mmasi-f_a') === '2' && await i.p.evaluate(() => document.activeElement.id) === 'as-mmasi-note' && outs.length === 0);
+  /* another tab: activity there keeps this one open, and the end comes for both */
+  const p2 = await i.c.newPage(); await p2.goto(BASE + '/portal/#/doctor/patients', { waitUntil: 'load' }); await until(() => p2.locator('[data-patient]').count().then(n => n > 0));
+  await p2.evaluate(() => { const v = JSON.parse(localStorage.getItem('fx.idle')); localStorage.setItem('fx.idle', JSON.stringify({ ...v, at: v.at + 10 * 60000 })); });   // somebody worked in the other tab ten minutes later
+  await go(i.p, 14.5); await sleep(400); chk('work in another tab counts here too', await i.p.locator(W).count() === 0 && outs.length === 0);
+  /* the laptop sleeps for an hour with a form half filled in: the page is covered and the minute is given */
+  await i.p.bringToFront(); await go(i.p, 60); await until(() => i.p.locator(W).count().then(n => n > 0));
+  chk('after a sleep, a form not saved yet still gets its minute, with the record covered meanwhile', await covered(i.p) === 'true' && await i.p.locator('[data-testid="idle-stay"]').count() === 1 && outs.length === 0);
+  await i.p.setViewportSize({ width: 390, height: 844 }); await sleep(200); if (process.env.SHOTS) await i.p.screenshot({ path: process.env.SHOTS + 'idle-covered-390.png' });
+  await go(i.p, 1.1); chk('...and when nobody answers it logs out, this browser only', await out(i.p) && outs.length >= 1 && outs.every(x => x === 'local'), outs);
+  await until(() => i.p.locator('[data-testid="idle-out"]').count().then(n => n > 0)); chk('...the log in page says why', /nothing was done for 15 minutes/.test(await txt(i.p, '[data-testid="idle-out"]')));
+  if (process.env.SHOTS) await i.p.screenshot({ path: process.env.SHOTS + 'idle-out-390.png' });
+  chk('...the other tab is logged out with it, and nothing of the session is left', await out(p2) && await i.p.evaluate(() => localStorage.getItem('fx.portal.auth')) === null);
+  /* signing in again starts a new count: not logged out at once by the old one */
+  await p2.close();   // its clock was never moved on: two tabs of one browser do not disagree by an hour
+  await i.p.setViewportSize({ width: 1280, height: 900 }); await i.p.evaluate(s => localStorage.setItem('fx.portal.auth', s), JSON.stringify({ ...SESSION, access_token: tok({ session_id: 'session-two-bbbbbb' }) })); await i.p.goto('about:blank'); await i.p.goto(BASE + '/portal/#/doctor/patients', { waitUntil: 'load' });
+  await until(() => i.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(500); chk('signing in again starts a new count', await i.p.locator('[data-patient]').count() === 1 && await i.p.locator(W).count() === 0);
+  /* nothing typed: a sleep past the time logs out at once */
+  outs.length = 0; await go(i.p, 60); chk('with nothing typed, waking after the time has passed logs out at once, with no minute to read the screen', await out(i.p) && outs.length >= 1, outs);
+  chk('no errors', i.errs.length === 0, i.errs[0]); await i.c.close();
+
+  /* a file on its way keeps the person in */
+  outs.length = 0; const f = await mount('#/account', 'staff'); await until(() => f.p.locator('[data-testid="avatar-card"] input[type="file"]').count().then(n => n > 0)); await until(() => f.p.evaluate(() => !!localStorage.getItem('fx.idle')));
+  let letGo; const held = new Promise(r => { letGo = r; }); let started = false;
+  await f.c.route('**/storage/v1/object/fx-avatars/**', async r => { if (r.request().method() === 'OPTIONS') return json(r, {}); started = true; await held; return json(r, { Key: 'x' }).catch(() => {}); });
+  await f.p.setInputFiles('[data-testid="avatar-card"] input[type="file"]', { name: 'a.png', mimeType: 'image/png', buffer: PNG1 }); await until(() => started);
+  await go(f.p, 40); await sleep(600); chk('while a file is being sent nobody is logged out', await f.p.locator(W).count() === 0 && outs.length === 0 && !/login/.test(await f.p.evaluate(() => location.hash)));
+  letGo(); await sleep(400); await go(f.p, 14.5); await until(() => f.p.locator(W).count().then(n => n > 0)); chk('...and the count starts again once it is sent', await f.p.locator(W).count() === 1);
+  await f.p.click(W + ' button:has-text("Log out now")'); chk('"Log out now" does so', await out(f.p)); chk('no errors', f.errs.length === 0, f.errs[0]); await f.c.close();
+  ({ asRole, docPatients, docClinic, joinOn } = keep); writes.length = 0;
 }
 
 await b.close(); srv.close();

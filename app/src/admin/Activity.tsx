@@ -2,21 +2,36 @@ import { useEffect, useState } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { Empty, Note, Spinner } from '../components/ui';
 import { useLang, z } from '../lib/i18n';
+import RecordViews from './RecordViews';
 
 interface Row { id: number; at: string; actor: string | null; action: string; target: string | null; detail: Record<string, unknown> | null }
 const LABEL: Record<string, string> = {
   'member.access': 'Changed a member\'s access', 'member.invited_join': 'An invited person joined', 'content.save': 'Saved content',
-  'study.status': 'Case study status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'Ticket status',
+  'security.idle': 'Changed when people are logged out', 'study.status': 'Case study status', 'enrolment.join': 'A patient joined', 'enrolment.status': 'Ticket status',
 };
 const LABEL_MS: Record<string, string> = {
   'member.access': 'Mengubah akses ahli', 'member.invited_join': 'Orang yang dijemput telah menyertai', 'content.save': 'Menyimpan kandungan',
-  'study.status': 'Status kajian kes', 'enrolment.join': 'Seorang pesakit menyertai', 'enrolment.status': 'Status tiket',
+  'security.idle': 'Mengubah masa log keluar automatik', 'study.status': 'Status kajian kes', 'enrolment.join': 'Seorang pesakit menyertai', 'enrolment.status': 'Status tiket',
 };
 const short = (d: Row['detail']) => !d ? '' : 'from' in d && 'to' in d
   ? `${typeof d.from === 'object' ? JSON.stringify(d.from) : d.from} → ${typeof d.to === 'object' ? JSON.stringify(d.to) : d.to}` : Object.entries(d).map(([k, v]) => `${k}: ${v}`).join(', ');
 
-/** Who changed what. Written by the database itself, so it cannot be edited from any page. Admin only. */
+/** Two lists for admins: what was changed, and which participants' records were opened. */
 export default function Activity() {
+  const [tab, setTab] = useState<'changes' | 'opened'>('changes'); const { lang } = useLang(); const ms = lang === 'ms';
+  return (
+    <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
+      <div className="flex flex-wrap gap-2" role="group" aria-label={ms ? 'Aktiviti' : z('Activity')}>
+        {([['changes', ms ? 'Perubahan' : z('Changes')], ['opened', ms ? 'Rekod yang dibuka' : z('Records opened')]] as const).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={tab === k} data-tab={k} onClick={() => setTab(k)} className={`min-h-[2.75rem] rounded-full border px-4 text-sm font-semibold ${tab === k ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft hover:border-brand'}`}>{l}</button>))}
+      </div>
+      {tab === 'changes' ? <Changes /> : <RecordViews />}
+    </div>
+  );
+}
+
+/** Who changed what. Written by the database itself, so it cannot be edited from any page. Admin only. */
+function Changes() {
   const [rows, setRows] = useState<Row[] | null>(null); const [who, setWho] = useState<Record<string, string>>({}); const [err, setErr] = useState('');
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   useEffect(() => {
