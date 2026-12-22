@@ -1,23 +1,27 @@
 import { useState, type FormEvent } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, z } from '../lib/i18n';
+import { useLang, two, z } from '../lib/i18n';
 import { AREAS } from '../lib/types';
 import { Badge, Note, Page, STATUS_TONE } from '../components/ui';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { Avatar, AvatarPicker } from '@/components/ui/avatar';
 import { forgetPeople } from '../lib/people';
 import { TwoStepCard } from '../components/TwoStep';
+import { Link } from 'react-router-dom';
+import { CATEGORY_WORDS, categoryOf, useDoctor } from '../lib/doctor';
+import { useMyTicket } from '../lib/mystudy';
 import { DoctorAccount } from '../components/DoctorRequest';
 import { StaffAccess } from '../components/StaffAccess';
 import DataRequests from '../components/DataRequests';
 
 export default function Account() {
-  const { profile, refresh, isAdmin } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms';
+  const { profile, refresh, isAdmin } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms'; const { doctor, clinician } = useDoctor(); const hasStudy = useMyTicket(clinician);
   const [name, setName] = useState(profile?.full_name ?? ''); const [phone, setPhone] = useState(profile?.phone ?? '');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [avBusy, setAvBusy] = useState(false); const [avErr, setAvErr] = useState('');
   if (!profile) return null;
+  const category = categoryOf(profile.role, doctor);
   async function setAvatar(avatar: string) {
     setAvErr(''); setAvBusy(true);
     const { error } = await supabase.from('fx_profiles').update({ avatar }).eq('id', profile!.id);
@@ -44,7 +48,7 @@ export default function Account() {
     <Page title={t('account')}>
       <div className="card max-w-lg p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-          <span className="font-semibold text-ink">{profile.email}</span><Badge tone={STATUS_TONE[profile.role]}>{profile.role}</Badge>
+          <span className="font-semibold text-ink">{profile.email}</span><Badge tone={STATUS_TONE[category]}><span data-testid="account-category">{two(CATEGORY_WORDS[category])}</span></Badge>
           {profile.role === 'staff' && profile.areas.map(a => <Badge key={a} tone="blue">{AREAS.find(x => x.key === a)?.label ?? a}</Badge>)}
         </div>
         <form onSubmit={save} className="space-y-4">
@@ -54,9 +58,10 @@ export default function Account() {
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
       </div>
-      {profile.role === 'public' && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
+      {profile.role === 'public' && !clinician && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
       {isAdmin && <TwoStepCard />}
       <DoctorAccount />
+      {hasStudy && <div className="card mt-5 max-w-lg p-5 text-sm" data-testid="earlier-ticket"><p className="text-ink-soft">{ms ? 'Anda pernah menyertai kajian kes sebelum menjadi doktor atau penilai. Tiket anda masih ada di sini.' : z('You joined a case study before you were a doctor or an assessor. Your ticket is still here.')}</p><Link to="/my" className="btn-ghost mt-3">{t('myTickets')}</Link></div>}
       <DataRequests scope="account" />
       <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
         <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />

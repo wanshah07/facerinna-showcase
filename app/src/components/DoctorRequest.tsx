@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z, two } from '../lib/i18n';
-import { NO_ASK, askFields, profileIncomplete, useDoctor, type DoctorAsk, type DoctorKind } from '../lib/doctor';
+import { NO_ASK, askFields, mmcRegisterUrl, profileIncomplete, useDoctor, type DoctorAsk, type DoctorKind } from '../lib/doctor';
 import { Note } from './ui';
 
 /** "I am a doctor or an assessor": a tick, and when ticked, which of the two, the name and the MMC number (a doctor) or
@@ -23,7 +23,8 @@ export function DoctorAskFields({ value, onChange, small }: { value: DoctorAsk; 
         <KindChoice value={value.kind} onChange={kind => onChange({ ...value, kind })} name="ask-kind" />
         <div className="grid gap-2.5 sm:grid-cols-2">
           <div><label className="label" htmlFor="dr-name">{ms ? 'Nama dengan gelaran' : z('Name with title')}</label><input id="dr-name" className={fld} required minLength={3} maxLength={120} placeholder={ms ? 'cth. Dr. Nama Penuh Anda' : z('e.g. Dr. Your Full Name')} value={value.display_name} onChange={set('display_name')} /></div>
-          {!assessor && <div><label className="label" htmlFor="dr-mmc">{ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.')}</label><input id="dr-mmc" className={fld} required minLength={3} maxLength={20} pattern="[A-Za-z0-9 ./\-]{3,20}" placeholder={ms ? 'Seperti dalam daftar MPM' : z('As on the MMC register')} value={value.mmc_no} onChange={set('mmc_no')} /></div>}
+          {!assessor && <div><label className="label" htmlFor="dr-mmc">{ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.')}</label><input id="dr-mmc" className={fld} required minLength={3} maxLength={20} pattern="[A-Za-z0-9 ./\-]{3,20}" placeholder={ms ? 'Seperti dalam daftar MPM' : z('As on the MMC register')} value={value.mmc_no} onChange={set('mmc_no')} />
+            <a href={mmcRegisterUrl(value.mmc_no)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-semibold text-brand-deep underline-offset-2 hover:underline">{ms ? 'Cari dalam daftar MPM' : z('Look it up on the MMC register')}</a></div>}
           {assessor && <div><label className="label" htmlFor="dr-qual">{ms ? 'Kelayakan' : z('Qualifications')}</label><input id="dr-qual" className={fld} required minLength={2} maxLength={200} placeholder={ms ? 'cth. Ijazah Sains Bioperubatan' : z('e.g. BSc Biomedical Science')} value={value.qualifications} onChange={set('qualifications')} /></div>}
         </div>
         {assessor && <div><label className="label" htmlFor="dr-training">{ms ? 'Latihan sebagai penilai (pilihan)' : z('Training as an assessor (optional)')}</label><input id="dr-training" className={fld} maxLength={1200} placeholder={ms ? 'cth. Kursus penilaian kulit, tahun' : z('e.g. Skin grading course, year')} value={value.training} onChange={set('training')} /></div>}

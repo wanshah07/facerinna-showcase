@@ -10,6 +10,7 @@ import { useMyStudy } from '../lib/mystudy';
 import Overview from '../admin/Overview';
 import { useNeedsTwoStep } from '../components/TwoStep';
 import { DoctorWaiting } from '../components/DoctorRequest';
+import { useDoctor } from '../lib/doctor';
 import { StaffAccess } from '../components/StaffAccess';
 import { usePendingStaff } from '../lib/pending';
 
@@ -23,7 +24,7 @@ function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title:
 }
 
 export default function Home() {
-  const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const invited = useMyStudy(); const { t, lang } = useLang();
+  const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready } = useDoctor(); const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
   const needsTwoStep = useNeedsTwoStep(); const pending = usePendingStaff();
   const [welcome, setWelcome] = useState('');
   /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the

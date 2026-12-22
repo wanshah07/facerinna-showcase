@@ -94,6 +94,13 @@ when a table or bucket that holds personal data is added, add it there and to `f
 change. Retention periods are the owner's decision: nothing deletes on a timer, and the consent and PDPA wordings are not changed
 by this code. Migration `0048_fx_data_rights.sql`, the function `app/supabase/functions/fx-erase/`.
 
+**Doctors and assessors are a category, not a role.** `fx_profiles.role` stays `public` for them on purpose, so every rule for
+staff, admins and booth crew keeps refusing them; what they are is their row in `fx_doctors`. Never print the stored role to a
+person: use `categoryOf()` and `CATEGORY_WORDS` (`app/src/lib/doctor.ts`). An admin sets the category on Members through
+`fx_set_category` (migration `0049_fx_doctor_category.sql`). A doctor's menu has no Case studies and no My tickets. The Guide page
+shows the reader's own guide only. A required field is marked with a star by CSS from its own `required` attribute
+(`index.css`, `.label:has`): never type a star into a label; a field the page checks itself carries `data-required`.
+
 ## Private content: in the database, never in this repository
 
 This repository is public, and so is its history. **Private content lives only in the database.** That means:
