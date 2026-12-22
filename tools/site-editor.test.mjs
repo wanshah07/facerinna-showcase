@@ -2774,6 +2774,7 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   chk('patients are listed by study, with status and the next visit', /Barrier repair study/.test(await txt(d.p, '[data-study="st1"] h2')) && /Test Patient/.test(li) && /In progress/.test(li) && /Next visit: Day 14/.test(li) && /named you/.test(li), li);
   await d.p.click('[data-patient="FX-TEST-0001"]');
   await until(() => d.p.locator('[data-testid="doctor-record"] [data-testid="assessments"]').count().then(n => n > 0));
+  await until(() => d.p.textContent('[data-testid="doctor-record"]').then(t => /Week 1\. No redness\./.test(t)));   // the feedback is read on its own
   const rec = await d.p.evaluate(() => { const r = document.querySelector('[data-testid="doctor-record"]'); return { note: !!r.querySelector('#pt-note, #pt-status, #pt-day0'), fb: /Week 1\. No redness\./.test(r.textContent), fbWrite: !!r.querySelector('[data-testid="feedback"] textarea'), upload: !!r.querySelector('input[type="file"]'), ro: /read-only/.test(r.textContent),
     forms: [...r.querySelectorAll('[data-form]')].map(x => x.dataset.form + ':' + x.dataset.rater + ':' + !!x.querySelector('button.btn')).join() }; });
   chk('the record is read-only: no staff note, no status, no upload, no feedback box; the patient\'s feedback is shown', !rec.note && rec.fb && !rec.fbWrite && !rec.upload && rec.ro, rec);
