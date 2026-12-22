@@ -16,6 +16,7 @@ import type { DoctorStudy } from '../lib/forms';
 import { ClinicGifts } from '../components/Journey';
 import DoctorGrades from '../components/DoctorGrades';
 import { ProductChips } from '../components/ui/product-picker';
+import { NoteOpened } from '../lib/recordTrail';
 import { useSiteProducts } from '../lib/studyProducts';
 
 /** One ticket of the doctor's own clinic, as fx_doctor_patients() gives it: no staff note, no signed notice. */
@@ -41,7 +42,7 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
   const open = p.status !== 'declined' && p.status !== 'withdrawn';
   return (
     <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClick={onClose} data-testid="doctor-record">
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}>
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}><NoteOpened id={p.id} />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0"><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{p.ticket}</div><div className="break-words font-semibold">{p.full_name}</div><div className="text-sm text-ink-soft">{p.study_title}</div></div>
           <button type="button" onClick={onClose} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>

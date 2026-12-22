@@ -8,6 +8,7 @@ export const ERRORS_MS: Record<string, string> = {
   'Enter the year you were born.': 'Masukkan tahun lahir anda.',
   'Enter your full name.': 'Masukkan nama penuh anda.',
   'Not found': 'Tidak dijumpai.',
+  'Choose off, 15, 30 or 60 minutes.': 'Pilih dimatikan, 15, 30 atau 60 minit.', 'Only an admin can change when people are logged out.': 'Hanya admin boleh mengubah masa orang dilog keluar.',
   'Enter your name with your title, as it is registered.': 'Masukkan nama anda dengan gelaran, seperti yang didaftarkan.',
   'Enter your MMC registration number.': 'Masukkan nombor pendaftaran MPM (MMC) anda.',
   'Enter the name of your clinic.': 'Masukkan nama klinik anda.',

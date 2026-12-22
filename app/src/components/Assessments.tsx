@@ -6,6 +6,8 @@ import { visitDate, visitName, type Instrument, type L, type Scores } from '../l
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
+import GradeTrail, { ReasonField } from './GradeTrail';
+import { useTrail } from '../lib/recordTrail';
 
 interface Row { id: string; visit: number; instrument: string; rater: 'patient' | 'assessor'; scores: Scores; total: number | null; note: string; done_on: string; updated_at: string }
 
@@ -32,6 +34,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
     setRows(data as Row[]); return data as Row[];
   }, [enrolmentId]);
   useEffect(() => { void load(); }, [load]);
+  const trail = useTrail(enrolmentId, rows);   // the earlier values of changed forms; null where the database keeps none yet
 
   if (!asked && instruments.some(k => k.startsWith('x_'))) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : 'No assessment forms are ticked for this study. Tick them under Edit.'}</p>;
@@ -72,8 +75,8 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 </div>
               </div>
               {prev && <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-soft" data-testid="previous-result"><span>{visitName(prev.visit, ms)}:</span><Result f={f} row={prev} tx={tx} /></p>}
-              {editing && <Form f={f} row={row} tx={tx} ms={ms} onCancel={() => setEdit(null)} onSave={async (scores, total, note) => {
-                const { error } = await supabase.from('fx_assessments').upsert({ enrolment_id: enrolmentId, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today }, { onConflict: 'enrolment_id,visit,instrument,rater' });
+              {editing && <Form f={f} row={row} tx={tx} ms={ms} askWhy={Boolean(row) && f.rater === 'assessor' && trail !== null} onCancel={() => setEdit(null)} onSave={async (scores, total, note, why) => {
+                const { error } = await supabase.from('fx_assessments').upsert({ enrolment_id: enrolmentId, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today, ...(why ? { change_reason: why } : {}) }, { onConflict: 'enrolment_id,visit,instrument,rater' });
                 if (error) return message(error);
                 setEdit(null);
                 const fresh = await load();
@@ -85,6 +88,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 return '';
               }} />}
               {row && !editing && row.note && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{row.note}</p>}
+              {trail && !editing && <GradeTrail f={f} tx={tx} items={trail.filter(h => h.visit === visit && h.instrument === f.key && h.rater === f.rater)} result={h => <Result f={f} row={h} tx={tx} />} />}
             </li>); })}
       </ul>
     </div>
@@ -100,7 +104,7 @@ function movedText(m: { from: number; to: number | null }, on: string | null, to
   return `${done} ${next}${on && on > today ? ` ${ms ? 'Isi borang di bawah apabila hari itu tiba.' : z('Fill in the forms below when that day comes.')}` : ''}`;
 }
 
-function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: L) => string }) {
+function Result({ f, row, tx }: { f: Instrument; row: Pick<Row, 'scores' | 'total'>; tx: (l: L) => string }) {
   const band = row.total !== null && f.band ? f.band(Number(row.total)) : null; const flag = f.flag?.(row.scores);
   /* a single choice reads better as its own words than as a number */
   const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
@@ -114,14 +118,17 @@ function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: L) => string 
   );
 }
 
-function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: L) => string; ms: boolean; onSave: (s: Scores, total: number | null, note: string) => Promise<string>; onCancel: () => void }) {
+function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: L) => string; ms: boolean; askWhy: boolean; onSave: (s: Scores, total: number | null, note: string, why: string) => Promise<string>; onCancel: () => void }) {
   const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const mine = f.rater === 'patient';
   const [noteOpen, setNoteOpen] = useState(!mine || Boolean(row?.note)); const left = f.items.filter(i => typeof s[i.k] !== 'number').length; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const total = f.total ? f.total(s) : null; const band = total !== null && f.band ? f.band(total) : null;
   const complete = f.items.every(i => typeof s[i.k] === 'number');
+  /* a saved grade that is really being changed: why */
+  const [why, setWhy] = useState(''); const asks = askWhy && row !== undefined && (note.trim() !== row.note || f.items.some(i => s[i.k] !== row.scores[i.k]));
   async function submit(e: FormEvent) {
     e.preventDefault(); if (!complete) { setErr(ms ? 'Sila jawab setiap soalan.' : z('Please answer every question.')); return; }
-    setBusy(true); setErr(''); const m = await onSave(s, total, note.trim()); setBusy(false); if (m) setErr(m);
+    if (asks && !why.trim()) { setErr(ms ? 'Sila tulis sebab perubahan ini.' : z('Please write why you are changing it.')); return; }
+    setBusy(true); setErr(''); const m = await onSave(s, total, note.trim(), asks ? why.trim() : ''); setBusy(false); if (m) setErr(m);
   }
   return (
     <form onSubmit={submit} className="mt-3 grid gap-3 border-t border-line pt-3">
@@ -164,6 +171,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
       {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : z('Add a note (optional)')}</button></div> :
       <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : z('Note (optional)')}</label>
         <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : z('e.g. Itchier at night')) : 'e.g. Assessed under the same light as Day 0'} /></div>}
+      {asks && <ReasonField id={`as-${f.key}-why`} value={why} onChange={setWhy} />}
       <p className="text-[11px] leading-snug text-ink-mute">{f.own ? tx(OWN_NOTE) : f.source}</p>
       {err && <Note tone="error">{err}</Note>}
       {mine && left > 0 && f.items.length > 1 && <p className="text-sm text-ink-soft" aria-live="polite">{ms ? `${left} soalan lagi.` : z(`${left} ${left === 1 ? 'question' : 'questions'} left.`)}</p>}
