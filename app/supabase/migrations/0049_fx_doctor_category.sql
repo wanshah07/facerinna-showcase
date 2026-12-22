@@ -269,6 +269,7 @@ begin
   -- the doctor's list carries the product the patient tests
   perform set_config('request.jwt.claims', '', true);
   insert into public.fx_studies (code, title, status) values ('ZQDC', 'Test Study Q', 'open') returning id into st;
+  insert into public.fx_study_access (study_id, email) values (st, 'patient.q@test.invalid');
   insert into public.fx_enrolments (ticket, study_id, user_id, full_name, email, phone, birth_year, gender, state, skin_type, pregnant_or_nursing,
       consent_pdpa, consent_sensitive, consent_photos, consent_publish, signature_name, consent_version, consent_lang, consent_notice, products)
     values ('ZQDC-26-0001', st, pt, 'Test Patient Q', 'patient.q@test.invalid', '0100000000', 1990, 'female', 'Selangor', 'dry', 'no', true, true, true, false, 'Test Patient Q', 'test', 'en', 'test', '{Test Cream}') returning id into en;
