@@ -292,7 +292,7 @@ export const ZH: Record<string, string> = {
   'Read the wording that was agreed and check again before each use: the permission can be withdrawn at any time.': '请阅读当时同意的条文，并在每次使用前再次核对：许可可以随时撤回。',
   'Study record only. This participant has not given permission for their photos to be shown: these photos must not be used outside the study.': '仅作研究记录。这位参与者没有许可展示其照片：这些照片不得用于研究以外的用途。',
   'You have given permission for these photos to be shown outside the study. See your optional permissions for what you agreed to. You can withdraw it at any time.': '您已许可在研究以外展示这些照片。您同意的内容请见您的选填许可。您可以随时撤回。',
-  "These photos are for the study record only. They are seen only by you, the FACERINNA case study team and, if your ticket is linked to a clinic, that clinic's approved doctors. They are not shown outside the study unless you give that permission yourself.": '这些照片仅作研究记录。只有您、FACERINNA 个案研究团队，以及（如果您的参与记录与某诊所关联）该诊所已获批准的医生可以看到。除非您自己给予许可，否则不会在研究以外展示。',
+  "These photos are for the study record only. They are seen only by you, the FACERINNA case study team and, if your ticket is linked to a clinic, that clinic's approved doctors and assessors. A signed study report may keep a copy, with your eyes covered and without your name. They are not shown outside the study unless you give that permission yourself.": '这些照片仅作研究记录。只有您、FACERINNA 个案研究团队，以及（如果您的参与记录与某诊所关联）该诊所已获批准的医生和评估员可以看到。已签署的研究报告可能会保留一份副本，其中会遮盖您的眼睛，且不含您的姓名。除非您自己给予许可，否则不会在研究以外展示。',
   'Each one is separate, and neither is needed to take part. You can change them later on your ticket.': '两项各自独立，都不是参与研究的必要条件。之后可在您的参与记录中更改。',
   'Version': '版本', 'version': '版本',
   'Withdraw this permission? We will not use it in anything new.': '要撤回这项许可吗？我们不会再将其用于任何新的内容。',
