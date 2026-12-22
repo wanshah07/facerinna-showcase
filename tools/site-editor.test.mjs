@@ -1327,7 +1327,7 @@ console.log('\nMembers and the main page editor in BM');
   const areas = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => x.textContent.trim()));
   chk('...the areas too', areas.includes('Kajian kes') && areas.includes('Kandungan'), areas);
   const vals = await m.p.$$eval('[data-member="guest@test.invalid"] select option', o => o.map(x => x.value));
-  chk('...while the categories and statuses are still stored in English', JSON.stringify(vals) === JSON.stringify(['public', 'booth', 'staff', 'admin', 'active', 'disabled']), vals);
+  chk('...while the categories and statuses are still stored in English', JSON.stringify(vals) === JSON.stringify(['public', 'doctor', 'assessor', 'booth', 'staff', 'admin', 'active', 'disabled']), vals);
   await m.p.check('[data-member="guest@test.invalid"] [data-testid="vault-tick"] input');
   await m.p.click('[data-member="guest@test.invalid"] button:has-text("Simpan")');
   await until(() => writes.some(w => w[0] === 'member'));
