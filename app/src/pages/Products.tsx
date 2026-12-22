@@ -3,7 +3,7 @@ import { ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Fragment } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, z } from '../lib/i18n';
+import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
 import { LABELS, REGISTRY, daily, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
 import { REPORT_CODES, linkReports, type Report, type SkuRow } from '../lib/reportLinks';
@@ -105,7 +105,7 @@ export default function Products() {
             : !day ? <span className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</span>
             : <><Badge tone={day.on ? 'green' : 'slate'}>{day.on ? tt('On', 'Hidup') : tt('Off', 'Mati')}</Badge>
               <span className="text-ink-soft">{day.on ? tt(`Runs by itself once a day, about ${day.hour}:00 (the script's time zone), even when nobody is signed in.`, `Berjalan sendiri sekali sehari, kira-kira ${day.hour}:00 (zon waktu skrip), walaupun tiada sesiapa log masuk.`) : tt('Switch it on and the list follows MYRA by itself every day.', 'Hidupkan dan senarai akan mengikut MYRA dengan sendirinya setiap hari.')}</span>
-              {day.last && <span className="text-ink-mute" data-testid="products-daily-last">{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok
+              {day.last && <span className="text-ink-mute" data-testid="products-daily-last">{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(curLang() === 'en' ? 'en-GB' : dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok
                 ? tt(`${day.last.total} products (${day.last.added} new, ${day.last.changed} changed, ${day.last.removed} removed)`, `${day.last.total} produk (${day.last.added} baharu, ${day.last.changed} berubah, ${day.last.removed} dibuang)`)
                 : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason}{day.last.detail ? ': ' + day.last.detail : ''})</span>}</span>}
               <span className="ml-auto flex gap-2">{day.on
@@ -119,7 +119,7 @@ export default function Products() {
         </details>}
         <div className="flex flex-wrap items-center gap-2">
           <input className="field min-w-0 max-w-sm flex-1 !py-2" type="search" placeholder={tt('Search name, SKU or notification', 'Cari nama, SKU atau notifikasi')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
-          <select className="field !w-auto !py-2" aria-label="Status" value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select>
+          <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select>
           {links && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={noReport} onChange={e => setNoReport(e.target.checked)} data-testid="no-report" />{tt('Active, with no test report', 'Aktif, tanpa laporan ujian')}</label>}
           {rows && <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {rows.length}</span>}
         </div>
@@ -129,7 +129,7 @@ export default function Products() {
         {rows && (shown.length === 0 ? <Empty>{rows.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</Empty> : (
           <div className="card overflow-x-auto">
             <Table>
-              <TableHeader><tr><TableHead>{tt('Product', 'Produk')}</TableHead><TableHead>SKU</TableHead><TableHead>{tt('NPRA notification', 'Notifikasi NPRA')}</TableHead><TableHead>{tt('Expiry', 'Luput')}</TableHead><TableHead>Halal ID</TableHead><TableHead>Status</TableHead>{links && <TableHead>{tt('Test reports', 'Laporan ujian')}</TableHead>}{isAdmin && <TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead>}</tr></TableHeader>
+              <TableHeader><tr><TableHead>{tt('Product', 'Produk')}</TableHead><TableHead>SKU</TableHead><TableHead>{tt('NPRA notification', 'Notifikasi NPRA')}</TableHead><TableHead>{tt('Expiry', 'Luput')}</TableHead><TableHead>{tt('Halal ID', 'ID Halal')}</TableHead><TableHead>{tt('Status', 'Status')}</TableHead>{links && <TableHead>{tt('Test reports', 'Laporan ujian')}</TableHead>}{isAdmin && <TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead>}</tr></TableHeader>
               <TableBody><AnimatePresence initial={false}>{shown.map((r, i) => (
                 <Fragment key={r.id}><AnimatedRow index={Math.min(i, 12)} data-product={r.title}>
                   <TableCell className="min-w-[14rem] font-semibold">{r.title}{!r.source_key && r.category === 'Added by hand' && <span className="ml-2 text-xs font-normal text-ink-mute">{tt('added by hand', 'ditambah sendiri')}</span>}</TableCell>
@@ -164,12 +164,12 @@ export default function Products() {
           <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); void save(); }}>
             <div className="sm:col-span-2"><label className="label" htmlFor="pr-title">{tt('Product name', 'Nama produk')}</label><input id="pr-title" className="field" required maxLength={300} value={edit.f.title} onChange={e => setEdit({ ...edit, f: { ...edit.f, title: e.target.value } })} /></div>
             <div><label className="label" htmlFor="pr-sku">SKU</label><input id="pr-sku" className="field" maxLength={60} value={edit.f.sku} onChange={e => setEdit({ ...edit, f: { ...edit.f, sku: e.target.value } })} /></div>
-            <div><label className="label" htmlFor="pr-status">Status</label><select id="pr-status" className="field" value={edit.f.status} onChange={e => setEdit({ ...edit, f: { ...edit.f, status: e.target.value } })}>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select></div>
+            <div><label className="label" htmlFor="pr-status">{tt('Status', 'Status')}</label><select id="pr-status" className="field" value={edit.f.status} onChange={e => setEdit({ ...edit, f: { ...edit.f, status: e.target.value } })}>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select></div>
             <div><label className="label" htmlFor="pr-not">{tt('NPRA notification number', 'Nombor notifikasi NPRA')}</label><input id="pr-not" className="field" maxLength={60} value={edit.f.not} onChange={e => setEdit({ ...edit, f: { ...edit.f, not: e.target.value } })} /></div>
             <div><label className="label" htmlFor="pr-exp">{tt('Notification expiry', 'Tarikh luput notifikasi')}</label><input id="pr-exp" className="field" maxLength={40} placeholder="DD/MM/YYYY" value={edit.f.exp} onChange={e => setEdit({ ...edit, f: { ...edit.f, exp: e.target.value } })} /></div>
             <div className="sm:col-span-2"><label className="label" htmlFor="pr-codes">{tt('Report codes (to link test reports)', 'Kod laporan (untuk memautkan laporan ujian)')}</label><input id="pr-codes" className="field" maxLength={200} placeholder={tt('SKU codes as the reports book has them, comma between', 'Kod SKU seperti dalam buku laporan, dipisahkan koma')} value={edit.f.codes} onChange={e => setEdit({ ...edit, f: { ...edit.f, codes: e.target.value } })} />
               <p className="mt-1 text-xs text-ink-mute">{tt('Only needed when the product\'s name differs from the reports book. Kept through updates from MYRA.', 'Hanya perlu apabila nama produk berbeza daripada buku laporan. Dikekalkan semasa kemas kini daripada MYRA.')}</p></div>
-            <div className="sm:col-span-2"><label className="label" htmlFor="pr-halal">Halal ID</label><input id="pr-halal" className="field" maxLength={60} value={edit.f.halal} onChange={e => setEdit({ ...edit, f: { ...edit.f, halal: e.target.value } })} /></div>
+            <div className="sm:col-span-2"><label className="label" htmlFor="pr-halal">{tt('Halal ID', 'ID Halal')}</label><input id="pr-halal" className="field" maxLength={60} value={edit.f.halal} onChange={e => setEdit({ ...edit, f: { ...edit.f, halal: e.target.value } })} /></div>
             {msg && !msg.ok && <div className="sm:col-span-2"><Note tone="error">{msg.text}</Note></div>}
             <div className="flex justify-end gap-2 sm:col-span-2"><button type="button" className="btn-ghost" disabled={!!busy} onClick={() => setEdit(null)}>{tt('Cancel', 'Batal')}</button>
               <button type="submit" className="btn" disabled={!!busy || !edit.f.title.trim()} data-testid="products-save">{busy === 'save' ? tt('Saving…', 'Menyimpan…') : tt('Save', 'Simpan')}</button></div>

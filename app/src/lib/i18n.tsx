@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ZH } from './zh';
 
 /* The portal is read in English, Bahasa Malaysia or Simplified Chinese (the form Malaysia uses).
@@ -9,7 +9,12 @@ import { ZH } from './zh';
    the English up in it. A sentence with no Chinese yet is shown in English, never empty and never as a key.
 
    The language in use is also kept here, outside React (CUR), so that z() can be called from a helper that
-   only has `ms` in hand. It is set before any component that reads the language draws again. */
+   only has `ms` in hand. It is set before any component that reads the language draws again.
+
+   The table is in two parts. lib/zh.ts is in the portal's own file. lib/zh-staff.ts holds the sentences only the
+   staff, admin, booth, reports and product pages show: a file of its own, fetched only by somebody who has such a
+   page and reads in Chinese. AuthProvider waits for it before it hands out the profile, and the language picker
+   waits for it before it changes the language, so those pages are never drawn without their words. */
 export type Lang = 'en' | 'ms' | 'zh';
 /** the choices as the picker shows them: stored value, short label, full name, and the value for <html lang> */
 export const LANGS: readonly { key: Lang; short: string; name: string; html: string }[] = [
@@ -26,15 +31,47 @@ export const curLang = (): Lang => CUR;
 const htmlLang = (l: Lang) => LANGS.find(x => x.key === l)?.html ?? 'en';
 
 const NUM = /\d+(?:[.,]\d+)*/g;
+/* Entries with {} in them stand for a sentence built around a word that is not a number: a name, a title, a kind of
+   record. Each {} takes what is there and each # a number. The translation puts them back in the order the English has
+   them, or by place where the order differs: {1}, {2}. {z} (or {z1}) is a piece that is itself a word of the portal,
+   translated in its turn; {} is left as it came, because it is something a person typed. */
+type Shape = { re: RegExp; to: string };
+export const shapesOf = (table: Record<string, string>): Shape[] => Object.keys(table).filter(k => k.includes('{}')).sort((a, b) => b.length - a.length)
+  .map(k => ({ re: new RegExp('^' + k.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{\}|#/g, m => (m === '#' ? '(\\d+(?:[.,]\\d+)*)' : '([^]*?)')) + '$'), to: table[k] }));
+/** What a table keyed by English sentences holds for this one: as it stands, by its shape with each figure as #, or by
+    an entry with {}. Nothing when it holds none. */
+export function fromTable(table: Record<string, string>, shapes: Shape[], en: string, word: (x: string) => string = x => x): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(table, en) && table[en]) return table[en];
+  const nums = en.match(NUM), key = nums ? en.replace(NUM, '#') : '';
+  if (nums && table[key]) { let i = 0; return table[key].replace(/#/g, () => nums[i++] ?? ''); }
+  for (const s of shapes) { const m = s.re.exec(en); if (!m) continue; let i = 1;
+    return s.to.replace(/\{(z?)(\d?)\}|#/g, (_, w: string, n: string) => { const x = m[n ? Number(n) : i++] ?? ''; return w ? word(x) : x; }); }
+  return undefined;
+}
+let SHAPES: Shape[] | null = null; let done = new Map<string, string>();
 /** The Chinese for an English sentence while the portal is in Chinese; otherwise, or when there is none yet, the
-    English as it came. A sentence that carries figures ("3 photos") is also looked up with each figure as #. */
+    English as it came. A sentence that carries figures ("3 photos") is also looked up with each figure as #, and one
+    that carries a name ("Remove Aisyah") by the entries with {}. */
 export function z(en: string): string {
   if (CUR !== 'zh' || !en) return en;
-  const hit = ZH[en]; if (hit) return hit;
-  const nums = en.match(NUM); if (!nums) return en;
-  const shape = ZH[en.replace(NUM, '#')]; if (!shape) return en;
-  let i = 0; return shape.replace(/#/g, () => nums[i++] ?? '');
+  const was = done.get(en); if (was !== undefined) return was;
+  const out = fromTable(ZH, SHAPES ??= shapesOf(ZH), en, z) ?? en;
+  if (done.size > 2000) done = new Map(); done.set(en, out); return out;
 }
+/** A sentence with something other than plain words in it (a link, words in bold): the text holds {a}, {b}, and each is
+    put in its place. The text itself is one entry of the table, so it is translated whole. */
+export function fill(text: string, parts: Record<string, ReactNode>): ReactNode {
+  return text.split(/(\{[a-z]\})/).map((x, i) => <Fragment key={i}>{/^\{[a-z]\}$/.test(x) ? parts[x[1]] ?? x : x}</Fragment>);
+}
+/* ── the staff part of the table ── */
+let staffIn = false, staffWanted = false; let staffFlight: Promise<void> | null = null;
+function fetchStaffWords(): Promise<void> {
+  if (staffIn) return Promise.resolve();
+  /* a file that does not arrive (no connection) leaves those pages in English, and is asked for again next time */
+  return staffFlight ??= import('./zh-staff').then(m => { Object.assign(ZH, m.ZH_STAFF); SHAPES = null; done = new Map(); staffIn = true; }, () => undefined).finally(() => { staffFlight = null; });
+}
+/** Somebody who has staff pages is signed in: when they read in Chinese, wait for those pages' words. */
+export function staffWords(): Promise<void> { staffWanted = true; return CUR === 'zh' ? fetchStaffWords() : Promise.resolve(); }
 /** One of three: for a sentence built with a name or a count in it, where a lookup by the English cannot work. */
 export function pick<T>(en: T, my: T, zh?: T): T { return CUR === 'ms' ? my : CUR === 'zh' && zh !== undefined ? zh : en; }
 /** A pair kept as [English, Bahasa Malaysia]: the one for the language in use (Chinese by way of the English, or its own third text where an admin wrote one). */
@@ -134,11 +171,14 @@ export type Key = keyof typeof D;
 
 const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: Key) => string }>({ lang: 'en', setLang: () => undefined, t: k => D[k][0] });
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, set] = useState<Lang>(() => (CUR = readLang()));
+  const [lang, set] = useState<Lang>(() => (CUR = readLang())); const asked = useRef<Lang>(lang);
   useEffect(() => { document.documentElement.lang = htmlLang(lang); }, [lang]);
   const value = useMemo(() => ({
     lang,
-    setLang: (l: Lang) => { CUR = l; set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } document.documentElement.lang = htmlLang(l); },
+    setLang: (l: Lang) => {
+      const go = () => { if (asked.current !== l) return; CUR = l; set(l); try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ } document.documentElement.lang = htmlLang(l); };
+      asked.current = l; if (l === 'zh' && staffWanted && !staffIn) void fetchStaffWords().then(go); else go();
+    },
     t: (k: Key) => (lang === 'ms' ? D[k][1] : lang === 'zh' ? (ZH[D[k][0]] || D[k][0]) : D[k][0]),
   }), [lang]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

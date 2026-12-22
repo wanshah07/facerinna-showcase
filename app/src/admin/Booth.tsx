@@ -4,7 +4,7 @@ import { Navigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { Note, Page } from '../components/ui';
-import { useLang, z } from '../lib/i18n';
+import { fill, useLang, z } from '../lib/i18n';
 
 /** The booth page inside the portal. It asks for the portal's sign-in when it opens and is answered here, so
     there is no second sign-in; the booth script then opens only what Members allows this person. Only the
@@ -47,10 +47,11 @@ export function BoothCrew() {
   if (isStaff) return <Navigate to="/admin/booth" replace />;
   if (!hasBooth) return <Navigate to="/" replace />;
   return (
-    <Page title="Booth" eyebrow="FACERINNA" wide>
+    <Page title={ms ? 'Booth' : z('Booth')} eyebrow="FACERINNA" wide>
       <div className="grid grid-cols-1 gap-3">
-        <p className="text-sm text-ink-soft">{ms ? <>Apa yang ditanda oleh admin untuk anda. Untuk kaunter hadiah, <a href="/scan.html" className="font-semibold text-brand-deep underline">buka skrin kaunter</a> pada telefon yang memberikan hadiah.</> : <>What an admin has ticked for you. For the gift counter, <a href="/scan.html" className="font-semibold text-brand-deep underline">open the counter screen</a> on the phone that hands out the gifts.</>}</p>
-        <BoothFrame part="booth" title="Booth" />
+        <p className="text-sm text-ink-soft">{fill(ms ? 'Apa yang ditanda oleh admin untuk anda. Untuk kaunter hadiah, {a} pada telefon yang memberikan hadiah.' : z('What an admin has ticked for you. For the gift counter, {a} on the phone that hands out the gifts.'),
+          { a: <a href="/scan.html" className="font-semibold text-brand-deep underline">{ms ? 'buka skrin kaunter' : z('open the counter screen')}</a> })}</p>
+        <BoothFrame part="booth" title={ms ? 'Booth' : z('Booth')} />
       </div>
     </Page>
   );

@@ -49,10 +49,10 @@ export default function Account() {
       <div className="card max-w-lg p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
           <span className="font-semibold text-ink">{profile.email}</span><Badge tone={STATUS_TONE[category]}><span data-testid="account-category">{two(CATEGORY_WORDS[category])}</span></Badge>
-          {profile.role === 'staff' && profile.areas.map(a => <Badge key={a} tone="blue">{AREAS.find(x => x.key === a)?.label ?? a}</Badge>)}
+          {profile.role === 'staff' && profile.areas.map(a => <Badge key={a} tone="blue">{two(AREAS.find(x => x.key === a)?.label ?? [a, a])}</Badge>)}
         </div>
         <form onSubmit={save} className="space-y-4">
-          <div><label className="label" htmlFor="ac-name">{t('fullName')}</label><input id="ac-name" className="field" required minLength={3} maxLength={120} placeholder="e.g. Nur Aisyah binti Ahmad" value={name} onChange={e => setName(e.target.value)} /></div>
+          <div><label className="label" htmlFor="ac-name">{t('fullName')}</label><input id="ac-name" className="field" required minLength={3} maxLength={120} placeholder={two(['e.g. Nur Aisyah binti Ahmad', 'cth. Nur Aisyah binti Ahmad'])} value={name} onChange={e => setName(e.target.value)} /></div>
           <div><label className="label" htmlFor="ac-phone">{t('phone')}</label><input id="ac-phone" className="field" type="tel" maxLength={40} placeholder="e.g. 012-345 6789" value={phone} onChange={e => setPhone(e.target.value)} /></div>
           {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
           <button className="btn" disabled={busy}>{t('save')}</button>

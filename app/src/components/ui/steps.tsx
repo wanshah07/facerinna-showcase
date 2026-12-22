@@ -1,12 +1,12 @@
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useLang, z } from '@/lib/i18n';
+import { two, useLang, z } from '@/lib/i18n';
 
 /* A form taken one step at a time. Adapted from the pasted multi-step form and steps components, without their
    libraries: the numbered row on top says where you are, and each step's fields are checked before the next. */
 export function Steps({ labels, current, className }: { labels: string[]; current: number; className?: string }) {
   return (
-    <ol className={cn('flex items-center gap-2', className)} data-testid="steps" aria-label="Steps">
+    <ol className={cn('flex items-center gap-2', className)} data-testid="steps" aria-label={two(['Steps', 'Langkah'])}>
       {labels.map((l, i) => (
         <li key={l} className={cn('flex min-w-0 items-center gap-2', i < labels.length - 1 && 'flex-1')} aria-current={i === current ? 'step' : undefined}>
           <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-bold transition-colors',

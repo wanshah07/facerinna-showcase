@@ -1,7 +1,7 @@
 import { useLang, z } from '../lib/i18n';
 import type { Words } from '../lib/forms';
 
-/** English and Bahasa Malaysia side by side, Chinese from lib/zh.ts, for the case study admin. */
+/** English and Bahasa Malaysia side by side, Chinese from the table (lib/zh.ts, lib/zh-staff.ts), for the case study admin. */
 export function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, lang, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
 export const NO_WORDS: Words = ['', '', ''];
 export const trimWords = (w: Words): Words => [w[0].trim(), w[1].trim(), w[2].trim()];

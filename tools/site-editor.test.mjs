@@ -2277,9 +2277,9 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   chk('...and pressing it never sends the form', au.p.url().endsWith('#/login') && await au.p.locator('[role="alert"]').count() === 0);
   await au.p.goto(BASE + '/portal/#/signup'); await sleep(900);
   chk('sign up: the same eye on the new password', await eye(au.p, 'su-pass', 'Show password') && writes.filter(w => w[0] === 'signup').length === sign0);
-  await au.p.locator('[aria-label="Language"] button', { hasText: 'BM' }).first().click(); await sleep(300);
+  await au.p.locator('[data-testid="lang-picker"] button', { hasText: 'BM' }).first().click(); await sleep(300);
   chk('in BM the eye is named in Bahasa Malaysia', await au.p.getAttribute('[data-testid="su-pass-eye"]', 'aria-label') === 'Tunjukkan kata laluan' && await au.p.getAttribute('[data-testid="su-pass-eye"]', 'title') === 'Tunjukkan kata laluan');
-  await au.p.locator('[aria-label="Language"] button', { hasText: 'EN' }).first().click(); await sleep(300);
+  await au.p.locator('[data-testid="lang-picker"] button', { hasText: 'EN' }).first().click(); await sleep(300);
 
   /* ── signing up as staff: the confirmation step explains itself and can send again ── */
   let resent = 0, resendBody = null;
@@ -3241,7 +3241,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     if (v.errs.length) chk(`${name}: no errors`, false, v.errs[0]);
     await v.c.close();
   }
-  chk('a form with no Chinese (an assessor\'s scale) keeps its English name: never empty, never a key', /Melasma: mMASI/.test(seen['My tickets']) && !/undefined|\bc_[a-z]+\b|s_accepted/.test(seen['My tickets']));
+  chk('an assessor\'s scale has its Chinese name too, the score by its own name: never empty, never a key', /黄褐斑：mMASI/.test(seen['My tickets']) && !/undefined|\bc_[a-z]+\b|s_accepted/.test(seen['My tickets']));
   chk('dates are written the Chinese way', /2026年12月1日/.test(seen['My tickets']), (seen['My tickets'].match(/\d{4}[^\n]{0,12}/) || [])[0]);
 
   /* a questionnaire and its ready choices */
@@ -3797,11 +3797,11 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await bm.c.close();
   const zh = await ask('zh', 'my');
   const zhLines = await zh.p.$$eval('[data-testid="data-requests"] h2, [data-testid="data-requests"] p, [data-testid="data-requests"] button, [data-testid="data-requests"] li span.font-semibold', l => l.map(x => x.textContent.trim()).filter(Boolean));
-  chk('Chinese: the buttons are "申请获取我的数据副本" and "要求删除我的数据"', /申请获取我的数据副本/.test(zhLines.join('|')) && /要求删除我的数据/.test(zhLines.join('|')), zhLines);
+  chk('Chinese: the buttons are "申请获取我的资料副本" and "要求删除我的资料"', /申请获取我的资料副本/.test(zhLines.join('|')) && /要求删除我的资料/.test(zhLines.join('|')), zhLines);
   chk('...and every heading, line and button of it is in Chinese, with no em dash', zhLines.length >= 5 && zhLines.every(l => CJK.test(l)) && zhLines.every(l => !/[\u2014\u2013]/.test(l)), zhLines.find(l => !CJK.test(l)));
   await zh.p.click('[data-testid="ask-delete"]'); await until(() => zh.p.locator('[data-testid="ask-delete-sure"]').count().then(n => n > 0));
   const zhSure = await zh.p.textContent('[data-testid="ask-delete-sure"]');
-  chk('...the delete confirmation is in Chinese too', /删除您的个案研究数据/.test(zhSure) && /是的，请删除/.test(zhSure) && !/Yes, ask/.test(zhSure), zhSure.slice(0, 120));
+  chk('...the delete confirmation is in Chinese too', /删除您的个案研究资料/.test(zhSure) && /是的，请删除/.test(zhSure) && !/Yes, ask/.test(zhSure), zhSure.slice(0, 120));
   await zh.c.close();
 
   /* ── the guide tells an admin about the flow, in English and Bahasa Malaysia ── */
@@ -4160,7 +4160,7 @@ console.log('\ngifts and content shooting, approving from a phone, Telegram');
   chk('...and the number on the menu follows', await until(() => x.p.locator('[data-testid="menu-count"]').count().then(v => v === 0), 5000)); chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close(); st = S();
   st.staff = [{ id: 'a1111111-1111-4111-8111-111111111111', email: 'ask1@test.invalid', full_name: 'Test Ask', role: 'public', status: 'active', wants_staff: true, staff_note: '', created_at: '2026-12-01T00:00:00Z' }];
   x = await mk({ lang: 'zh' }); await x.p.goto(BASE + '/portal/#/admin/inbox', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="decide"]').count().then(v => v === 1)); t = await x.p.textContent('[data-inbox="staff"]');
-  chk('Waiting for you is in Chinese too', /员工权限/.test(t) && /批准/.test(t) && /拒绝/.test(t) && !/Approve|Decline|waiting/.test(t), t); await x.c.close(); st = S();
+  chk('Waiting for you is in Chinese too', /职员权限/.test(t) && /批准/.test(t) && /拒绝/.test(t) && !/Approve|Decline|waiting/.test(t), t); await x.c.close(); st = S();
 
   /* 5. Telegram */
   const card = '[data-testid="telegram"]'; const go = async o => { const y = await mk(o); await y.p.goto(BASE + '/portal/#/admin/scripts', { waitUntil: 'load' }); await until(() => y.p.getAttribute(card, 'data-state').then(v => v && v !== 'checking').catch(() => false)); return y; };
@@ -4643,6 +4643,111 @@ console.log('\nlogin protection: two-step login for doctors and staff, and loggi
   letGo(); await sleep(400); await go(f.p, 14.5); await until(() => f.p.locator(W).count().then(n => n > 0)); chk('...and the count starts again once it is sent', await f.p.locator(W).count() === 1);
   await f.p.click(W + ' button:has-text("Log out now")'); chk('"Log out now" does so', await out(f.p)); chk('no errors', f.errs.length === 0, f.errs[0]); await f.c.close();
   ({ asRole, docPatients, docClinic, joinOn } = keep); writes.length = 0;
+}
+
+console.log('\nevery staff and admin page reads in Chinese');
+{
+  /* The words the pages show that are not the pages' own: whatever the stand-in database answered with. A word that has
+     Chinese in the table is not let off that way: a stored status has to be shown by its Chinese name. */
+  const table = new Set(); for (const f of ['zh.ts', 'zh-staff.ts']) for (const m of fs.readFileSync(ROOT + 'app/src/lib/' + f, 'utf8').matchAll(/(?<=^|[{,]\s*|\n\s*)'((?:[^'\\]|\\.)*)'\s*:\s*'/g)) table.add(m[1].replace(/\\(.)/g, '$1'));
+  chk('the two parts of the table were read', table.size > 2500, table.size);
+  const stored = new Set(['Test Editor', 'editor@test.invalid']);
+  const leaves = v => { if (typeof v === 'string') { for (const x of [v, v.replace(/\s+/g, ' '), ...v.split(/\n|: /)]) if (x.trim().length > 1 && !table.has(x.trim())) stored.add(x.trim()); } else if (v && typeof v === 'object') Object.values(v).forEach(leaves); };
+  /* names and codes that are the same in every language */
+  const SAME = /FACERINNA|HRIPT|ICDRG|COLIPA|Sebumeter|Courage|Khazaka|Portal|SPF\d*|Bahasa Malaysia|English|\bEN\b|\bBM\b|MYRA|SKUs?\b|NPRA|PDPA|\bMMC\b|\bNRIC\b|Halal ID|\bID\b|\bAI\b|API|URL|CSV|JSON|PDF|PNG|JPEG|WebP|PowerPoint|Word|Excel|Google|Drive|Sheets|Apps Scripts?|Malaysia|Johor|Kedah|Kelantan|Labuan|Melaka|Negeri Sembilan|Pahang|Perak|Perlis|Pulau Pinang|Putrajaya|Sabah|Sarawak|Selangor|Terengganu|31 March 2026|Gmail|SMTP|Supabase|Cloudflare|Turnstile|Telegram|BotFather|CAPTCHA|Edge Functions|Secrets|Authentication|Attack protection|provider|Restricted|Anyone|site key|secret key|Deploy|Manage deployments|New version|edit|Vault edits|chat completions|webhook|CME|GP\b|HCP|DLQI|mMASI|Aptos|Calibri|TEWL|(?:KB|MB|GB|px|ml|mm)\b|\bNo\b|Asked to be contacted|(?:Start|End) date|“(?:Name|Title)”|\bName 列|Ceramide B5 Moisturiser|Kuala Lumpur|Nur Aisyah binti Ahmad|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|\bv\d|\b[A-Z]{2,4}\b|\bCtrl\b|\bEsc\b/g;
+  const plain = t => t.replace(/https?:\/\/\S+/g, ' ').replace(/[\w.+-]+@[\w.-]+/g, ' ').replace(/[\w./-]+\.(?:md|gs|html|webp|pdf|xlsx|csv|json|ts)\b/g, ' ').replace(/\/exec\b|\/start\b|\/newbot\b|\/v1\b|0x\w*|\bfx-[\w-]+|#contact|\{\w+\}|\w+:\w+/g, ' ').replace(SAME, ' ');
+  /* what is read on the page: every piece of text that can be seen, and the words a screen reader or a hint gives */
+  const read = p => p.evaluate(() => {
+    /* what sits in a field, and the names of the rows, are the main page's or a person's own words */
+    const typed = [...document.querySelectorAll('input, textarea')].map(e => e.value).concat([...document.querySelectorAll('[data-name], [data-title]')].map(e => e.textContent.trim())).filter(t => t.length > 2);
+    const out = []; const seen = e => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const skip = e => e.closest('iframe, code, textarea, .font-mono, [data-name], [data-title], [lang="en"], [lang="ms"], [data-testid="lang-picker"], script, style');
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement; const t = n.textContent.replace(/\s+/g, ' ').trim(); if (t && e && !skip(e) && (seen(e) || e.closest('option') && seen(e.closest('select')))) out.push(t); }
+    for (const e of document.querySelectorAll('[aria-label], [placeholder], [title], img[alt], iframe[title]')) if (!skip(e) || e.tagName === 'IFRAME') if (seen(e)) for (const a of ['aria-label', 'placeholder', 'title', 'alt']) { const t = (e.getAttribute(a) || '').replace(/\s+/g, ' ').trim(); if (t) out.push(t); }
+    return { lines: [...new Set(out)], typed };
+  });
+  const english = lines => { const known = [...stored].sort((a, b) => b.length - a.length); const bad = [];
+    const cut = t => { for (const s of known) if (s.length > 2 && t.includes(s)) t = t.split(s).join(' '); return t; };
+    /* either way round: a stored word may sit inside a code name, and a code name inside a stored one */
+    for (const l of lines) if (/[A-Za-z]{3,}/.test(plain(cut(l))) && /[A-Za-z]{3,}/.test(cut(plain(l)))) bad.push(l); return bad; };
+  const side = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  const pages = async (role, list, w) => {
+    asRole = role; const x = await open('/portal/', { signedIn: true, init: `try { localStorage.setItem('fx.portal.lang', 'zh'); } catch (e) {}` }); await x.p.setViewportSize({ width: w, height: 900 });
+    x.p.on('dialog', d => d.dismiss());
+    x.p.on('response', async r => { if (/supabase\.co|script\.google/.test(r.url())) { try { leaves(await r.json()); } catch (e) { /* not words */ } } });
+    await x.c.route(/\/rest\/v1\/fx_audit/, r => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify([
+      { id: 5, at: '2026-12-09T02:00:00Z', actor: UID, action: 'enrolment.status', target: 'FX-TEST-0001', detail: { from: 'screening', to: 'accepted' } }, { id: 4, at: '2026-12-08T02:00:00Z', actor: UID, action: 'content.save', target: 'pdpa.version', detail: null }]) }));
+    const left = [], dash = [], wide = []; let n = 0;
+    for (const [name, hash, act] of list) {
+      await x.p.goto(BASE + '/portal/?z=' + (++n) + '#' + hash, { waitUntil: 'load' }); await until(() => x.p.evaluate(() => !document.querySelector('main .animate-spin') && (document.querySelector('main')?.textContent || '').length > 20), 9000); await sleep(350);
+      const look = async tag => { const { lines: L, typed } = await read(x.p); typed.forEach(t => stored.add(t)); const e = english(L); if (e.length) left.push([tag, e.slice(0, 40)]); const d = L.filter(l => /[\u2013\u2014]/.test(l) && ![...stored].some(s => /[\u2013\u2014]/.test(s) && l.includes(s))); if (d.length) dash.push([tag, d[0]]); const o = await side(x.p); if (o > 1) wide.push([tag, o]);
+        if (process.env.SHOTS) await x.p.screenshot({ path: `${process.env.SHOTS}zh-${role}-${w}-${tag.replace(/\W+/g, '-')}.png`, fullPage: true }); };
+      await look(name); if (act) await act(x.p, look);
+    }
+    chk(`${role}, ${w} px: no English is left on ${list.length} pages`, left.length === 0, left);
+    chk(`${role}, ${w} px: no long dash`, dash.length === 0, dash); chk(`${role}, ${w} px: nothing runs off the side`, wide.length === 0, wide); chk(`${role}, ${w} px: no errors`, x.errs.length === 0, x.errs[0]);
+    return x;
+  };
+  const press = async (p, sel, wait) => { await p.locator(sel).first().click(); if (wait) await until(() => p.locator(wait).count().then(v => v > 0), 6000); await sleep(350); };
+
+  const keep = { segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined, dailyOn }; dailyOn = true;
+  segItems = ['Proposed', 'Confirmed', 'Done', 'Cancelled'].map((status, i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000b' + i, kind: 'activation', category: 'CME & Public Event', title: 'Test meeting ' + (i + 1), status, starts_on: '2026-12-1' + i, ends_on: '2026-12-1' + i }))
+    .concat(['Lead', 'Accepted'].map((status, i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000c' + i, kind: 'activation', category: 'Clinic Activation', title: 'Test clinic ' + (i + 1), status })))
+    .concat([['Consultant Dermatologist', 'Ongoing'], ['Clinical Studies', 'Recruitment'], ['Budget', 'Planned'], ['Wellness', 'On hold']].map(([category, status], i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000d' + i, kind: 'activation', category, title: 'Test entry ' + (i + 1), status })));
+  prodItems = segItems.concat([{ ...ITEMS[0], assignees: [], id: 'zp1', kind: 'product', title: 'FACERINNA TEST SERUM', category: 'MYRA registry', status: 'Active', source_key: 'myra:1', summary: 'SKU: T1C\nNPRA notification: NOT111\nNotification expiry: 01/01/2025\nHalal ID: X1', updated_at: '2026-12-01T00:00:00Z' },
+    { ...ITEMS[0], assignees: [], id: 'zp2', kind: 'product', title: 'FACERINNA TEST GEL', category: 'Added by hand', status: 'Coming', source_key: null, summary: 'SKU: T2C', updated_at: '2026-12-01T00:00:00Z' }]);
+  vaultRows = { reports: [{ no: 1, code: 'T1C', sku: 'Test serum', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: 'twenty adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '9 of 10 agreed', claimsOther: '', genericClaims: 'Hydrates', disclaimer: 'In-house data' }],
+    series: [{ no: 1, series: 'Test series', skus: 'Test serum', genericClaims: 'Hydrates', disclaimer: 'In-house data' }], skus: [{ no: 1, code: 'T1C', sku: 'Test serum', series: 'Test series', aliases: '', reportCount: 1 }] };
+  docClinics = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '03-0000 0001', active: true, review: 'listed' }, { id: 'cl2', name: 'Test Clinic B', address: '', state: 'Johor', phone: '', active: false, review: 'pending', proposed_by: UID }];
+  docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', clinic_note: 'Test Clinic B, Johor Bahru' }];
+  accessRows = [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', asked_at: '2026-12-09T08:00:00Z', name: 'Test Asker', email: 'asker@test.invalid', organisation: 'Test Clinic', status: 'pending', decided_at: null, told_at: null, note: '' }];
+  newsRows = [{ id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', subject: 'Test subject line', body: 'Test body', created_at: '2026-12-09T00:00:00Z' }];
+  testi = [{ id: 't1', user_id: 'u9', rating: 5, body: 'TEST ONLY made-up words.', status: 'pending', mod_note: '', decided_at: null, display_name: 'Test P.', show_as: 'initial', product: '', created_at: '2026-12-09T00:00:00Z', updated_at: '2026-12-09T00:00:00Z' }];
+  dueList = [{ enrolment_id: 'en1', ticket: 'FX-TEST-0001', study_title: 'Barrier repair study', visit: 14, due_on: '2026-12-15' }]; consentOn = true; joinOn = true; myProducts = false; withGuest = true;
+  aiConf = { baseUrl: 'https://ai.test.invalid/v1', model: 'test-model', key: 'k-test-1234' }; people.push({ id: 'zz-1', kind: 'Pharmacist', name: 'Test Pharmacist', contact: '012-000 0001', organisation: 'Test Pharmacy', designation: '', source: 'Test event', met_on: '2026-12-01', contact_ok: true, source_key: 'p:zz1', address: '', state: '' });
+
+  const views = async (p, look, name) => { for (const v of ['cards', 'table', 'timeline', 'flow']) if (await p.locator(`[data-view="${v}"]`).count()) { await press(p, `[data-view="${v}"]`); await look(name + ' ' + v); } };
+  const all = [
+    ['home', '/'], ['overview', '/admin/overview', async (p, look) => { await press(p, '[data-testid="dash-configure"]', '[data-testid="dash-widgets"]'); await look('overview settings'); }],
+    ['inbox', '/admin/inbox'], ['activity', '/admin/activity'], ['subscribers', '/admin/subscribers'], ['testimonials to review', '/admin/testimonials'], ['content', '/admin/content'], ['booth', '/admin/booth'],
+    ['scripts', '/admin/scripts'], ['team', '/team'], ['guide', '/guide'],
+    ['case studies', '/admin/case-studies', async (p, look) => { await p.locator('[data-testid="study-how"] summary').click(); await sleep(200); await look('how to invite');
+      await p.locator('[data-study="FXA"] button', { hasText: '编辑' }).first().click(); await until(() => p.locator('#st-code').count().then(v => v > 0)); await look('study form');
+      await p.locator('td button', { hasText: 'FX-TEST-0001' }).first().click(); await until(() => p.locator('[data-testid="patient-consents"]').count().then(v => v > 0)); await sleep(400); await look('a patient'); }],
+    ['members', '/admin/members', async (p, look) => { await press(p, '[data-testid="member-rights-toggle"]'); await look('data rights'); }],
+    ['main page', '/admin/site', async (p, look) => { for (const k of ['events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra', 'lock']) { await press(p, `[data-key="${k}"]`); await look('main page ' + k); } }],
+    ['project flows', '/work/projects'], ['project list', '/work/projects/list', async (p, look) => { await views(p, look, 'projects'); await press(p, '[data-view="cards"]'); await press(p, '[data-testid="work-cards"] [data-item]', '[data-testid="discussion"]'); await look('a project'); await p.keyboard.press('Escape'); await sleep(300);
+      await p.locator('main button.btn').first().click(); await until(() => p.locator('#w-title').count().then(v => v > 0)); await look('add a project'); }],
+    ['events', '/work/events'], ['training', '/work/training'], ['activation', '/work/activation', (p, look) => views(p, look, 'activation')],
+    ...['cme', 'budget', 'clinic', 'people', 'study', 'other'].map(k => ['segment ' + k, '/work/seg/' + k, k === 'cme' ? (p, look) => views(p, look, 'cme') : undefined]),
+    ['products', '/products', async (p, look) => { await press(p, '[data-testid="products-add"]', '#pr-title'); await look('add a product'); }],
+    ['reports', '/reports', async (p, look) => { for (const t of await p.$$eval('[data-reports-tab]', l => l.map(x => x.dataset.reportsTab))) { await p.locator(`[data-reports-tab="${t}"]`).click(); await sleep(500); await look('reports ' + t); } }],
+    ['reports editor', '/reports/edit', async (p, look) => { await press(p, '[data-testid="reports-add"]', '#re-code'); await look('add a report'); }],
+    ['account', '/account', async (p, look) => { await p.locator('header button[aria-haspopup="dialog"]').click(); await sleep(300); await look('appearance'); }],
+  ];
+  const a = await pages('admin', all, 1280);
+  chk('the heading of the page is Chinese, in words staff know', /总览/.test(await (async () => { await a.p.goto(BASE + '/portal/?z=end#/admin/overview'); await until(() => a.p.locator('[data-testid="overview"]').count().then(v => v > 0)); return a.p.textContent('main h1'); })()));
+  /* the staff part arrives with the language, and nobody sees the page in English on the way */
+  const got = []; a.p.on('request', r => { if (/zh-staff/.test(r.url())) got.push(r.url()); });
+  await a.p.click('[data-lang="en"]'); await until(() => a.p.textContent('main h1').then(t => t === 'Overview')); chk('back to English, the page is English again', /What needs attention|Work by area/.test(await a.p.textContent('main')));
+  await a.p.click('[data-lang="zh"]'); await until(() => a.p.textContent('main h1').then(t => t === '总览')); chk('...and to Chinese again, at once', /各范围的工作/.test(await a.p.textContent('main')) && got.length === 0, got);
+  await a.c.close();
+  const phone = await pages('admin', all, 390); await phone.c.close();
+  const s = await pages('staff', [['home', '/'], ['guide', '/guide'], ['team', '/team'], ['account', '/account'], ['products', '/products'], ['reports', '/reports']], 390); await s.c.close();
+  const crew = await pages('booth', [['home', '/'], ['guide', '/guide']], 390); await crew.c.close();
+
+  /* who downloads the staff part: staff who read in Chinese, and nobody else; and never a first look in English */
+  const fetched = async (role, lang, slow) => { asRole = role; const x = await open('/portal/404', { signedIn: true, init: `try { localStorage.setItem('fx.portal.lang', '${lang}'); } catch (e) {}` }); const urls = []; x.p.on('request', r => { if (/zh-staff/.test(r.url())) urls.push(r.url()); });
+    if (slow) await x.c.route(/zh-staff/, async r => { await sleep(1500); await r.continue(); });
+    await x.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); let early = ''; if (slow) { await sleep(900); early = await x.p.evaluate(() => document.querySelector('#root').innerText); }
+    await until(() => x.p.locator('[data-testid="guide"]').count().then(v => v > 0), 8000); const text = await x.p.textContent('main'); const switched = async () => { await x.p.click('[data-lang="zh"]'); await sleep(900); return urls.length; };
+    return { urls, early, text, switched, c: x.c }; };
+  let f = await fetched('public', 'zh'); chk('a member reading in Chinese never downloads the staff words', f.urls.length === 0 && /使用指南/.test(f.text), f.urls); await f.c.close();
+  f = await fetched('admin', 'en'); chk('nor does an admin reading in English', f.urls.length === 0); chk('...until they choose Chinese', await f.switched() === 1, f.urls); await f.c.close();
+  f = await fetched('admin', 'zh', true); chk('on a slow line an admin sees the page once its Chinese is there, not in English first', f.urls.length === 1 && !/[A-Za-z]{4,} [a-z]{3,}/.test(f.early.replace(/FACERINNA|PORTAL/gi, '')) && /审批请求/.test(f.text), [f.early.slice(0, 200), f.urls.length]); await f.c.close();
+
+  ({ segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined, dailyOn } = keep); people.splice(people.findIndex(x => x.id === 'zz-1'), 1); withGuest = false; asRole = 'admin';
 }
 
 await b.close(); srv.close();

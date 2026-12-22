@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, ShieldCheck, Ticket, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Ticket } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, two } from '../lib/i18n';
 import { useDoctor } from '../lib/doctor';
 import { Page } from '../components/ui';
+import { STAFF_GUIDES, type GuideDef, type GuideKey } from './guideStaff';
 
 /* A short guide for each kind of reader: member or patient, doctor, staff, admin.
 
@@ -11,14 +12,9 @@ import { Page } from '../components/ui';
    the page it is on. When a page changes, its step here changes with it: a guide that describes a button that
    is gone is worse than no guide.
 
-   Each sentence is a pair, [English, Bahasa Malaysia]. Chinese for the member and doctor guides is in
-   lib/zh.ts, looked up by the English, like the rest of the portal. The staff and admin guides are English and
-   Bahasa Malaysia only, as the staff and admin pages are. */
-
-type Two = readonly [string, string];
-interface Step { t: Two; d: Two; to?: string; go?: Two }
-export type GuideKey = 'patient' | 'doctor' | 'staff' | 'admin';
-interface GuideDef { icon: LucideIcon; title: Two; intro: Two; steps: Step[] }
+   Each sentence is a pair, [English, Bahasa Malaysia]. The Chinese is looked up by the English, like the rest of the
+   portal: for the member and doctor guides in lib/zh.ts, for the staff and admin guides (guideStaff.ts) in
+   lib/zh-staff.ts. */
 
 export const GUIDES: Record<GuideKey, GuideDef> = {
   patient: {
@@ -109,92 +105,7 @@ export const GUIDES: Record<GuideKey, GuideDef> = {
         to: '/account', go: ['Open Account', 'Buka Akaun'] },
     ],
   },
-  staff: {
-    icon: Users,
-    title: ['For FACERINNA staff', 'Untuk kakitangan FACERINNA'],
-    intro: ['Getting staff access, and the pages you will use most.', 'Mendapatkan akses kakitangan, dan halaman yang paling kerap anda gunakan.'],
-    steps: [
-      { t: ['Ask for staff access', 'Minta akses kakitangan'],
-        d: ['Sign up as FACERINNA staff, or press "Ask for staff access" on Account and say your role or department. Until an admin approves it, your account works as a guest one. If an admin has already invited your e-mail address, you are staff as soon as you confirm it.',
-          'Daftar sebagai kakitangan FACERINNA, atau tekan "Minta akses kakitangan" di halaman Akaun dan nyatakan jawatan atau jabatan anda. Sehingga admin meluluskannya, akaun anda berfungsi sebagai akaun tetamu. Jika admin sudah menjemput alamat e-mel anda, anda terus menjadi kakitangan sebaik sahaja anda mengesahkannya.'],
-        to: '/account', go: ['Open Account', 'Buka Akaun'] },
-      { t: ['Find your work in the menu', 'Cari kerja anda dalam menu'],
-        d: ['Once you are staff, the menu has a FACERINNA workspace group: Projects, Events, Training and slides, Brand activation, People, Products, Test reports and Team. Case studies, content and the booth appear only if an admin has switched that area on for you under Members.',
-          'Setelah menjadi kakitangan, menu mempunyai kumpulan Ruang kerja FACERINNA: Projek, Acara, Latihan dan slaid, Aktivasi jenama, Orang, Produk, Laporan ujian dan Pasukan. Kajian kes, kandungan dan booth hanya muncul jika admin telah menghidupkan bahagian itu untuk anda di bawah Ahli.'],
-        to: '/work/projects', go: ['Open Projects', 'Buka Projek'] },
-      { t: ['People', 'Orang'],
-        d: ['People is the directory, by kind of person, together with the people who signed up at events. Search by name, contact or organisation, or filter by where they come from. Sign-ups gave their details for follow-up with FACERINNA: use them for that only.',
-          'Orang ialah direktori, mengikut jenis orang, bersama mereka yang mendaftar di acara. Cari mengikut nama, hubungan atau organisasi, atau tapis mengikut sumber. Mereka yang mendaftar memberi butiran untuk susulan bersama FACERINNA: gunakan untuk tujuan itu sahaja.'],
-        to: '/work/seg/people', go: ['Open People', 'Buka Orang'] },
-      { t: ['Events and training', 'Acara dan latihan'],
-        d: ['Events and Training and slides hold the records the team keeps for each, with their dates, place and status.',
-          'Acara serta Latihan dan slaid menyimpan rekod yang diselenggara oleh pasukan, bersama tarikh, tempat dan statusnya.'],
-        to: '/work/events', go: ['Open Events', 'Buka Acara'] },
-      { t: ['Add many records with the template', 'Tambah banyak rekod dengan templat'],
-        d: ['On Events or Training and slides, press "Download the template", fill it in Excel or Google Sheets, then press "Upload the filled template". You see what the file would add or change before anything is saved. To change records already there, press "Download the current list", edit it and upload it.',
-          'Di halaman Acara atau Latihan dan slaid, tekan "Muat turun templat", isi dalam Excel atau Google Sheets, kemudian tekan "Muat naik templat yang diisi". Anda melihat apa yang akan ditambah atau diubah oleh fail itu sebelum apa-apa disimpan. Untuk mengubah rekod sedia ada, tekan "Muat turun senarai semasa", sunting dan muat naik.'],
-        to: '/work/training', go: ['Open Training and slides', 'Buka Latihan dan slaid'] },
-      { t: ['Test reports', 'Laporan ujian'],
-        d: ['Test reports shows the lab reports and the claims each one supports, product by product, with Compare and Glossary tabs. The Benchmark tab is for staff and admins only: do not share or forward it.',
-          'Laporan ujian menunjukkan laporan makmal dan tuntutan yang disokong oleh setiap laporan, produk demi produk, dengan tab Banding dan Glosari. Tab Penanda aras adalah untuk kakitangan dan admin sahaja: jangan kongsi atau majukan.'],
-        to: '/reports', go: ['Open Test reports', 'Buka Laporan ujian'] },
-      { t: ['Protect your login', 'Lindungi log masuk anda'],
-        d: ['On Account, press "Set up two-step login" and scan the code with an authenticator app: from then on the portal asks for a code after your password. If an admin has switched it on, you are also logged out after a time without activity, with a warning one minute before. If you work on case studies, the portal notes when you open, print or download a participant\'s record, and asks why when you change a saved grade.',
-          'Di halaman Akaun, tekan "Sediakan log masuk dua langkah" dan imbas kod dengan aplikasi pengesah: mulai saat itu portal meminta kod selepas kata laluan anda. Jika admin menghidupkannya, anda juga dilog keluar selepas suatu tempoh tanpa aktiviti, dengan amaran satu minit sebelumnya. Jika anda bekerja dengan kajian kes, portal mencatat apabila anda membuka, mencetak atau memuat turun rekod peserta, dan bertanya sebabnya apabila anda mengubah gred yang telah disimpan.'],
-        to: '/account', go: ['Open Account', 'Buka Akaun'] },
-    ],
-  },
-  admin: {
-    icon: ShieldCheck,
-    title: ['For admins', 'Untuk admin'],
-    intro: ['Approving requests, and the pages only an admin has.', 'Meluluskan permintaan, dan halaman yang hanya ada pada admin.'],
-    steps: [
-      { t: ['Approve what is waiting', 'Luluskan apa yang menunggu'],
-        d: ['Waiting for you lists every request that needs your decision: staff access, doctor and assessor requests, clinics they proposed, testimonials to review, case study access and requests about personal data. The number beside it in the menu is how many are waiting. Staff, doctor, clinic and case study requests can be approved or declined right there, on a phone too; each row also leads to the page with the full details. Under Scripts you can also have them sent to your own Telegram.',
-          'Menunggu anda menyenaraikan setiap permintaan yang memerlukan keputusan anda: akses kakitangan, permohonan doktor dan penilai, klinik yang mereka cadangkan, testimoni untuk disemak, akses kajian kes dan permintaan tentang data peribadi. Nombor di sebelahnya dalam menu ialah bilangan yang menunggu. Permintaan kakitangan, doktor, klinik dan kajian kes boleh diluluskan atau ditolak terus di situ, juga dari telefon; setiap baris turut membawa ke halaman dengan butiran penuh. Di bawah Skrip, anda juga boleh memilih supaya ia dihantar ke Telegram anda sendiri.'],
-        to: '/admin/inbox', go: ['Open Waiting for you', 'Buka Menunggu anda'] },
-      { t: ['Follow up reactions', 'Buat susulan tindak balas'],
-        d: ['"Reactions" at the top of Case studies lists every reaction from a visit form, a participant or a clinic, what is still to do first. Call the participant, then press "Follow up": say how bad it is, what was done and how it ended, and close it. Tick "Send a mail when a reaction is reported" there to have the team and the ticket\'s clinic told by mail. It is off until an admin ticks it.',
-          '"Tindak balas" di bahagian atas Kajian kes menyenaraikan setiap tindak balas daripada borang lawatan, peserta atau klinik, dengan yang belum dibuat dahulu. Hubungi peserta, kemudian tekan "Susulan": nyatakan seteruk manakah ia, apa yang dibuat dan bagaimana ia berakhir, dan tutup. Tandakan "Hantar e-mel apabila tindak balas dilaporkan" di situ supaya pasukan dan klinik bagi tiket itu dimaklumkan melalui e-mel. Ia dimatikan sehingga admin menandakannya.'],
-        to: '/admin/case-studies', go: ['Open Case studies', 'Buka Kajian kes'] },
-      { t: ['Members, doctors and clinics', 'Ahli, doktor dan klinik'],
-        d: ['On Members you approve or decline staff requests with the areas to open, invite someone by e-mail, set a person\'s category (public user, doctor, assessor, booth crew, staff or admin) or switch an account off. Doctors, assessors and clinics is on the same page: add clinics, approve, edit or decline a clinic a doctor proposed, invite a doctor by e-mail (Send again if it did not arrive), approve a doctor or assessor with a clinic, and tick their credentials as verified. Tick "May open Test reports and claims" to let a guest read the reports.',
-          'Di halaman Ahli, anda meluluskan atau menolak permintaan kakitangan bersama bahagian yang dibuka, menjemput seseorang melalui e-mel, menetapkan kategori seseorang (pengguna awam, doktor, penilai, kru booth, kakitangan atau admin) atau mematikan akaun. Doktor, penilai dan klinik berada di halaman yang sama: tambah klinik, luluskan, sunting atau tolak klinik yang dicadangkan oleh doktor, jemput doktor melalui e-mel (Hantar semula jika tidak sampai), luluskan doktor atau penilai bersama klinik, dan tandakan kelayakan mereka sebagai disahkan. Tandakan "Boleh buka Laporan ujian dan tuntutan" untuk membenarkan tetamu membaca laporan.'],
-        to: '/admin/members', go: ['Open Members', 'Buka Ahli'] },
-      { t: ['Set up a case study', 'Sediakan kajian kes'],
-        d: ['On Case studies, press "New study" or "Edit". Choose a visit template, tick the clinics that run the study, and say what the study is about: that sets the concerns and questions on the join form, and you can add up to ten questions of your own. Under "Your own grades and forms", "Add a grade" makes a grade the built-in forms do not have. "Archive" puts a study away and "Bring back" returns it. "Remove permanently" works only while nobody has joined.',
-          'Di halaman Kajian kes, tekan "Kajian baharu" atau "Sunting". Pilih templat lawatan, tandakan klinik yang menjalankan kajian, dan nyatakan kajian ini tentang apa: itu menetapkan masalah kulit dan soalan pada borang penyertaan, dan anda boleh menambah sehingga sepuluh soalan sendiri. Di bawah "Gred dan borang anda sendiri", "Tambah gred" membuat gred yang tiada dalam borang sedia ada. "Arkibkan" menyimpan kajian dan "Kembalikan" mengembalikannya. "Buang selama-lamanya" hanya boleh dibuat selagi belum ada yang menyertai.'],
-        to: '/admin/case-studies', go: ['Open Case studies', 'Buka Kajian kes'] },
-      { t: ['Gifts and content shooting', 'Hadiah dan penggambaran kandungan'],
-        d: ['On a case study, press Edit and tick its steps under "Gifts and content shooting". The list with the same name, below the patients, shows who is due a gift, who got one, who gave the content shooting permission and where their shooting stands: mark each step there. A shooting can be recorded only while that permission stands, and only after the study is completed. A gift never depends on a permission or a review.',
-          'Pada kajian kes, tekan Sunting dan tandakan langkahnya di bawah "Hadiah dan penggambaran kandungan". Senarai dengan nama yang sama, di bawah senarai pesakit, menunjukkan siapa yang perlu diberi hadiah, siapa yang sudah menerimanya, siapa yang memberi kebenaran penggambaran kandungan dan status penggambaran mereka: tandakan setiap langkah di situ. Penggambaran hanya boleh direkodkan selagi kebenaran itu berkuat kuasa, dan hanya selepas kajian selesai. Hadiah tidak sekali-kali bergantung pada kebenaran atau ulasan.'],
-        to: '/admin/case-studies', go: ['Open Case studies', 'Buka Kajian kes'] },
-      { t: ['Copy or erase a person\'s data (PDPA)', 'Salinan atau pemadaman data seseorang (PDPA)'],
-        d: ['A member can ask for a copy of their data, or ask us to delete it: it arrives in Waiting for you. "Complete" runs the export (a JSON file and a readable CSV, saved to your computer: you pass it to the person yourself) or the two-step erase. In the erase you choose what to erase, read what will be erased and what is kept, then type the person\'s e-mail address or a ticket number. "Decline with a reason" needs a reason the person will read. You can do the same from a ticket under Case studies, and from a member, or from an e-mail address with no account, on Members. The Data rights log on Members lists every export and erase without names. Nothing is sent to anyone automatically.',
-          'Seorang ahli boleh meminta salinan datanya, atau meminta kami memadamkannya: ia tiba di Menunggu anda. "Selesai" menjalankan eksport (fail JSON dan CSV yang boleh dibaca, disimpan ke komputer anda: anda sendiri memberikannya kepada orang itu) atau pemadaman dua langkah. Dalam pemadaman, anda memilih apa yang dipadam, membaca apa yang akan dipadam dan apa yang disimpan, kemudian menaip alamat e-mel orang itu atau nombor tiket. "Tolak dengan sebab" memerlukan sebab yang akan dibaca oleh orang itu. Anda boleh melakukan perkara yang sama dari tiket di bawah Kajian kes, dan dari seorang ahli, atau dari alamat e-mel tanpa akaun, di halaman Ahli. Log hak data di halaman Ahli menyenaraikan setiap eksport dan pemadaman tanpa nama. Tiada apa-apa dihantar kepada sesiapa secara automatik.'],
-        to: '/admin/inbox', go: ['Open Waiting for you', 'Buka Menunggu anda'] },
-      { t: ['Who opened a record, and login protection', 'Siapa yang membuka rekod, dan perlindungan log masuk'],
-        d: ['Activity, "Records opened", lists who opened, printed or downloaded a participant\'s record through the portal; a ticket shows its own list under "Who opened this record". On Members, "Login protection" sets after how many minutes an idle person is logged out, shows who has two-step login on, and says what to do when someone loses their phone. Set up your own two-step login on Account.',
-          'Aktiviti, "Rekod yang dibuka", menyenaraikan siapa yang membuka, mencetak atau memuat turun rekod peserta melalui portal; setiap tiket menunjukkan senarainya sendiri di bawah "Siapa yang membuka rekod ini". Di halaman Ahli, "Perlindungan log masuk" menetapkan selepas berapa minit orang yang tidak aktif dilog keluar, menunjukkan siapa yang telah menghidupkan log masuk dua langkah, dan menyatakan apa yang perlu dibuat apabila seseorang kehilangan telefon. Sediakan log masuk dua langkah anda sendiri di halaman Akaun.'],
-        to: '/admin/activity', go: ['Open Activity', 'Buka Aktiviti'] },
-      { t: ['Content', 'Kandungan'],
-        d: ['Content holds the welcome line and welcome screen, who is responsible for patients\' data, the PDPA notice a patient signs, and the wording of the optional permissions. The main page of the website is edited under Main page, and testimonials are approved under Review testimonials.',
-          'Kandungan menyimpan baris alu-aluan dan skrin alu-aluan, siapa yang bertanggungjawab atas data pesakit, notis PDPA yang ditandatangani pesakit, dan teks kebenaran pilihan. Laman utama laman web disunting di bawah Laman utama, dan testimoni diluluskan di bawah Semak testimoni.'],
-        to: '/admin/content', go: ['Open Content', 'Buka Kandungan'] },
-      { t: ['Scripts', 'Skrip'],
-        d: ['The portal leans on three Google Apps Scripts. Scripts shows whether each one answers and whether it is up to date. If one says "older version", paste the file it names over the script and deploy a new version, then press "Check again". The Backups card on the same page shows the last nightly copy of the database to the owner\'s Google Drive, made by tools/backup.gs; if it says a night did not complete, or that the last one is more than two days old, check the Apps Script project and your mail.',
-          'Portal bergantung pada tiga Google Apps Script. Skrip menunjukkan sama ada setiap satu menjawab dan sama ada ia terkini. Jika satu menyatakan "versi lama", tampal fail yang dinamakan ke atas skrip itu dan deploy versi baharu, kemudian tekan "Semak semula". Kad Sandaran di halaman yang sama menunjukkan salinan malam terakhir pangkalan data ke Google Drive pemilik, dibuat oleh tools/backup.gs; jika ia menyatakan satu malam tidak selesai, atau sandaran terakhir sudah lebih dua hari, semak projek Apps Script dan e-mel anda.'],
-        to: '/admin/scripts', go: ['Open Scripts', 'Buka Skrip'] },
-      { t: ['Replace a benchmark page', 'Ganti halaman penanda aras'],
-        d: ['Open Test reports and choose the Benchmark tab. Choose which copy, Anonymised or Named, then press "Replace this page" and pick one self-contained .html file of 1 MB at most. It replaces only the copy chosen. Staff and admins see the new page at once.',
-          'Buka Laporan ujian dan pilih tab Penanda aras. Pilih salinan yang mana, Tanpa nama jenama atau Dengan nama jenama, kemudian tekan "Ganti halaman ini" dan pilih satu fail .html yang lengkap sendiri, tidak melebihi 1 MB. Ia menggantikan salinan yang dipilih sahaja. Kakitangan dan admin terus melihat halaman baharu.'],
-        to: '/reports', go: ['Open Test reports', 'Buka Laporan ujian'] },
-      { t: ['Add, edit or remove reports', 'Tambah, ubah atau buang laporan'],
-        d: ['On Test reports, press "Add, edit or remove reports" to change the rows of the reports workbook from the portal.',
-          'Di halaman Laporan ujian, tekan "Tambah, ubah atau buang laporan" untuk mengubah baris buku kerja laporan dari portal.'],
-        to: '/reports/edit', go: ['Open the reports editor', 'Buka penyunting laporan'] },
-    ],
-  },
+  ...STAFF_GUIDES,
 };
 
 function Steps({ g, k }: { g: GuideDef; k: GuideKey }) {

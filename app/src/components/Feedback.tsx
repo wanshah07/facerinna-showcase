@@ -59,7 +59,7 @@ export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }
       )}
       {err && <Note tone="error">{err}</Note>}
       {!rows && !err && <Spinner label={ms ? 'Memuatkan' : z('Loading')} />}
-      {rows && rows.length === 0 && <p className="text-sm text-ink-soft">{canWrite ? (ms ? 'Belum ada maklum balas. Tambah yang pertama di atas.' : z('No feedback yet. Add your first note above.')) : 'No feedback from the patient yet.'}</p>}
+      {rows && rows.length === 0 && <p className="text-sm text-ink-soft">{canWrite ? (ms ? 'Belum ada maklum balas. Tambah yang pertama di atas.' : z('No feedback yet. Add your first note above.')) : ms ? 'Belum ada maklum balas daripada pesakit.' : z('No feedback from the patient yet.')}</p>}
       {rows && rows.length > 0 && (
         <ul className="grid gap-2">{rows.map(r => (
           <li key={r.id} className="rounded-xl border border-line bg-white p-3" data-feedback={r.id}>

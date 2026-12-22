@@ -1,23 +1,24 @@
 import type { CSSProperties } from 'react';
 import { Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { two } from '@/lib/i18n';
 
 /* Avatars. A member has a built-in avatar ("preset:3": a small figure on a soft colour), a photo they uploaded,
    or, with neither, their initial on a colour worked out from their name. A green dot marks someone online now. */
 
-export const PRESETS: { bg: string; fg: string; label: string }[] = [
-  { bg: '#99F6E4', fg: '#0F766E', label: 'Teal' },
-  { bg: '#BFDBFE', fg: '#1D4ED8', label: 'Blue' },
-  { bg: '#FBCFE8', fg: '#BE185D', label: 'Pink' },
-  { bg: '#FDE68A', fg: '#92400E', label: 'Amber' },
-  { bg: '#DDD6FE', fg: '#6D28D9', label: 'Violet' },
-  { bg: '#E2E8F0', fg: '#1E293B', label: 'Slate' },
-  { bg: '#BBF7D0', fg: '#15803D', label: 'Green' },
-  { bg: '#FED7AA', fg: '#C2410C', label: 'Orange' },
-  { bg: '#FECACA', fg: '#B91C1C', label: 'Red' },
-  { bg: '#BAE6FD', fg: '#0369A1', label: 'Sky' },
-  { bg: '#C7D2FE', fg: '#3730A3', label: 'Indigo' },
-  { bg: '#D9F99D', fg: '#4D7C0F', label: 'Lime' },
+export const PRESETS: { bg: string; fg: string; label: readonly [string, string] }[] = [
+  { bg: '#99F6E4', fg: '#0F766E', label: ['Teal', 'Hijau kebiruan'] },
+  { bg: '#BFDBFE', fg: '#1D4ED8', label: ['Blue', 'Biru'] },
+  { bg: '#FBCFE8', fg: '#BE185D', label: ['Pink', 'Merah jambu'] },
+  { bg: '#FDE68A', fg: '#92400E', label: ['Amber', 'Kuning jingga'] },
+  { bg: '#DDD6FE', fg: '#6D28D9', label: ['Violet', 'Ungu'] },
+  { bg: '#E2E8F0', fg: '#1E293B', label: ['Slate', 'Kelabu'] },
+  { bg: '#BBF7D0', fg: '#15803D', label: ['Green', 'Hijau'] },
+  { bg: '#FED7AA', fg: '#C2410C', label: ['Orange', 'Jingga'] },
+  { bg: '#FECACA', fg: '#B91C1C', label: ['Red', 'Merah'] },
+  { bg: '#BAE6FD', fg: '#0369A1', label: ['Sky', 'Biru langit'] },
+  { bg: '#C7D2FE', fg: '#3730A3', label: ['Indigo', 'Nila'] },
+  { bg: '#D9F99D', fg: '#4D7C0F', label: ['Lime', 'Hijau limau'] },
 ];
 /** The figure: hair, a face, shoulders. One drawing, coloured by the preset. */
 function Figure({ fg }: { fg: string }) {
@@ -45,7 +46,7 @@ export function Avatar({ name = '', avatar, size = 32, online, className, title 
           : avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" />
           : <span aria-hidden>{(name.trim()[0] || '?').toUpperCase()}</span>}
       </span>
-      {online && <span className="absolute bottom-0 right-0 rounded-full border-2 border-white bg-emerald-500" style={{ width: Math.max(8, size * 0.3), height: Math.max(8, size * 0.3) }}><span className="sr-only">online now</span></span>}
+      {online && <span className="absolute bottom-0 right-0 rounded-full border-2 border-white bg-emerald-500" style={{ width: Math.max(8, size * 0.3), height: Math.max(8, size * 0.3) }}><span className="sr-only">{two(['online now', 'dalam talian sekarang'])}</span></span>}
     </span>
   );
 }
@@ -63,14 +64,14 @@ export function AvatarGroup({ members, size = 28, limit = 4, className }: { memb
 
 /** The built-in avatars to choose from and, where onUpload is given, a last round button to use a photo instead.
     `photo` is the chosen photo (shown first, as the one in use). */
-export function AvatarPicker({ value, onChange, size = 40, onUpload, photo, uploadLabel = 'Upload your photo' }: { value: string | null; onChange: (v: string) => void; size?: number; onUpload?: (f: File) => void; photo?: string | null; uploadLabel?: string }) {
+export function AvatarPicker({ value, onChange, size = 40, onUpload, photo, uploadLabel = two(['Upload your photo', 'Muat naik gambar anda']) }: { value: string | null; onChange: (v: string) => void; size?: number; onUpload?: (f: File) => void; photo?: string | null; uploadLabel?: string }) {
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Choose an avatar" data-testid="avatar-picker">
-      {photo && <span className="rounded-full p-0.5 ring-2 ring-brand ring-offset-2" data-testid="avatar-photo"><Avatar avatar={photo} size={size} title="Your photo" /></span>}
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={two(['Choose an avatar', 'Pilih avatar'])} data-testid="avatar-picker">
+      {photo && <span className="rounded-full p-0.5 ring-2 ring-brand ring-offset-2" data-testid="avatar-photo"><Avatar avatar={photo} size={size} title={two(['Your photo', 'Gambar anda'])} /></span>}
       {PRESETS.map((p, i) => { const v = `preset:${i}`; const on = !photo && value === v; return (
-        <button key={v} type="button" role="radio" aria-checked={on} aria-label={p.label} onClick={() => onChange(v)}
+        <button key={v} type="button" role="radio" aria-checked={on} aria-label={two(p.label)} onClick={() => onChange(v)}
           className={cn('rounded-full p-0.5 transition', on ? 'ring-2 ring-brand ring-offset-2' : 'opacity-80 hover:opacity-100')}>
-          <Avatar avatar={v} size={size} title={p.label} />
+          <Avatar avatar={v} size={size} title={two(p.label)} />
         </button>); })}
       {onUpload && <label className="grid cursor-pointer place-items-center rounded-full border border-dashed border-ink-mute/60 text-ink-soft transition hover:border-brand hover:text-brand-deep focus-within:ring-2 focus-within:ring-brand" style={{ width: size + 4, height: size + 4 }} title={uploadLabel} data-testid="avatar-upload">
         <Upload style={{ width: size * 0.45, height: size * 0.45 }} aria-hidden /><span className="sr-only">{uploadLabel}</span>

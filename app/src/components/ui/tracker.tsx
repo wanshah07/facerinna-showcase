@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
+import { two } from '@/lib/i18n';
 
 /* Where a piece of work stands, step by step. Adapted from the pasted order-tracking card: the rail that
    fills to the current step, ticks on the steps behind it and a pulse on the current one. Only what is
@@ -13,10 +14,10 @@ export function Tracker({ steps, current, stopped, className }: { steps: TrackSt
   return (
     <div className={cn('rounded-2xl border border-line bg-page/40 p-4', className)} data-testid="tracker">
       <div className="mb-1 flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">Tracking</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">{two(['Tracking', 'Penjejakan'])}</p>
         {stopped && <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-rose-800">{stopped}</span>}
       </div>
-      <ol className="relative" aria-label="Progress">
+      <ol className="relative" aria-label={two(['Progress', 'Kemajuan'])}>
         <span aria-hidden className="absolute left-[9px] w-0.5 rounded-full bg-line" style={{ top: ROW / 2, height: last * ROW }} />
         <motion.span aria-hidden className="absolute left-[9px] w-0.5 origin-top rounded-full bg-emerald-500" style={{ top: ROW / 2 }} initial={{ height: 0 }} animate={{ height: Math.max(0, Math.min(current, last)) * ROW }} transition={{ type: 'spring', stiffness: 90, damping: 18 }} />
         {steps.map((s, i) => {

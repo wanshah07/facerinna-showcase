@@ -24,8 +24,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - name: Nothing private is in the repository
         run: node tools/private-guard.mjs
+      # Every sentence of the portal has its Chinese, staff and admin pages included. It reads the code with the
+      # compiler the portal is built with, so that is installed first (no browser, no build).
+      - name: Every sentence has its Chinese
+        run: |
+          npm ci --prefix app --no-audit --no-fund --ignore-scripts
+          node tools/zh-missing.mjs
 
   # The browser checks, against the built site. Three jobs side by side: the portal suite (about 750 checks
   # against a stand-in database, nothing leaves the runner), the layout sweep of every page, and the lighter

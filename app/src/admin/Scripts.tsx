@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { useLang, z } from '../lib/i18n';
+import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { BOOTH_API } from '../lib/booth';
 import { VAULT_API } from '../lib/vault';
 import { SCRIPT_FILES, SCRIPT_VERSIONS, ping, type Ping, type ScriptKey } from '../lib/scripts';
@@ -18,6 +18,7 @@ const NAMES: Record<ScriptKey, [string, string, string, string]> = {
   vault: ['Reports script', 'Skrip laporan', 'Test reports, report editing, the AI reader, the product list from MYRA.', 'Laporan ujian, penyuntingan laporan, pembaca AI, senarai produk daripada MYRA.'],
   booth: ['Booth script', 'Skrip booth', 'Booth controls, games and scores, case study e-mails, visit reminders, news to subscribers.', 'Kawalan booth, permainan dan markah, e-mel kajian kes, peringatan lawatan, berita kepada pelanggan.'],
 };
+const LOCALE = () => (curLang() === 'en' ? 'en-GB' : dateLocale());
 /* each job: what it is, which script does it today, which function can */
 const JOB_NAMES: Record<Job, [string, string, string, string]> = {
   mail: ['Portal mail', 'E-mel portal', 'Visit reminders, news to subscribers, the notice when a participant may stop. Today: the booth script. Function: fx-mail, from the system Gmail account.', 'Peringatan lawatan, berita kepada pelanggan, notis apabila peserta mungkin berhenti. Hari ini: skrip booth. Fungsi: fx-mail, daripada akaun Gmail sistem.'],
@@ -76,7 +77,7 @@ export default function Scripts() {
     : p.state === 'old' ? <Badge tone="amber">{tt('older deployment', 'deployment lama')}</Badge>
     : <Badge tone="red">{tt('no answer', 'tiada jawapan')}</Badge>;
   return (
-    <Page title={tt('Scripts', 'Skrip')} eyebrow="Admin" aside={<button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => void run()}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button>}>
+    <Page title={tt('Scripts', 'Skrip')} eyebrow={tt('Admin', 'Admin')} aside={<button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => void run()}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button>}>
       <p className="-mt-2 mb-4 text-sm text-ink-soft">{tt('The portal leans on two Google Apps Scripts. A script left on an older version is the usual reason a new feature does not work: paste the file named below over it, then Deploy > Manage deployments > edit > New version.',
         'Portal bergantung pada dua Google Apps Script. Skrip yang ditinggalkan pada versi lama ialah sebab biasa ciri baharu tidak berfungsi: tampal fail yang dinamakan di bawah ke atasnya, kemudian Deploy > Manage deployments > edit > New version.')}</p>
       <ul className="grid gap-3" data-testid="scripts">{(Object.keys(NAMES) as ScriptKey[]).map(k => { const p = res[k]; return (
@@ -97,11 +98,11 @@ export default function Scripts() {
         {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
         <ul className="mt-3 grid grid-cols-1 gap-2 [&>*]:min-w-0">{JOBS.map(j => { const r = routes?.[j]; return (
           <li key={j} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-job={j} data-route={r ?? 'loading'}>
-            <div className="min-w-0 flex-1"><h3 className="flex flex-wrap items-center gap-2 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}
+            <div className="min-w-0 flex-1 basis-60"><h3 className="flex flex-wrap items-center gap-2 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}
               {r === 'functions' ? <Badge tone="blue">{tt('function', 'fungsi')} {FN_OF[j]}</Badge> : r === 'scripts' ? <Badge tone="slate">{tt('script', 'skrip')}</Badge> : <Badge tone="slate">…</Badge>}</h3>
               <p className="text-ink-soft">{tt(JOB_NAMES[j][2], JOB_NAMES[j][3])}</p></div>
             <label className="flex min-w-0 max-w-full items-center gap-2"><span className="text-ink-mute">{tt('Route', 'Laluan')}</span>
-              <select className="field !w-auto min-w-0 !py-1.5" aria-label={tt(`Route for ${JOB_NAMES[j][0]}`, `Laluan untuk ${JOB_NAMES[j][1]}`)} value={r ?? 'scripts'} disabled={!routes || saving === j} onChange={e => void choose(j, e.target.value as Route)} data-testid={`route-${j}`}>
+              <select className="field !w-auto min-w-0 !py-1.5" aria-label={`${tt('Route', 'Laluan')}: ${tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}`} value={r ?? 'scripts'} disabled={!routes || saving === j} onChange={e => void choose(j, e.target.value as Route)} data-testid={`route-${j}`}>
                 <option value="scripts">{tt('Script (as before)', 'Skrip (seperti sebelum ini)')}</option><option value="functions">{tt(`Function ${FN_OF[j]}`, `Fungsi ${FN_OF[j]}`)}</option></select></label>
           </li>); })}</ul>
         <h3 className="mt-4 font-semibold">{tt('Deployed functions', 'Fungsi yang dideploy')}</h3>
@@ -122,10 +123,10 @@ export default function Scripts() {
 
       <section className="card mt-4 p-4 text-sm" data-testid="scripts-daily"><h2 className="font-semibold">{tt('Daily product update from MYRA', 'Kemas kini produk harian daripada MYRA')}</h2>
         {!day ? <p className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</p> : 'why' in day ? <p className="text-ink-soft">{tt('Not known: the reports script did not say.', 'Tidak diketahui: skrip laporan tidak menyatakan.')}</p>
-          : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}
+          : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(LOCALE(), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}
       </section>
-      <Backups bk={bk} ms={ms} tt={tt} />
-      <DailyMail dg={dg} ms={ms} tt={tt} reload={() => digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }))} />
+      <Backups bk={bk} tt={tt} />
+      <DailyMail dg={dg} tt={tt} reload={() => digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }))} />
       <TelegramCard />
     </Page>
   );
@@ -159,8 +160,8 @@ function Retirement({ routes, fnRes, tt }: { routes: Record<Job, Route> | null; 
 }
 
 /* The nightly backup to the owner's Google Drive, as fx_backup_log tells it (counts and dates, never data). */
-function Backups({ bk, ms, tt }: { bk: BackupSummary | { why: string } | null; ms: boolean; tt: (en: string, my: string) => string }) {
-  const when = (iso: string) => new Date(iso).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' });
+function Backups({ bk, tt }: { bk: BackupSummary | { why: string } | null; tt: (en: string, my: string) => string }) {
+  const when = (iso: string) => new Date(iso).toLocaleString(LOCALE(), { dateStyle: 'medium', timeStyle: 'short' });
   const state = !bk ? 'checking' : 'why' in bk ? 'unknown' : bk.state;
   const badge = state === 'ok' ? <Badge tone="green">{tt('completed', 'selesai')}</Badge> : state === 'failed' ? <Badge tone="red">{tt('did not complete', 'tidak selesai')}</Badge>
     : state === 'stale' ? <Badge tone="amber">{tt('older than two days', 'lebih dua hari')}</Badge> : state === 'none' ? <Badge tone="slate">{tt('none yet', 'belum ada')}</Badge> : null;
@@ -194,10 +195,10 @@ function Backups({ bk, ms, tt }: { bk: BackupSummary | { why: string } | null; m
 
 /* The daily "waiting for you" mail to the admins: the switch (off until an admin turns it on), when one last went, how many
    mails could not be sent lately, and a button to send one now. The mail holds counts only, never a name or a request. */
-function DailyMail({ dg, ms, tt, reload }: { dg: DigestState | { why: string } | null; ms: boolean; tt: (en: string, my: string) => string; reload: () => Promise<void> }) {
+function DailyMail({ dg, tt, reload }: { dg: DigestState | { why: string } | null; tt: (en: string, my: string) => string; reload: () => Promise<void> }) {
   const [saving, setSaving] = useState(false); const [sending, setSending] = useState(false); const [shown, setShown] = useState<boolean | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const when = (iso: string) => new Date(iso).toLocaleString(ms ? 'ms-MY' : z('en-GB'), { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (iso: string) => new Date(iso).toLocaleString(LOCALE(), { dateStyle: 'medium', timeStyle: 'short' });
   const known = dg && !('why' in dg) ? dg : null;
   async function flip(on: boolean) {
     setSaving(true); setSaid(null); setShown(on);

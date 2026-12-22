@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search, CornerDownLeft } from 'lucide-react';
+import { two } from '@/lib/i18n';
 
 /* The action search bar: one box that finds a page or a record by name and takes you there. From the pasted
    component (its rising list, its icon rows, its foot line), wired to what the caller gives it in place of the
@@ -8,8 +9,8 @@ import { Search, CornerDownLeft } from 'lucide-react';
    and Ctrl+K (or ⌘K) puts the cursor in the box from anywhere. */
 export interface Action { id: string; label: string; icon?: ReactNode; description?: string; end?: string }
 
-export function ActionSearchBar({ actions, onPick, onOpen, placeholder = 'Search', label = 'Search the portal', foot = ['Ctrl+K to search', 'Esc to close'], className = '' }:
-  { actions: Action[]; onPick: (a: Action) => void; onOpen?: () => void; placeholder?: string; label?: string; foot?: [string, string]; className?: string }) {
+export function ActionSearchBar({ actions, onPick, onOpen, placeholder, label, foot, className = '' }:
+  { actions: Action[]; onPick: (a: Action) => void; onOpen?: () => void; placeholder: string; label: string; foot: [string, string]; className?: string }) {
   const [query, setQuery] = useState(''); const [open, setOpen] = useState(false); const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null); const box = useRef<HTMLDivElement>(null);
   const shown = useMemo(() => { const q = query.toLowerCase().trim();
@@ -40,7 +41,7 @@ export function ActionSearchBar({ actions, onPick, onOpen, placeholder = 'Search
           <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16 }}
             className="absolute left-0 right-0 top-full z-50 mt-2 min-w-[18rem] overflow-hidden rounded-2xl border border-line bg-white shadow-xl">
             <ul id="action-search-list" role="listbox" aria-label={label} className="max-h-[60vh] overflow-y-auto p-1">
-              {shown.length === 0 && <li className="px-3 py-3 text-sm text-ink-soft">Nothing found.</li>}
+              {shown.length === 0 && <li className="px-3 py-3 text-sm text-ink-soft">{two(['Nothing found.', 'Tiada yang dijumpai.'])}</li>}
               {shown.map((a, i) => (
                 <motion.li key={a.id} role="option" aria-selected={i === at} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.18, delay: i * 0.025 }}
                   onMouseEnter={() => setAt(i)} onClick={() => pick(a)} data-action={a.id}

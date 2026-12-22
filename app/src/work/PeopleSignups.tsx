@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react
 import { Pencil, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
+import { catName } from '../lib/segments';
 import { supabase, message } from '../lib/supabase';
 import { KINDS, keyOf, parseList, type Kind, type Parsed, type Person } from '../lib/peopleImport';
 import { Empty, Note, Spinner } from '../components/ui';
@@ -66,7 +67,7 @@ export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChang
   async function choose(file: File) {
     setErr(''); setMsg(''); setBusy('read');
     try { const p = await parseList(file); setImp({ file: file.name, p, source: file.name.replace(/\.(xlsx|csv)$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120), fallback: '' }); }
-    catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    catch (e) { setErr(message(e)); }
     setBusy('');
   }
   const tally = useMemo(() => { if (!imp) return null; const t: Record<string, number> = {}; let none = 0; imp.p.kinds.forEach(k => { if (k) t[k] = (t[k] ?? 0) + 1; else none++; }); return { t, none }; }, [imp]);
@@ -127,14 +128,14 @@ export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChang
         <ul className="flex flex-wrap gap-x-4 gap-y-1" data-testid="import-tally">{KINDS.filter(k => tally.t[k]).map(k => <li key={k}><b>{tally.t[k]}</b> {k}</li>)}{tally.none > 0 && <li className="text-amber-800"><b>{tally.none}</b> {tt('the file does not say what they are', 'fail tidak menyatakan jenis mereka')}</li>}</ul>
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label" htmlFor="imp-source">{tt('Event or form they signed up at', 'Acara atau borang tempat mereka mendaftar')}</label><input id="imp-source" className="field" maxLength={200} value={imp.source} onChange={e => setImp({ ...imp, source: e.target.value })} /></div>
-          {tally.none > 0 && <div><label className="label" htmlFor="imp-fallback">{tt(`File the ${tally.none} with no kind as`, `Failkan ${tally.none} tanpa jenis sebagai`)}</label><select id="imp-fallback" className="field" value={imp.fallback} onChange={e => setImp({ ...imp, fallback: e.target.value as Kind | '' })}><option value="">{tt('leave them out', 'tinggalkan mereka')}</option>{KINDS.map(k => <option key={k}>{k}</option>)}</select></div>}
+          {tally.none > 0 && <div><label className="label" htmlFor="imp-fallback">{tt(`File the ${tally.none} with no kind as`, `Failkan ${tally.none} tanpa jenis sebagai`)}</label><select id="imp-fallback" className="field" value={imp.fallback} onChange={e => setImp({ ...imp, fallback: e.target.value as Kind | '' })}><option value="">{tt('leave them out', 'tinggalkan mereka')}</option>{KINDS.map(k => <option key={k} value={k}>{catName(k)}</option>)}</select></div>}
         </div>
         <div className="flex gap-2"><button type="button" className="btn !py-2" disabled={!!busy || imp.source.trim().length < 2} onClick={() => void save()} data-testid="people-import-save">{busy === 'save' ? tt('Adding…', 'Menambah…') : tt('Add them to People', 'Tambah ke Orang')}</button><button type="button" className="btn-ghost !py-2" disabled={!!busy} onClick={() => setImp(null)}>{tt('Cancel', 'Batal')}</button></div>
       </div>}
       {!loaded && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
       {loaded && (shown.length === 0 ? <Empty>{entries.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`No ${kind} on the list yet.${isAdmin ? ' Use "Upload the filled template" or "Import a list".' : ''}`, `Belum ada ${kind} dalam senarai.${isAdmin ? ' Gunakan "Muat naik templat yang diisi" atau "Import senarai".' : ''}`)}</Empty> : (
         <div className="card overflow-x-auto"><table className="w-full text-left text-sm">
-          <thead className="border-b border-line bg-brand text-white"><tr><th className="px-3 py-2">No.</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Tel. / e-mail', 'Tel. / e-mel')}</th><th className="px-3 py-2">{tt('Designation', 'Jawatan')}</th><th className="px-3 py-2">{tt('Hospital, clinic or organisation', 'Hospital, klinik atau organisasi')}</th><th className="px-3 py-2">{tt('From', 'Daripada')}</th><th className="px-3 py-2">{tt('Date', 'Tarikh')}</th>{isAdmin && <th className="px-3 py-2" />}</tr></thead>
+          <thead className="border-b border-line bg-brand text-white"><tr><th className="px-3 py-2">{tt('No.', 'No.')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Tel. / e-mail', 'Tel. / e-mel')}</th><th className="px-3 py-2">{tt('Designation', 'Jawatan')}</th><th className="px-3 py-2">{tt('Hospital, clinic or organisation', 'Hospital, klinik atau organisasi')}</th><th className="px-3 py-2">{tt('From', 'Daripada')}</th><th className="px-3 py-2">{tt('Date', 'Tarikh')}</th>{isAdmin && <th className="px-3 py-2" />}</tr></thead>
           <tbody className="divide-y divide-line/70">{shown.slice(0, more).map((r, i) => (
             <tr key={r.key} data-person data-from="signup">
               <td className="px-3 py-2 text-ink-mute">{i + 1}</td><td className="px-3 py-2 font-semibold">{r.name}{r.contact_ok === true && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-normal text-emerald-800">{tt('asked to be contacted', 'minta dihubungi')}</span>}</td>
