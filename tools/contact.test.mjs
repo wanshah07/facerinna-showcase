@@ -16,6 +16,8 @@ let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++;
   console.log((ok?'  PASS  ':'  FAIL  ')+l+(!ok&&x!==undefined?'  -> '+JSON.stringify(x):'')); };
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn, ms=6000, step=80){ const t=Date.now(); while(Date.now()-t<ms){ if(await fn()) return true; await sleep(step);} return fn(); }
+/* the browser tells the globe it has left the screen when it finds the time, which on a busy machine is more than a moment */
+const stopped=p=>until(()=>p.evaluate(()=>!window.__ctGlobe.running()),6000);
 const TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript','.webp':'image/webp','.png':'image/png',
   '.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};
 const srv=http.createServer((req,res)=>{
@@ -77,7 +79,7 @@ console.log('\n── desktop 1440×900');
   await until(()=>p.evaluate(()=>location.hash==='#contact'),6000); await sleep(200);
   chk('clicking it brings the Contact section up', await p.evaluate(()=>{const r=document.getElementById('contact').getBoundingClientRect();return r.top<innerHeight*.5&&r.bottom>0;}));
   await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
-  await until(()=>p.evaluate(()=>scrollY<50)); await sleep(600);  /* let the globe see it left */
+  await until(()=>p.evaluate(()=>scrollY<50)); await stopped(p);  /* let the globe see it left */
   chk('footer Explore has Contact us', await p.evaluate(()=>[...document.querySelectorAll('.footer a')].some(a=>a.getAttribute('href')==='#contact'&&/Contact us/.test(a.textContent))));
   chk('nav links still fit the bar at 1440', await p.evaluate(()=>{const n=document.getElementById('navLinks');
     const r=n.getBoundingClientRect();return n.scrollWidth<=n.clientWidth+1&&r.right<=innerWidth;}),
@@ -104,7 +106,7 @@ console.log('\n── desktop 1440×900');
   await p.mouse.move(box.x+120,box.y,{steps:6});
   const bb=await p.evaluate(()=>window.__ctGlobe.rot()); await p.mouse.up();
   chk('dragging right 120px turns it about 60 degrees ('+(a-bb).toFixed(1)+')', a-bb>50 && a-bb<75, [a,bb]);
-  await p.evaluate(()=>scrollTo({top:0,behavior:'instant'})); await sleep(600);
+  await p.evaluate(()=>scrollTo({top:0,behavior:'instant'})); await stopped(p);
   chk('stops again once scrolled away', !(await p.evaluate(()=>window.__ctGlobe.running())));
   /* the form */
   await p.evaluate(()=>document.getElementById('ctForm').scrollIntoView({block:'center',behavior:'instant'}));
