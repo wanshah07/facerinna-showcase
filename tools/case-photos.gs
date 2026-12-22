@@ -20,12 +20,22 @@
       ("Anyone" lets the portal reach the script. The script itself turns away whoever is not signed in.)
    6. Copy the web app address (it ends in /exec) into the portal: Admin, Content, "Where photographs are kept".
 
-   Photographs are health-related personal data. Nothing here logs a name, a ticket or a picture. */
+   HOW THE PHOTOGRAPHS ARE SORTED
+     study > clinic > ticket and name > day and date, for example
+     FXA - Barrier study / Test Clinic A / FXA-26-0001 - Test Person / Day 14 - 2027-01-05 / after-20270105-093000-1a2b3c4d.jpg
+   You may rename or move these folders inside the main folder: the script knows them by a mark in their description, not
+   by their name. Do not delete that mark. Folders from before (named by a long id) are sorted the first time somebody
+   opens or adds a photograph of that ticket in the portal.
+
+   Photographs are health-related personal data, and the folders carry the person's name: let only people who may read
+   patient records open the main folder. Nothing here logs a name, a ticket or a picture. */
 
 var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
 var MAX_BYTES = 6 * 1024 * 1024;
 var TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+var VERSION = '2026-12-22';
+var ZONE = 'Asia/Kuala_Lumpur';
 var KINDS = { before: 1, progress: 1, after: 1, result: 1 };
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -33,7 +43,7 @@ var TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function fail_(m) { return json_({ ok: false, error: m }); }
 
-function doGet() { return json_({ ok: true, service: 'facerinna case photographs' }); }
+function doGet() { return json_({ ok: true, service: 'facerinna case photographs', version: VERSION }); }
 
 function doPost(e) {
   try {
@@ -85,28 +95,73 @@ function db_(token, method, path, body, prefer) {
   return { status: r.getResponseCode(), data: data };
 }
 
-/* The subfolder of one ticket. Its name is the ticket's id in the database: a random id, not a name. */
-function ticketFolder_(root, enrolment, make) {
-  var it = root.getFoldersByName(enrolment);
-  if (it.hasNext()) return it.next();
-  if (!make) return null;
-  var lock = LockService.getScriptLock(); lock.waitLock(20000);
-  try { it = root.getFoldersByName(enrolment); return it.hasNext() ? it.next() : root.createFolder(enrolment); }
-  finally { lock.releaseLock(); }
+/* ---------- where a photograph goes ---------- */
+function clean_(text, max) { return String(text || '').replace(/[\u0000-\u001f\/\\]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 100).trim(); }
+function store_() { return PropertiesService.getScriptProperties(); }
+function live_(it, ok) { while (it.hasNext()) { var x = it.next(); if (!x.isTrashed() && (!ok || ok(x))) return x; } return null; }
+
+/* The folder with this mark: the one remembered, or one of that name here, or a new one. The mark is in its description, so
+   it is still found after the owner renames it. */
+function marked_(parent, mark, name) {
+  var key = 'F:' + mark, id = store_().getProperty(key), f = null;
+  if (id) { try { f = DriveApp.getFolderById(id); if (f.isTrashed() || f.getDescription() !== mark) f = null; } catch (err) { f = null; } }
+  if (!f) f = live_(parent.getFoldersByName(name), function (x) { return x.getDescription() === mark; });
+  if (!f) { f = parent.createFolder(name); f.setDescription(mark); }
+  if (f.getId() !== id) store_().setProperty(key, f.getId());
+  return f;
+}
+var DAY = 'facerinna-day';
+function dayFolder_(home, caption, when) {
+  var day = /^(?:Day|Hari) (\d{1,3})\b/.exec(String(caption || '')), date = Utilities.formatDate(when, ZONE, 'yyyy-MM-dd');
+  var name = (day ? 'Day ' + Number(day[1]) + ' - ' : '') + date;
+  var f = live_(home.getFoldersByName(name), function (x) { return x.getDescription() === DAY; });
+  if (!f) { f = home.createFolder(name); f.setDescription(DAY); }
+  return f;
+}
+/* A ticket's folder from before: directly in the main folder, named by the ticket's id. */
+function old_(root, enrolment) { return live_(root.getFoldersByName(enrolment)); }
+
+/* The ticket's own folder. The database says, as the person signed in, which study, clinic and person it is. When it cannot
+   say (an older database), the ticket keeps a folder named by its id, as before. Call it with the lock held. */
+function home_(root, enrolment, token) {
+  var r = db_(token, 'post', '/rest/v1/rpc/fx_photo_folder', { p_enrolment: enrolment }), p = r.status === 200 ? r.data : null;
+  if (!p || !p.study_id || !p.ticket) return { sorted: false, folder: old_(root, enrolment) || root.createFolder(enrolment) };
+  var study = marked_(root, 'facerinna-study:' + p.study_id, clean_(p.study) || 'Study');
+  var clinic = marked_(study, 'facerinna-clinic:' + p.study_id + ':' + (p.clinic_id || clean_(p.clinic).toLowerCase() || 'none'), clean_(p.clinic) || 'No clinic');
+  var home = marked_(clinic, 'facerinna-ticket:' + enrolment, clean_(p.ticket + ' - ' + (clean_(p.name, 80) || 'no name'), 120));
+  if (!within_(home, clinic.getId(), 1)) home.moveTo(clinic);          /* the participant changed clinic */
+  sortOld_(root, enrolment, token, home);
+  return { sorted: true, folder: home };
+}
+function sortOld_(root, enrolment, token, home) {
+  var from = old_(root, enrolment); if (!from) return;
+  var r = db_(token, 'get', '/rest/v1/fx_uploads?enrolment_id=eq.' + enrolment + '&select=drive_id,caption,created_at');
+  if (r.status !== 200 || !r.data) return;
+  var known = {}; r.data.forEach(function (x) { if (x.drive_id) known[x.drive_id] = x; });
+  var it = from.getFiles(), list = []; while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) list.push(f); }
+  list.forEach(function (f) { var k = known[f.getId()]; f.moveTo(k ? dayFolder_(home, k.caption, new Date(k.created_at)) : home); });
+  if (empty_(from)) from.setTrashed(true);
+}
+function empty_(folder) { return !live_(folder.getFiles()) && !live_(folder.getFolders()); }
+function within_(item, id, levels) {
+  for (var n = 0; item && n < levels; n++) { var up = item.getParents(); if (!up.hasNext()) return false; item = up.next(); if (item.getId() === id) return true; }
+  return false;
 }
 
-/* A file is only ever served or removed if it really sits in that ticket's folder under the root. Without
-   this, someone could record the id of any other file this account owns and ask for it back. */
+/* A file is only ever served or removed if it really sits in that ticket's folder under the main one. Without this,
+   someone could record the id of any other file this account owns and ask for it back. */
 function fileOf_(root, row) {
   if (!row || !row.drive_id || !UUID.test(String(row.enrolment_id))) return null;
-  var file;
+  var file, mark = 'facerinna-ticket:' + row.enrolment_id, mine = false, at;
   try { file = DriveApp.getFileById(row.drive_id); } catch (err) { return null; }
-  var parents = file.getParents();
-  while (parents.hasNext()) {
-    var p = parents.next();
-    if (p.getName() !== row.enrolment_id) continue;
-    var up = p.getParents();
-    while (up.hasNext()) if (up.next().getId() === root.getId()) return file;
+  if (file.isTrashed()) return null;
+  at = file;
+  for (var n = 0; n < 8; n++) {
+    var up = at.getParents(); if (!up.hasNext()) return null;
+    var p = up.next();
+    if (p.getId() === root.getId()) return mine || (at !== file && at.getName() === row.enrolment_id) ? file : null;
+    if (p.getDescription() === mark) mine = true;
+    at = p;
   }
   return null;
 }
@@ -124,8 +179,10 @@ function add_(b, token, root) {
   if (mine.status === 401) return fail_('signed out');
   if (mine.status !== 200 || mine.data !== true) return fail_('This ticket is not open for you to add to.');
 
-  var folder = ticketFolder_(root, enrolment, true);
-  var name = kind + '-' + Utilities.formatDate(new Date(), 'UTC', "yyyyMMdd-HHmmss") + '-' + Utilities.getUuid().slice(0, 8) + '.' + TYPES[mime];
+  var now = new Date(), folder, lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try { var home = home_(root, enrolment, token); folder = home.sorted ? dayFolder_(home.folder, caption, now) : home.folder; }
+  finally { lock.releaseLock(); }
+  var name = kind + '-' + Utilities.formatDate(now, ZONE, "yyyyMMdd-HHmmss") + '-' + Utilities.getUuid().slice(0, 8) + '.' + TYPES[mime];
   var file = folder.createFile(Utilities.newBlob(bytes, mime, name));
   var made = db_(token, 'post', '/rest/v1/fx_uploads?select=*',
     { enrolment_id: enrolment, kind: kind, drive_id: file.getId(), caption: caption, note: note }, 'return=representation');
@@ -146,8 +203,32 @@ function get_(b, token, root) {
   var row = row_(token, String(b.id || ''));           /* the database returns it only to its subject or to staff */
   var file = fileOf_(root, row);
   if (!file) return fail_('Not found.');
+  tidy_(root, row.enrolment_id, token);
   var blob = file.getBlob();
   return json_({ ok: true, mime: blob.getContentType(), data: Utilities.base64Encode(blob.getBytes()) });
+}
+
+/* A ticket from before is sorted when it is first opened. It never stands in the way of opening the photograph. */
+function tidy_(root, enrolment, token) {
+  var lock;
+  try {
+    if (!old_(root, enrolment)) return;
+    lock = LockService.getScriptLock(); if (!lock.tryLock(200)) { lock = null; return; }
+    if (old_(root, enrolment)) home_(root, enrolment, token);
+  } catch (err) { /* the next opening tries again */ }
+  finally { if (lock) lock.releaseLock(); }
+}
+/* After the last photograph of a day, or of a ticket, goes, so does its folder: the name in it is not left behind. */
+function sweep_(folder) {
+  try {
+    for (var n = 0; folder && n < 2; n++) {
+      var mark = String(folder.getDescription() || ''); if (mark !== DAY && mark.indexOf('facerinna-ticket:') !== 0) return;
+      if (!empty_(folder)) return;
+      var up = folder.getParents(), next = up.hasNext() ? up.next() : null;
+      folder.setTrashed(true); if (mark !== DAY) { store_().deleteProperty('F:' + mark); return; }
+      folder = next;
+    }
+  } catch (err) { /* an empty folder left behind does no harm */ }
 }
 
 function remove_(b, token, root) {
@@ -156,6 +237,6 @@ function remove_(b, token, root) {
   var file = fileOf_(root, row);
   var gone = db_(token, 'delete', '/rest/v1/fx_uploads?id=eq.' + id + '&select=id', undefined, 'return=representation');
   if (gone.status !== 200 || !gone.data || gone.data.length !== 1) return fail_('That entry is not yours to remove.');
-  if (file) file.setTrashed(true);
+  if (file) { var up = file.getParents(), from = up.hasNext() ? up.next() : null; file.setTrashed(true); sweep_(from); }
   return json_({ ok: true });
 }

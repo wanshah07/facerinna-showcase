@@ -118,7 +118,7 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
                 {plan.auth_user && <li data-count="auth">{tt('The sign-in account itself (the e-mail address and password in Supabase Auth)', 'Akaun log masuk itu sendiri (alamat e-mel dan kata laluan dalam Supabase Auth)')}</li>}
                 {erasing.length === 0 && plan.files.length === 0 && !plan.auth_user && <li>{tt('Nothing but the sign-in account', 'Tiada selain akaun log masuk')}</li>}
               </ul></div>
-            {plan.drive_files > 0 && <Note tone="warn">{tt(`${plan.drive_files} photographs are stored in Google Drive. This cannot remove them: delete them there by hand.`, `${plan.drive_files} gambar disimpan di Google Drive. Ini tidak dapat membuangnya: padam di sana secara manual.`)}</Note>}
+            {plan.drive_files > 0 && <Note tone="warn">{tt(`${plan.drive_files} photographs are stored in Google Drive. This cannot remove them: delete the folder named with the ticket number and the person's name there by hand.`, `${plan.drive_files} gambar disimpan di Google Drive. Ini tidak dapat membuangnya: padam folder yang dinamakan dengan nombor tiket dan nama orang itu di sana secara manual.`)}</Note>}
             {(plan.counts.other_tickets_losing_the_named_doctor ?? 0) > 0 && <Note tone="warn">{tt(`${plan.counts.other_tickets_losing_the_named_doctor} tickets of other people name this person as their doctor. They keep their clinic and lose only the named doctor.`, `${plan.counts.other_tickets_losing_the_named_doctor} tiket orang lain menamakan orang ini sebagai doktor mereka. Mereka mengekalkan klinik mereka dan hanya kehilangan nama doktor.`)}</Note>}
             <div><p className="font-semibold">{tt('This is kept, and why', 'Ini disimpan, dan sebabnya')}</p>
               <ul className="mt-1 list-disc pl-5" data-testid="dr-will-keep">
@@ -145,7 +145,7 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
         </ul>
         {result.files.left > 0 && <div className="flex flex-wrap items-center gap-2"><Note tone="warn">{tt(`${result.files.left} stored files could not be deleted. They are listed in the log, and you can try again.`, `${result.files.left} fail disimpan tidak dapat dipadam. Ia disenaraikan dalam log, dan anda boleh mencuba lagi.`)}</Note>
           <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => void again()} data-testid="dr-retry">{tt('Try the files again', 'Cuba fail sekali lagi')}</button>{fileWorks && <span className="text-xs">{fileWorks}</span>}</div>}
-        {result.drive_files > 0 && <Note tone="warn">{tt(`${result.drive_files} photographs in Google Drive were not touched. Delete them there by hand.`, `${result.drive_files} gambar di Google Drive tidak disentuh. Padam di sana secara manual.`)}</Note>}
+        {result.drive_files > 0 && <Note tone="warn">{tt(`${result.drive_files} photographs in Google Drive were not touched. Delete the folder named with the ticket number and the person's name there by hand.`, `${result.drive_files} gambar di Google Drive tidak disentuh. Padam folder yang dinamakan dengan nombor tiket dan nama orang itu di sana secara manual.`)}</Note>}
       </div>}
       {err && <Note tone="error">{err}</Note>}
     </section>
