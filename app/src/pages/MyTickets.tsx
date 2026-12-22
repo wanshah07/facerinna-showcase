@@ -14,6 +14,7 @@ import { photoUse } from '../lib/content';
 import ProductPicker, { ProductChips } from '../components/ui/product-picker';
 import { Chips, asText, type Choice } from '../components/ui/choices';
 import { useSiteProducts } from '../lib/studyProducts';
+import { MyJourney } from '../components/Journey';
 import DataRequests from '../components/DataRequests';
 
 const STOP_WHY: Choice[] = [['time', 'No time for it', 'Tiada masa'], ['reaction', 'My skin reacted', 'Kulit saya bertindak balas'], ['nochange', 'I see no change', 'Tiada perubahan'], ['away', 'Travelling or moving', 'Mengembara atau berpindah'],
@@ -107,6 +108,7 @@ export default function MyTickets() {
                 </div>
               ) : <button type="button" onClick={() => { setStopFor(r.id); setWhy([]); setWhyOther(''); }} disabled={busy === r.id} data-testid="stop-ask" className="ml-4 mt-3 text-sm font-semibold text-amber-800 underline-offset-2 hover:underline disabled:opacity-50">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : z('I am thinking of stopping')}</button>
             ))}
+            <MyJourney ticket={r} />
             <TicketClinic enrolmentId={r.id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
             <div className="mt-4 border-t border-line pt-4">
               <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>

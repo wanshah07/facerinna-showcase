@@ -10,6 +10,7 @@ import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../comp
 import Assessments from '../components/Assessments';
 import Feedback from '../components/Feedback';
 import Uploads from '../components/Uploads';
+import { ClinicGifts } from '../components/Journey';
 
 /** One ticket of the doctor's own clinic, as fx_doctor_patients() gives it: no staff note, no signed notice. */
 interface Patient {
@@ -44,6 +45,7 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
           {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
         </dl>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
+        <ClinicGifts enrolmentId={p.id} status={p.status} />
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : z('Feedback from the patient')}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>

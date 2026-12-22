@@ -5,33 +5,34 @@ import { message, supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, refreshInbox, type Inbox as Lists, type InboxKind, type InboxRow } from '../lib/inbox';
 import DataRights from './DataRights';
+import Decide, { DECIDES } from './InboxDecide';
 import { refreshPendingStaff } from '../lib/pending';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 
-/* Waiting for you: every request that needs an admin's decision, grouped by kind, oldest first. This page only
-   lists. Each decision is made on the page that has always made it (it has the checks that belong to it: the
-   areas to open for staff, the clinic and the register check for a doctor, the moderator's note for a
-   testimonial), and the button on each row goes there. The one exception is a person's request about their own data
-   (a copy, or erasing it): Complete runs the export or the two-step erase right here, and Decline needs a reason the
-   person will read. */
+/* Waiting for you: every request that needs an admin's decision, grouped by kind, oldest first. Staff access, doctor
+   requests, proposed clinics and case study access can be approved or declined on the row (InboxDecide.tsx), so a phone
+   is enough; each row also leads to the page with the rest of the checks (the areas to open for staff, the register
+   check for a doctor). A testimonial and a request for the test reports are decided on their own page only. A person's
+   request about their own data (a copy, or erasing it): Complete runs the export or the two-step erase right here, and
+   Decline needs a reason the person will read. */
 
 
 type Two = [string, string];
 const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: string; go: Two; when: Two; none: Two }> = {
-  staff: { icon: UserRoundCheck, title: ['Staff access', 'Akses kakitangan'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['signed up', 'mendaftar pada'],
+  staff: { icon: UserRoundCheck, title: ['Staff access', 'Akses kakitangan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['signed up', 'mendaftar pada'],
     note: ['People who signed up as FACERINNA staff. Until you approve them they are guests.', 'Orang yang mendaftar sebagai kakitangan FACERINNA. Sehingga anda meluluskan mereka, mereka ialah tetamu.'],
     none: ['Nobody is waiting for staff access.', 'Tiada sesiapa menunggu akses kakitangan.'] },
-  doctor: { icon: BadgeCheck, title: ['Doctor and assessor requests', 'Permohonan doktor dan penilai'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['asked', 'memohon pada'],
-    note: ['Doctors and assessors asking for the doctor workspace. Approving needs a clinic; it is done under Doctors, assessors and clinics on Members.', 'Doktor dan penilai yang memohon ruang kerja doktor. Kelulusan memerlukan klinik; ia dibuat di bawah Doktor, penilai dan klinik pada halaman Ahli.'],
+  doctor: { icon: BadgeCheck, title: ['Doctor and assessor requests', 'Permohonan doktor dan penilai'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['asked', 'memohon pada'],
+    note: ['Doctors and assessors asking for the doctor workspace. Approving needs a clinic. The register check and the verification are under Doctors, assessors and clinics on Members.', 'Doktor dan penilai yang memohon ruang kerja doktor. Kelulusan memerlukan klinik. Semakan daftar dan pengesahan berada di bawah Doktor, penilai dan klinik pada halaman Ahli.'],
     none: ['No doctor request is waiting.', 'Tiada permohonan doktor yang menunggu.'] },
-  clinic: { icon: Building2, title: ['Proposed clinics', 'Klinik yang dicadangkan'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['proposed', 'dicadangkan pada'],
-    note: ['Clinics a doctor or assessor proposed because theirs was not listed. Each stays switched off until you approve, edit or decline it under Doctors, assessors and clinics on Members.', 'Klinik yang dicadangkan oleh doktor atau penilai kerana klinik mereka tiada dalam senarai. Setiap satu kekal dimatikan sehingga anda meluluskan, menyunting atau menolaknya di bawah Doktor, penilai dan klinik pada halaman Ahli.'],
+  clinic: { icon: Building2, title: ['Proposed clinics', 'Klinik yang dicadangkan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['proposed', 'dicadangkan pada'],
+    note: ['Clinics a doctor or assessor proposed because theirs was not listed. Each stays switched off until you approve it. To correct its details first, use Doctors, assessors and clinics on Members.', 'Klinik yang dicadangkan oleh doktor atau penilai kerana klinik mereka tiada dalam senarai. Setiap satu kekal dimatikan sehingga anda meluluskannya. Untuk membetulkan butirannya dahulu, gunakan Doktor, penilai dan klinik pada halaman Ahli.'],
     none: ['No proposed clinic is waiting.', 'Tiada klinik cadangan yang menunggu.'] },
   testimonial: { icon: Star, title: ['Testimonials to review', 'Testimoni untuk disemak'], to: '/admin/testimonials', go: ['Review it', 'Semak'], when: ['written', 'ditulis pada'],
     note: ['What members wrote. Nothing is public until it is approved.', 'Apa yang ditulis oleh ahli. Tiada yang dipaparkan kepada umum sehingga diluluskan.'],
     none: ['No testimonial is waiting for review.', 'Tiada testimoni yang menunggu semakan.'] },
-  study: { icon: ClipboardList, title: ['Case study access', 'Akses kajian kes'], to: '/admin/case-studies', go: ['Decide on Case studies', 'Putuskan di Kajian kes'], when: ['asked', 'meminta pada'],
-    note: ['Members who pressed Ask for access on a study\'s card. Access is given under "Who can open this study" on that study.', 'Ahli yang menekan Minta akses pada kad kajian. Akses diberikan di bawah "Siapa boleh membuka kajian ini" pada kajian itu.'],
+  study: { icon: ClipboardList, title: ['Case study access', 'Akses kajian kes'], to: '/admin/case-studies', go: ['See more on Case studies', 'Lihat lagi di Kajian kes'], when: ['asked', 'meminta pada'],
+    note: ['Members who pressed Ask for access on a study\'s card. Approving lets them open that study and join it.', 'Ahli yang menekan Minta akses pada kad kajian. Kelulusan membolehkan mereka membuka kajian itu dan menyertainya.'],
     none: ['Nobody is asking to open a case study.', 'Tiada sesiapa meminta untuk membuka kajian kes.'] },
   report: { icon: FileSearch, title: ['Test report access', 'Akses laporan ujian'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['asked', 'meminta pada'],
     note: ['People outside FACERINNA who asked to read the test reports and claims. Approving, under Access requests on Members, mails them to sign in; the reports open only once you tick "May open Test reports and claims" on their account.', 'Orang di luar FACERINNA yang meminta untuk membaca laporan ujian dan tuntutan. Meluluskan, di bawah Permintaan akses pada halaman Ahli, menghantar e-mel kepada mereka untuk log masuk; laporan hanya dibuka setelah anda menandakan "Boleh buka Laporan ujian dan tuntutan" pada akaun mereka.'],
@@ -129,7 +130,8 @@ export default function Inbox() {
                 </div>
                 {k === 'data'
                   ? <DataAction r={r} tt={tt} finished={finished.has(r.id)} onFinished={() => setFinished(f => new Set(f).add(r.id))} />
-                  : <Link to={g.to} className="btn-ghost min-h-[2.75rem] justify-self-start !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>}
+                  : !finished.has(r.id) && <Link to={g.to} className="btn-ghost order-last min-h-[2.75rem] justify-self-start sm:order-none !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>}
+                {DECIDES.includes(k) && <Decide r={r} tt={tt} stamp={finished.size} onDone={() => setFinished(f => new Set(f).add(r.id))} />}
               </li>))}
           </ul>
         </section>); })}

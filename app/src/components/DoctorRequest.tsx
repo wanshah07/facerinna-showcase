@@ -4,6 +4,7 @@ import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z, two } from '../lib/i18n';
 import { NO_ASK, askFields, profileIncomplete, useDoctor, type DoctorAsk, type DoctorKind } from '../lib/doctor';
+import { tellTelegram } from '../lib/telegram';
 import { Note } from './ui';
 
 /** "I am a doctor or an assessor": a tick, and when ticked, which of the two, the name and the MMC number (a doctor) or
@@ -79,7 +80,7 @@ export function DoctorAccount() {
     e.preventDefault(); setBusy(true); setErr('');
     const { error } = await supabase.rpc('fx_doctor_request', { p: askFields(ask) });
     setBusy(false);
-    if (error) setErr(message(error)); else { setAsk(NO_ASK); void reload(); }
+    if (error) setErr(message(error)); else { tellTelegram(); setAsk(NO_ASK); void reload(); }
   }
   return (
     <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="doctor-account">

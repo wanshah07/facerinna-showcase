@@ -147,4 +147,5 @@ jobs:
         run: |
           node tools/fn-check.mjs
           node tools/digest.test.mjs
+          node tools/telegram.test.mjs
           node tools/digest-trigger-gs.test.mjs

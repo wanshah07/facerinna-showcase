@@ -20,7 +20,9 @@ import { usePendingStaff } from './pending';
    left out, so the inbox still works; likewise before 0046 for proposed clinics (fx_clinics has no review column). */
 
 export type InboxKind = 'staff' | 'doctor' | 'clinic' | 'testimonial' | 'study' | 'report' | 'data';
-export interface InboxRow { kind: InboxKind; id: string; who: string; contact: string; what: string; when: string; assessor?: boolean; userId?: string; email?: string }
+export interface InboxRow { kind: InboxKind; id: string; who: string; contact: string; what: string; when: string; assessor?: boolean; userId?: string; email?: string;
+  /** a doctor request: the clinic an admin set or the person chose, and the MMC number they gave */
+  clinic?: string; mmc?: string }
 export type Inbox = Record<InboxKind, InboxRow[]>;
 /** the order the groups are shown in */
 export const INBOX_KINDS: InboxKind[] = ['staff', 'doctor', 'clinic', 'testimonial', 'study', 'report', 'data'];
@@ -62,7 +64,7 @@ export async function loadInbox(): Promise<Inbox> {
   const study = new Map(rows(studies.data).map(r => [String(r.id), r]));
   return {
     staff: staff.sort(oldest),
-    doctor: docs.map(r => { const a = account.get(String(r.id)); return { kind: 'doctor' as const, id: String(r.id), who: text(r.display_name, 120) || text(a?.full_name, 120), contact: text(a?.email, 200), what: text(r.clinic_note), when: r.requested_at as string, assessor: r.kind === 'assessor' }; }).sort(oldest),
+    doctor: docs.map(r => { const a = account.get(String(r.id)); return { kind: 'doctor' as const, id: String(r.id), who: text(r.display_name, 120) || text(a?.full_name, 120), contact: text(a?.email, 200), what: text(r.clinic_note), when: r.requested_at as string, assessor: r.kind === 'assessor', clinic: text(r.clinic_id, 40) || text(r.clinic_wanted, 40) || undefined, mmc: text(r.mmc_no, 20) || undefined }; }).sort(oldest),
     clinic: props.map(r => { const a = typeof r.proposed_by === 'string' ? account.get(r.proposed_by) : undefined; return { kind: 'clinic' as const, id: String(r.id), who: [text(r.name, 160), text(r.state, 60)].filter(Boolean).join(', '), contact: [text(a?.full_name, 120), text(a?.email, 200)].filter(Boolean).join(' · '), what: '', when: r.created_at as string }; }).sort(oldest),
     testimonial: rows(te.data).filter(r => r.status === 'pending' && isDate(r.created_at))
       .map(r => { const stars = Math.min(5, Math.max(0, Math.round(Number(r.rating)) || 0)); const body = text(r.body, 600);

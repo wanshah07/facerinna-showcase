@@ -94,6 +94,20 @@ when a table or bucket that holds personal data is added, add it there and to `f
 change. Retention periods are the owner's decision: nothing deletes on a timer, and the consent and PDPA wordings are not changed
 by this code. Migration `0048_fx_data_rights.sql`, the function `app/supabase/functions/fx-erase/`.
 
+**The gift journey** (migration `0051_fx_journey.sql`, `app/src/lib/journey.ts`). A study may have a gift at chosen visits, a gift
+on completion and a content shooting after it (`fx_studies.journey`, empty until staff tick them). What happened is in
+`fx_journey_marks`, which nobody reads or writes directly: `fx_journey_mine / _clinic / _study` answer the steps and
+`fx_journey_mark` decides who may mark what. Two rules must hold in any change: a gift depends only on the visit and the ticket's
+status, never on an optional permission, a testimonial or a result, and the page says so; a shooting can be recorded only while
+the participant's content shooting permission stands under the wording in force.
+
+**Deciding a request away from the desk.** Admin > Waiting for you approves or declines staff, doctor, clinic and study requests on
+the row (`InboxDecide.tsx`), by the same writes the other pages make. The same four can go to an admin's own Telegram chat
+(migration `0052_fx_telegram.sql`, function `fx-telegram`, `docs/telegram.md`): `telegram.on` is OFF until an admin switches it on,
+because names then pass through a company outside Malaysia. A message holds the kind, a name, an address with only its first letter,
+and the clinic: never a phone number, a note, a registration number, a study or anything about health. The bot's token and the webhook
+secret are function secrets, named here and never written anywhere. `node tools/telegram.test.mjs` runs it against stand-ins.
+
 ## Private content: in the database, never in this repository
 
 This repository is public, and so is its history. **Private content lives only in the database.** That means:

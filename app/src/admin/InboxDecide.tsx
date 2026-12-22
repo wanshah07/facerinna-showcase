@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react';
+import { Check, X } from 'lucide-react';
+import { message, supabase } from '../lib/supabase';
+import { refreshInbox, type InboxRow } from '../lib/inbox';
+import { refreshPendingStaff } from '../lib/pending';
+import { forgetDoctors, getClinics, mmcRegisterUrl, type Clinic } from '../lib/doctor';
+import { Badge, Note } from '../components/ui';
+
+/* Approve or Decline on the row itself, so an admin can decide from a phone. Each press is the same write the page that
+   has always decided it makes, under the same database rules; nothing is widened here.
+     staff    becomes staff with no areas open (areas are ticked on Members)
+     doctor   approved for a listed clinic, which must be chosen; the credentials are verified separately, on Members
+     clinic   fx_clinic_decide
+     study    fx_grant_access, or the request removed
+   Testimonials, report access and personal data requests are not decided here: they need their own page's checks. */
+export const DECIDES = ['staff', 'doctor', 'clinic', 'study'];
+type Tt = (en: string, my: string) => string;
+
+/** `stamp` changes when another row was decided: a clinic just approved can then be chosen for its doctor. */
+export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; stamp: number; onDone: () => void }) {
+  const [clinics, setClinics] = useState<Clinic[]>([]); const [clinic, setClinic] = useState('');
+  const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [said, setSaid] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (r.kind !== 'doctor') return;
+    let live = true;
+    void getClinics().then(l => { if (!live) return; setClinics(l); setClinic(c => c || (l.some(x => x.id === r.clinic) ? r.clinic! : '')); });
+    return () => { live = false; };
+  }, [r.kind, r.clinic, stamp]);
+  async function decide(ok: boolean) {
+    if (ok && r.kind === 'doctor' && !clinic) { setErr(tt('Choose the clinic this doctor belongs to before approving.', 'Pilih klinik doktor ini sebelum meluluskan.')); return; }
+    setBusy(true); setErr('');
+    const [study, user] = r.id.split(':');
+    const { error } = r.kind === 'staff' ? await supabase.from('fx_profiles').update(ok ? { role: 'staff', areas: [] } : { wants_staff: false }).eq('id', r.id)
+      : r.kind === 'doctor' ? await supabase.from('fx_doctors').update(ok ? { status: 'approved', clinic_id: clinic } : { status: 'declined' }).eq('id', r.id)
+      : r.kind === 'clinic' ? await supabase.rpc('fx_clinic_decide', { p_clinic: r.id, p_ok: ok })
+      : ok ? await supabase.rpc('fx_grant_access', { p_study: study, p_user: user }) : await supabase.from('fx_study_requests').delete().eq('study_id', study).eq('user_id', user);
+    setBusy(false);
+    if (error) { setErr(message(error)); return; }
+    setSaid(ok); setSure(false);
+    if (r.kind === 'doctor' || r.kind === 'clinic') forgetDoctors();
+    if (r.kind === 'staff') refreshPendingStaff(); else refreshInbox();
+    onDone();
+  }
+  if (said !== null) return <div data-testid="decided" className="sm:col-span-2"><Badge tone={said ? 'green' : 'slate'}>{said ? tt('Approved', 'Diluluskan') : tt('Declined', 'Ditolak')}</Badge></div>;
+  const big = 'min-h-[2.75rem] flex-1 !py-2 text-sm sm:flex-none';
+  return (
+    <div className="grid gap-2 sm:col-span-2" data-testid="decide">
+      {r.kind === 'doctor' && <div className="flex flex-wrap items-center gap-2">
+        <select className="field min-h-[2.75rem] min-w-0 !py-2 sm:max-w-sm" aria-label={tt('Clinic to approve them for', 'Klinik untuk kelulusan ini')} value={clinic} onChange={e => { setClinic(e.target.value); setErr(''); }}>
+          <option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{clinics.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}</select>
+        {!r.assessor && r.mmc && <a className="inline-flex min-h-[2.75rem] items-center text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" href={mmcRegisterUrl(r.mmc)} target="_blank" rel="noopener noreferrer">{tt('Open the MMC register', 'Buka daftar MPM')} ({r.mmc})</a>}
+      </div>}
+      {r.kind === 'staff' && <p className="text-xs text-ink-mute">{tt('Approving here opens no areas yet: tick them on Members.', 'Kelulusan di sini belum membuka sebarang bahagian: tandakannya di halaman Ahli.')}</p>}
+      {r.kind === 'doctor' && <p className="text-xs text-ink-mute">{tt('Check who they are first. Their credentials are verified separately on Members, and patients see nothing until then.', 'Semak siapa mereka dahulu. Kelayakan mereka disahkan secara berasingan di halaman Ahli, dan pesakit tidak melihat apa-apa sehingga itu.')}</p>}
+      {!sure ? <div className="flex flex-wrap gap-2">
+        <button type="button" className={`btn ${big}`} disabled={busy} onClick={() => void decide(true)} data-testid="approve"><Check className="h-4 w-4" aria-hidden />{tt('Approve', 'Luluskan')}</button>
+        <button type="button" className={`btn-ghost ${big}`} disabled={busy} onClick={() => { setSure(true); setErr(''); }} data-testid="decline"><X className="h-4 w-4" aria-hidden />{tt('Decline', 'Tolak')}</button>
+      </div> : <div className="flex flex-wrap items-center gap-2" role="group" aria-label={tt('Decline this request?', 'Tolak permintaan ini?')}>
+        <span className="w-full text-sm font-semibold sm:w-auto">{tt('Decline this request?', 'Tolak permintaan ini?')}</span>
+        <button type="button" className={`btn !bg-rose-700 ${big}`} disabled={busy} onClick={() => void decide(false)} data-testid="decline-yes">{tt('Yes, decline', 'Ya, tolak')}</button>
+        <button type="button" className={`btn-ghost ${big}`} disabled={busy} onClick={() => setSure(false)}>{tt('Go back', 'Kembali')}</button>
+      </div>}
+      {err && <Note tone="error">{err}</Note>}
+    </div>
+  );
+}

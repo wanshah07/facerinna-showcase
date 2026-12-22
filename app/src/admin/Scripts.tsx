@@ -10,6 +10,7 @@ import { daily, type Daily } from '../lib/products';
 import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
 import { digestState, sendDigestNow, setDigestOn, type DigestAnswer, type DigestState } from '../lib/digest';
 import { Badge, Note, Page } from '../components/ui';
+import TelegramCard from './TelegramCard';
 
 /* Whether each of the portal's two Apps Scripts answers, and whether it is the version this portal expects;
    and, below, the server functions that can take their jobs over, with the switch for each job. */
@@ -27,6 +28,7 @@ const FN_NOTE: Record<Fn, [string, string]> = {
   'fx-mail': ['Mail from the system Gmail account over SMTP.', 'E-mel daripada akaun Gmail sistem melalui SMTP.'],
   'fx-mmc-check': ['The MMC register, looked up server-side.', 'Daftar MPM, dicari di pelayan.'],
   'fx-reader': ['The AI reader for test reports.', 'Pembaca AI untuk laporan ujian.'],
+  'fx-telegram': ['Requests decided from an admin\'s own Telegram chat. Off until it is switched on below.', 'Permintaan yang diputuskan dari sembang Telegram admin sendiri. Mati sehingga dihidupkan di bawah.'],
   'fx-vault-access': ['Requests to read the test reports, and their mails. Decided under Members, Access requests.', 'Permintaan membaca laporan ujian, dan e-melnya. Diputuskan di bawah Ahli, Permintaan akses.'],
 };
 
@@ -93,17 +95,17 @@ export default function Scripts() {
         <p className="mt-1 text-ink-soft">{tt('Each job below can run as a Supabase function that deploys with the site instead of a script pasted by hand. Nothing moves until you switch a job here; switch it back the same way. Try asks a deployed function to answer, and sends nothing.',
           'Setiap tugas di bawah boleh dijalankan sebagai fungsi Supabase yang dideploy bersama laman, bukan skrip yang ditampal secara manual. Tiada apa yang berubah sehingga anda menukar tugas di sini; tukar semula dengan cara yang sama. Cuba meminta fungsi yang telah dideploy menjawab, dan tidak menghantar apa-apa.')}</p>
         {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
-        <ul className="mt-3 grid gap-2">{JOBS.map(j => { const r = routes?.[j]; return (
+        <ul className="mt-3 grid grid-cols-1 gap-2 [&>*]:min-w-0">{JOBS.map(j => { const r = routes?.[j]; return (
           <li key={j} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-job={j} data-route={r ?? 'loading'}>
             <div className="min-w-0 flex-1"><h3 className="flex flex-wrap items-center gap-2 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}
               {r === 'functions' ? <Badge tone="blue">{tt('function', 'fungsi')} {FN_OF[j]}</Badge> : r === 'scripts' ? <Badge tone="slate">{tt('script', 'skrip')}</Badge> : <Badge tone="slate">…</Badge>}</h3>
               <p className="text-ink-soft">{tt(JOB_NAMES[j][2], JOB_NAMES[j][3])}</p></div>
-            <label className="flex items-center gap-2"><span className="text-ink-mute">{tt('Route', 'Laluan')}</span>
-              <select className="field !w-auto !py-1.5" aria-label={tt(`Route for ${JOB_NAMES[j][0]}`, `Laluan untuk ${JOB_NAMES[j][1]}`)} value={r ?? 'scripts'} disabled={!routes || saving === j} onChange={e => void choose(j, e.target.value as Route)} data-testid={`route-${j}`}>
+            <label className="flex min-w-0 max-w-full items-center gap-2"><span className="text-ink-mute">{tt('Route', 'Laluan')}</span>
+              <select className="field !w-auto min-w-0 !py-1.5" aria-label={tt(`Route for ${JOB_NAMES[j][0]}`, `Laluan untuk ${JOB_NAMES[j][1]}`)} value={r ?? 'scripts'} disabled={!routes || saving === j} onChange={e => void choose(j, e.target.value as Route)} data-testid={`route-${j}`}>
                 <option value="scripts">{tt('Script (as before)', 'Skrip (seperti sebelum ini)')}</option><option value="functions">{tt(`Function ${FN_OF[j]}`, `Fungsi ${FN_OF[j]}`)}</option></select></label>
           </li>); })}</ul>
         <h3 className="mt-4 font-semibold">{tt('Deployed functions', 'Fungsi yang dideploy')}</h3>
-        <ul className="mt-2 grid gap-2">{FUNCTIONS.map(fn => { const p = fnRes[fn]; return (
+        <ul className="mt-2 grid grid-cols-1 gap-2 [&>*]:min-w-0">{FUNCTIONS.map(fn => { const p = fnRes[fn]; return (
           <li key={fn} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-fn={fn} data-state={!p ? 'idle' : p === 'trying' ? 'trying' : p.state}>
             <div className="min-w-0 flex-1"><h4 className="flex flex-wrap items-center gap-2 font-mono font-semibold">{fn}{fnBadge(p)}</h4><p className="text-ink-soft">{tt(FN_NOTE[fn][0], FN_NOTE[fn][1])}</p>
               {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${FUNCTION_VERSION}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${FUNCTION_VERSION}. Deploy semula.`)}</p>}
@@ -124,6 +126,7 @@ export default function Scripts() {
       </section>
       <Backups bk={bk} ms={ms} tt={tt} />
       <DailyMail dg={dg} ms={ms} tt={tt} reload={() => digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }))} />
+      <TelegramCard />
     </Page>
   );
 }
