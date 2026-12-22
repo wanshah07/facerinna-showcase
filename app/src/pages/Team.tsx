@@ -24,7 +24,7 @@ export default function Team() {
     <Page title={ms ? 'Pasukan' : z('Team')} eyebrow="FACERINNA" wide>
       <p className="-mt-2 mb-4 text-sm text-ink-soft">{ms ? 'Kakitangan dan admin FACERINNA yang aktif, dan kerja terbuka atas nama mereka.' : z('The active FACERINNA staff and admins, and the open work on each name.')}</p>
       {!list.length ? <Spinner label={ms ? 'Memuatkan' : z('Loading')} /> : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6" data-testid="team">
+        <ul className="fill [--least:9.5rem] sm:[--least:13rem]" data-testid="team">
           {list.map(p => { const l = load(p.id); return (
             <li key={p.id} className="card flex flex-col items-center gap-2 p-5 text-center transition hover:border-brand">
               <Avatar name={p.name} avatar={p.avatar} size={84} online={online.has(p.id)} />

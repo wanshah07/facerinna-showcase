@@ -13,3 +13,6 @@ export function nextVisit(visits: number[] | null | undefined, startedOn: string
 }
 /** The visit days typed into the study form, as numbers. What is not a day is left out. */
 export const typedDays = (s: string) => [...new Set(s.split(/[\s,;]+/).filter(Boolean).map(x => Number(x.replace(/^d(ay)?\s*-?/i, ''))).filter(d => Number.isInteger(d) && d >= 0 && d <= 730))].sort((a, b) => a - b);
+/** The visit a photograph belongs to: its own column, or (for one kept in Drive, which carries no column) the "Day 14" its
+    caption starts with. */
+export const photoVisit = (r: { visit?: number | null; caption: string }): number | null => { if (typeof r.visit === 'number') return r.visit; const m = /^(?:Day|Hari) (\d{1,3})\b/.exec(r.caption); return m ? Number(m[1]) : null; };

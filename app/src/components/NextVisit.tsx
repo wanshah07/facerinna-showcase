@@ -24,7 +24,7 @@ export default function NextVisit({ visits, startedOn, status, who, jump }: { vi
       {nv ? <>
         <p className="mt-1 break-words font-display text-2xl font-semibold text-ink">{visitName(nv.day, ms)} · {fmtDate(nv.on)}</p>
         <p className="mt-0.5 font-semibold text-ink" data-in>{inDays(nv.days, ms)}</p>
-        <p className="mt-1 text-sm text-ink-soft">{who === 'participant' ? tt('On that day, fill in your forms and add your photo on this ticket.', 'Pada hari itu, isi borang anda dan tambah gambar anda pada tiket ini.') : tt('On that day, fill in the assessor forms on this record.', 'Pada hari itu, isi borang penilai pada rekod ini.')}</p>
+        <p className="mt-1 text-sm text-ink-soft">{nv.days === 0 ? (who === 'participant' ? tt('Fill in your forms and add your photo on this ticket today.', 'Isi borang anda dan tambah gambar anda pada tiket ini hari ini.') : tt('Fill in the assessor forms on this record today.', 'Isi borang penilai pada rekod ini hari ini.')) : who === 'participant' ? tt('On that day, fill in your forms and add your photo on this ticket.', 'Pada hari itu, isi borang anda dan tambah gambar anda pada tiket ini.') : tt('On that day, fill in the assessor forms on this record.', 'Pada hari itu, isi borang penilai pada rekod ini.')}</p>
       </> : <p className="mt-1 text-ink" data-none>{days.length === 1
         ? tt('This study has one visit only, so there is no next one.', 'Kajian ini mempunyai satu lawatan sahaja, jadi tiada lawatan seterusnya.')
         : `${tt('The last visit day has passed', 'Hari lawatan terakhir telah berlalu')}: ${visitName(last, ms)}, ${fmtDate(visitDate(startedOn, last) ?? startedOn)}.`}</p>}

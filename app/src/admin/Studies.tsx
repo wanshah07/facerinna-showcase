@@ -27,6 +27,9 @@ import { photoUse } from '../lib/content';
 import { useAuth } from '../auth/AuthProvider';
 import DataRights from './DataRights';
 import NextVisit from '../components/NextVisit';
+import Window from '../components/ui/window';
+import { CaseTabs, Part, useCaseTab } from './CaseTabs';
+import JumpNav from '../components/ui/jump';
 import { typedDays } from '../lib/visits';
 import { visitName } from '../lib/instruments';
 import JourneyTable from './JourneyTable';
@@ -130,7 +133,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   const [status, setStatus] = useState<EnrolStatus>(e.status); const [note, setNote] = useState(e.staff_note);
   const [day0, setDay0] = useState(e.started_on ?? ''); const [stop, setStop] = useState(e.stop_intent_at);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [showNotice, setShowNotice] = useState(false);
-  const [withName, setWithName] = useState(false); const { ms, tt, st } = useTt();
+  const root = useRef<HTMLDivElement>(null); const [withName, setWithName] = useState(false); const { ms, tt, st } = useTt();
   const { isAdmin } = useAuth(); const [rights, setRights] = useState(false); const [gone, setGone] = useState(false);
   const [prods, setProds] = useState<string[]>(e.products ?? []); const [lock, setLock] = useState(Boolean(e.products_locked)); const siteProducts = useSiteProducts(study?.products);
   const when = (x?: string | null) => x ? new Date(x).toLocaleString(dateLocale()) : ''; const use = photoUse(e);
@@ -144,15 +147,15 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
   }
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   return (
-    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}><NoteOpened id={e.id} />
+    <Window label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClose={onClose} testid="patient-window">{close => <div ref={root}><NoteOpened id={e.id} />
         <div className="flex items-start justify-between gap-3">
           <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div></div>
-          <button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={close} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
         <div className="mt-3"><NextVisit visits={study?.visits} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" /></div>
+        <JumpNav root={root} inWindow />
         <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
-        <div className="seg"><h3>{tt('Patient details', 'Butiran pesakit')}</h3>
+        <div className="seg" data-jump={tt('Details', 'Butiran')}><h3>{tt('Patient details', 'Butiran pesakit')}</h3>
         <dl className="sm:grid sm:grid-cols-2 sm:gap-x-6">
           {row(tt('E-mail', 'E-mel'), e.email)}{row(tt('Phone', 'Telefon'), e.phone)}{row(tt('Born', 'Tahun lahir'), e.birth_year)}{row(tt('Gender', 'Jantina'), word(e.gender))}{row(tt('State', 'Negeri'), e.state)}
           {row(tt('Skin type', 'Jenis kulit'), skinText(e.skin_type))}{row(tt('Concerns', 'Masalah kulit'), e.concerns.map(concernText).join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
@@ -185,21 +188,21 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
         </div>}
         <TicketAnswers enrolmentId={e.id} answers={e.answers ?? []} />
         <TicketClinic enrolmentId={e.id} studyId={e.study_id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
-        <div className="seg" data-testid="patient-products">
+        <div className="seg" data-jump={tt('Product', 'Produk')} data-testid="patient-products">
           <h3 className="mb-2 font-semibold">{tt('Product being tested', 'Produk yang diuji')}</h3>
           <ProductPicker ms={ms} products={siteProducts ?? []} value={prods} onChange={setProds} />
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={lock} onChange={ev => setLock(ev.target.checked)} data-testid="products-lock" />{tt('Confirmed: the participant can no longer change it', 'Disahkan: peserta tidak lagi boleh mengubahnya')}</label>
           <p className="mt-1 text-xs text-ink-mute">{tt('Chosen by the participant when joining or on their ticket. Press Save after changing it.', 'Dipilih oleh peserta semasa menyertai atau pada tiket mereka. Tekan Simpan selepas mengubahnya.')}</p>
         </div>
-        <div className="seg" id="patient-visits" data-testid="patient-visits">
+        <div className="seg" data-jump={tt('Visits', 'Lawatan')} id="patient-visits" data-testid="patient-visits">
           <h3 className="mb-2 font-semibold">{tt('Visits and assessments', 'Lawatan dan penilaian')}</h3>
           <div className="mb-3 max-w-xs"><label className="label" htmlFor="pt-day0">{tt('Day 0 for this patient', 'Hari 0 untuk pesakit ini')}</label><input id="pt-day0" type="date" className="field !py-2" value={day0} onChange={ev => setDay0(ev.target.value)} />
             <p className="mt-1 text-xs text-ink-mute">{tt('Visit dates are counted from this day. Empty: the day they joined. Press Save after changing it.', 'Tarikh lawatan dikira dari hari ini. Kosong: hari mereka menyertai. Tekan Simpan selepas mengubahnya.')}</p></div>
           <Assessments enrolmentId={e.id} visits={study?.visits ?? [0]} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} rater="assessor" canWrite={e.status !== 'withdrawn' && e.status !== 'declined'} />
         </div>
         <div className="seg"><h3 className="mb-2 font-semibold">{tt('Feedback from the patient', 'Maklum balas daripada pesakit')}</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
-        <div className="seg"><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
-        <div className="seg"><h3>{tt('Status and staff note', 'Status dan nota kakitangan')}</h3><div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+        <div className="seg" data-jump={tt('Photos', 'Gambar')}><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
+        <div className="seg" data-jump={tt('Status', 'Status')}><h3>{tt('Status and staff note', 'Status dan nota kakitangan')}</h3><div className="grid gap-3 sm:grid-cols-[180px_1fr]">
           <div><label className="label" htmlFor="pt-status">{tt('Status', 'Status')}</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
               {ENROL_STATUSES.map(s => <option key={s} value={s}>{s === 'withdrawn' && e.status !== 'withdrawn' ? tt('withdrawn (the patient asked)', 'ditarik balik (atas permintaan pesakit)') : st(s)}</option>)}
@@ -210,15 +213,14 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">{tt('This patient withdrew their consent. Their data must not be used for the study any more.', 'Pesakit ini telah menarik balik persetujuan. Data mereka tidak boleh digunakan untuk kajian ini lagi.')}</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
         {isAdmin && <WhoOpened enrolmentId={e.id} />}
-        {isAdmin && <div className="seg" data-testid="patient-rights">
+        {isAdmin && <div className="seg" data-jump={tt('Data rights', 'Hak data')} data-testid="patient-rights">
           <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="patient-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
           {rights && <div className="mt-2"><DataRights subject={{ userId: e.user_id, email: e.email, ticket: e.ticket }} name={e.ticket} onDone={() => { setGone(true); onErased?.(); }} /></div>}
         </div>}
-        <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy || gone} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={onClose}>{tt('Close', 'Tutup')}</button>
-          <span className="ml-auto inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm"><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />{tt('Include name and contact', 'Sertakan nama dan hubungan')}</label>
+        <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy || gone} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={close}>{tt('Close', 'Tutup')}</button>
+          <span className="ml-auto inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm" data-nosave><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />{tt('Include name and contact', 'Sertakan nama dan hubungan')}</label>
             <button type="button" className="btn-ghost" onClick={print}><Printer className="h-4 w-4" aria-hidden />{tt('Print or PDF', 'Cetak atau PDF')}</button></span></div>
-      </div>
-    </div>
+      </div>}</Window>
   );
 }
 
@@ -289,6 +291,7 @@ export default function Studies() {
   const { tt, st: stName } = useTt(); const { lang } = useLang();
   /* one study form is open at a time: opening another asks first when the open one holds changes */
   const dirty = useRef(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
+  const [tab, setTab] = useCaseTab(); const [toDo, setToDo] = useState(0);
   const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
   function openForm(s: Study | 'new') {
     if (editing && (editing === 'new' ? 'new' : editing.id) === (s === 'new' ? 'new' : s.id)) return;
@@ -328,9 +331,9 @@ export default function Studies() {
     && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st, perm]);
 
   const card = (s: Study) => (
-      <li key={s.id} className={`rounded-2xl border border-line bg-white p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
+      <li key={s.id} className={`rounded-2xl border border-line bg-white p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''} ${editing && editing !== 'new' && editing.id === s.id ? 'col-span-full' : ''}`} data-study={s.code}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" className="min-w-0 text-left" onClick={() => setSel(s.id)}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
+          <button type="button" className="min-h-[2.75rem] min-w-0 text-left" onClick={() => { setSel(s.id); if (tab !== 'all') setTab('patients'); }}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
           <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge>
         </div>
         {s.summary && <p className="mt-1 text-sm text-ink-soft">{s.summary}</p>}
@@ -349,9 +352,11 @@ export default function Studies() {
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
-      <ReactionsCard onOpen={openTicket} />
-      <Reminders />
-      <OwnForms />
+      <CaseTabs tab={tab} onTab={setTab} counts={{ reactions: toDo, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: rows?.length ?? 0 }} />
+      {(tab === 'patients' || tab === 'gifts' || tab === 'results') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
+        <select id="case-study" className="field" value={sel} onChange={ev => setSel(ev.target.value)}>{studies.map(x => <option key={x.id} value={x.id}>{x.title} ({x.code})</option>)}</select></div>}
+      <Part name="reactions" tab={tab}><ReactionsCard onOpen={openTicket} onCount={setToDo} /></Part>
+      <Part name="studies" tab={tab}>
       <section className="sect">
         <div className="sect-head flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{tt('Studies', 'Kajian')}</h2>
           {editing !== 'new' && <button type="button" className="btn !py-2" onClick={() => openForm('new')}><Plus className="h-4 w-4" aria-hidden />{tt('New study', 'Kajian baharu')}</button>}</div>
@@ -370,7 +375,7 @@ export default function Studies() {
             'Setiap ahli melihat kad kajian yang dibuka: tajuk dan ringkasan satu barisnya, tidak lebih. Hanya pesakit yang mempunyai akses boleh membukanya dan menyertai. Di bawah {a} pesakit boleh menambah, mengubah dan membuang maklum balas mereka, serta menambah atau membuang gambar mereka. Mereka tidak boleh melihat pesakit, tiket, gambar atau nota lain, dan tidak melihat apa-apa daripada ruang kerja atau admin.'), { a: <b>{tt('My tickets', 'Tiket saya')}</b> })}</p>
         </details>
         {studies && studies.length === 0 && !editing && <Empty>{tt('No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.', 'Belum ada kajian kes. Tambah satu: ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{studies?.filter(s => s.status !== 'archived').map(card)}</ul>
+        <ul className="fill [--least:36rem] [&>*]:min-w-0">{studies?.filter(s => s.status !== 'archived').map(card)}</ul>
         {studies?.some(s => s.status === 'archived') && <details className="mt-3 rounded-xl border border-line bg-page/50 p-3" data-testid="archived-studies" open={putOpen} onToggle={e => setPutOpen((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="cursor-pointer font-semibold">{tt('Archived', 'Diarkibkan')} ({studies.filter(s => s.status === 'archived').length})</summary>
           <p className="mb-2 mt-1 text-sm text-ink-soft">{tt('Members do not see these. Participants still read their own tickets. Press a title to see who joined.', 'Ahli tidak melihatnya. Peserta masih membaca tiket mereka sendiri. Tekan tajuk untuk melihat siapa yang menyertai.')}</p>
@@ -378,6 +383,9 @@ export default function Studies() {
         </details>}
       </section>
 
+      </Part>
+      <Part name="patients" tab={tab}>
+        <Reminders />
       {current && (
         <section className="sect" data-testid="study-patients">
           <h2 className="sect-head break-words">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({rows?.length ?? 0})</h2>
@@ -392,7 +400,14 @@ export default function Studies() {
           {!rows && <Spinner label={tt('Loading patients', 'Memuatkan pesakit')} />}
           {rows && shown.length === 0 && <Empty>{rows.length ? tt('Nobody matches these filters.', 'Tiada sesiapa sepadan dengan penapis ini.') : tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}
           {shown.length > 0 && (
-            <div className="card overflow-x-auto">
+            <ul className="grid gap-2 md:hidden" data-testid="patient-cards">{shown.map(r => (
+              <li key={r.id}><button type="button" onClick={() => setOpen(r)} className="grid w-full gap-1 rounded-xl border border-line bg-white p-3 text-left">
+                <span className="flex flex-wrap items-center justify-between gap-2"><span className="font-display font-semibold tracking-wide text-brand-deep">{r.ticket}</span><span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[r.status]}>{stName(r.status)}</Badge>{r.stop_intent_at && <Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge>}</span></span>
+                <span className="break-words font-semibold">{r.full_name}</span><span className="break-words text-sm text-ink-soft">{[r.phone, r.state, fmtDate(r.consented_at)].filter(Boolean).join(' · ')}</span>
+                {(r.products ?? []).length > 0 && <span className="break-words text-sm text-ink-soft">{r.products!.join(', ')}</span>}
+              </button></li>))}</ul>)}
+          {shown.length > 0 && (
+            <div className="card hidden overflow-x-auto md:block">
               <table className="w-full min-w-[860px] text-left text-sm">
                 <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('Ticket', 'Tiket')}</th><th className="px-3 py-2">{tt('Name', 'Nama')}</th><th className="px-3 py-2">{tt('Phone', 'Telefon')}</th><th className="px-3 py-2">{tt('State', 'Negeri')}</th><th className="px-3 py-2">{tt('Joined', 'Menyertai')}</th><th className="px-3 py-2">{tt('Product', 'Produk')}</th><th className="px-3 py-2">{tt('Permissions', 'Kebenaran')}</th><th className="px-3 py-2">{tt('Status', 'Status')}</th></tr></thead>
                 <tbody>
@@ -412,8 +427,10 @@ export default function Studies() {
           )}
         </section>
       )}
-      {current && rows && rows.length > 0 && <JourneyTable study={current} enrolments={rows} />}
-      {current && rows && rows.length > 0 && <StudyResults study={current} enrolments={rows} />}
+      </Part>
+      <Part name="gifts" tab={tab}>{current && rows && rows.length > 0 ? <JourneyTable study={current} enrolments={rows} /> : tab === 'gifts' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
+      <Part name="results" tab={tab}>{current && rows && rows.length > 0 ? <StudyResults study={current} enrolments={rows} /> : tab === 'results' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
+      <Part name="grades" tab={tab}><OwnForms /></Part>
       {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} onErased={() => loadRows(sel)} />}
     </div>
   );

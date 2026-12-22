@@ -31,7 +31,7 @@ export function StaffAccess({ waitingOnly }: { waitingOnly?: boolean }) {
     setOpen(false); setNote(''); await refresh();
   }
   if (profile.wants_staff) return (
-    <section className="card max-w-2xl border-amber-200 p-4" data-testid="staff-waiting" aria-live="polite">
+    <section className="card border-amber-200 p-4" data-testid="staff-waiting" aria-live="polite">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-700"><Hourglass className="h-5 w-5" aria-hidden /></span>
         <div className="min-w-0">
@@ -50,7 +50,7 @@ export function StaffAccess({ waitingOnly }: { waitingOnly?: boolean }) {
   );
   if (waitingOnly) return null;
   return (
-    <section className="card mt-5 max-w-lg p-5" data-testid="staff-ask">
+    <section className="card mt-5 p-5" data-testid="staff-ask">
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-deep"><BadgeCheck className="h-5 w-5" aria-hidden /></span>
         <div className="min-w-0 flex-1">

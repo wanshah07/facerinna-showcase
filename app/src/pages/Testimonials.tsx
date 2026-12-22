@@ -48,7 +48,7 @@ export function Approved({ reload = 0 }: { reload?: number }) {
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{set.items.map((t, i) => (
         <li key={i} className="card min-w-0 bg-white p-4" data-approved>
           <Stars value={t.rating} ms={ms} />
-          <p className="mt-2 whitespace-pre-wrap break-words text-[15px]">{t.body}</p>
+          <p className="mt-2 whitespace-pre-wrap break-words text-[0.9375rem]">{t.body}</p>
           <p className="mt-2 text-xs text-ink-mute"><span className="font-semibold text-ink-soft">{t.name || tt('Anonymous', 'Tanpa nama')}</span>{t.product ? ` · ${t.product}` : ''}{t.month ? ` · ${monthYear(t.month, ms)}` : ''}</p>
         </li>))}</ul>
     </div>
@@ -102,7 +102,7 @@ export default function Testimonials() {
 
   return (
     <Page title={tt('Testimonials', 'Testimoni')} eyebrow="FACERINNA">
-      <div className="grid max-w-5xl grid-cols-1 gap-6 [&>*]:min-w-0" data-testid="testimonials">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2 [&>*]:min-w-0" data-testid="testimonials">
         <form id="testi-form" onSubmit={submit} className="card grid gap-4 bg-white p-4 sm:p-5" data-testid="testi-form">
           <div>
             <h2 className="text-lg font-semibold">{editing ? tt('Change your testimonial', 'Ubah testimoni anda') : tt('Share your experience', 'Kongsi pengalaman anda')}</h2>
@@ -137,7 +137,7 @@ export default function Testimonials() {
             <legend className="label">{tt('How your name is shown', 'Cara nama anda dipaparkan')}</legend>
             <div className="grid gap-1.5">
               {([['full', tt('My full name', 'Nama penuh saya')], ['initial', tt('My first name and an initial', 'Nama pertama saya dan satu huruf awal')], ['anon', tt('Anonymous', 'Tanpa nama')]] as [ShowAs, string][]).map(([v, label]) => (
-                <label key={v} className="flex items-center gap-2 text-[15px]"><input type="radio" name="testi-show" value={v} checked={form.show_as === v} onChange={() => setForm(f => ({ ...f, show_as: v }))} className="h-4 w-4 accent-brand-deep" />{label}</label>))}
+                <label key={v} className="flex items-center gap-2 text-[0.9375rem]"><input type="radio" name="testi-show" value={v} checked={form.show_as === v} onChange={() => setForm(f => ({ ...f, show_as: v }))} className="h-4 w-4 accent-brand-deep" />{label}</label>))}
             </div>
             <p className="mt-1.5 text-xs text-ink-mute" data-testid="testi-name">{tt('It will read: ', 'Ia akan dipaparkan sebagai: ')}<span className="font-semibold text-ink-soft">{name || tt('Anonymous', 'Tanpa nama')}</span></p>
           </fieldset>
@@ -167,7 +167,7 @@ export default function Testimonials() {
                     <button type="button" onClick={() => withdraw(r)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-semibold text-ink-soft hover:bg-rose-50 hover:text-rose-700" data-testid="testi-withdraw"><Trash2 className="h-4 w-4" aria-hidden />{tt('Withdraw', 'Tarik balik')}</button>
                   </span>
                 </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-[15px]">{r.body}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-[0.9375rem]">{r.body}</p>
                 <p className="mt-1.5 text-xs text-ink-mute">{tt('Shown as', 'Dipaparkan sebagai')} {r.display_name || tt('Anonymous', 'Tanpa nama')} · {fmtDate(r.created_at)}</p>
                 {r.status === 'pending' && <p className="mt-1 text-xs text-ink-mute">{tt('Not public yet. The FACERINNA team reads it first.', 'Belum dipaparkan kepada umum. Pasukan FACERINNA membacanya dahulu.')}</p>}
                 {r.status === 'hidden' && <p className="mt-1 text-xs text-ink-mute">{tt('The FACERINNA team has not published this one. You can withdraw it and write a new one.', 'Pasukan FACERINNA tidak menerbitkan testimoni ini. Anda boleh menarik baliknya dan menulis yang baharu.')}</p>}

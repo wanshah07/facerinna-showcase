@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { leaveNow } from '../lib/leaving';
 import { Clock } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { supabase } from '../lib/supabase';
@@ -53,13 +54,13 @@ export default function IdleGuard() {
       if (!error) return;
       if (tries < 3) { window.setTimeout(() => void leave(), 2000); return; }   // no connection just after waking, usually; the page stays covered
       try { localStorage.removeItem('fx.portal.auth'); } catch { /* nothing kept */ }
-      location.reload();
+      leaveNow();
     }
     function look() {
       if (gone) return; const now = Date.now(), shared = readMark();
       /* another tab logged out, or somebody signed in again there: this sign-in is over. Signing out from here could end the
          new one, so the page is only covered until the news arrives, and read again if it does not */
-      if (shared && shared.s !== tag) { gone = true; setClosing(true); later = window.setTimeout(() => location.reload(), shared.s ? 0 : 10_000); return; }
+      if (shared && shared.s !== tag) { gone = true; setClosing(true); later = window.setTimeout(() => leaveNow(), shared.s ? 0 : 10_000); return; }
       if (!shared) touch();   // the setting was switched off in another tab, or the browser's storage was cleared
       if (uploading()) touch();
       if (unfinished()) { const m = readMark(); if (m) writeMark({ ...m, form: now }); }

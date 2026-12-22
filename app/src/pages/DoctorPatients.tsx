@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
@@ -16,6 +16,8 @@ import type { DoctorStudy } from '../lib/forms';
 import { ClinicGifts } from '../components/Journey';
 import { ClinicReactionList, PatientReactions, ReactionBadge } from '../components/Reactions';
 import { useClinicReactions } from '../lib/reactions';
+import Window from '../components/ui/window';
+import JumpNav from '../components/ui/jump';
 import NextVisit, { inDays } from '../components/NextVisit';
 import { nextVisit } from '../lib/visits';
 import DoctorGrades from '../components/DoctorGrades';
@@ -33,38 +35,37 @@ interface Patient {
   products?: string[]; products_locked?: boolean; study_products?: string | null;
 }
 function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
-  const { t, lang } = useLang(); const ms = lang === 'ms'; const site = useSiteProducts(p.study_products);
+  const { t, lang } = useLang(); const ms = lang === 'ms'; const root = useRef<HTMLDivElement>(null); const site = useSiteProducts(p.study_products);
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   const open = p.status !== 'declined' && p.status !== 'withdrawn';
   return (
-    <div className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClick={onClose} data-testid="doctor-record">
-      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-5 shadow-card sm:rounded-2xl" onClick={ev => ev.stopPropagation()}><NoteOpened id={p.id} />
+    <Window label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClose={onClose} testid="doctor-record">{close => <div ref={root}><NoteOpened id={p.id} />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0"><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{p.ticket}</div><div className="break-words font-semibold">{p.full_name}</div><div className="text-sm text-ink-soft">{p.study_title}</div></div>
-          <button type="button" onClick={onClose} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={close} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
         <p className="mt-2 text-xs text-ink-mute">{ms ? 'Rekod ini untuk dibaca sahaja. Anda boleh mengisi borang penilai bagi pesakit klinik anda; yang lain tidak boleh diubah.' : z('This record is read-only. You can fill in the assessor forms for your clinic\'s patients; nothing else can be changed.')}</p>
         <div className="mt-3"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" /></div>
+        <JumpNav root={root} inWindow />
         <PatientReactions enrolmentId={p.id} canReport={open} />
-        <div className="seg"><h3>{ms ? 'Butiran pesakit' : z('Patient details')}</h3><dl className="sm:grid sm:grid-cols-2 sm:gap-x-6">
+        <div className="seg" data-jump={ms ? 'Butiran' : z('Details')}><h3>{ms ? 'Butiran pesakit' : z('Patient details')}</h3><dl className="sm:grid sm:grid-cols-2 sm:gap-x-6">
           {row(ms ? 'Status' : z('Status'), t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : z('Phone'), p.phone)}{row(ms ? 'Tahun lahir' : z('Born'), p.birth_year)}{row(ms ? 'Jantina' : z('Gender'), p.gender)}{row(ms ? 'Negeri' : z('State'), p.state)}
           {row(ms ? 'Jenis kulit' : z('Skin type'), skinText(p.skin_type))}{row(ms ? 'Masalah kulit' : z('Concerns'), (p.concerns ?? []).map(concernText).join(', '))}{row(ms ? 'Lagi' : z('More'), p.concern_note)}{row(ms ? 'Sedang guna' : z('Now using'), p.current_treatment)}{row(ms ? 'Alahan' : z('Allergies'), p.allergies)}
           {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
         </dl></div>
         <TicketAnswers enrolmentId={p.id} />
-        <div className="seg" data-testid="doctor-products"><h3 className="mb-2 font-semibold">{ms ? 'Produk yang diuji' : z('Product being tested')}</h3>
+        <div className="seg" data-jump={ms ? 'Produk' : z('Product')} data-testid="doctor-products"><h3 className="mb-2 font-semibold">{ms ? 'Produk yang diuji' : z('Product being tested')}</h3>
           {(p.products ?? []).length > 0
             ? <><ProductChips names={p.products!} products={site ?? []} /><p className="mt-1 text-xs text-ink-mute">{p.products_locked ? (ms ? 'Disahkan oleh pasukan kajian.' : z('Confirmed by the study team.')) : (ms ? 'Dipilih oleh pesakit; belum disahkan oleh pasukan kajian.' : z('Chosen by the patient; not confirmed by the study team yet.'))}</p></>
             : <p className="text-sm text-ink-soft">{ms ? 'Pesakit belum memilih produk.' : z('The patient has not chosen a product yet.')}{p.study_products ? ` ${ms ? 'Produk kajian' : z('Study product')}: ${p.study_products}` : ''}</p>}</div>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
         <ClinicGifts enrolmentId={p.id} status={p.status} />
-        <div className="seg" id="doctor-visits"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
+        <div className="seg" data-jump={ms ? 'Lawatan' : z('Visits')} id="doctor-visits"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
         <div className="seg"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : z('Feedback from the patient')}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>
-        <div className="seg"><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
-        <div className="mt-4"><button type="button" className="btn-ghost" onClick={onClose}>{ms ? 'Tutup' : z('Close')}</button></div>
-      </div>
-    </div>
+        <div className="seg" data-jump={ms ? 'Gambar' : z('Photos')}><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
+        <div className="mt-4"><button type="button" className="btn-ghost" onClick={close}>{ms ? 'Tutup' : z('Close')}</button></div>
+      </div>}</Window>
   );
 }
 
@@ -104,7 +105,7 @@ export default function DoctorPatients() {
   const current = rows?.find(p => p.id === openId);
   return (
     <Page title={ms ? 'Pesakit saya' : z('My patients')} eyebrow={clinic ? clinic.name : (ms ? 'Ruang kerja doktor' : z('Doctor workspace'))}>
-      <p className="mb-4 max-w-3xl text-sm text-ink-soft" data-testid="doctor-scope">{ms
+      <p className="mb-4 text-sm text-ink-soft" data-testid="doctor-scope">{ms
         ? 'Hanya pesakit kajian kes yang memilih klinik anda ditunjukkan di sini. Pesakit klinik lain tidak dapat dilihat.'
         : z('Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.')}</p>
       <ClinicReactionList rows={reactions} names={Object.fromEntries((rows ?? []).map(p => [p.id, `${p.ticket} · ${p.full_name}`]))} onOpen={setOpenId} />

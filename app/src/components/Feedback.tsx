@@ -70,7 +70,7 @@ export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }
               </div>
             ) : (
               <div className="flex items-start gap-2">
-                <div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words text-[15px]">{r.body}</p>
+                <div className="min-w-0 flex-1"><p className="whitespace-pre-wrap break-words text-[0.9375rem]">{r.body}</p>
                   <p className="mt-1 text-xs text-ink-mute">{fmtDate(r.created_at)}{r.updated_at.slice(0, 16) !== r.created_at.slice(0, 16) ? (ms ? ' · diubah' : z(' · changed')) : ''}</p></div>
                 {canWrite && <button type="button" onClick={() => setEdit({ id: r.id, body: r.body })} className="rounded-lg p-1.5 text-ink-soft hover:bg-page" aria-label={ms ? 'Ubah nota' : z('Change this note')}><Pencil className="h-4 w-4" /></button>}
                 {canRemove && <>

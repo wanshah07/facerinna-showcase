@@ -46,7 +46,8 @@ export default function Account() {
   }
   return (
     <Page title={t('account')}>
-      <div className="card max-w-lg p-5">
+      <div className="flow columns-1 gap-5 lg:columns-2 2xl:columns-3" data-testid="account-cards">
+      <div className="card p-5">
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
           <span className="font-semibold text-ink">{profile.email}</span><Badge tone={STATUS_TONE[category]}><span data-testid="account-category">{two(CATEGORY_WORDS[category])}</span></Badge>
           {profile.role === 'staff' && profile.areas.map(a => <Badge key={a} tone="blue">{two(AREAS.find(x => x.key === a)?.label ?? [a, a])}</Badge>)}
@@ -58,12 +59,12 @@ export default function Account() {
           <button className="btn" disabled={busy}>{t('save')}</button>
         </form>
       </div>
-      {profile.role === 'public' && !clinician && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
+      {profile.role === 'public' && !clinician && <StaffAccess />}
       <TwoStepCard />
       <DoctorAccount />
-      {hasStudy && <div className="card mt-5 max-w-lg p-5 text-sm" data-testid="earlier-ticket"><p className="text-ink-soft">{ms ? 'Anda pernah menyertai kajian kes sebelum menjadi doktor atau penilai. Tiket anda masih ada di sini.' : z('You joined a case study before you were a doctor or an assessor. Your ticket is still here.')}</p><Link to="/my" className="btn-ghost mt-3">{t('myTickets')}</Link></div>}
+      {hasStudy && <div className="card p-5 text-sm" data-testid="earlier-ticket"><p className="text-ink-soft">{ms ? 'Anda pernah menyertai kajian kes sebelum menjadi doktor atau penilai. Tiket anda masih ada di sini.' : z('You joined a case study before you were a doctor or an assessor. Your ticket is still here.')}</p><Link to="/my" className="btn-ghost mt-3">{t('myTickets')}</Link></div>}
       <DataRequests scope="account" />
-      <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="avatar-card">
+      <div className="card grid gap-3 p-5" data-testid="avatar-card">
         <div className="flex items-center gap-3"><Avatar name={profile.full_name ?? profile.email ?? ''} avatar={profile.avatar} size={56} />
           <div><h2 className="font-semibold">{ms ? 'Avatar anda' : z('Your avatar')}</h2><p className="text-sm text-ink-soft">{ms ? 'Pilih satu, atau muat naik gambar anda sendiri. Rakan sekerja melihatnya di sebelah nama anda.' : z('Choose one, or upload your own picture. Colleagues see it beside your name.')}</p></div></div>
         <AvatarPicker value={profile.avatar ?? null} onChange={setAvatar} />
@@ -74,7 +75,8 @@ export default function Account() {
         </div>
         {avErr && <Note tone="error">{avErr}</Note>}
       </div>
-      <ThemeToggle className="mt-5 max-w-3xl" />
+      <ThemeToggle className="mt-5" />
+      </div>
     </Page>
   );
 }

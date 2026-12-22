@@ -11,13 +11,14 @@ import { useTt } from './words';
 
 /* Admin > Case studies: every reaction, across the studies, what is not dealt with first. `onOpen` opens the patient.
    Draws nothing before migration 0055, or for somebody who may not read the case studies. */
-export default function ReactionsCard({ onOpen }: { onOpen: (enrolment: string, study: string) => Promise<void> }) {
+export default function ReactionsCard({ onOpen, onCount }: { onOpen: (enrolment: string, study: string) => Promise<void>; onCount?: (n: number) => void }) {
   const { ms, tt } = useTt(); const { isAdmin } = useAuth();
   const [rows, setRows] = useState<Reaction[] | null>(null); const [show, setShow] = useState<'todo' | 'open' | 'following' | 'closed' | 'all'>('todo'); const [study, setStudy] = useState(''); const [sev, setSev] = useState('');
   const [edit, setEdit] = useState(''); const [err, setErr] = useState(''); const [more, setMore] = useState(false);
   const load = useCallback(() => staffReactions().then(setRows), []);
   useEffect(() => { void load(); return onReaction(() => { void load(); refreshInbox(); }); }, [load]);
   const studies = useMemo(() => [...new Map((rows ?? []).filter(r => r.study_id).map(r => [r.study_id!, r.study_code ?? ''])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
+  useEffect(() => { onCount?.((rows ?? []).filter(r => r.status === 'open').length); }, [rows, onCount]);
   if (!rows) return null;
   const list = rows.filter(r => (show === 'all' || (show === 'todo' ? r.status !== 'closed' : r.status === show)) && (!study || r.study_id === study) && (!sev || (sev === 'none' ? !r.severity : r.severity === sev))).sort(byNeed);
   const open = rows.filter(r => r.status === 'open').length; const seen = more ? list : list.slice(0, 20);
@@ -34,17 +35,17 @@ export default function ReactionsCard({ onOpen }: { onOpen: (enrolment: string, 
         {rows.length > 0 && <button type="button" className="btn-ghost min-h-[2.75rem] !py-1.5 text-sm" disabled={!list.length} onClick={csv} data-testid="reactions-csv"><Download className="h-4 w-4" aria-hidden />CSV</button>}
       </div>
       {rows.length === 0 ? <p className="text-sm text-ink-soft" data-testid="reactions-none">{tt('No reaction has been reported.', 'Tiada tindak balas dilaporkan.')}</p> : <>
-        <div className="flex flex-wrap gap-2">
-          <select className="field !w-auto max-w-full !py-2" aria-label={tt('Show', 'Tunjukkan')} value={show} onChange={e => setShow(e.target.value as typeof show)} data-testid="reactions-show">
+        <div className="grid gap-2 sm:flex sm:flex-wrap">
+          <select className="field max-w-full !py-2 sm:!w-auto" aria-label={tt('Show', 'Tunjukkan')} value={show} onChange={e => setShow(e.target.value as typeof show)} data-testid="reactions-show">
             <option value="todo">{tt('Not closed', 'Belum ditutup')}</option><option value="open">{tt('To do', 'Belum dibuat')}</option><option value="following">{tt('Being followed up', 'Sedang disusuli')}</option><option value="closed">{tt('Closed', 'Ditutup')}</option><option value="all">{tt('All of them', 'Semuanya')}</option></select>
-          {studies.length > 1 && <select className="field !w-auto max-w-full !py-2" aria-label={tt('Study', 'Kajian')} value={study} onChange={e => setStudy(e.target.value)} data-testid="reactions-study"><option value="">{tt('Every study', 'Semua kajian')}</option>{studies.map(([id, code]) => <option key={id} value={id}>{code}</option>)}</select>}
-          <select className="field !w-auto max-w-full !py-2" aria-label={tt('How bad', 'Tahap')} value={sev} onChange={e => setSev(e.target.value)} data-testid="reactions-severity"><option value="">{tt('Mild to serious', 'Ringan hingga serius')}</option>{SEVERITY.map(s => <option key={s[0]} value={s[0]}>{ms ? s[2] : z(s[1])}</option>)}<option value="none">{tt('Not graded yet', 'Belum digredkan')}</option></select>
+          {studies.length > 1 && <select className="field max-w-full !py-2 sm:!w-auto" aria-label={tt('Study', 'Kajian')} value={study} onChange={e => setStudy(e.target.value)} data-testid="reactions-study"><option value="">{tt('Every study', 'Semua kajian')}</option>{studies.map(([id, code]) => <option key={id} value={id}>{code}</option>)}</select>}
+          <select className="field max-w-full !py-2 sm:!w-auto" aria-label={tt('How bad', 'Tahap')} value={sev} onChange={e => setSev(e.target.value)} data-testid="reactions-severity"><option value="">{tt('Mild to serious', 'Ringan hingga serius')}</option>{SEVERITY.map(s => <option key={s[0]} value={s[0]}>{ms ? s[2] : z(s[1])}</option>)}<option value="none">{tt('Not graded yet', 'Belum digredkan')}</option></select>
         </div>
         {err && <Note tone="error">{err}</Note>}
         {list.length === 0 && <p className="text-sm text-ink-soft" data-testid="reactions-empty">{tt('None in this view.', 'Tiada dalam paparan ini.')}</p>}
-        <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">{seen.map(r => (
-          <li key={r.id} className="rounded-xl border border-line p-3" data-reaction={r.id} data-status={r.status}>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_minmax(0,1fr)_auto] sm:items-start">
+        <ul className="fill [--least:34rem] [&>*]:min-w-0">{seen.map(r => (
+          <li key={r.id} className={`rounded-xl border border-line p-3 ${edit === r.id ? 'col-span-full' : ''}`} data-reaction={r.id} data-status={r.status}>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(9.5rem,max-content)_minmax(0,1fr)_auto] sm:items-start">
               <div className="min-w-0"><button type="button" className="min-h-[2.75rem] break-words text-left font-display font-semibold tracking-wide text-brand-deep underline-offset-2 hover:underline sm:min-h-0" onClick={() => { setErr(''); onOpen(r.enrolment_id, r.study_id ?? '').catch(e => setErr(message(e))); }} data-testid="reaction-ticket">{r.ticket}</button>
                 <p className="break-words text-xs text-ink-mute">{[r.study_code, r.clinic].filter(Boolean).join(' · ')}</p></div>
               <div className="min-w-0"><ReactionLine r={r} />

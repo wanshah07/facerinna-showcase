@@ -121,7 +121,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
   const brand = (
     <div className="mb-1 grid justify-items-center gap-1.5" data-testid="auth-brand">
       <img src="/icon-192.png" alt="" className="h-11 w-11 rounded-xl shadow-card" />
-      <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-ink-soft">FACERINNA Portal</p>
+      <p className="text-[0.6875rem] font-bold uppercase tracking-[0.22em] text-ink-soft">FACERINNA Portal</p>
     </div>
   );
   const signIn = (
@@ -201,9 +201,9 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       {!guest && <p className="text-sm text-ink-soft">{lang === 'ms' ? 'Semak butiran anda, kemudian daftar. Admin akan mengesahkan akses kakitangan anda.' : z('Check your details, then sign up. An admin will confirm your staff access.')}</p>}
       {guest && (
         <fieldset className="grid gap-1 rounded-xl border border-line px-2.5 py-1.5" data-testid="legal">
-          <legend className="px-1 text-[11px] font-semibold text-ink-soft">{t('legalTitle')}</legend>
+          <legend className="px-1 text-[0.6875rem] font-semibold text-ink-soft">{t('legalTitle')}</legend>
           {([['pdpa', 'legalPdpa', 'privacy.html'], ['cookies', 'legalCookies', 'cookies.html'], ['terms', 'legalTerms', 'terms.html']] as const).map(([k, label, page]) => (
-            <label key={k} className="flex items-start gap-1.5 text-[11.5px] leading-snug">
+            <label key={k} className="flex items-start gap-1.5 text-[0.7188rem] leading-snug">
               <input type="checkbox" name={`agree-${k}`} required checked={legal[k]} onChange={e => setLegal(v => ({ ...v, [k]: e.target.checked }))} className="mt-px h-3.5 w-3.5 shrink-0 accent-[#276AA5]" />
               <span>{t(label)} <a href={SITE + page} target="_blank" rel="noopener" className="font-semibold text-brand-deep underline">{t('legalRead')}</a></span>
             </label>

@@ -83,7 +83,7 @@ export default function Content() {
             <div className="flex items-center justify-between"><label className="label" htmlFor={`ct-${l}`}>{l === 'en' ? tt('English', 'Bahasa Inggeris') : 'Bahasa Malaysia'}</label>
               <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" onClick={() => setPreview(p => p === l ? null : l)}>{preview === l ? tt('Edit', 'Sunting') : tt('Preview as the patient sees it', 'Pratonton seperti yang dilihat pesakit')}</button></div>
             {preview === l
-              ? <div className="max-h-96 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed">{fillNotice(c[l], c.controller)}</div>
+              ? <div className="max-h-96 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[0.9375rem] leading-relaxed">{fillNotice(c[l], c.controller)}</div>
               : <textarea id={`ct-${l}`} className="field font-mono !text-sm" rows={14} required value={c[l]} onChange={e => setC(v => v && ({ ...v, [l]: e.target.value }))} />}
           </div>
         ))}

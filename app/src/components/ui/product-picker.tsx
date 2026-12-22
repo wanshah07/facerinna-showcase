@@ -65,7 +65,7 @@ export default function ProductPicker({ products, value, onChange, ms, id, disab
           {products.length === 0 && <li role="option" aria-selected={false} aria-disabled className="px-3 py-3 text-sm text-ink-soft">{ms ? 'Senarai produk tidak dapat dimuatkan.' : z('The product list could not be loaded.')}</li>}
           {products.map((p, i) => { const on = value.includes(p.name); return (
             <li key={p.name} id={`${base}-o${i}`} role="option" aria-selected={on} data-product={p.name} onClick={() => { setAt(i); toggle(p.name); }}
-              className={`flex min-h-[3.25rem] cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-[15px] ${i === at ? 'bg-brand-soft' : ''} ${on ? 'font-semibold' : ''}`}>
+              className={`flex min-h-[3.25rem] cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-[0.9375rem] ${i === at ? 'bg-brand-soft' : ''} ${on ? 'font-semibold' : ''}`}>
               <Pack p={p} /><span className="min-w-0 flex-1 break-words">{p.name}</span>
               <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-md border ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`} aria-hidden>{on && <Check className="h-4 w-4" />}</span>
             </li>); })}

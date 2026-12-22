@@ -324,7 +324,7 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
       {/* The title, the count and the way round. */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] flex flex-wrap items-end justify-between gap-6 p-[5vw] pb-[6vh]" style={controlsInset ? { paddingRight: controlsInset } : undefined}>
         <div className="max-w-[40rem]">
-          {showCount && <Swap index={index} prev={prev} className="mb-4 text-[14px] font-medium tabular-nums">
+          {showCount && <Swap index={index} prev={prev} className="mb-4 text-[0.875rem] font-medium tabular-nums">
             {(i) => (
               <span className="opacity-80">
                 {String(i + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}
@@ -334,7 +334,7 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
           <Swap index={index} prev={prev} words className="text-[clamp(2.4rem,6vw,6rem)] leading-[0.95] font-semibold tracking-[-0.045em]">
             {(i) => slides[i].title}
           </Swap>
-          <Swap index={index} prev={prev} delay={90} className="mt-3 text-[16px] leading-[22px]">
+          <Swap index={index} prev={prev} delay={90} className="mt-3 text-[1rem] leading-[22px]">
             {(i) => <span className="opacity-80">{slides[i].caption ?? ""}</span>}
           </Swap>
         </div>

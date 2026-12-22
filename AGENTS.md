@@ -166,6 +166,24 @@ not the rule: it cannot recognise a patient's name or a claim code, so the rule 
 something private was pushed, taking it out in a later commit does not take it out of the history: say so to
 the owner at once, and a key must be replaced where it was issued.
 
+## Phone, tablet, desk and TV
+
+- **Fill the width.** No page of the portal keeps a narrow column with an empty half beside it. Tiles and slots go in `.fill` (they share
+  the row, however many there are; `--least` is the narrowest one), cards of different heights in `.flow` columns, a form beside its
+  preview. Long lines are kept short by columns, never by leaving a gap.
+- **Sizes.** Write text sizes in rem, never `text-[13px]`: the root is larger from 1800 px (TV) and again from 2300 and 3400 px. Under
+  "Fingers" in `index.css`, what is pressed is at least 44 px high and what is typed in at least 16 px on a phone, a tablet or a touch
+  screen (an iPhone zooms the page into anything smaller).
+- **A record over the page is a `Window`** (`components/ui/window.tsx`): Esc, the phone's Back and a press outside close it, and it asks
+  first when a field touched in it is still there. A control that only changes what is shown carries `data-nosave`; close it with the
+  `close` it hands its children, never with the parent's own function.
+- **The jump menu** (`components/ui/jump.tsx`) lists the parts that carry `data-jump="Short name"`, in the reader's language. Nothing else to keep in step.
+- **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.
+  Every part stays mounted, so a half-filled form is not lost. The suite opens it on "All on one page" (`ALLPARTS`).
+- **Do this now** (`components/DoNow.tsx`) names one job of the latest visit that is due and opens it through `/my?do=...`, which is taken
+  out of the address once it is used. Stopping and withdrawing are the last part of a ticket.
+- **Home screen:** `/portal.webmanifest` belongs to the portal; the main page and the booth keep their own.
+
 ## Three languages: English, Bahasa Malaysia, Chinese
 
 A visitor chooses EN, BM or 中文 (Simplified, as Malaysia uses) in the header of the main page or of the portal. The

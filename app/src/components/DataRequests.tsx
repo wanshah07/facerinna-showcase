@@ -38,7 +38,7 @@ export default function DataRequests({ scope }: { scope: 'tickets' | 'account' }
   const name = (k: Kind) => k === 'export' ? L('Copy of my data', 'Salinan data saya') : k === 'erase_study' ? L('Delete my case study data', 'Padam data kajian kes saya') : L('Delete my account and data', 'Padam akaun dan data saya');
   const state = (r: Row) => r.status === 'open' ? <Badge tone="amber">{L('Waiting for an answer', 'Menunggu jawapan')}</Badge> : r.status === 'done' ? <Badge tone="green">{L('Done', 'Selesai')}</Badge> : <Badge tone="red">{L('Declined', 'Ditolak')}</Badge>;
   return (
-    <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="data-requests" data-scope={scope}>
+    <div className="card mt-5 grid gap-3 p-5" data-testid="data-requests" data-scope={scope}>
       <div>
         <h2 className="font-semibold">{L('Your data', 'Data anda')}</h2>
         <p className="text-sm text-ink-soft">{L('You can ask for a copy of the data we hold about you, or ask us to delete it. A FACERINNA admin reads your request and answers here. Nothing is sent to anyone automatically.', 'Anda boleh meminta salinan data yang kami simpan tentang anda, atau meminta kami memadamkannya. Admin FACERINNA membaca permintaan anda dan menjawab di sini. Tiada apa-apa dihantar kepada sesiapa secara automatik.')}</p>

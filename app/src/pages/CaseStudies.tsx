@@ -38,7 +38,7 @@ export default function CaseStudies() {
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
       {!cards && !err && <Spinner label={t('loading')} />}
       {cards && cards.length === 0 && <Empty>{ms ? 'Tiada kajian kes dibuka pada masa ini.' : z('No case study is open at the moment.')}</Empty>}
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="study-cards">
+      <ul className="fill [--least:20rem]" data-testid="study-cards">
         {cards?.map(c => { const tk = mine.find(m => m.study_id === c.id); return (
           <li key={c.id} className="min-w-0">
             <button type="button" onClick={() => setOpen(c)} data-study={c.code} data-granted={c.granted ? '' : undefined}
@@ -57,7 +57,7 @@ export default function CaseStudies() {
           {open.granted && study ? (
             <div data-testid="study-open">
               <DialogDescription className="mt-1 text-ink-soft">{study.summary}</DialogDescription>
-              {study.details && <p className="mt-3 whitespace-pre-line text-[15px]">{study.details}</p>}
+              {study.details && <p className="mt-3 whitespace-pre-line text-[0.9375rem]">{study.details}</p>}
               {/* the study itself, as the team wrote it: only the parts that are filled in */}
               <dl className="mt-3 grid gap-2 text-sm" data-testid="study-protocol">
                 {([[ms ? 'Objektif' : z('Objective'), study.objective], [ms ? 'Produk' : z('Product'), study.products], [ms ? 'Tempoh' : z('Duration'), study.duration],

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { leavingNow } from '../lib/leaving';
 import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
 import { ZoomThumb } from '../components/ui/zoom';
 import { ToastSave } from '../components/ui/toast-save';
@@ -43,7 +44,7 @@ export default function SiteEditor() {
     unsaved.current = false; setKey(k);
   };
   useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (unsaved.current) { e.preventDefault(); e.returnValue = ''; } };
+    const warn = (e: BeforeUnloadEvent) => { if (unsaved.current && !leavingNow()) { e.preventDefault(); e.returnValue = ''; } };
     addEventListener('beforeunload', warn); return () => removeEventListener('beforeunload', warn);
   }, []);
   useEffect(() => {

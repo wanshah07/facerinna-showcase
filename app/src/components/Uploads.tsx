@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { during } from '../lib/idle';
+import { photoVisit } from '../lib/visits';
 import { useLang, type Key, z, zDay } from '../lib/i18n';
 import { getContent, type PhotoUse } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
@@ -54,7 +55,7 @@ function toBase64(b: Blob): Promise<string> {
 
 /* The visit a photograph belongs to: its own column, or (for one kept in Drive, which carries no column) the
    "Day 14" its caption starts with. */
-const visitOf = (r: Upload): number | null => typeof r.visit === 'number' ? r.visit : (/^(?:Day|Hari) (\d{1,3})\b/.exec(r.caption)?.[1] !== undefined ? Number(/^(?:Day|Hari) (\d{1,3})\b/.exec(r.caption)![1]) : null);
+const visitOf = (r: Upload): number | null => photoVisit(r);
 interface Slot { kind: 'before' | 'after'; visit: number; single: boolean }
 type Pending = { blob: Blob; url: string } | null;
 
@@ -247,7 +248,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
               <li>{ms ? 'Tunjukkan bahagian kulit sahaja jika anda mahu. Sertakan wajah anda hanya jika anda bersetuju.' : z('Show only the skin area if you prefer. Include your face only if you agree to.')}</li>
             </ul>
           </div>
-          {rows && <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">{slots.map(sl => { const r = inSlot(sl); return <PhotoSlot key={`${sl.kind}:${sl.visit}`} slot={sl} row={r} url={urlOf(r)} ms={ms} canRemove={canRemove} onSave={saveSlot} onRemove={remove} />; })}</ul>}
+          {rows && <ul className="fill [--least:17rem]">{slots.map(sl => { const r = inSlot(sl); return <PhotoSlot key={`${sl.kind}:${sl.visit}`} slot={sl} row={r} url={urlOf(r)} ms={ms} canRemove={canRemove} onSave={saveSlot} onRemove={remove} />; })}</ul>}
         </div>)}
       {canAdd && (<details className="rounded-xl border border-line bg-page/50 p-3" data-testid="upload-more">
         <summary className="min-h-[2rem] cursor-pointer font-semibold text-brand-deep">{ms ? 'Tambah yang lain: keputusan ujian, nota atau gambar perkembangan' : z('Add something else: a test result, a note or a progress photo')}</summary>

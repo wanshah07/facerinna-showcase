@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { jobPost } from '../lib/jobs';
 import { supabase, message } from '../lib/supabase';
 import { useLang, type Key, z } from '../lib/i18n';
@@ -18,6 +19,7 @@ import { useSiteProducts } from '../lib/studyProducts';
 import { MyJourney } from '../components/Journey';
 import { MyReactions } from '../components/Reactions';
 import NextVisit from '../components/NextVisit';
+import JumpNav from '../components/ui/jump';
 import DataRequests from '../components/DataRequests';
 
 const STOP_WHY: Choice[] = [['time', 'No time for it', 'Tiada masa'], ['reaction', 'My skin reacted', 'Kulit saya bertindak balas'], ['nochange', 'I see no change', 'Tiada perubahan'], ['away', 'Travelling or moving', 'Mengembara atau berpindah'],
@@ -51,7 +53,24 @@ function TicketProducts({ ticket, canWrite, onChanged }: { ticket: MyTicket; can
   );
 }
 
+/** "Do this now" on Home names a form or a photograph in the address: it is opened and brought into view once, and the address is
+    then put right, so that a refresh does not open it again. */
+function useGoTo() {
+  const [q, setQ] = useSearchParams(); const [go, setGo] = useState<{ what: string; id: string; day: number; form: string } | null>(null);
+  useEffect(() => { const m = /^(form|photo):([0-9a-z-]+):(\d{1,3})(?::([a-z0-9_]+))?$/i.exec(q.get('do') ?? ''); if (!m) return; setGo({ what: m[1], id: m[2], day: Number(m[3]), form: m[4] ?? '' }); setQ({}, { replace: true }); }, [q, setQ]);
+  useEffect(() => { if (go?.what !== 'photo') return; let n = 0; const id = setInterval(() => { const e = document.querySelector(`[data-uploads="${go.id}"] [data-slot$=":${go.day}"]`); if (e) e.scrollIntoView({ block: 'center' }); if (e || ++n > 40) clearInterval(id); }, 150); return () => clearInterval(id); }, [go]);
+  const start = useMemo(() => (go?.what === 'form' ? { visit: go.day, form: go.form } : undefined), [go]);
+  return { go, start };
+}
+
+/** One ticket, with the buttons that lead to its parts. */
+function Ticket({ className, children }: { className: string; children: [ReactNode, ...ReactNode[]] }) {
+  const root = useRef<HTMLElement>(null);
+  return <article ref={root} className={className}>{children[0]}<JumpNav root={root} />{children.slice(1).map((c, i) => <Fragment key={i}>{c}</Fragment>)}</article>;
+}
+
 export default function MyTickets() {
+  const { go, start } = useGoTo();
   const { t, lang } = useLang();
   const [rows, setRows] = useState<MyTicket[] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState('');
   const [stopFor, setStopFor] = useState(''); const [why, setWhy] = useState<string[]>([]); const [whyOther, setWhyOther] = useState('');
@@ -90,12 +109,41 @@ export default function MyTickets() {
       {rows && rows.length === 0 && <Empty><p>{t('noTickets')}</p></Empty>}
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {rows?.map(r => (
-          <article key={r.id} className="card p-5">
-            <div className="grid gap-4 lg:grid-cols-2 lg:items-start [&>*]:min-w-0"><div>
-            <TicketCard className="!mx-0" ticket={r.ticket} study={r.study_title} status={<Badge tone={STATUS_TONE[r.status]}>{t(`s_${r.status}` as Key)}</Badge>}
+          <Ticket key={r.id} className="card p-4 sm:p-5">
+            <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0"><div>
+            <TicketCard className="!mx-0 !max-w-none" ticket={r.ticket} study={r.study_title} status={<Badge tone={STATUS_TONE[r.status]}>{t(`s_${r.status}` as Key)}</Badge>}
               lines={[[t('joinedOn'), fmtDate(r.consented_at)], [t('noticeVersion'), r.consent_version]]} />
-            {r.status !== 'withdrawn' && r.status !== 'completed' && r.status !== 'declined' &&
-              <button type="button" onClick={() => withdraw(r)} disabled={busy === r.id} className="mt-3 text-sm font-semibold text-rose-700 underline-offset-2 hover:underline disabled:opacity-50">{t('withdraw')}</button>}
+            </div>
+            <NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} /></div>
+            <MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} />
+            <MyJourney ticket={r} />
+            <TicketClinic enrolmentId={r.id} studyId={r.study_id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
+            <TicketAnswers enrolmentId={r.id} />
+            <div className="seg">
+              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>
+              <TicketProducts key={(r.products ?? []).join('|')} ticket={r} canWrite={open(r)} onChanged={load} />
+            </div>
+            <div className="seg" data-jump={lang === 'ms' ? 'Lawatan' : z('Visits')} id={`visits-${r.id}`} data-testid="my-visits">
+              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : z('Your visits and forms')}</h3>
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Isi borang bagi setiap lawatan apabila tarikhnya tiba. Borang penilai diisi oleh pasukan kajian.' : z('Fill in the forms for each visit when its day comes. The assessor forms are filled in by the study team.')}</p>
+              <Assessments enrolmentId={r.id} visits={r.visits ?? [0]} instruments={r.instruments ?? []} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} rater="patient" canWrite={open(r)} start={go?.id === r.id ? start : undefined} />
+            </div>
+            <div className="seg">
+              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : z('Your feedback')}</h3>
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda masih boleh membuangnya.') : z(r.status !== 'withdrawn' && r.status !== 'declined' ? 'Only you and the FACERINNA study team can see this. You can change or remove it.' : 'Only you and the FACERINNA study team can see this. You can still remove it.')}</p>
+              <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove />
+            </div>
+            <div className="seg" data-jump={lang === 'ms' ? 'Gambar' : z('Photos')}>
+              <h3 className="mb-2 font-semibold">{t('photosResults')}</h3>
+              <Uploads enrolmentId={r.id} canAdd={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove visits={r.visits} use={photoUse(r)} />
+            </div>
+            <div className="seg" data-jump={lang === 'ms' ? 'Kebenaran' : z('Permissions')} id={`permissions-${r.id}`}>
+              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Kebenaran pilihan anda' : z('Your optional permissions')}</h3>
+              <TicketConsents ticket={r} onChanged={load} />
+            </div>
+            {open(r) && <div className="seg" data-testid="leaving" data-jump={lang === 'ms' ? 'Berhenti' : z('Stopping')}>
+              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Jika anda mahu berhenti' : z('If you want to stop')}</h3>
+              <p className="text-sm text-ink-soft">{lang === 'ms' ? 'Anda boleh berhenti pada bila-bila masa, dan anda tidak perlu memberi sebab.' : z('You can stop at any time, and you do not have to give a reason.')}</p>
             {open(r) && (r.stop_intent_at ? (
               <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="stop-said">
                 <p className="font-semibold text-amber-900">{lang === 'ms' ? 'Anda telah memaklumkan bahawa anda mungkin berhenti. Pasukan kami akan menghubungi anda.' : z('You told us you may stop. Our team will get in touch with you.')}</p>
@@ -110,37 +158,12 @@ export default function MyTickets() {
                   <div className="flex flex-wrap gap-2"><button type="button" className="btn min-h-[2.75rem] !py-2" disabled={busy === r.id} onClick={() => stopIntent(r, true, asText(STOP_WHY, why, whyOther))} data-testid="stop-send">{lang === 'ms' ? 'Beritahu pasukan' : z('Tell the team')}</button>
                     <button type="button" className="btn-ghost min-h-[2.75rem] !py-2" onClick={() => setStopFor('')}>{t('cancel')}</button></div>
                 </div>
-              ) : <button type="button" onClick={() => { setStopFor(r.id); setWhy([]); setWhyOther(''); }} disabled={busy === r.id} data-testid="stop-ask" className="ml-4 mt-3 text-sm font-semibold text-amber-800 underline-offset-2 hover:underline disabled:opacity-50">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : z('I am thinking of stopping')}</button>
+              ) : <button type="button" onClick={() => { setStopFor(r.id); setWhy([]); setWhyOther(''); }} disabled={busy === r.id} data-testid="stop-ask" className="link mr-5 text-sm text-amber-800">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : z('I am thinking of stopping')}</button>
             ))}
-            </div>
-            <NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} /></div>
-            <MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} />
-            <MyJourney ticket={r} />
-            <TicketClinic enrolmentId={r.id} studyId={r.study_id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
-            <TicketAnswers enrolmentId={r.id} />
-            <div className="seg">
-              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>
-              <TicketProducts key={(r.products ?? []).join('|')} ticket={r} canWrite={open(r)} onChanged={load} />
-            </div>
-            <div className="seg" id={`visits-${r.id}`} data-testid="my-visits">
-              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : z('Your visits and forms')}</h3>
-              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Isi borang bagi setiap lawatan apabila tarikhnya tiba. Borang penilai diisi oleh pasukan kajian.' : z('Fill in the forms for each visit when its day comes. The assessor forms are filled in by the study team.')}</p>
-              <Assessments enrolmentId={r.id} visits={r.visits ?? [0]} instruments={r.instruments ?? []} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} rater="patient" canWrite={open(r)} />
-            </div>
-            <div className="seg">
-              <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : z('Your feedback')}</h3>
-              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda masih boleh membuangnya.') : z(r.status !== 'withdrawn' && r.status !== 'declined' ? 'Only you and the FACERINNA study team can see this. You can change or remove it.' : 'Only you and the FACERINNA study team can see this. You can still remove it.')}</p>
-              <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove />
-            </div>
-            <div className="seg">
-              <h3 className="mb-2 font-semibold">{t('photosResults')}</h3>
-              <Uploads enrolmentId={r.id} canAdd={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove visits={r.visits} use={photoUse(r)} />
-            </div>
-            <div className="seg" id={`permissions-${r.id}`}>
-              <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Kebenaran pilihan anda' : z('Your optional permissions')}</h3>
-              <TicketConsents ticket={r} onChanged={load} />
-            </div>
-          </article>
+            {r.status !== 'withdrawn' && r.status !== 'completed' && r.status !== 'declined' &&
+              <button type="button" onClick={() => withdraw(r)} disabled={busy === r.id} className="link text-sm text-rose-700">{t('withdraw')}</button>}
+            </div>}
+          </Ticket>
         ))}
       </div>
       {rows && <DataRequests scope="tickets" />}

@@ -38,16 +38,16 @@ export default function Flowchart({ steps, edges, selected, onSelect, className 
       <svg width={cw} height={h} aria-hidden className="pointer-events-none absolute inset-0">
         {edges.map(e => { const g = geo(e); return g && <path key={e.from + e.to} d={g.d} fill="none" stroke="currentColor" strokeWidth={lit(e) ? 1.6 : 1.25} className={lit(e) ? 'text-brand' : 'text-ink/25'} />; })}
       </svg>
-      {edges.map(e => { const g = geo(e); return g && e.label ? <span key={'l' + e.from + e.to} className={cn('pointer-events-none absolute z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-2 py-0.5 text-[11px] font-medium ring-1', lit(e) ? 'text-ink ring-brand/60' : 'text-ink-mute ring-line')} style={{ left: g.mid.x, top: g.mid.y }}>{e.label}</span> : null; })}
+      {edges.map(e => { const g = geo(e); return g && e.label ? <span key={'l' + e.from + e.to} className={cn('pointer-events-none absolute z-[1] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white px-2 py-0.5 text-[0.6875rem] font-medium ring-1', lit(e) ? 'text-ink ring-brand/60' : 'text-ink-mute ring-line')} style={{ left: g.mid.x, top: g.mid.y }}>{e.label}</span> : null; })}
       {steps.map(s => { const { w, cx, top } = place(s); const on = selected === s.id; const tone = TONES[s.tone ?? 'neutral'];
         return (
           <div key={s.id} className="absolute flex -translate-x-1/2 flex-col items-start gap-1.5" style={{ left: cx, top, width: w, zIndex: 2 }}>
-            <span className={cn('inline-flex h-6 items-center rounded-md px-2 text-[11.5px] font-medium', tone.pill, !s.kind && 'invisible')}>{s.kind ?? '-'}</span>
+            <span className={cn('inline-flex h-6 items-center rounded-md px-2 text-[0.7188rem] font-medium', tone.pill, !s.kind && 'invisible')}>{s.kind ?? '-'}</span>
             <button type="button" aria-pressed={on} data-flow={s.id} onClick={() => onSelect?.(on ? null : s.id)}
               className={cn('w-full rounded-[18px] bg-white text-left outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-brand', on ? 'shadow-md ring-[1.5px] ring-brand' : 'shadow-sm ring-1 ring-line hover:shadow-md')}>
               <span className="flex items-center gap-2.5 p-2.5">
                 {s.icon != null && <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold ring-1', tone.icon)}>{s.icon}</span>}
-                <span className="min-w-0"><span className="block truncate text-[13px] font-semibold leading-tight">{s.title}</span>{s.caption && <span className="mt-0.5 block truncate text-[12px] leading-snug text-ink-mute">{s.caption}</span>}</span>
+                <span className="min-w-0"><span className="block truncate text-[0.8125rem] font-semibold leading-tight">{s.title}</span>{s.caption && <span className="mt-0.5 block truncate text-[0.75rem] leading-snug text-ink-mute">{s.caption}</span>}</span>
               </span>
             </button>
           </div>); })}

@@ -63,7 +63,7 @@ export default function TestimonialsAdmin() {
               <span className="min-w-0 break-words text-sm font-semibold">{r.product || tt('FACERINNA in general', 'FACERINNA secara umum')}</span>
               <span className="ml-auto text-xs text-ink-mute">{fmtDate(r.created_at)}</span>
             </div>
-            <p className="whitespace-pre-wrap break-words text-[15px]" data-body>{r.body}</p>
+            <p className="whitespace-pre-wrap break-words text-[0.9375rem]" data-body>{r.body}</p>
             <p className="text-xs text-ink-mute">{tt('Shown as', 'Dipaparkan sebagai')} <span className="font-semibold text-ink-soft">{r.display_name || tt('Anonymous', 'Tanpa nama')}</span>
               {r.decided_at ? ` · ${tt('decided on', 'diputuskan pada')} ${fmtDate(r.decided_at)}` : ''}</p>
             <div>

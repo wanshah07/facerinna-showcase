@@ -666,7 +666,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Loading patients': '正在加载病人',
   'Nobody has joined yet.': '尚无人加入。',
   'Name': '姓名',
-  'Permissions': '许可',
   'Testimonial': '评价',
   'Photos without name': '不显示姓名的照片',
   'may stop': '可能退出',
@@ -1014,7 +1013,6 @@ export const ZH_STAFF: Record<string, string> = {
   'End date': '结束日期',
   'Time or note': '时间或备注',
   'Place': '地点',
-  'Details': '详情',
   'Links': '链接',
   'One row for each {}, on the first sheet. Keep the headings in row 1 as they are.': '每个{z}占一行，填在第一个工作表。请保留第 1 行的标题不变。',
   'ID: optional. A short code of your own that never changes, for example A-001. With an ID, uploading the file again updates the same record even after its title changes. With no ID, a record is matched by its title and start date.': 'ID：可选。您自定且不会更改的短代码，例如 A-001。有 ID 时，即使标题更改，再次上传文件也会更新同一条记录。没有 ID 时，按标题和开始日期匹配记录。',
@@ -1529,4 +1527,12 @@ export const ZH_STAFF: Record<string, string> = {
   'The script did not answer as expected.': '脚本的响应与预期不符。',
   'Check the photo folder': '检查照片文件夹',
   'The photo folder works.': '照片文件夹可以使用。',
+  /* ── every device: windows, jump menu, do this now, home screen, tabs ── */
+  'Data rights': '资料权利', 'Case study': '个案研究',
+  'Patients': '病人',
+  'Results': '结果',
+  'All on one page': '全部显示在一页',
+  'Parts of Case studies': '个案研究的各部分',
+  '# reaction has not been followed up. See them.': '有 # 个反应尚未跟进。查看。',
+  '# reactions have not been followed up. See them.': '有 # 个反应尚未跟进。查看。',
 };

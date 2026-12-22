@@ -82,7 +82,7 @@ export function JoinFormEditor({ value, onChange, forms, ticked, onTick }: { val
   return (
     <fieldset className="seg" data-testid="join-form-editor"><legend>{tt('The join form', 'Borang penyertaan')}</legend>
       <div className="grid gap-4">
-      <div className="max-w-md"><label className="label" htmlFor="st-focus">{tt('What the study is about', 'Kajian ini tentang apa')}</label>
+      <div><label className="label" htmlFor="st-focus">{tt('What the study is about', 'Kajian ini tentang apa')}</label>
         <select id="st-focus" className="field" value={d.focus} onChange={e => { const k = e.target.value; onChange(isFocus(k) ? { ...d, focus: k, concerns: FOCI[k].concerns, blocks: FOCI[k].blocks } : { ...joinDraft(null) }); }}>
           <option value="">{tt('Not set: the usual join form', 'Tidak ditetapkan: borang penyertaan biasa')}</option>
           {(Object.keys(FOCI) as Focus[]).map(k => <option key={k} value={k}>{two(FOCI[k].name)}</option>)}

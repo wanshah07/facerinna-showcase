@@ -14,8 +14,8 @@ export function Tracker({ steps, current, stopped, className }: { steps: TrackSt
   return (
     <div className={cn('rounded-2xl border border-line bg-page/40 p-4', className)} data-testid="tracker">
       <div className="mb-1 flex items-center justify-between">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-mute">{two(['Tracking', 'Penjejakan'])}</p>
-        {stopped && <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-rose-800">{stopped}</span>}
+        <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-ink-mute">{two(['Tracking', 'Penjejakan'])}</p>
+        {stopped && <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wide text-rose-800">{stopped}</span>}
       </div>
       <ol className="relative" aria-label={two(['Progress', 'Kemajuan'])}>
         <span aria-hidden className="absolute left-[9px] w-0.5 rounded-full bg-line" style={{ top: ROW / 2, height: last * ROW }} />
@@ -32,10 +32,10 @@ export function Tracker({ steps, current, stopped, className }: { steps: TrackSt
                 </span>
               </span>
               <div className="min-w-0 flex-1">
-                <p className={cn('truncate text-[13px] font-semibold leading-tight', past || now ? 'text-ink' : 'text-ink-mute')}>{s.label}</p>
-                {s.note && (past || now) && <p className="truncate text-[11px] leading-tight text-ink-mute">{s.note}</p>}
+                <p className={cn('truncate text-[0.8125rem] font-semibold leading-tight', past || now ? 'text-ink' : 'text-ink-mute')}>{s.label}</p>
+                {s.note && (past || now) && <p className="truncate text-[0.6875rem] leading-tight text-ink-mute">{s.note}</p>}
               </div>
-              {s.when && <span className="shrink-0 text-right text-[11px] tabular-nums text-ink-soft">{s.when}</span>}
+              {s.when && <span className="shrink-0 text-right text-[0.6875rem] tabular-nums text-ink-soft">{s.when}</span>}
             </li>
           );
         })}

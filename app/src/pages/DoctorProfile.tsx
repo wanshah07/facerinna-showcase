@@ -125,7 +125,7 @@ export default function DoctorProfile() {
   const year = new Date().getFullYear();
   return (
     <Page title={title} eyebrow={ms ? 'Ruang kerja doktor' : z('Doctor workspace')}>
-      <div className="grid max-w-5xl gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0" data-testid="doctor-profile">
         <div className="grid content-start gap-4">
           <div className="card grid gap-2 p-5" data-testid="doctor-status">
             <div className="flex flex-wrap items-center gap-2">
@@ -161,13 +161,13 @@ export default function DoctorProfile() {
             {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
             <button className="btn justify-self-start" disabled={busy}>{ms ? 'Simpan draf' : z('Save the draft')}</button>
           </form>
-          {dir && <ClinicChoice key={`${doctor.clinic_wanted ?? ''}:${doctor.clinic_id ?? ''}`} doctor={doctor} clinics={dir.clinics} onSaved={() => void reload()} />}
         </div>
         <div className="grid content-start gap-4">
           <div><h2 className="mb-2 font-semibold">{ms ? 'Apa yang pesakit lihat sekarang' : z('What patients see now')}</h2>
             {doctor.verified && doctor.published ? <div data-testid="doctor-live"><DoctorCard d={doctor.published} clinic={clinic?.name} verifiedAt={doctor.verified_at} /></div>
               : <p className="card p-4 text-sm text-ink-soft" data-testid="doctor-live-none">{ms ? 'Belum ada apa-apa: kelayakan anda belum disahkan.' : z('Nothing yet: your credentials have not been verified.')}</p>}</div>
           <div><h2 className="mb-2 font-semibold">{ms ? 'Draf anda' : z('Your draft')}</h2><div data-testid="doctor-draft"><DoctorCard d={draft} clinic={clinic?.name} /></div></div>
+          {dir && <ClinicChoice key={`${doctor.clinic_wanted ?? ''}:${doctor.clinic_id ?? ''}`} doctor={doctor} clinics={dir.clinics} onSaved={() => void reload()} />}
         </div>
       </div>
     </Page>
