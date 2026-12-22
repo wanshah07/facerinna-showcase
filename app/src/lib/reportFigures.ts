@@ -1,5 +1,7 @@
 import { formAt, type Instrument, type Scores } from './instruments';
 import { CLAIMS, type Claim } from './reportForms';
+import { photoSetsOf, setKey } from './photoSets';
+import type { View } from './photos';
 import { atLeast, beforeAfter, mean, MIN_PAIRS, pText, sd, type Test } from './stats';
 
 /* From the rows of fx_report_data (migration 0059) to the figures, tests and sentences of a study report. Nothing here is
@@ -7,7 +9,7 @@ import { atLeast, beforeAfter, mean, MIN_PAIRS, pText, sd, type Test } from './s
    The report is an English document, like the printed record. */
 export interface Subject { no: number; id?: string; ticket?: string; age: number | null; gender: string; skin_type: string; products: string[] | null; day0: string; status: string }
 export interface Mark { no: number; visit: number; form: string; rater: string; scores: Scores; total: number | null; on: string }
-export interface Photo { id: string; no: number; kind: string; day: number | null; on: string; show?: boolean; /** the person agreed to a notice that says a signed report keeps photographs */ keep?: boolean }
+export interface Photo { id: string; no: number; kind: string; day: number | null; on: string; show?: boolean; /** the person agreed to a notice that says a signed report keeps photographs */ keep?: boolean; source?: 'participant' | 'clinic'; device?: string; view?: View }
 export interface Rx { id: string; no: number; visit: number | null; what: string[]; on: string; severity: string | null; action: string[]; outcome: string | null; status: string }
 export interface ReportData {
   tests: boolean; /** the personal data notice says that a signed report keeps photographs */ keeps?: boolean;
@@ -18,7 +20,7 @@ export interface ReportData {
 }
 /** A black bar over the eyes: how far down it starts and how high it is, as parts of the picture. */
 export type Cover = readonly [top: number, height: number] | null;
-/** One volunteer's photographs: one for every visit of the study, none left out. */
+/** One volunteer's photographs: one for every visit of the study, none left out. A volunteer may be in more than one set. */
 export interface Shot { visit: number; id: string; cover: Cover }
 export interface Person { no: number; shots: Shot[] }
 export interface Tool { name: string; detail: string }
@@ -119,6 +121,12 @@ export function onTime(d: ReportData, fig: Figures): { ok: number; n: number } {
 }
 /** The photograph of a visit: the newest filed under it, else for the first visit the "before" one. */
 export const photoAt = (d: ReportData, no: number, visit: number) => d.photos.filter(p => p.no === no && p.day === visit).sort((a, b) => b.on.localeCompare(a.on))[0];
+/** The photographs a new set of this volunteer starts with: like with like where such a set is whole and not in the report yet,
+    else the newest of each visit. */
+export function shotsFor(d: ReportData, no: number, visits: number[], used: Set<string>): { visit: number; id: string }[] {
+  const own = d.photos.filter(p => p.no === no && !used.has(p.id)).sort((a, b) => b.on.localeCompare(a.on)); const whole = photoSetsOf(own, visits, p => p.day).find(s => s.at.size === visits.length);
+  return visits.flatMap(visit => { const p = whole ? whole.at.get(visit)![0] : own.find(x => x.day === visit); return p ? [{ visit, id: p.id }] : []; });
+}
 /** The volunteers who have a photograph at every visit, and for the others the visits without one. */
 export function photoSets(d: ReportData, visits: number[]): { no: number; missing: number[] }[] { return d.subjects.map(s => ({ no: s.no, missing: visits.filter(v => !photoAt(d, s.no, v)) })).filter(x => x.missing.length < visits.length); }
 
@@ -149,6 +157,7 @@ export function gaps(d: ReportData, b: Body, fig: Figures, all: Instrument[]): G
   if (empty) add(false, 'results', `${empty} forms of visits that have passed are not filled in`, `${empty} borang bagi lawatan yang sudah berlalu belum diisi`);
   if (d.subjects.length && d.subjects.length < 30) add(false, 'people', `${d.subjects.length} volunteers: the laboratories use 30 or more`, `${d.subjects.length} sukarelawan: makmal menggunakan 30 atau lebih`);
   if (!b.people.length) add(true, 'photos', 'One volunteer\'s photographs, at every visit', 'Gambar seorang sukarelawan, pada setiap lawatan'); else if (b.people.some(p => fig.visits.some(v => !p.shots.some(x => x.visit === v && d.photos.some(f => f.id === x.id && f.no === p.no))))) add(true, 'photos', 'A chosen volunteer has a visit without a photograph', 'Sukarelawan yang dipilih mempunyai lawatan tanpa gambar');
+  const mixed = [...new Set(b.people.filter(p => new Set(p.shots.map(x => d.photos.find(f => f.id === x.id)).filter((f): f is Photo => Boolean(f)).map(setKey)).size > 1).map(p => vno(p.no)))]; if (mixed.length) add(false, 'photos', `${mixed.join(', ')}: photographs of different equipment or views cannot be compared`, `${mixed.join(', ')}: gambar daripada peralatan atau pandangan yang berbeza tidak boleh dibandingkan`);
   if (b.people.length && !d.tests && !d.keeps) add(true, 'photos', 'The personal data notice has to say that a signed report keeps photographs (study team)', 'Notis data peribadi perlu menyatakan bahawa laporan yang ditandatangani menyimpan gambar (pasukan kajian)');
   else if (!d.tests && b.people.some(p => p.shots.some(x => d.photos.find(f => f.id === x.id)?.keep === false))) add(true, 'photos', 'A chosen volunteer agreed to an earlier notice, so the report may not keep their photographs', 'Sukarelawan yang dipilih bersetuju dengan notis terdahulu, jadi laporan tidak boleh menyimpan gambarnya');
   const open = d.reactions.filter(r => b.related[r.id] === undefined).length; if (open) add(true, 'safety', `${open} reactions to judge: could the product have caused it`, `${open} tindak balas untuk dinilai: mungkinkah produk menyebabkannya`);

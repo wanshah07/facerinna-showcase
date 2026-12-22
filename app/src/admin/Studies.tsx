@@ -210,7 +210,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <Assessments enrolmentId={e.id} visits={study?.visits ?? [0]} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} rater="assessor" canWrite={e.status !== 'withdrawn' && e.status !== 'declined'} />
         </div>
         <div className="seg"><h3 className="mb-2 font-semibold">{tt('Feedback from the patient', 'Maklum balas daripada pesakit')}</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
-        <div className="seg" data-jump={tt('Photos', 'Gambar')}><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
+        <div className="seg" data-jump={tt('Photos', 'Gambar')}><h3 className="mb-2 font-semibold">{tt('Photos and results', 'Gambar dan keputusan')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
         <div className="seg" data-jump={tt('Status', 'Status')}><h3>{tt('Status and staff note', 'Status dan nota kakitangan')}</h3><div className="grid gap-3 sm:grid-cols-[11.25rem_1fr]">
           <div><label className="label" htmlFor="pt-status">{tt('Status', 'Status')}</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>

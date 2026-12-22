@@ -1,6 +1,7 @@
 import type { Instrument } from './instruments';
 import { CLAIMS, EXCLUDE_EN } from './reportForms';
 import { day, figures, gaps, lastPair, limitsOf, low, onTime, sentence, vno, wayOf, type Body, type Compared, type ReportData, type Series } from './reportFigures';
+import { VIEWS } from './photoSets';
 import { mean, pText, sd, stars } from './stats';
 
 /* Draws a study report into a document: the preview on the page and the tab it is printed from are the same drawing. The order
@@ -136,7 +137,8 @@ export function drawReport(d: Document, r: ReportOf): void {
   for (const p of body.people) { const all = fig.visits.map(v => p.shots.find(s => s.visit === v)); if (r.outside && !all.every(s => s && r.may.has(s.id))) { kept++; continue; } shown++;
     const f = el('figure'); el('h4', `Volunteer ${vno(p.no)}`, f); const row = el('div', undefined, f, 'row'); const cols = Math.min(4, fig.visits.length); row.style.gridTemplateColumns = `repeat(${cols}, minmax(0, ${cols < 3 ? 72 : 60}mm))`;
     fig.visits.forEach((v, i) => { const s = all[i], box = el('div', undefined, row), src = s && r.pics.get(s.id); if (src) { const im = el('img', undefined, box); im.src = src; im.alt = `${vno(p.no)}, ${dn(v)}`; } else el('div', s ? 'This photograph could not be loaded.' : `No photograph at ${dn(v)}`, box, r.final ? 'none' : 'none todo'); el('div', dn(v), box); const taken = s && by.get(s.id)?.on; if (taken) el('div', dateEn(taken), box, 'm s'); });
-    el('p', `Figure ${++picture} The whole photographs as uploaded${p.shots.some(s => s.cover) ? ', with the eyes covered' : ''}.`, f, 'm s c'); }
+    const how = new Set(all.map(s => { const o = s && by.get(s.id); return !o?.source ? '' : o.source === 'participant' ? 'Taken by the volunteer' : `Taken with: ${[o.device, o.view ? VIEWS[o.view][0].toLowerCase() : ''].filter(Boolean).join(', ')}`; })); const same = how.size === 1 ? [...how][0] : '';
+    el('p', `Figure ${++picture} The whole photographs as uploaded${p.shots.some(s => s.cover) ? ', with the eyes covered' : ''}${same ? `. ${same}` : how.size > 1 ? '. Not all were taken with the same equipment or of the same view' : ''}.`, f, 'm s c'); }
   if (!body.people.length) or('', 'one volunteer\'s photographs, at every visit', d.body); if (kept) el('p', `The photographs of ${kept} ${kept === 1 ? 'volunteer are' : 'volunteers are'} left out of this copy: they have not agreed to their photographs being shown outside the study.`);
   if (shown) el('p', r.outside ? 'The volunteers shown have agreed to their photographs being shown without their name. The permission can be withdrawn: check it again before each use.' : 'Study record. These photographs must not be shown outside the study: make the copy for use outside it instead.', d.body, 'm s');
   el('p', '* * * End of report * * *', d.body, 'c'); chapters.forEach(x => el('li', x, toc)); d.body.dataset.ready = '1';

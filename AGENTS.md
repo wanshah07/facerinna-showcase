@@ -138,6 +138,13 @@ then an admin sets it), and only shows people who agreed to that version or a la
 everybody who does not allow it today.
 The report is an English document. Never put a laboratory's logo, a real report's figures or a real reading in the template or a test.
 
+**Photographs a clinic takes** (migration `0060_fx_clinic_photos.sql`, `components/ClinicPhotos.tsx`). An approved doctor or assessor adds
+pictures of a patient of their clinic, each with a visit, what it was taken with and a view. `fx_uploads.source` is decided by the database from
+who is signed in, never sent as a fact. The row belongs to the participant (`user_id`), so it goes with their data; who added or removed it is in
+the activity log. The participant sees these and cannot remove them; the clinic cannot remove a participant's. Only photographs of one source,
+equipment and view are set side by side: use `photoSetsOf` / `bestOf` (`lib/photoSets.ts`) wherever visits are compared. With a Drive folder, the
+script `tools/case-photos.gs` has to be version 2026-12-23 or later.
+
 **What a phone downloads.** A page of the team, an admin or a doctor is `later(() => import(...))` in `App.tsx` (`lib/later.tsx`), and the
 Chinese table is fetched only for a reader of Chinese (`main.tsx`). Do not import such a page, `motion` or `gsap` from anything a participant opens.
 

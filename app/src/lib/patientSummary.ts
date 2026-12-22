@@ -5,6 +5,7 @@ import { allForms, loadForms } from './forms';
 import { batches } from './clinicDay';
 import { photoData, type PhotoRow } from './photos';
 import { photoVisit } from './visits';
+import { bestOf } from './photoSets';
 import { OUTCOME, SEVERITY, STATUS, clinicReactions, staffReactions, whatText, word } from './reactions';
 
 /* One participant on one or two pages, for the doctor to go through with them or to keep in the clinic's file: how every form
@@ -28,13 +29,13 @@ export async function printSummary(p: SummaryOf, withName: boolean): Promise<voi
     await loadForms();
     const [a, u, rx, bt] = await Promise.all([
       supabase.from('fx_assessments').select('visit,instrument,rater,total').eq('enrolment_id', p.id),
-      supabase.from('fx_uploads').select('id,kind,path,drive_id,caption,created_at,visit').eq('enrolment_id', p.id).order('created_at', { ascending: false }),
+      supabase.from('fx_uploads').select('*').eq('enrolment_id', p.id).order('created_at', { ascending: false }),
       p.team ? staffReactions(p.id) : clinicReactions(p.id), batches(p.id)]);
     if (a.error) throw a.error; if (u.error) throw u.error;
     const marks = (a.data ?? []) as { visit: number; instrument: string; rater: string; total: number | null }[]; const days = [...new Set(p.visits.length ? p.visits : [0])].sort((x, y) => x - y);
     const shots = ((u.data ?? []) as PhotoRow[]).filter(r => (r.kind === 'before' || r.kind === 'after') && (r.path || r.drive_id));
-    /* the newest photograph of each visit; an old "before" with no visit counts as the first */
-    const pics = (await Promise.all(days.map(async day => { const r = shots.find(s => photoVisit(s) === day || (day === days[0] && s.kind === 'before' && photoVisit(s) === null)); return r ? { day, src: await photoData(r) } : null; }))).filter((x): x is { day: number; src: string } => Boolean(x?.src));
+    /* of each visit the same view with the same equipment where there is one, else the newest; an old "before" with no visit counts as the first */
+    const best = bestOf(shots, days, s => photoVisit(s) ?? (s.kind === 'before' ? days[0] : null)); const pics = (await Promise.all(days.map(async day => { const r = best.get(day); return r ? { day, src: await photoData(r) } : null; }))).filter((x): x is { day: number; src: string } => Boolean(x?.src));
     wait.remove(); const day = (s: string) => new Date(s.length === 10 ? s + 'T00:00:00' : s).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
     el('p', `FACERINNA · ${tt('case study summary · confidential', 'ringkasan kajian kes · sulit')}`, d.body, 'm'); el('h1', withName ? `${p.name} · ${p.ticket}` : p.ticket); el('p', p.study);

@@ -207,4 +207,8 @@ export const ERRORS_MS: Record<string, string> = {
   'The photographs were not stored with the report. Try signing again.': 'Gambar tidak disimpan bersama laporan. Cuba tandatangan semula.',
   'The stored photographs of this report have to be removed first. Try again.': 'Gambar yang disimpan bagi laporan ini perlu dibuang dahulu. Cuba lagi.',
   'Remove the signed test report of this study first.': 'Buang laporan ujian kajian ini yang telah ditandatangani dahulu.',
+  'The photo script does not take photographs from a clinic yet. The study team has to update it first.': 'Skrip gambar belum menerima gambar daripada klinik. Pasukan kajian perlu mengemas kininya dahulu.',
+  'Say what the photograph was taken with.': 'Nyatakan peralatan yang digunakan untuk mengambil gambar.',
+  'Choose a visit of this study.': 'Pilih satu lawatan kajian ini.',
+  'The clinic adds photographs here.': 'Klinik menambah gambar di sini.',
 };
