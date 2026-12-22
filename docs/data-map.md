@@ -30,6 +30,7 @@ PDPA notice or any consent wording.
 | `fx_feedback` | the person's feedback notes | `enrolment_id` | all rows | **deleted** with the ticket | same |
 | `fx_reminders` | when a visit reminder was sent | `enrolment_id` | all rows | **deleted** with the ticket | same |
 | `fx_enrolment_clinic` | which clinic and doctor the ticket goes through | `enrolment_id` | clinic name and doctor id | **deleted** with the ticket | same |
+| `fx_journey_marks` | which gifts were handed over and when, and where a content shooting stands (a day, a short staff note, who marked it) | `enrolment_id` | all rows without who marked them, by `fx_export_journey` | **deleted** with the ticket | same |
 | `fx_study_requests` | a request to open a case study: name, e-mail | `user_id` | all rows | **deleted** | same |
 | `fx_study_access` | the invitation to a case study, by e-mail address | `email` | all rows | **deleted** | same |
 | `fx_testimonials` | the star rating, words, how the name is shown, the moderator's note | `user_id` | all rows | kept | **deleted** (and the moderator's note is taken out of the log line the delete writes) |
@@ -46,6 +47,11 @@ PDPA notice or any consent wording.
 | `fx_consent_stubs` | see "What an erase keeps" | none (ticket number and a hash) | not exported | written | written |
 
 Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_forms` (the admin's own assessment forms: wording only), `fx_study_clinics` (which clinics run a study), `fx_ticket_counters`,
+The Telegram tables hold admins only, never a participant (migration `0052`): `fx_telegram_links` (an admin's id and chat number),
+`fx_telegram_codes` (a hash, ten minutes), `fx_telegram_tasks` (ids of the request a message was about, seven days). They are deleted
+with the admin's profile, when the admin disconnects, or when that person stops being an admin.
+
+Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_ticket_counters`,
 `fx_private_pages`, `fx_sync_keys`, `fx_backup_log` (counts), `fx_news` (the text of a message). Staff work records (`fx_items`,
 `fx_item_posts`: the author's name, their files in `fx-work`) belong to staff, not participants; an account erase is refused for staff.
 
@@ -72,6 +78,7 @@ These are not reached by the tools. Each needs a person to look.
 - **Supabase Auth** holds the sign-in account (above). A short-lived copy of requests may sit in Supabase's own logs.
 - **Google Workspace scripts and sheets**: the booth script, the activation and events workbooks, the old report-request sheet. Anything a person typed there is outside the database.
 - **Mail**: mail the portal or the scripts sent (reminders, invitations, news) stays in the sender's mailbox and the recipient's.
+- **Telegram**, if an admin switched it on (`docs/telegram.md`): the messages already sent (a name, an address with its first letter only) stay in the admins' chats and on Telegram's servers. No tool here reaches them: each admin deletes the chat by hand.
 - **What was already published**: a testimonial or a photograph shown on the website, printed or posted before consent was withdrawn. The consent wording says this itself; take it down from FACERINNA's own pages by hand.
 - **Results already used**: a person's data inside a report or a figure already issued cannot be taken back out of it.
 

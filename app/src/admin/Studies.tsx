@@ -22,6 +22,9 @@ import { TicketClinic } from '../components/Doctors';
 import { photoUse } from '../lib/content';
 import { useAuth } from '../auth/AuthProvider';
 import DataRights from './DataRights';
+import JourneyTable from './JourneyTable';
+import { JourneyFields } from '../components/Journey';
+import type { JourneySet } from '../lib/journey';
 
 /* Bahasa Malaysia for the case study admin. Statuses stay stored in English; only their names are shown in BM. */
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
@@ -34,11 +37,12 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
   const [f, setF] = useState(study ? { code: study.code, title: study.title, summary: study.summary, details: study.details, objective: study.objective ?? '', duration: study.duration ?? '', methodology: study.methodology ?? '',
     ethics: study.ethics ?? '', sponsors: study.sponsors ?? '', assessors: study.assessors ?? '', products: study.products ?? '', visits: (study.visits ?? [0]).join(', ') } : blank);
   const [forms, setForms] = useState<string[]>(study?.instruments ?? []); const [files, setFiles] = useState<StudyFile[]>(study?.files ?? []);
+  const [journey, setJourney] = useState<JourneySet | null>(null);   // the gift steps, once the database has answered
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt();
   /* 0053: the join form by focus, and the clinics of the study. Offered, and sent, only once the database has them */
   const { forms: all, ready } = useForms(); const [join, setJoin] = useState(() => joinDraft(study));
   const [clinics, setClinics] = useState<string[] | null>(null); const [had, setHad] = useState<string[]>([]);
-  const now = JSON.stringify([f, forms, files, join, [...(clinics ?? had)].sort()]); const [start, setStart] = useState(now);
+  const now = JSON.stringify([f, forms, files, join, [...(clinics ?? had)].sort(), journey]); const [start, setStart] = useState(now);
   useEffect(() => { onDirty(now !== start); return () => onDirty(false); }, [now, start, onDirty]);
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
   async function save(e: FormEvent) {
@@ -46,7 +50,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
     const days = [...new Set(f.visits.split(/[\s,;]+/).filter(Boolean).map(x => Number(x.replace(/^d(ay)?\s*-?/i, ''))))].sort((a, b) => a - b);
     if (!days.length || days.some(d => !Number.isInteger(d) || d < 0 || d > 730)) { setBusy(false); setErr(tt('Visits are days from the start, for example: 0, 14, 28.', 'Lawatan ialah hari dari permulaan, contohnya: 0, 14, 28.')); return; }
     const row = { code: f.code.trim().toUpperCase(), title: f.title.trim(), summary: f.summary.trim(), details: f.details.trim(), objective: f.objective.trim(), duration: f.duration.trim(), methodology: f.methodology.trim(),
-      ethics: f.ethics.trim(), sponsors: f.sponsors.trim(), assessors: f.assessors.trim(), products: f.products.trim(), visits: days, instruments: forms, files: files.map(x => ({ label: x.label.trim() || 'Attachment', path: x.path })), ...(ready ? joinRow(join) : {}) };
+      ethics: f.ethics.trim(), sponsors: f.sponsors.trim(), assessors: f.assessors.trim(), products: f.products.trim(), visits: days, instruments: forms, files: files.map(x => ({ label: x.label.trim() || 'Attachment', path: x.path })), ...(ready ? joinRow(join) : {}), ...(journey ? { journey } : {}) };
     let id = study?.id ?? ''; let error;
     if (study) ({ error } = await supabase.from('fx_studies').update(row).eq('id', study.id));
     else if (ready && clinics?.length) { const r = await supabase.from('fx_studies').insert(row).select('id').single(); error = r.error; id = (r.data as { id?: string } | null)?.id ?? ''; }
@@ -81,6 +85,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
           </label>); })}</div>
         <p className="mt-1 text-xs text-ink-mute">{tt('Licensed questionnaires such as the DLQI are not included: a study that needs one records it on paper under its licence.', 'Soal selidik berlesen seperti DLQI tidak disertakan: kajian yang memerlukannya merekodkannya di atas kertas di bawah lesennya.')}</p>
       </fieldset>
+      <JourneyFields study={study} visits={f.visits} value={journey} onChange={v => { if (!journey) setStart(x => { const o = JSON.parse(x) as unknown[]; o[5] = v; return JSON.stringify(o); }); setJourney(v); }} />
       <div className="sm:col-span-2"><span className="label">{tt('Attachments (poster, protocol, ethics letter)', 'Lampiran (poster, protokol, surat etika)')}</span>
         {study ? <StudyFiles studyId={study.id} files={files} onChange={setFiles} /> : <p className="text-sm text-ink-soft">{tt('Add the study as a draft first, then open Edit to attach files.', 'Tambah kajian sebagai draf dahulu, kemudian buka Sunting untuk melampirkan fail.')}</p>}
         <p className="mt-1 text-xs text-ink-mute">{tt('Kept privately. Only your study team and the people with access to this study can open them. Press Save changes after adding or removing one.', 'Disimpan secara peribadi. Hanya pasukan kajian anda dan orang yang mempunyai akses kepada kajian ini boleh membukanya. Tekan Simpan perubahan selepas menambah atau membuang lampiran.')}</p></div>
@@ -385,6 +390,7 @@ export default function Studies() {
           )}
         </section>
       )}
+      {current && rows && rows.length > 0 && <JourneyTable study={current} enrolments={rows} />}
       {current && rows && rows.length > 0 && <StudyResults study={current} enrolments={rows} />}
       {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} onErased={() => loadRows(sel)} />}
     </div>

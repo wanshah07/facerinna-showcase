@@ -3,6 +3,7 @@ import { Hourglass, BadgeCheck } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
+import { tellTelegram } from '../lib/telegram';
 import { Note } from './ui';
 
 /** Staff access, as the person asking sees it.
@@ -26,6 +27,7 @@ export function StaffAccess({ waitingOnly }: { waitingOnly?: boolean }) {
       setErr(/fx_staff_request|schema cache|not find/i.test(error.message || '') ? tt('This cannot be sent from here yet. Please ask a FACERINNA admin to add you under Members.', 'Ini belum boleh dihantar dari sini. Sila minta admin FACERINNA menambah anda di bawah Ahli.') : message(error));
       return;
     }
+    if (on) tellTelegram();
     setOpen(false); setNote(''); await refresh();
   }
   if (profile.wants_staff) return (

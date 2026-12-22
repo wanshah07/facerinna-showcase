@@ -12,6 +12,7 @@ scripts (`tools/*.gs`) are untouched and keep working meanwhile.
 | `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
 | `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
 | `fx-erase` | (new, no script before it) erasing a person: deletes their stored files and, for an account erase, the sign-in account, after `fx_erase_person` has erased their records (migration `0048_fx_data_rights.sql`, `docs/data-map.md`); `erase` and `retry` | admin only, and the portal's typed confirmation is checked again here |
+| `fx-telegram` | (new) requests that wait, decided from an admin's own Telegram chat (`docs/telegram.md`, migration `0052_fx_telegram.sql`) | Telegram itself, with the secret header `X-Telegram-Bot-Api-Secret-Token`; `notify`: anyone signed in (it answers nothing about what waits); `status`, `webhook`, `test`: admin |
 
 Shared code is in `_shared/` (CORS and JSON answers, the caller's sign-in and role checks through the portal's
 own `fx_is_admin` / `fx_is_staff` / `fx_can`, Gmail over SMTP, the settings table). Every function answers
@@ -31,6 +32,8 @@ Dashboard: Project > Edge Functions > Secrets (or `supabase secrets set NAME=val
 | `GMAIL_APP_PASSWORD` | fx-mail, fx-vault-access | an app password for that account (Google Account > Security > 2-Step Verification > App passwords), not the account password; the account needs 2-step verification on |
 | `MAIL_NOTIFY_TO` | fx-mail, fx-vault-access | optional: where team notices go (a participant may stop, somebody asked for the reports); unset means `GMAIL_USER` itself |
 | `FX_DIGEST_KEY` | fx-mail (`digest`) | 64 random hex characters (`openssl rand -hex 32`); the same value goes in the Script Properties of `tools/digest-trigger.gs` as `FX_DIGEST_KEY`. Compared in constant time; unset or shorter than 32 characters it opens nothing |
+| `TELEGRAM_BOT_TOKEN` | fx-telegram, and fx-mail's daily call | what BotFather gives when the bot is made; unset, nothing about Telegram happens |
+| `TELEGRAM_WEBHOOK_SECRET` | fx-telegram | 64 random letters and digits (`openssl rand -hex 32`); Telegram sends it back with every call, compared in constant time; shorter than 32 it opens nothing |
 | `AI_API_KEY` | fx-reader | the AI service's key; the service address and model are set in the portal (AI settings) and kept in `fx_content` |
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are set on every function by Supabase itself.
@@ -59,6 +62,9 @@ Deploy again after migration 0047: `supabase functions deploy fx-mail --project-
 its own timer, because it needs nothing from the database (no extension, no key stored in it): its header says how to set it up.
 `node tools/digest.test.mjs` runs the whole decision against stand-ins, with no network.
 
+After the mail, the timer's call also runs the Telegram sweep (`_shared/telegram.ts`), so a request nobody announced is announced within a
+day. Its own switch decides (`telegram.on`); the daily mail's switch does not matter to it.
+
 Mail goes out over SMTP to `smtp.gmail.com` port 465 with TLS (the platform blocks 25 and 587, not 465). A
 consumer Gmail account sends a few hundred mails a day at most; the functions cap one call at 30 reminders and
 80 news mails, as the script did, and say how many are left.
@@ -78,6 +84,7 @@ consumer Gmail account sends a few hundred mails a day at most; the functions ca
    supabase functions deploy fx-mmc-check    --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
    supabase functions deploy fx-reader       --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
    supabase functions deploy fx-vault-access --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt
+   supabase functions deploy fx-telegram     --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt   # after migration 0052
    supabase functions deploy fx-erase        --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt   # after migration 0048
    ```
 
