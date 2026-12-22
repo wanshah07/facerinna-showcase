@@ -108,6 +108,13 @@ because names then pass through a company outside Malaysia. A message holds the 
 and the clinic: never a phone number, a note, a registration number, a study or anything about health. The bot's token and the webhook
 secret are function secrets, named here and never written anywhere. `node tools/telegram.test.mjs` runs it against stand-ins.
 
+**Doctors and assessors are a category, not a role.** `fx_profiles.role` stays `public` for them on purpose, so every rule for
+staff, admins and booth crew keeps refusing them; what they are is their row in `fx_doctors`. Never print the stored role to a
+person: use `categoryOf()` and `CATEGORY_WORDS` (`app/src/lib/doctor.ts`). An admin sets the category on Members through
+`fx_set_category` (migration `0049_fx_doctor_category.sql`). A doctor's menu has no Case studies and no My tickets. The Guide page
+shows the reader's own guide only. A required field is marked with a star by CSS from its own `required` attribute
+(`index.css`, `.label:has`): never type a star into a label; a field the page checks itself carries `data-required`.
+
 ## Private content: in the database, never in this repository
 
 This repository is public, and so is its history. **Private content lives only in the database.** That means:

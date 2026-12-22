@@ -18,3 +18,16 @@ export function useMyStudy(): boolean {
   }, [uid]);
   return has;
 }
+
+/** Does this person hold a ticket? Asked only when `ask` is true (a doctor or assessor, whose menu has no My tickets):
+    someone who joined before they were one keeps the way to their record and to withdrawing. */
+export function useMyTicket(ask: boolean): boolean {
+  const [has, setHas] = useState(false);
+  useEffect(() => {
+    if (!ask) { setHas(false); return; }
+    let alive = true;
+    supabase.rpc('fx_my_enrolments').then(({ data }) => { if (alive) setHas(Array.isArray(data) && data.length > 0); }, () => undefined);
+    return () => { alive = false; };
+  }, [ask]);
+  return has;
+}

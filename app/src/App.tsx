@@ -18,6 +18,7 @@ import DoctorProfile from './pages/DoctorProfile';
 import ReportsEdit from './admin/ReportsEdit';
 import Products from './pages/Products';
 import Scripts from './admin/Scripts';
+import { useDoctor } from './lib/doctor';
 import { segment } from './lib/segments';
 import Admin, { AdminIndex } from './admin/Admin';
 import Members from './admin/Members';
@@ -65,6 +66,11 @@ function Gate({ area, adminOnly, children }: { area?: 'case_studies' | 'content'
   const { isAdmin, can } = useAuth();
   return (adminOnly ? isAdmin : area ? can(area) : true) ? <>{children}</> : <Navigate to="/admin" replace />;
 }
+/** Joining a case study is for participants: a doctor's or assessor's workspace is their clinic's patients. */
+function Participant({ children }: { children: ReactNode }) {
+  const { isDoctor } = useDoctor();
+  return isDoctor ? <Navigate to="/doctor/patients" replace /> : <>{children}</>;
+}
 /** The backdrop behind every page; with "Deep blue" chosen under Appearance, the moving deep-blue one. */
 function AppBg() {
   const { prefs } = usePrefs();
@@ -91,8 +97,8 @@ function Routed() {
       <Route element={<Shell />}>
         {/* signed out, the portal opens straight on log in: there is nothing else to see */}
         <Route index element={<Private><Home /></Private>} />
-        <Route path="case-studies" element={<Private><CaseStudies /></Private>} />
-        <Route path="case-studies/:id/join" element={<Private><Join /></Private>} />
+        <Route path="case-studies" element={<Private><Participant><CaseStudies /></Participant></Private>} />
+        <Route path="case-studies/:id/join" element={<Private><Participant><Join /></Participant></Private>} />
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
         <Route path="testimonials" element={<Private><Testimonials /></Private>} />

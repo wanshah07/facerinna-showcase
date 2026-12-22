@@ -273,7 +273,7 @@ function InviteRow({ i, clinic, mailed, onSend, onRemove }: { i: Invite; clinic?
 /** Under Members: the clinics, the clinics proposed by doctors and assessors, invitations, the people who asked to
     be doctors or assessors, and the doctors. Only an admin opens this, and the database accepts these changes
     from an admin alone. */
-export default function DoctorsAdmin() {
+export default function DoctorsAdmin({ onChanged }: { onChanged?: () => void }) {
   const { tt } = useTt();
   const [clinics, setClinics] = useState<Clinic[] | null>(null); const [docs, setDocs] = useState<DoctorRow[]>([]); const [who, setWho] = useState<Record<string, Who>>({});
   const [invites, setInvites] = useState<Invite[]>([]); const [err, setErr] = useState('');
@@ -350,7 +350,7 @@ export default function DoctorsAdmin() {
       <div className="grid gap-2">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-ink-mute">{tt('Requests, doctors and assessors', 'Permohonan, doktor dan penilai')}</h3>
         {docs.length === 0 && <p className="text-sm text-ink-soft">{tt('Nobody has asked yet.', 'Belum ada sesiapa yang memohon.')}</p>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-testid="doctor-list">{docs.map(d => <DoctorRowCard key={`${d.id}:${d.status}:${d.clinic_id}:${d.verified}:${d.verified_at}:${d.clinic_wanted ?? ''}`} d={d} who={who[d.id]} clinics={clinics} onSaved={load} />)}</ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-testid="doctor-list">{docs.map(d => <DoctorRowCard key={`${d.id}:${d.status}:${d.clinic_id}:${d.verified}:${d.verified_at}:${d.clinic_wanted ?? ''}`} d={d} who={who[d.id]} clinics={clinics} onSaved={() => { void load(); onChanged?.(); }} />)}</ul>
       </div>
     </section>
   );

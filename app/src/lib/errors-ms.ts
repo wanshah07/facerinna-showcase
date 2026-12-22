@@ -74,4 +74,9 @@ export const ERRORS_MS: Record<string, string> = {
   'The two secrets are not set yet (step 2).': 'Dua rahsia belum ditetapkan (langkah 2).',
   'Connect your Telegram first (step 4).': 'Sambungkan Telegram anda dahulu (langkah 4).',
   'Telegram did not accept this. Check the bot token.': 'Telegram tidak menerima ini. Semak token bot.',
+  'Enter the contact number of your clinic.': 'Masukkan nombor telefon klinik anda.',
+  'Only an admin can change a category.': 'Hanya admin boleh menukar kategori.',
+  'Choose a category.': 'Pilih kategori.',
+  'That person has no account.': 'Orang itu tiada akaun.',
+  'Ask another admin to change your own category.': 'Minta admin lain menukar kategori anda sendiri.',
 };
