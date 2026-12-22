@@ -8,29 +8,31 @@
    - no claim, number or medical promise that the English does not make;
    - the PDPA notice and the consent wordings are NOT here: they are legal texts kept under Admin > Content,
      and Chinese versions exist only once an approved one is pasted there.
-   `node tools/zh-missing.mjs` lists what has no Chinese yet. */
+   - a sentence only the staff, admin, booth, reports or product pages show goes in zh-staff.ts, which patients never download;
+   - in a key, {} is a piece that is not a number (a name, a title): see zh-staff.ts and fromTable() in i18n.tsx.
+   `node tools/zh-missing.mjs` fails when a sentence has no Chinese; it runs on every pull request. */
 export const ZH: Record<string, string> = {
   /* the gift journey, deciding a request on its row, and Telegram (components/Journey, admin/JourneyTable, admin/InboxDecide, admin/TelegramCard) */
   'Completion gift': '完成研究的礼品', 'gift': '礼品', 'See more on Members': '在“成员”页面查看更多', 'See more on Case studies': '在“个案研究”页面查看更多', 'Gifts and content shooting': '礼品与内容拍摄', 'A gift at': '礼品，时间：',
   'A gift to redeem when the study is completed': '完成研究后可兑换的礼品', 'A social media content shooting after completion': '完成研究后的社交媒体内容拍摄',
-  'Participants see these steps on their ticket. The gifts never depend on an optional permission, a testimonial or a result. The shooting is offered only to someone who has given the content shooting permission.': '参与者会在自己的参与编号上看到这些步骤。礼品绝不取决于可选许可、评价或结果。只有已给予内容拍摄许可的人才会获邀拍摄。',
+  'Participants see these steps on their ticket. The gifts never depend on an optional permission, a testimonial or a result. The shooting is offered only to someone who has given the content shooting permission.': '参与者会在自己的参与编号上看到这些步骤。礼品绝不取决于选填许可、评价或结果。只有已给予内容拍摄许可的人才会获邀拍摄。',
   'Received on': '领取于', 'Done on': '完成于', 'Ready to collect': '可以领取', 'Show this ticket to the study team or your clinic to collect it.': '请向研究团队或您的诊所出示此参与编号以领取。', 'Once your ticket is accepted': '待您的参与编号获接受后',
   'Closed': '已关闭', 'If you made this visit and did not get your gift, please tell the study team.': '如果您已完成这次回访但没有收到礼品，请告诉研究团队。', 'Coming on': '将于', 'When you complete the study': '当您完成研究时',
   'Booked for': '已预约于', 'Booked': '已预约', 'You can still change your mind: withdraw the content shooting permission below at any time.': '您仍可改变主意：可随时在下方撤回内容拍摄许可。',
   'You are invited': '您已获邀', 'The team will agree a day with you. You can say no.': '团队会与您商定日期。您可以拒绝。', 'Not taking part': '不参加', 'The team may contact you': '团队可能会联系您', 'Optional, not chosen': '可选，未选择', 'Optional': '可选',
-  'This is only for people who choose to give the content shooting permission, under "Your optional permissions". You do not have to, and your gifts do not change.': '这只适用于选择给予内容拍摄许可的人（见“您的可选许可”）。您不必给予，您的礼品也不会因此改变。',
-  'You agreed under an earlier wording. If you want to take part in a shooting, withdraw that permission and give it again below, so that the current wording applies.': '您是在较早的文本下同意的。如果您想参加拍摄，请在下方撤回该许可后重新给予，以便适用现行文本。',
+  'This is only for people who choose to give the content shooting permission, under "Your optional permissions". You do not have to, and your gifts do not change.': '这只适用于选择给予内容拍摄许可的人（见“您的选填许可”）。您不必给予，您的礼品也不会因此改变。',
+  'You agreed under an earlier wording. If you want to take part in a shooting, withdraw that permission and give it again below, so that the current wording applies.': '您是在较早的条文下同意的。如果您想参加拍摄，请在下方撤回该许可后重新给予，以便适用现行条文。',
   'After you complete the study': '在您完成研究之后', 'Your journey': '您的旅程',
-  'The gifts thank you for your time at each visit. They do not depend on your optional permissions, on what you say about the product, or on your results.': '礼品是为了感谢您每次回访所付出的时间。它们不取决于您的可选许可、您对产品的评价或您的结果。',
+  'The gifts thank you for your time at each visit. They do not depend on your optional permissions, on what you say about the product, or on your results.': '礼品是为了感谢您每次回访所付出的时间。它们不取决于您的选填许可、您对产品的评价或您的结果。',
   'Completed: redeem your gift': '完成：兑换您的礼品', 'Content shooting (optional)': '内容拍摄（可选）', 'Visit gifts': '回访礼品',
   'Mark a gift when you hand it over. It is a thank you for the visit and never depends on a result or a review.': '交付礼品时请标记。礼品是对回访的感谢，绝不取决于结果或评价。',
   'given': '已给', 'Undo': '撤销', 'not yet': '尚未', 'Mark as given': '标记为已给',
   'No gift or shooting step is ticked for this study. Press Edit on the study to choose them.': '此研究没有勾选礼品或拍摄步骤。请在研究上按“编辑”进行选择。',
   'Everyone': '所有人', 'Gift due': '待给礼品', 'Gift given': '已给礼品', 'All gifts given': '礼品已全部给出', 'Shooting permission: yes': '拍摄许可：是', 'Shooting permission: no': '拍摄许可：否', 'Shooting not booked': '拍摄未预约', 'Shooting booked': '拍摄已预约', 'Shooting done': '拍摄已完成',
-  'due': '待给', 'coming': '未到', 'ticket not accepted yet': '参与编号尚未获接受', 'closed': '已关闭', 'after completion': '完成研究后', 'not possible: no permission': '不可行：没有许可', 'not possible: earlier wording': '不可行：较早的文本',
+  'due': '待给', 'coming': '未到', 'ticket not accepted yet': '参与编号尚未获接受', 'closed': '已关闭', 'after completion': '完成研究后', 'not possible: no permission': '不可行：没有许可', 'not possible: earlier wording': '不可行：较早的条文',
   'not asked': '未询问', 'invited': '已邀请', 'booked': '已预约', 'done': '已完成', 'declined': '已拒绝', 'Undo this? The gift will show as not given.': '撤销吗？礼品将显示为未给。', 'Content shooting': '内容拍摄',
   'It was booked: the permission no longer stands, so do not go ahead.': '已有预约：许可已不再有效，请勿进行拍摄。', 'Invited': '已邀请', 'Change the day': '更改日期', 'Book a day': '预约日期', 'They declined': '对方拒绝', 'Day of the shooting': '拍摄日期',
-  'Search gifts': '搜索礼品', 'Show': '显示', 'Nobody matches these filters.': '没有人符合这些筛选条件。', 'Content shooting permission': '内容拍摄许可', 'yes': '是', 'yes, earlier wording': '是，较早的文本', 'no': '否', 'wording': '文本',
+  'Search gifts': '搜索礼品', 'Show': '显示', 'Nobody matches these filters.': '没有人符合这些筛选条件。', 'Content shooting permission': '内容拍摄许可', 'yes': '是', 'yes, earlier wording': '是，较早的条文', 'no': '否', 'wording': '条文',
   'Choose the clinic this doctor belongs to before approving.': '批准前请先选择此医生所属的诊所。', 'Approved': '已批准', 'Clinic to approve them for': '批准其所属的诊所', 'Open the MMC register': '打开马来西亚医药理事会名册',
   'Approving here opens no areas yet: tick them on Members.': '在此批准尚不会开放任何区域：请在“成员”页面勾选。',
   'Check who they are first. Their credentials are verified separately on Members, and patients see nothing until then.': '请先核对对方身份。其资历在“成员”页面另行核实，在此之前病人看不到任何内容。',
@@ -62,7 +64,7 @@ export const ZH: Record<string, string> = {
   'Test report access through the reports script': '通过报告脚本申请的检测报告访问',
   'Requests to read the test reports that came through the reports script are not listed here. The script keeps them in its own request list and e-mails you when one comes in, so look for them there. Requests taken by the portal\'s own fx-vault-access function are listed above and decided under Access requests on Members. To let someone read the reports, tick "May open Test reports and claims" on their row under Members.': '通过报告脚本提出的检测报告阅读请求不在此列出。脚本将其保存在自己的请求列表中，并在有新请求时给您发邮件，请在那里查看。由门户自身的 fx-vault-access 函数接收的请求列于上方，并在“成员”页面的“访问请求”下决定。若要允许某人阅读报告，请在“成员”页面其所在行勾选“可打开检测报告和声称”。',
   /* the guide */
-  'Collect your gifts': '领取您的礼品', 'If your study has gifts, "Your journey" on your ticket shows each one and when it is ready. Show your ticket to the study team or your clinic to collect it. The gifts do not depend on your optional permissions, your testimonial or your results.': '如果您的研究设有礼品，参与编号上的“您的旅程”会显示每一份礼品及其可领取的时间。请向研究团队或您的诊所出示参与编号以领取。礼品不取决于您的可选许可、评价或结果。',
+  'Collect your gifts': '领取您的礼品', 'If your study has gifts, "Your journey" on your ticket shows each one and when it is ready. Show your ticket to the study team or your clinic to collect it. The gifts do not depend on your optional permissions, your testimonial or your results.': '如果您的研究设有礼品，参与编号上的“您的旅程”会显示每一份礼品及其可领取的时间。请向研究团队或您的诊所出示参与编号以领取。礼品不取决于您的选填许可、评价或结果。',
   'Approve what is waiting': '批准等待中的请求', 'Open Waiting for you': '打开“等待您处理”',
   'Waiting for you lists every request that needs your decision: staff access, doctor and assessor requests, clinics they proposed, testimonials to review, case study access and requests about personal data. The number beside it in the menu is how many are waiting. Staff, doctor, clinic and case study requests can be approved or declined right there, on a phone too; each row also leads to the page with the full details. Under Scripts you can also have them sent to your own Telegram.': '“等待您处理”列出每个需要您决定的请求：职员权限、医生和评估员申请、他们提议的诊所、待审核的评价、个案研究访问以及有关个人资料的请求。菜单旁的数字是等待中的数量。员工、医生、诊所和个案研究请求可以直接在那里批准或拒绝，在手机上也可以；每一行也会带您到有完整资料的页面。您还可以在“脚本”下选择将它们发送到您自己的 Telegram。',
   'On a case study, press Edit and tick its steps under "Gifts and content shooting". The list with the same name, below the patients, shows who is due a gift, who got one, who gave the content shooting permission and where their shooting stands: mark each step there. A shooting can be recorded only while that permission stands, and only after the study is completed. A gift never depends on a permission or a review.': '在个案研究上按“编辑”，并在“礼品与内容拍摄”下勾选步骤。病人列表下方的同名列表显示谁待领礼品、谁已领取、谁给予了内容拍摄许可，以及拍摄进展：请在那里标记每个步骤。只有在该许可有效且研究完成之后，才能记录拍摄。礼品绝不取决于许可或评价。',
@@ -466,7 +468,7 @@ export const ZH: Record<string, string> = {
   'You have asked for many studies already. Please wait for an answer.': '您已申请多项研究。请等待回复。',
   'You must be 18 or older to join online. Please speak to our team.': '您必须年满 18 岁才能在线加入。请联系我们的团队。',
   'Your account is not active.': '您的账户尚未启用。',
-  /* ── the guide: the page itself, the member guide and the doctor guide (staff and admin guides are English and Bahasa Malaysia only) ── */
+  /* ── the guide: the page itself, the member guide and the doctor guide (the staff and admin guides are in zh-staff.ts) ── */
   'Guide': '使用指南',
   'A few short steps for what you can do here. Each step names the page it is on.': '用几个简短的步骤说明您在这里可以做的事。每个步骤都注明所在的页面。',
   'Doctor, assessor or FACERINNA staff? Ask for that access on your Account page.': '您是医生、评估员或 FACERINNA 职员吗？请在账户页面申请相应权限。',
@@ -512,15 +514,15 @@ export const ZH: Record<string, string> = {
   'Open a patient to read their details and the product they are testing, mark a visit gift as given if the study has gifts, fill in the assessor forms under "Visits and assessments", and read their feedback, photos and results.': '打开病人记录，可查看其资料和正在测试的产品；如研究设有礼品，可将回访礼品标记为已给；在“回访与评估”下填写评估者表格，并阅读其反馈、照片和结果。',
   'Your clinic': '您的诊所',
   /* ── your data: asking for a copy, asking us to delete (PDPA) ── */
-  'Your data': '您的数据',
-  'You can ask for a copy of the data we hold about you, or ask us to delete it. A FACERINNA admin reads your request and answers here. Nothing is sent to anyone automatically.': '您可以要求获得我们所持有的关于您的数据副本，也可以要求我们删除这些数据。FACERINNA 管理员会阅读您的请求并在此回复。不会自动向任何人发送任何数据。',
-  'Ask for a copy of my data': '申请获取我的数据副本', 'Ask us to delete my data': '要求删除我的数据',
-  'This asks us to delete your case study data: your tickets, forms, photographs and feedback. To delete your whole account, use Account.': '这是要求我们删除您的个案研究数据：您的参与编号、表格、照片和反馈。如要删除整个账户，请使用“账户”页面。',
-  'This asks us to delete your account and the data in it, including your case study data. You would no longer be able to log in.': '这是要求我们删除您的账户及其中的数据，包括您的个案研究数据。之后您将无法再登录。',
+  'Your data': '您的资料',
+  'You can ask for a copy of the data we hold about you, or ask us to delete it. A FACERINNA admin reads your request and answers here. Nothing is sent to anyone automatically.': '您可以要求获得我们所持有的关于您的资料副本，也可以要求我们删除这些资料。FACERINNA 管理员会阅读您的请求并在此回复。不会自动向任何人发送任何资料。',
+  'Ask for a copy of my data': '申请获取我的资料副本', 'Ask us to delete my data': '要求删除我的资料',
+  'This asks us to delete your case study data: your tickets, forms, photographs and feedback. To delete your whole account, use Account.': '这是要求我们删除您的个案研究资料：您的参与编号、表格、照片和反馈。如要删除整个账户，请使用“账户”页面。',
+  'This asks us to delete your account and the data in it, including your case study data. You would no longer be able to log in.': '这是要求我们删除您的账户及其中的资料，包括您的个案研究资料。之后您将无法再登录。',
   'An admin reads your request first. We may keep a small record that shows you agreed to take part and when, with no name or contact details.': '管理员会先阅读您的请求。我们可能会保留一条简短记录，证明您曾同意参加及同意的时间，其中不含姓名或联系方式。',
   'Yes, ask us to delete': '是的，请删除',
   'Your request was sent. We will answer here.': '您的请求已发送。我们会在此回复。',
-  'Copy of my data': '我的数据副本', 'Delete my case study data': '删除我的个案研究数据', 'Delete my account and data': '删除我的账户和数据',
+  'Copy of my data': '我的资料副本', 'Delete my case study data': '删除我的个案研究资料', 'Delete my account and data': '删除我的账户和资料',
   'Waiting for an answer': '等待回复', 'Declined': '已拒绝', 'Asked on': '申请日期', 'Reason:': '原因：',
   'You have already asked for this. The answer will show here.': '您已提出过此请求。回复会显示在这里。',
   'You have asked several times today. Please wait for our answer.': '您今天已多次提出请求。请等待我们的回复。',

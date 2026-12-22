@@ -43,7 +43,7 @@ export function repeats(rows: Profile[]): { by: 'email' | 'phone'; who: string[]
 
 function Row({ p, d, clinics, me, onSaved, onErased }: { p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
   /* the category is what an admin sees and sets; a doctor's or assessor's stored role stays "public" (lib/doctor.ts) */
-  const was = categoryOf(p.role, d); const [cat, setCat] = useState<Category>(was); const clinical = cat === 'doctor' || cat === 'assessor';
+  const who = p.email || p.full_name || p.id; const was = categoryOf(p.role, d); const [cat, setCat] = useState<Category>(was); const clinical = cat === 'doctor' || cat === 'assessor';
   const role: Role = cat === 'doctor' || cat === 'assessor' ? 'public' : cat;
   const wished = clinics.find(c => c.id === d?.clinic_wanted && isListed(c) && c.active)?.id ?? '';
   const [clinic, setClinic] = useState(d?.clinic_id ?? wished); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true); const [products, setProducts] = useState(p.products === true);
@@ -75,20 +75,20 @@ function Row({ p, d, clinics, me, onSaved, onErased }: { p: Profile; d?: DoctorR
         <div className="flex gap-1.5"><Badge tone={STATUS_TONE[was]}><span data-testid="member-category">{tt(...CATEGORY_WORDS[was])}</span></Badge>{d?.status === 'pending' && <Badge tone="amber">{tt('asks for doctor access', 'minta akses doktor')}</Badge>}{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[190px_minmax(0,1fr)_150px_auto] sm:items-center [&>*]:min-w-0">
-        <select className="field !py-2" aria-label={tt(`Category of ${p.email}`, `Kategori ${p.email}`)} value={cat} onChange={e => setCat(e.target.value as Category)}>
+        <select className="field !py-2" aria-label={tt(`Category of ${who}`, `Kategori ${who}`)} value={cat} onChange={e => setCat(e.target.value as Category)}>
           <option value="public">{tt('Public user', 'Pengguna awam')}</option>
           {(p.id !== me || clinical) && <><option value="doctor">{tt('Doctor', 'Doktor')}</option><option value="assessor">{tt('Assessor', 'Penilai')}</option></>}
           <option value="booth">{tt('Booth crew', 'Kru booth')}</option><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')}</option><option value="admin">{tt('Admin', 'Admin')}</option>
         </select>
         <div>{role === 'staff' || role === 'booth' ? <><AreaTicks value={areas} onChange={setAreas} boothOnly={role === 'booth'} />{role === 'booth' && <span className="mt-1 block text-xs text-ink-mute">{tt('Booth only: no workspace, no admin, no main page editor.', 'Booth sahaja: tiada ruang kerja, tiada admin, tiada penyunting laman utama.')}</span>}</> : clinical ? <div data-testid="member-clinic">
-            <select className="field !py-2" required aria-label={tt(`Clinic of ${p.email}`, `Klinik ${p.email}`)} value={clinic} onChange={e => setClinic(e.target.value)}>
+            <select className="field !py-2" required aria-label={tt(`Clinic of ${who}`, `Klinik ${who}`)} value={clinic} onChange={e => setClinic(e.target.value)}>
               <option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{clinics.filter(c => (isListed(c) && c.active) || c.id === d?.clinic_id).map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}</select>
             <span className="mt-1 block text-xs text-ink-mute">{clinics.some(c => isListed(c) && c.active) ? tt('Sees the case study patients of this clinic, and nothing of staff or admin. Verify their credentials above, under Doctors, assessors and clinics.', 'Melihat pesakit kajian kes klinik ini, dan tiada apa-apa daripada kakitangan atau admin. Sahkan kelayakan mereka di atas, di bawah Doktor, penilai dan klinik.') : tt('No clinic is listed yet. Add one above, under Doctors, assessors and clinics.', 'Belum ada klinik disenaraikan. Tambah satu di atas, di bawah Doktor, penilai dan klinik.')}</span></div>
           : <span className="text-sm text-ink-mute">{role === 'admin' ? tt('Everything, including Members and the booth', 'Semua, termasuk Ahli dan booth') : tt('Own tickets only', 'Tiket sendiri sahaja')}</span>}
           {(role === 'public' || role === 'booth') && <label className="mt-2 flex items-center gap-2 text-sm" data-testid="vault-tick"><input type="checkbox" checked={vault} onChange={e => setVault(e.target.checked)} />{tt('May open Test reports and claims', 'Boleh buka Laporan ujian dan tuntutan')}</label>}
           {(role === 'public' || role === 'booth') && <label className="mt-1 flex items-center gap-2 text-sm" data-testid="products-tick"><input type="checkbox" checked={products} onChange={e => setProducts(e.target.checked)} />{tt('May open the Product list', 'Boleh buka Senarai produk')}</label>}
           {(role === 'staff' || role === 'admin') && <span className="mt-1 block text-xs text-ink-mute">{tt('Test reports and the Product list: always open to staff and admins.', 'Laporan ujian dan Senarai produk: sentiasa terbuka kepada kakitangan dan admin.')}</span>}</div>
-        <select className="field !py-2" aria-label={tt(`Status of ${p.email}`, `Status ${p.email}`)} value={status} onChange={e => setStatus(e.target.value as 'active' | 'disabled')}>
+        <select className="field !py-2" aria-label={tt(`Status of ${who}`, `Status ${who}`)} value={status} onChange={e => setStatus(e.target.value as 'active' | 'disabled')}>
           <option value="active">{tt('Active', 'Aktif')}</option><option value="disabled">{tt('Switched off', 'Dimatikan')}</option>
         </select>
         <button type="button" className="btn !py-2" disabled={!dirty || busy} onClick={save}>{tt('Save', 'Simpan')}</button>

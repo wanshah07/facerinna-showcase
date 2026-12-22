@@ -98,7 +98,7 @@ export default function Scripts() {
         {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
         <ul className="mt-3 grid grid-cols-1 gap-2 [&>*]:min-w-0">{JOBS.map(j => { const r = routes?.[j]; return (
           <li key={j} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-job={j} data-route={r ?? 'loading'}>
-            <div className="min-w-0 flex-1"><h3 className="flex flex-wrap items-center gap-2 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}
+            <div className="min-w-0 flex-1 basis-60"><h3 className="flex flex-wrap items-center gap-2 font-semibold">{tt(JOB_NAMES[j][0], JOB_NAMES[j][1])}
               {r === 'functions' ? <Badge tone="blue">{tt('function', 'fungsi')} {FN_OF[j]}</Badge> : r === 'scripts' ? <Badge tone="slate">{tt('script', 'skrip')}</Badge> : <Badge tone="slate">…</Badge>}</h3>
               <p className="text-ink-soft">{tt(JOB_NAMES[j][2], JOB_NAMES[j][3])}</p></div>
             <label className="flex min-w-0 max-w-full items-center gap-2"><span className="text-ink-mute">{tt('Route', 'Laluan')}</span>

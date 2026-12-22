@@ -28,7 +28,7 @@ const TONES: Record<string, string> = {
   amber: 'bg-amber-100 text-amber-900', red: 'bg-rose-100 text-rose-800', purple: 'bg-violet-100 text-violet-800',
 };
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof TONES; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide ${TONES[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold uppercase tracking-wide [word-break:keep-all] ${TONES[tone]}`}>{children}</span>;
 }
 export const STATUS_TONE: Record<string, keyof typeof TONES> = {
   submitted: 'blue', screening: 'amber', accepted: 'green', active: 'purple', completed: 'green', declined: 'slate', withdrawn: 'red',

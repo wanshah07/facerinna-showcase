@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 import { COUNT_WORDS, KEPT_WORDS, exportName, exportPerson, previewErase, retryFiles, runErase, saveFile, toCsv,
   type EraseMode, type EraseResult, type ExportData, type Plan, type Subject } from '../lib/dataRights';
@@ -18,7 +18,7 @@ import { refreshInbox } from '../lib/inbox';
    checks the same thing again on its own. */
 
 export interface Asked { id: string; kind: 'export' | 'erase_study' | 'erase_account' }
-function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : en) }; }
+function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
 const total = (o: Record<string, number>) => Object.values(o).reduce((n, v) => n + (typeof v === 'number' ? v : 0), 0);
 
 export default function DataRights({ subject, name, request, autorun, onDone }: { subject: Subject; name?: string; request?: Asked | null; autorun?: boolean; onDone?: () => void }) {

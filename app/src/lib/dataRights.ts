@@ -84,7 +84,7 @@ export function saveFile(name: string, text: string, type: string) {
 /** A file name that names nobody: the date and the log number. */
 export const exportName = (d: ExportData, ext: string) => `data-export-${new Date().toISOString().slice(0, 10)}-${d.log_id}.${ext}`;
 
-/** The words for each count the database reports, in English and Bahasa Malaysia (admin pages are EN and BM only).
+/** The words for each count the database reports, in English and Bahasa Malaysia; the Chinese is in lib/zh-staff.ts.
     Each is a noun phrase, shown as "words (count)". */
 export const COUNT_WORDS: Record<string, [string, string]> = {
   tickets: ['Case study tickets, with everything the person declared on them', 'Tiket kajian kes, dengan semua yang diisytiharkan oleh orang itu di atasnya'],

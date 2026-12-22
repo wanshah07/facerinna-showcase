@@ -262,7 +262,7 @@ export default function Overview() {
           <ul className="card divide-y divide-line/70">{active.map(x => (
             <li key={x.id}><Link to="/work/projects/list" className="flex items-center gap-3 p-3 hover:bg-page/60">
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{x.title}</span>
-                <span className={`block text-xs ${x.ends_on && x.ends_on < day ? 'font-semibold text-rose-700' : 'text-ink-soft'}`}>{tt(x.status, STATUS_MS[x.status] ?? x.status)}{x.ends_on ? ` · ${tt('due', 'tarikh akhir')} ${fmtDate(x.ends_on)}` : ''}</span></span>
+                <span className={`block text-xs ${x.ends_on && x.ends_on < day ? 'font-semibold text-rose-700' : 'text-ink-soft'}`}>{tt(x.status, STATUS_MS[x.status] ?? x.status)}{x.ends_on ? ` · ${pick('due', 'tarikh akhir', '截止')} ${fmtDate(x.ends_on)}` : ''}</span></span>
               <AvatarGroup size={26} members={(x.assignees ?? []).map(id => ({ id, name: people[id]?.name ?? tt('Former staff', 'Bekas kakitangan'), avatar: people[id]?.avatar }))} />
             </Link></li>))}</ul>)}
       </section>}
