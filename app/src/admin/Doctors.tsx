@@ -33,7 +33,7 @@ function ClinicRow({ c, onSaved }: { c: Clinic | null; onSaved: () => void }) {
   }
   const tag = c ? c.id : 'new';
   return (
-    <form onSubmit={save} className="grid grid-cols-1 gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1.3fr)_150px_minmax(0,1.5fr)_140px_auto_auto] sm:items-center [&>*]:min-w-0" data-clinic={c?.name ?? ''}>
+    <form onSubmit={save} className="grid grid-cols-1 gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1.3fr)_9.375rem_minmax(0,1.5fr)_8.75rem_auto_auto] sm:items-center [&>*]:min-w-0" data-clinic={c?.name ?? ''}>
       <input className="field !py-2" required minLength={2} maxLength={160} aria-label={tt('Clinic name', 'Nama klinik')} placeholder={tt('Clinic name', 'Nama klinik')} value={f.name} onChange={set('name')} data-testid={`clinic-name-${tag}`} />
       <select className="field !py-2" aria-label={tt('State', 'Negeri')} value={f.state} onChange={set('state')}><option value="">{tt('State', 'Negeri')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select>
       <input className="field !py-2" maxLength={400} aria-label={tt('Address', 'Alamat')} placeholder={tt('Address', 'Alamat')} value={f.address} onChange={set('address')} />
@@ -120,7 +120,7 @@ function MmcPanel({ d, onSaved }: { d: DoctorRow; onSaved: () => void }) {
         <a className="inline-flex items-center gap-1 font-semibold text-brand-deep underline-offset-2 hover:underline" href={mmcRegisterUrl(d.mmc_no)} target="_blank" rel="noopener noreferrer" data-testid="mmc-open">{tt('Open the MMC register', 'Buka daftar MPM')}<ExternalLink className="h-3.5 w-3.5" aria-hidden /></a>
         {!hand && <button type="button" className="font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => { setHand({ result: 'found', note: '' }); setMsg(''); }} data-testid="mmc-hand">{tt('Record a check done by hand', 'Rekod semakan manual')}</button>}
       </div>
-      {hand && <form className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[220px_minmax(0,1fr)_auto_auto] sm:items-center [&>*]:min-w-0" data-testid="mmc-hand-form"
+      {hand && <form className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[13.75rem_minmax(0,1fr)_auto_auto] sm:items-center [&>*]:min-w-0" data-testid="mmc-hand-form"
         onSubmit={e => { e.preventDefault(); setBusy('hand'); setMsg(''); void file({ how: 'hand', result: hand.result, reg_no: d.mmc_no, ...(hand.note.trim() ? { note: hand.note.trim() } : {}) }); }}>
         <select className="field !py-2" aria-label={tt('What you found on the register', 'Apa yang anda temui dalam daftar')} value={hand.result} onChange={e => setHand({ ...hand, result: e.target.value as MmcCheck['result'] })}>
           <option value="found">{tt('On the register, details match', 'Ada dalam daftar, butiran sepadan')}</option><option value="not_found">{tt('Not on the register', 'Tiada dalam daftar')}</option><option value="unknown">{tt('Could not tell', 'Tidak dapat dipastikan')}</option>
@@ -179,7 +179,7 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
         : tt('Check the name and MMC number against the Malaysian Medical Council register and the practising certificate before you approve or verify. You cannot edit what the doctor entered.', 'Semak nama dan nombor MPM dengan daftar Majlis Perubatan Malaysia dan sijil amalan sebelum meluluskan atau mengesahkan. Anda tidak boleh menyunting apa yang doktor masukkan.')}</p>
       {changed && <div className="flex flex-wrap items-center gap-2"><Note tone="warn">{tt('The doctor changed their credentials after verification. Patients still see the verified version.', 'Doktor mengubah kelayakan selepas pengesahan. Pesakit masih melihat versi yang disahkan.')}</Note>
         <button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => send({ verified: true, verified_at: null })} data-testid="doctor-reverify">{tt('Verify the latest draft', 'Sahkan draf terkini')}</button></div>}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[170px_minmax(0,1fr)_auto_auto] sm:items-center [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10.625rem_minmax(0,1fr)_auto_auto] sm:items-center [&>*]:min-w-0">
         <select className="field !py-2" aria-label={tt(`Doctor access of ${who?.email ?? ''}`, `Akses doktor ${who?.email ?? ''}`)} value={status} onChange={e => setStatus(e.target.value as DoctorStatus)}>
           <option value="pending">{tt('Waiting', 'Menunggu')}</option><option value="approved">{tt('Approved', 'Diluluskan')}</option><option value="declined">{tt('Declined', 'Ditolak')}</option><option value="off">{tt('Switched off', 'Dimatikan')}</option>
         </select>
@@ -217,7 +217,7 @@ function ProposalRow({ c, by, onSaved }: { c: Clinic; by?: Who; onSaved: () => v
   return (
     <li className="grid gap-2 rounded-xl border border-amber-300 bg-amber-50/40 p-3" data-proposal={c.name}>
       <p className="text-sm text-ink-soft">{tt('Proposed by', 'Dicadangkan oleh')} <b className="text-ink">{by?.full_name || by?.email || tt('(no name)', '(tiada nama)')}</b>{by?.email && by.full_name ? ` · ${by.email}` : ''}</p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.3fr)_150px_minmax(0,1.5fr)_140px] [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1.3fr)_9.375rem_minmax(0,1.5fr)_8.75rem] [&>*]:min-w-0">
         <input className="field !py-2" required minLength={2} maxLength={160} aria-label={tt('Clinic name', 'Nama klinik')} value={f.name} onChange={set('name')} />
         <select className="field !py-2" aria-label={tt('State', 'Negeri')} value={f.state} onChange={set('state')}><option value="">{tt('State', 'Negeri')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select>
         <input className="field !py-2" maxLength={400} aria-label={tt('Address', 'Alamat')} placeholder={tt('Address', 'Alamat')} value={f.address} onChange={set('address')} />

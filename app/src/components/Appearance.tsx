@@ -37,7 +37,7 @@ export function AppearancePanel() {
     <div className="relative" ref={ref}>
       <button type="button" className={pill} onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="dialog"><SlidersHorizontal className="h-3.5 w-3.5" aria-hidden /><span className="hidden md:inline">{two(['Appearance', 'Penampilan'])}</span><span className="sr-only md:hidden">{two(['Appearance', 'Penampilan'])}</span></button>
       {open && (
-        <div role="dialog" aria-label={two(['Appearance', 'Penampilan'])} className="scroll-thin fixed inset-x-2 top-14 z-50 max-h-[calc(100vh-4.5rem)] overflow-y-auto rounded-2xl border border-line bg-white p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-[310px]">
+        <div role="dialog" aria-label={two(['Appearance', 'Penampilan'])} className="scroll-thin fixed inset-x-2 top-14 z-50 max-h-[calc(100vh-4.5rem)] overflow-y-auto rounded-2xl border border-line bg-white p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-10 sm:w-[19.375rem]">
           <div className="mb-1 flex items-center justify-between"><h3 className="text-sm font-bold">{two(['Appearance', 'Penampilan'])}</h3><button type="button" onClick={() => setOpen(false)} aria-label={two(['Close', 'Tutup'])} className="rounded p-1 text-ink-mute hover:text-ink"><X className="h-4 w-4" /></button></div>
           <p className="mb-3 text-xs text-ink-mute">{two(['Only you see this. Kept in this browser and on your account.', 'Hanya anda yang melihatnya. Disimpan dalam pelayar ini dan pada akaun anda.'])}</p>
           <p className="mb-1.5 text-xs font-semibold">{two(['Colour theme', 'Tema warna'])}</p>

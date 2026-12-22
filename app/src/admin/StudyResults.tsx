@@ -107,7 +107,7 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
       {!rows && <Spinner label={tt('Loading results', 'Memuatkan keputusan')} />}
       {rows && (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
+          <table className="w-full min-w-[35rem] text-left text-sm">
             <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
               <th className="px-3 py-2">{tt('Form', 'Borang')}</th>{visits.map(v => <th key={v} className="px-3 py-2 whitespace-nowrap">{vName(v)}</th>)}<th className="px-3 py-2">{tt('Change from first', 'Perubahan daripada yang pertama')}</th><th className="px-3 py-2">{tt('By visit', 'Mengikut lawatan')}</th></tr></thead>
             <tbody>

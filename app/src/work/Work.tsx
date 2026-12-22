@@ -176,7 +176,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
           </ol>
         </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="relative min-w-[200px] flex-1"><span className="sr-only">{tt('Search', 'Cari')}</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} /></label>
+          <label className="relative min-w-[12.5rem] flex-1"><span className="sr-only">{tt('Search', 'Cari')}</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} /></label>
           <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
           {kind === 'project' && <select className="field !w-auto !py-2" aria-label={tt('Whose work', 'Kerja siapa')} value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
           {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !r.ends_on).length})</button>}
@@ -238,7 +238,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
           </ul>
         ) : (
           <div className="card overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-sm">
+            <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
                 <th className="px-3 py-2.5">{cfg.title === 'Products' ? tt('Product', 'Produk') : tt('Title', 'Tajuk')}</th><th className="px-3 py-2.5">{L(cfg.categoryLabel)}</th>
                 {cfg.dates !== 'none' && <th className="px-3 py-2.5">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</th>}
@@ -246,12 +246,12 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
               </tr></thead>
               <tbody><AnimatePresence initial={false}>{shown.map((r, i) => (
                 <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
-                  <td className="max-w-[340px] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
+                  <td className="max-w-[21.25rem] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
                   <td className="px-3 py-2.5 text-ink-soft">{catName(r.category) || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && tt(' (overdue)', ' (lewat)')}</td>}
-                  {cfg.place && <td className="max-w-[200px] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
+                  {cfg.place && <td className="max-w-[12.5rem] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
                   {kind === 'project'
-                    ? <><td className="max-w-[240px] px-3 py-2.5 text-ink-soft" data-assignees><span className="flex items-center gap-2"><Faces ids={r.assignees} /><span className="line-clamp-2 min-w-0">{r.assignees.length ? names(r.assignees, dir, ms) : '-'}</span></span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir, ms) : '-'}</td></>
+                    ? <><td className="max-w-[15rem] px-3 py-2.5 text-ink-soft" data-assignees><span className="flex items-center gap-2"><Faces ids={r.assignees} /><span className="line-clamp-2 min-w-0">{r.assignees.length ? names(r.assignees, dir, ms) : '-'}</span></span></td><td className="px-3 py-2.5 text-ink-soft">{r.assigned_by ? names([r.assigned_by], dir, ms) : '-'}</td></>
                     : <td className="px-3 py-2.5 text-ink-soft">{r.owner_name || '-'}</td>}
                   <td className="px-3 py-2.5">{r.status ? <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge> : '-'}</td>
                 </AnimatedRow>))}</AnimatePresence></tbody>
@@ -381,7 +381,7 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
     const { error } = await supabase.from('fx_items').delete().eq('id', item.id); if (error) { setErr(message(error)); return; }
     if (paths.length) await supabase.storage.from('fx-work').remove(paths); onGone();
   }
-  const fact = (k: string, v: string) => v ? <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 whitespace-pre-line break-words">{v}</dd></div> : null;
+  const fact = (k: string, v: string) => v ? <div className="grid grid-cols-[8.125rem_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 whitespace-pre-line break-words">{v}</dd></div> : null;
   return (
     <Shellbox label={item.title} onClose={onClose}>
       <div className="flex items-start justify-between gap-3">

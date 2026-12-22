@@ -75,7 +75,7 @@ function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> |
         </div>
         <div className="flex flex-wrap gap-1.5">{two && !['public', 'booth'].includes(was) && <TwoStepBadge on={two.has(p.id)} />}<Badge tone={STATUS_TONE[was]}><span data-testid="member-category">{tt(...CATEGORY_WORDS[was])}</span></Badge>{d?.status === 'pending' && <Badge tone="amber">{tt('asks for doctor access', 'minta akses doktor')}</Badge>}{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
       </div>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[190px_minmax(0,1fr)_150px_auto] sm:items-center [&>*]:min-w-0">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[11.875rem_minmax(0,1fr)_9.375rem_auto] sm:items-center [&>*]:min-w-0">
         <select className="field !py-2" aria-label={tt(`Category of ${who}`, `Kategori ${who}`)} value={cat} onChange={e => setCat(e.target.value as Category)}>
           <option value="public">{tt('Public user', 'Pengguna awam')}</option>
           {(p.id !== me || clinical) && <><option value="doctor">{tt('Doctor', 'Doktor')}</option><option value="assessor">{tt('Assessor', 'Penilai')}</option></>}
@@ -184,7 +184,7 @@ export default function Members() {
       <section className="card p-4" data-testid="invite">
         <h2 className="font-semibold">{tt('Invite by e-mail', 'Jemput melalui e-mel')}</h2>
         <p className="mb-3 text-sm text-ink-soft">{tt('Type the e-mail address and choose what they will be. When that person signs up with that address and confirms it, they are staff, booth crew or admin on their first log in, with nothing left for you to approve.', 'Taip alamat e-mel dan pilih kategorinya. Apabila orang itu mendaftar dengan alamat tersebut dan mengesahkannya, mereka terus menjadi kakitangan, kru booth atau admin pada log masuk pertama, tanpa perlu kelulusan anda lagi.')}</p>
-        <form onSubmit={invite} className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_190px_auto] sm:items-center [&>*]:min-w-0">
+        <form onSubmit={invite} className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_11.875rem_auto] sm:items-center [&>*]:min-w-0">
           <input className="field !py-2" type="email" required placeholder="name@company.com" aria-label={tt('E-mail to invite', 'E-mel untuk dijemput')} value={inv.email} onChange={e => setInv(v => ({ ...v, email: e.target.value }))} />
           <select className="field !py-2" aria-label={tt('Invite as', 'Jemput sebagai')} value={inv.role} onChange={e => setInv(v => ({ ...v, role: e.target.value as 'admin' | 'staff' | 'booth' }))}><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')}</option><option value="booth">{tt('Booth crew', 'Kru booth')}</option><option value="admin">{tt('Admin', 'Admin')}</option></select>
           <button className="btn !py-2" disabled={invBusy}>{tt('Add', 'Tambah')}</button>
