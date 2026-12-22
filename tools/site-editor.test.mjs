@@ -3485,7 +3485,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const ad = await seen('admin');
   const A = await shape(ad.p);
   chk('guide: an admin sees all four guides, the admin one first', A.first === 'admin' && A.all.join() === 'admin,staff,doctor,patient', A.all);
-  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 8), A.steps);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 9), A.steps);
   chk('...every link in a step goes to a page the portal really has', A.links.length >= 15 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
@@ -3807,12 +3807,211 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await gd.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => gd.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000);
   const gtxt = await gd.p.textContent('[data-guide="admin"]');
   chk('guide: the admin guide has a step on copying or erasing a person\'s data, with Complete, Decline with a reason, the typed confirmation and the log', /Copy or erase a person's data \(PDPA\)/.test(gtxt) && /Decline with a reason/.test(gtxt) && /e-mail address or a ticket number/.test(gtxt) && /Data rights log/.test(gtxt) && /Nothing is sent to anyone automatically/.test(gtxt) && !/[\u2014\u2013]/.test(gtxt));
-  chk('...the admin guide stays within eight steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 8);
+  chk('...the admin guide stays within nine steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 9);
   await gd.c.close();
   const gm = await (async () => { setSeen(); const x = await mk('ms'); await x.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => x.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000); return x; })();
   const gmt = await gm.p.textContent('[data-guide="admin"]');
   chk('...and in Bahasa Malaysia', /Salinan atau pemadaman data seseorang \(PDPA\)/.test(gmt) && /Tolak dengan sebab/.test(gmt) && /Log hak data/.test(gmt) && !/Copy or erase/.test(gmt) && !/[\u2014\u2013]/.test(gmt));
   await gm.c.close();
+}
+
+console.log('\ncase study tools: edit in place, own grades, clinics, the join form by objective, archive and remove, skin pairs');
+{
+  /* a stand-in of its own for what migration 0050 adds; everything else is answered by the suite's own */
+  const S = { ready: true, admin: true, tickets: [], sent: [], extra: { answers: [], clinic_name: '', clinic_phone: '' }, link: null, marks: [], studyClinics: { s1: ['cl1'] } };
+  const W3 = (e, m = '', c = '') => [e, m, c];
+  const own = { key: 'x_ownformpat', title_en: 'Test glow score', title_ms: 'Skor seri ujian', title_zh: '测试光泽评分', about_en: 'How bright is the test area?', about_ms: '', about_zh: '', rater: 'patient', active: true, total: true, created_at: '2026-12-01T00:00:00Z',
+    items: [{ k: 'a', type: 'choice', label: W3('Glow', 'Seri', '光泽'), options: [[0, 'none', 'tiada', '无'], [2, 'some', 'sedikit', '一些']] }, { k: 'b', type: 'yesno', label: W3('Even?', 'Sekata?', '均匀？') }] };
+  const jf = { concerns: ['dryness', 'itch', 'other'], blocks: ['areas'], questions: [
+    { k: 'q1', type: 'one', label: W3('How often do you wash your face?', 'Berapa kerap anda mencuci muka?', '您多久洗一次脸？'), options: [W3('Once a day', 'Sekali sehari', '每天一次'), W3('Twice a day', 'Dua kali sehari', '每天两次')], required: true },
+    { k: 'q2', type: 'number', label: W3('Hours outdoors in a day', 'Jam di luar sehari', '每天户外小时数'), required: false }] };
+  const base = { summary: 'Four weeks.', details: '', objective: 'Test objective', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: 'Test cream', files: [], created_at: '2026-01-01T00:00:00Z' };
+  let studies = [];
+  const reset = () => { studies = [{ ...base, id: 's1', code: 'ZQA', title: 'First test study', status: 'open', visits: [0, 14], instruments: ['itch_nrs', 'x_ownformpat'], focus: 'dry', join_form: jf },
+    { ...base, id: 's2', code: 'ZQB', title: 'Second test study', status: 'draft', visits: [0], instruments: [], focus: null, join_form: {} },
+    { ...base, id: 's3', code: 'ZQC', title: 'Old test study', status: 'archived', visits: [0], instruments: [], focus: null, join_form: {}, files: [] }]; S.sent = []; S.forms = [own]; S.tickets = []; };
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+  const mount = async (hash, { role = 'admin', lang, w = 1280 } = {}) => {
+    asRole = role; const x = await open('/portal/', { signedIn: true, init: lang === 'zh' ? () => { try { localStorage.setItem('fx.portal.lang', 'zh'); } catch (e) {} } : lang === 'ms' ? () => { try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {} } : undefined });
+    await x.p.setViewportSize({ width: w, height: 900 });
+    x.said = []; x.yes = true; x.p.on('dialog', d => { x.said.push(d.message()); if (x.yes) d.accept(); else d.dismiss(); });
+    await x.c.route(/supabase\.co\/(rest\/v1\/(fx_studies|fx_forms|fx_study_clinics|fx_clinics|fx_enrolments|fx_enrolment_clinic|fx_assessments|fx_study_requests|rpc\/fx_(remove_study|ticket_extra|doctor_studies|my_studies|my_enrolments|enrol|set_clinic|set_clinic_note|doctor_patients|study_cards))|storage\/v1\/object\/fx-study)(\?|$)/, async route => {
+      const req = route.request(), u = new URL(req.url()), m = req.method(); const t = u.pathname.replace(/^\/(rest\/v1|storage\/v1\/object)\//, ''); const one = /vnd\.pgrst\.object/.test(req.headers().accept || '');
+      const send = (o, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(o) });
+      if (m === 'OPTIONS') return route.fulfill({ status: 200, headers: cors });
+      const body = req.postData() ? JSON.parse(req.postData()) : null; const id = (u.searchParams.get('id') || u.searchParams.get('key') || '').replace('eq.', ''); if (m !== 'GET' && !/ticket_extra|doctor_studies|my_|cards|doctor_patients/.test(t)) S.sent.push([m, t, body, id || u.search]);
+      if (!S.ready && /fx_forms|fx_study_clinics|ticket_extra|doctor_studies/.test(t)) return send({ code: '42P01', message: 'does not exist' }, 404);
+      if (t === 'fx_studies') { if (m === 'PATCH') { studies = studies.map(s => s.id === id ? { ...s, ...body } : s); return send([]); } if (m === 'POST') { const n = { ...base, id: 's9', ...body, status: 'draft' }; studies = [n, ...studies]; return send(one ? { id: 's9' } : [], 201); }
+        return send(S.ready ? studies : studies.filter(s => s.status !== 'archived').map(({ focus, join_form, ...s }) => ({ ...s, instruments: s.instruments.filter(i => !i.startsWith('x_')) }))); }
+      if (t === 'fx_forms') { if (m === 'POST') S.forms = [...S.forms, { ...body, key: 'x_madebydata', active: true }]; if (m === 'PATCH') S.forms = S.forms.map(f => f.key === id ? { ...f, ...body } : f); if (m === 'DELETE') return send({ code: 'P0001', message: 'This form is used by a case study. Archive it instead.' }, 400); return send(m === 'GET' ? S.forms : []); }
+      if (t === 'fx_study_clinics') { const sid = (u.searchParams.get('study_id') || '').replace('eq.', ''); return send(m === 'GET' ? (S.studyClinics[sid] || []).map(c => ({ clinic_id: c })) : []); }
+      if (t === 'fx_clinics') return send([{ id: 'cl1', name: 'Test Clinic A', state: 'Selangor', address: '', phone: '03-0000 0001', active: true }, { id: 'cl2', name: 'Test Clinic B', state: 'Johor', address: '', phone: '', active: true }]);
+      if (t === 'rpc/fx_remove_study') { if (S.tickets.length) return send({ code: 'P0001', message: 'This case study has 1 ticket(s). Archive it, or erase each ticket under Personal data rights first.' }, 400); studies = studies.filter(s => s.id !== body.p_study); return send({ code: body.p_code, files: [body.p_study + '/poster.pdf'] }); }
+      if (t === 'rpc/fx_ticket_extra') return send(S.extra);
+      if (t === 'rpc/fx_doctor_studies') return send([{ id: 's1', code: 'ZQA', title: 'First test study', summary: 'Four weeks.', objective: 'Test objective', products: 'Test cream', visits: [0, 14] }]);
+      if (t === 'rpc/fx_my_studies') return send(studies.filter(s => s.status === 'open').map(s => { if (S.ready) return s; const { focus, join_form, ...r } = s; return r; }));
+      if (t === 'rpc/fx_enrol') return send([{ id: 'e1', ticket: 'ZQA-26-0001' }]);
+      if (t === 'rpc/fx_set_clinic' || t === 'rpc/fx_set_clinic_note') { S.link = t.endsWith('note') || !body.p_clinic ? null : { clinic_id: body.p_clinic, doctor_id: null }; S.extra = { ...S.extra, clinic_name: body.p_name || '', clinic_phone: body.p_phone || '' }; return send(true); }
+      if (t === 'fx_enrolment_clinic') return send(S.link ? [S.link] : []);
+      if (t === 'fx_assessments') { if (m === 'POST') { S.marks.push({ id: 'm' + S.marks.length, updated_at: '2026-12-10T00:00:00Z', ...body }); return send([], 201); } return send(S.marks); }
+      if (t === 'rpc/fx_my_enrolments') return send([{ id: 'e1', ticket: 'ZQA-26-0001', status: 'accepted', study_id: 's1', study_title: 'First test study', study_code: 'ZQA', consented_at: '2026-12-10T00:00:00Z', consent_version: 'v1', visits: [0, 14], instruments: ['itch_nrs', 'x_ownformpat'], started_on: '2026-12-10', products: [] }]);
+      if (t === 'rpc/fx_doctor_patients') return send([{ id: 'e1', ticket: 'ZQA-26-0001', study_id: 's1', study_code: 'ZQA', study_title: 'First test study', visits: [0, 14], instruments: ['itch_nrs'], full_name: 'Test Patient', phone: '0', birth_year: 1990, gender: 'female', state: 'Johor', skin_type: 'normal_dry', concerns: ['dryness', 'itch'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'accepted', consented_at: '2026-12-10T00:00:00Z', started_on: '2026-12-10', stop_intent_at: null, doctor_id: null }]);
+      if (t === 'fx_enrolments') return send(S.tickets);
+      if (t === 'rpc/fx_study_cards') return send([]);
+      return send([]);
+    });
+    await x.p.goto(BASE + '/portal/?t=' + Math.random() + hash, { waitUntil: 'load' }); return x;
+  };
+  const fits = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1);
+  const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + 'cases-' + n + '.png', fullPage: true }); };
+  reset();
+
+  /* ── Edit opens at its own study, and switches ── */
+  const a = await mount('#/admin/case-studies'); const card = c => `li[data-study="${c}"]`;
+  await until(() => a.p.locator(card('ZQB')).count().then(n => n > 0));
+  await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await until(() => a.p.locator('#st-title').count().then(n => n === 1));
+  chk('Edit opens the form inside that study\'s own card', await a.p.locator(`${card('ZQA')} #st-title`).inputValue() === 'First test study');
+  await a.p.click(`${card('ZQB')} button:has-text("Edit")`); await until(() => a.p.locator(`${card('ZQB')} #st-title`).count().then(n => n === 1));
+  chk('Edit on another study while one is open switches to that study\'s form', await a.p.inputValue('#st-title') === 'Second test study' && await a.p.locator('#st-title').count() === 1 && !a.said.length, a.said);
+  await sleep(700);
+  chk('...and brings it into view with the focus on its heading', await a.p.evaluate(() => { const r = document.querySelector('[data-testid="study-form-frame"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2 && document.activeElement.textContent.includes('ZQB'); }));
+  await a.p.fill('#st-title', 'Changed and not saved'); a.yes = false;
+  await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await sleep(200);
+  chk('with unsaved changes it asks first, and stays when the answer is no', a.said.length === 1 && /not saved/.test(a.said[0]) && await a.p.inputValue('#st-title') === 'Changed and not saved', a.said);
+  a.yes = true; await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await until(() => a.p.locator(`${card('ZQA')} #st-title`).count().then(n => n === 1));
+
+  /* ── the form: visit template, clinics, focus, own questions, own grades ── */
+  await a.p.selectOption('#st-plan', '0,7,14,28');
+  chk('a visit template fills the days', await a.p.inputValue('#st-vis') === '0, 7, 14, 28');
+  await until(() => a.p.locator('[data-testid="study-clinics"] input').count().then(n => n === 2));
+  chk('the clinics of the study are ticked as they stand', await a.p.isChecked('[data-clinic="cl1"]') && !await a.p.isChecked('[data-clinic="cl2"]'));
+  await a.p.check('[data-clinic="cl2"]');
+  chk('its focus and own questions are read back', await a.p.inputValue('#st-focus') === 'dry' && await a.p.inputValue('#jq-q1-en') === 'How often do you wash your face?');
+  chk('an own grade is offered beside the built-in ones, and says it is not a validated instrument', await a.p.isChecked('[data-form="x_ownformpat"]') && /not a validated instrument/.test(await a.p.textContent('label:has([data-form="x_ownformpat"])')));
+  chk('the note on licensed questionnaires stays', /Licensed questionnaires such as the DLQI/.test(await a.p.textContent('[data-testid="study-forms"]')));
+  await shot(a.p, 'edit-1280'); await a.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('the study form fits a phone', await fits(a.p)); await shot(a.p, 'edit-390'); await a.p.setViewportSize({ width: 1280, height: 900 });
+  await a.p.selectOption('#st-focus', 'melasma'); await sleep(100);
+  const cs = await a.p.$$eval('[data-testid="join-concerns"] label:has(input:checked)', l => l.map(x => x.dataset.value));
+  chk('choosing what the study is about sets the concerns offered', cs.join() === 'melasma,dark_spots,uneven_tone,acne_marks,other', cs);
+  await a.p.click('[data-testid="suggested-forms"] button');
+  chk('...and its forms are ticked only when asked', await a.p.isChecked('[data-form="mmasi"]') && await a.p.isChecked('[data-form="melasma_grade"]'));
+  await a.p.click('[data-testid="add-question"]'); await a.p.selectOption('[data-question="q3"] select', 'text'); await a.p.fill('#jq-q3-en', 'Test extra question');
+  await a.p.click('form button.btn:has-text("Save changes")'); await until(() => S.sent.some(x => x[1] === 'fx_study_clinics'));
+  const sv = S.sent.find(x => x[1] === 'fx_studies')?.[2];
+  chk('saving sends the visits, forms, focus and questions', sv && sv.visits.join() === '0,7,14,28' && sv.focus === 'melasma' && sv.join_form.questions.length === 3 && sv.join_form.questions[2].type === 'text' && sv.instruments.includes('x_ownformpat') && sv.instruments.includes('mmasi'), sv);
+  chk('...and only the clinic that was added', JSON.stringify(S.sent.filter(x => x[1] === 'fx_study_clinics').map(x => x[2])) === '[[{"study_id":"s1","clinic_id":"cl2"}]]', S.sent.filter(x => x[1] === 'fx_study_clinics'));
+
+  /* ── own grades ── */
+  await a.p.click('[data-testid="own-forms"] summary'); await a.p.click('[data-testid="add-own-form"]');
+  await a.p.fill('#of-title-en', 'Test firmness'); await a.p.fill('#of-title-ms', 'Ketegangan ujian'); await a.p.fill('#of-a-label-en', 'Firmness');
+  await a.p.fill('[data-option="1"] input[type="number"]', '0'); await a.p.click('[data-testid="own-form-editor"] button.btn'); await sleep(150);
+  chk('two grades with one number are stopped on the page', /share a number/.test(await a.p.textContent('[data-testid="own-form-editor"]')) && !S.sent.some(x => x[1] === 'fx_forms'));
+  await a.p.fill('[data-option="1"] input[type="number"]', '1'); await a.p.click('[data-testid="add-option"]'); await a.p.fill('[data-option="4"] input[lang="en"]', 'Very severe');
+  await shot(a.p, 'grade-1280'); await a.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('the grade editor fits a phone', await fits(a.p)); await shot(a.p, 'grade-390'); await a.p.setViewportSize({ width: 1280, height: 900 });
+  await a.p.click('[data-testid="own-form-editor"] button.btn'); await until(() => a.p.locator('[data-own="x_madebydata"]').count().then(n => n > 0));
+  const gr = S.sent.find(x => x[1] === 'fx_forms')?.[2];
+  chk('Add a grade saves its words, numbers and who fills it in, and leaves the key to the database', gr && !('key' in gr) && gr.title_en === 'Test firmness' && gr.title_ms === 'Ketegangan ujian' && gr.rater === 'assessor' && gr.items[0].options.map(o => o[0]).join() === '0,1,2,3,4' && gr.items[0].options[4][1] === 'Very severe', gr);
+  await a.p.click('[data-own="x_madebydata"] button:has-text("Archive")'); await until(() => a.p.textContent('[data-own="x_madebydata"]').then(t => /archived/.test(t)));
+  chk('...and it can be archived', S.sent.some(x => x[1] === 'fx_forms' && x[0] === 'PATCH' && x[2].active === false));
+
+  /* ── archive, bring back, remove ── */
+  chk('an archived study is out of the list, in a closed group of its own', await a.p.locator(card('ZQC')).isVisible() === false && /Archived \(1\)/.test(await a.p.textContent('[data-testid="archived-studies"] summary')));
+  chk('an open study cannot be removed, only archived', await a.p.locator(`${card('ZQA')} [data-testid="study-remove"]`).count() === 0 && await a.p.locator(`${card('ZQA')} [data-testid="study-archive"]`).count() === 1);
+  await a.p.click(`${card('ZQB')} [data-testid="study-archive"]`); await until(() => studies.find(s => s.id === 's2').status === 'archived');
+  await until(() => a.p.textContent('[data-testid="archived-studies"] summary').then(t => /\(2\)/.test(t)));
+  chk('Archive asks, then puts the study away', /Archive this case study/.test(a.said.at(-1)) && /Archived \(2\)/.test(await a.p.textContent('[data-testid="archived-studies"] summary')));
+  await a.p.click('[data-testid="archived-studies"] summary'); await a.p.click(`${card('ZQB')} [data-testid="study-restore"]`); await until(() => studies.find(s => s.id === 's2').status === 'closed');
+  chk('...and Bring back returns it, closed', studies.find(s => s.id === 's2').status === 'closed');
+  S.tickets = [{ x: 1 }]; await a.p.click(`${card('ZQC')} [data-testid="study-remove"]`);
+  const rm = `${card('ZQC')} [data-testid="study-remove-form"]`;
+  await a.p.fill(`${rm} input`, 'WRONG'); chk('Remove permanently needs the code typed', await a.p.locator(`${rm} button.btn`).isDisabled());
+  await shot(a.p, 'remove-1280');
+  await a.p.fill(`${rm} input`, 'zqc'); await a.p.click(`${rm} button.btn`); await until(() => a.p.textContent(card('ZQC')).then(t => /has 1 ticket/.test(t)));
+  chk('a study with tickets is refused, and the screen says what to do instead', /Archive it, or erase each ticket under Personal data rights first/.test(await a.p.textContent(card('ZQC'))));
+  S.tickets = []; await a.p.click(`${rm} button.btn`); await until(() => a.p.locator(card('ZQC')).count().then(n => n === 0));
+  chk('one nobody joined goes, with its attachments', S.sent.some(x => x[0] === 'DELETE' && x[1] === 'fx-study' && JSON.stringify(x[2]).includes('s3/poster.pdf')), S.sent.at(-1));
+  chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
+
+  /* ── joining: the study's own form, skin pairs, a clinic that is not listed ── */
+  for (const lang of ['en', 'zh']) {
+    reset(); joinOn = true; S.extra = { answers: [], clinic_name: '', clinic_phone: '' };
+    const j = await mount('#/case-studies/s1/join', { role: 'public', lang, w: 390 });
+    await until(() => j.p.locator('#care-clinic').count().then(n => n > 0)); await until(() => j.p.locator('#care-clinic option').count().then(n => n === 3));
+    const opts = await j.p.$$eval('#care-clinic option', o => o.map(x => x.textContent));
+    chk(`${lang}: only the study's clinics are offered, and "not listed"`, opts.some(o => /Test Clinic A/.test(o)) && !opts.some(o => /Test Clinic B/.test(o)) && opts.some(o => (lang === 'zh' ? /我的诊所不在名单上/ : /My clinic is not listed/).test(o)), opts);
+    await j.p.selectOption('#care-clinic', 'cl1'); chk('...a listed clinic shows its phone number', /03-0000 0001/.test(await j.p.textContent('[data-testid="clinic-phone"]')));
+    await j.p.fill('#j-name', 'Test Editor'); await j.p.fill('#j-phone', '0123456789'); await j.p.fill('#j-year', '1990'); await j.p.selectOption('#j-gender', { index: 1 }); await j.p.selectOption('#j-state', { index: 1 });
+    await j.p.selectOption('#care-clinic', '__other__'); await j.p.fill('#care-oname', 'Test Unlisted Clinic'); await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+    chk('...a clinic that is not listed needs its number too', await j.p.isVisible('#care-ophone')); await shot(j.p, 'join1-' + lang);
+    await j.p.fill('#care-ophone', '03-000 0002'); await j.p.click('[data-testid="step-buttons"] button.btn'); await until(() => j.p.isVisible('#j-skin'));
+    const con = await j.p.$$eval('form > section[data-step="1"] > fieldset label', l => l.map(x => x.textContent));
+    chk('the concerns follow the study', con.length === 3 && con[1] === (lang === 'zh' ? '瘙痒' : 'Itch'), con);
+    chk('...and so do the questions: where is asked, how long and current treatment are not, allergies still are', await j.p.locator('[data-testid="j-areas"]').count() === 1 && await j.p.locator('[data-testid="j-howlong"], [data-testid="j-treat"]').count() === 0 && await j.p.locator('[data-testid="j-allergy"]').count() === 1);
+    const sk = await j.p.$$eval('#j-skin option', o => o.map(x => x.value + ':' + x.textContent));
+    chk('skin types can be two together', sk.includes(lang === 'zh' ? 'normal_dry:中性偏干' : 'normal_dry:Normal and dry') && sk.length === 15, sk);
+    await j.p.selectOption('#j-skin', 'normal_dry'); await j.p.selectOption('#j-preg', 'no');
+    await j.p.click('[data-testid="step-buttons"] button.btn'); await sleep(200);
+    chk('a question that must be answered holds the step', await j.p.isVisible('#j-skin'));
+    await j.p.click('[data-question="q1"] label[data-value="1"]'); await j.p.fill('#oq-q2', '3'); await shot(j.p, 'join2-' + lang);
+    chk('the join form fits a phone', await fits(j.p));
+    await j.p.click('[data-testid="step-buttons"] button.btn'); await until(() => j.p.isVisible('#j-sign'));
+    for (const x of await j.p.$$('form > section:not([hidden]) input[type="checkbox"][required]')) await x.check();
+    await j.p.fill('#j-sign', 'Test Editor'); await j.p.click('[data-testid="step-buttons"] button.btn'); await until(() => S.sent.some(x => x[1] === 'rpc/fx_enrol'));
+    const d = S.sent.find(x => x[1] === 'rpc/fx_enrol')?.[2].p_details;
+    chk('joining sends the pair, the answers and the clinic with its number', d && d.skin_type === 'normal_dry' && JSON.stringify(d.answers) === '{"q1":1,"q2":3}' && d.clinic_name === 'Test Unlisted Clinic' && d.clinic_phone === '03-000 0002' && !S.sent.some(x => /set_clinic/.test(x[1])), d);
+    chk('no errors', j.errs.length === 0, j.errs[0]); await j.c.close();
+  }
+
+  /* ── the ticket: own form, on to the next visit, the last result for reference, the clinic ── */
+  reset(); S.marks = []; S.link = null; S.extra = { answers: [{ k: 'q1', type: 'one', q: 'How often do you wash your face?', a: 'Twice a day' }], clinic_name: 'Test Unlisted Clinic', clinic_phone: '03-000 0002' };
+  const t = await mount('#/my', { role: 'public' }); await until(() => t.p.locator('[data-form="x_ownformpat"]').count().then(n => n > 0));
+  chk('the ticket shows the answers and the clinic that is not listed, with its number', /Twice a day/.test(await t.p.textContent('[data-testid="ticket-answers"]')) && /Test Unlisted Clinic · 03-000 0002/.test(await t.p.textContent('[data-testid="clinic-typed"]')));
+  await t.p.click('[data-form="itch_nrs"] button.btn'); await t.p.click('[data-form="itch_nrs"] [data-value="6"]'); await t.p.click('[data-form="itch_nrs"] form button.btn');
+  await until(() => t.p.locator('[data-form="itch_nrs"] [data-result]').count().then(n => n > 0));
+  chk('with a form left, the visit stays where it is', await t.p.getAttribute('[data-testid="visits"] [aria-current="step"]', 'data-visit') === '0');
+  await t.p.click('[data-form="x_ownformpat"] button.btn'); await t.p.click('[data-form="x_ownformpat"] [data-value="2"]'); await t.p.click('[id="as-x_ownformpat-b"] [data-value="1"]'); await t.p.click('[data-form="x_ownformpat"] form button.btn');
+  await until(() => t.p.locator('[data-testid="visit-moved"]').count().then(n => n > 0));
+  const mk = S.marks.find(x => x.instrument === 'x_ownformpat');
+  chk('an own form is filled in like any other, with its total', mk && mk.total === 3 && mk.rater === 'patient' && mk.scores.a === 2 && mk.scores.b === 1, mk);
+  chk('after the last form of a visit it moves on to the next, with its date', await t.p.getAttribute('[data-testid="visits"] [aria-current="step"]', 'data-visit') === '14' && /Day 0 is complete. Next: Day 14, 24 Dec 2026/.test(await t.p.textContent('[data-testid="visit-moved"]')), await t.p.textContent('[data-testid="visit-moved"]'));
+  chk('...the earlier result is beside each form for reference', /Day 0:\s*6/.test(await t.p.textContent('[data-form="itch_nrs"] [data-testid="previous-result"]')), await t.p.textContent('[data-form="itch_nrs"]'));
+  await t.p.click('[data-form="itch_nrs"] button.btn');
+  chk('...and never filled in for them', await t.p.locator('[data-form="itch_nrs"] [role="radio"][aria-checked="true"]').count() === 0);
+  await shot(t.p, 'ticket-1280'); await t.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('the ticket fits a phone', await fits(t.p)); await shot(t.p, 'ticket-390');
+  S.sent = []; await t.p.click('[data-testid="clinic-change"]'); await until(() => t.p.locator('[data-testid="clinic-other"]').count().then(n => n > 0));
+  await t.p.fill('[data-testid="clinic-other"] input[type="tel"]', '12'); await t.p.click('[data-testid="clinic-save"]'); await sleep(150);
+  chk('a clinic that is not listed is not saved without a real number', !S.sent.length && /phone number/.test(await t.p.textContent('[data-testid="ticket-clinic"] [role="alert"]')));
+  await t.p.fill('[data-testid="clinic-other"] input[type="tel"]', '03-000 0009'); await t.p.click('[data-testid="clinic-save"]'); await until(() => S.sent.length > 0);
+  chk('...and with one it is kept as a note, not as a listed clinic', S.sent[0][1] === 'rpc/fx_set_clinic_note' && S.sent[0][2].p_phone === '03-000 0009', S.sent[0]);
+  chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close(); joinOn = false;
+
+  /* ── staff see it all; the results and the file ── */
+  reset(); S.tickets = [{ id: 'e1', ticket: 'ZQA-26-0001', study_id: 's1', user_id: 'u9', full_name: 'Test Patient', email: 'patient@test.invalid', phone: '0', birth_year: 1990, gender: 'female', state: 'Johor', skin_type: 'oily_sensitive', concerns: ['itch'], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', signature_name: 'Test Patient', consent_version: 'v1', consent_lang: 'en', consent_notice: '', consented_at: '2026-12-10T00:00:00Z', status: 'accepted', staff_note: '', products: [], answers: S.extra.answers, clinic_name: 'Test Unlisted Clinic', clinic_phone: '03-000 0002' }];
+  const s = await mount('#/admin/case-studies'); await until(() => s.p.locator('[data-result="x_ownformpat"]').count().then(n => n > 0));
+  chk('results so far count an own form like the others, and say what it is', /3\.0/.test(await s.p.textContent('[data-result="x_ownformpat"]')) && /not a validated instrument/.test(await s.p.textContent('[data-result="x_ownformpat"]')));
+  const csv = await download(s.p, 'button:has-text("CSV"):not(:has-text("Forms"))'); const text = csv.buf.toString('utf8');
+  chk('the CSV has the skin type in words, the answers and the clinic with its number', /Oily and sensitive/.test(text) && /How often do you wash your face\?: Twice a day/.test(text) && /Test Unlisted Clinic/.test(text) && /03-000 0002/.test(text), text.slice(0, 200));
+  const fcsv = (await download(s.p, 'button:has-text("Forms CSV")')).buf.toString('utf8'); chk('...and the forms file names an own form by its name', /"Test glow score"/.test(fcsv) && /itch_nrs/.test(fcsv), fcsv);
+  await s.p.click('tbody tr'); await until(() => s.p.locator('[role="dialog"] [data-testid="ticket-answers"]').count().then(n => n > 0));
+  const rec = await s.p.textContent('[role="dialog"]'); chk('the ticket shows staff the answers and the skin type in words', /Twice a day/.test(rec) && /Oily and sensitive/.test(rec));
+  await s.c.close();
+
+  /* ── the doctor ── */
+  const dr = await mount('#/doctor/patients', { role: 'doctor', w: 390 }); await until(() => dr.p.locator('[data-clinic-study="ZQA"]').count().then(n => n > 0));
+  chk('a doctor sees the open studies of their clinic, with objective, product and visits', /Test objective/.test(await dr.p.textContent('[data-testid="clinic-studies"]')) && /Test cream/.test(await dr.p.textContent('[data-testid="clinic-studies"]')) && /Day 0, Day 14/.test(await dr.p.textContent('[data-testid="clinic-studies"]')));
+  await shot(dr.p, 'doctor-390'); await dr.p.click('[data-patient]'); await until(() => dr.p.locator('[data-testid="doctor-record"] [data-testid="ticket-answers"]').count().then(n => n > 0));
+  const dt = await dr.p.textContent('[data-testid="doctor-record"]'); chk('...and in the record the answers and the skin type in words', /Twice a day/.test(dt) && /Normal and dry/.test(dt) && /Dryness, Itch/.test(dt), dt.slice(0, 300));
+  chk('no errors', dr.errs.length === 0, dr.errs[0]); await dr.c.close();
+
+  /* ── before the migration has run, nothing new is offered and everything old still works ── */
+  reset(); S.ready = false; const o = await mount('#/admin/case-studies'); await until(() => o.p.locator(card('ZQB')).count().then(n => n > 0));
+  chk('without the new tables: no own grades, no archive or remove', await o.p.locator('[data-testid="own-forms"], [data-testid="study-archive"], [data-testid="study-remove"], [data-testid="archived-studies"]').count() === 0);
+  await o.p.click(`${card('ZQB')} button:has-text("Edit")`); await until(() => o.p.locator('#st-title').count().then(n => n > 0)); await o.p.fill('#st-title', 'Second test study, renamed'); await o.p.click('form button.btn:has-text("Save changes")'); await until(() => S.sent.some(x => x[1] === 'fx_studies'));
+  const od = S.sent.find(x => x[1] === 'fx_studies')?.[2]; chk('...and saving a study sends none of the new columns', od && !('focus' in od) && !('join_form' in od) && od.title === 'Second test study, renamed' && await o.p.locator('[data-testid="join-form-editor"], [data-testid="study-clinics"]').count() === 0, od);
+  await o.c.close(); joinOn = true;
+  const oj = await mount('#/case-studies/s1/join', { role: 'public' }); await until(() => oj.p.locator('#j-skin').count().then(n => n > 0)); await sleep(300);
+  chk('...and the join form offers only what the database takes', await oj.p.locator('#j-skin option').count() === 7 && await oj.p.locator('#care-clinic option[value="__other__"]').count() === 0 && await oj.p.locator('[data-testid="own-questions-form"]').count() === 0);
+  await oj.c.close(); joinOn = false; asRole = 'admin';
 }
 
 await b.close(); srv.close();

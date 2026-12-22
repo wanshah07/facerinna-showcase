@@ -22,9 +22,11 @@ export interface Profile {
 }
 export interface Study {
   id: string; code: string; title: string; summary: string; details: string;
-  status: 'draft' | 'open' | 'closed'; created_at: string;
+  status: 'draft' | 'open' | 'closed' | 'archived'; created_at: string;
   objective: string; duration: string; methodology: string; ethics: string; sponsors: string; assessors: string; products: string;
   visits: number[]; instruments: string[]; files: { label: string; path: string }[];
+  /** what the study is about, and its own join form (migration 0050); absent or null: the join form as it always was */
+  focus?: string | null; join_form?: import('./joinForm').JoinForm | null;
 }
 export type EnrolStatus = 'submitted' | 'screening' | 'accepted' | 'active' | 'completed' | 'declined' | 'withdrawn';
 export const ENROL_STATUSES: EnrolStatus[] = ['submitted', 'screening', 'accepted', 'active', 'completed', 'declined', 'withdrawn'];
@@ -40,6 +42,8 @@ export interface Enrolment {
   consent_media?: boolean; consent_media_version?: string | null; consent_media_at?: string | null;
   consent_publish_version?: string | null; consent_publish_at?: string | null; consent_media_covers_photos?: boolean;
   products?: string[]; products_locked?: boolean;
+  /* 0050: the answers to the study's own questions, and a clinic that is not on the list */
+  answers?: import('./joinForm').Answer[]; clinic_name?: string; clinic_phone?: string;
 }
 export interface MyTicket {
   id: string; ticket: string; study_id: string; study_title: string; study_code: string; status: EnrolStatus;

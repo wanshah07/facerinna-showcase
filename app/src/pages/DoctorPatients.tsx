@@ -10,6 +10,9 @@ import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../comp
 import Assessments from '../components/Assessments';
 import Feedback from '../components/Feedback';
 import Uploads from '../components/Uploads';
+import TicketAnswers from '../components/TicketExtra';
+import { concernText, skinText } from '../lib/joinForm';
+import type { DoctorStudy } from '../lib/forms';
 
 /** One ticket of the doctor's own clinic, as fx_doctor_patients() gives it: no staff note, no signed notice. */
 interface Patient {
@@ -40,9 +43,10 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
         <p className="mt-2 text-xs text-ink-mute">{ms ? 'Rekod ini untuk dibaca sahaja. Anda boleh mengisi borang penilai bagi pesakit klinik anda; yang lain tidak boleh diubah.' : z('This record is read-only. You can fill in the assessor forms for your clinic\'s patients; nothing else can be changed.')}</p>
         <dl className="mt-3">
           {row(ms ? 'Status' : z('Status'), t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : z('Phone'), p.phone)}{row(ms ? 'Tahun lahir' : z('Born'), p.birth_year)}{row(ms ? 'Jantina' : z('Gender'), p.gender)}{row(ms ? 'Negeri' : z('State'), p.state)}
-          {row(ms ? 'Jenis kulit' : z('Skin type'), p.skin_type)}{row(ms ? 'Masalah kulit' : z('Concerns'), (p.concerns ?? []).join(', '))}{row(ms ? 'Lagi' : z('More'), p.concern_note)}{row(ms ? 'Sedang guna' : z('Now using'), p.current_treatment)}{row(ms ? 'Alahan' : z('Allergies'), p.allergies)}
+          {row(ms ? 'Jenis kulit' : z('Skin type'), skinText(p.skin_type))}{row(ms ? 'Masalah kulit' : z('Concerns'), (p.concerns ?? []).map(concernText).join(', '))}{row(ms ? 'Lagi' : z('More'), p.concern_note)}{row(ms ? 'Sedang guna' : z('Now using'), p.current_treatment)}{row(ms ? 'Alahan' : z('Allergies'), p.allergies)}
           {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
         </dl>
+        <TicketAnswers enrolmentId={p.id} />
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
@@ -51,6 +55,22 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
         <div className="mt-4"><button type="button" className="btn-ghost" onClick={onClose}>{ms ? 'Tutup' : z('Close')}</button></div>
       </div>
     </div>
+  );
+}
+
+/** The open case studies that run at the doctor's clinic, also before any patient has chosen it. */
+function ClinicStudies() {
+  const { lang } = useLang(); const ms = lang === 'ms'; const [rows, setRows] = useState<DoctorStudy[]>([]);
+  useEffect(() => { let live = true; void supabase.rpc('fx_doctor_studies').then(({ data, error }) => { if (live && !error && Array.isArray(data)) setRows(data as DoctorStudy[]); }, () => undefined); return () => { live = false; }; }, []);
+  if (!rows.length) return null;
+  const line = (k: string, v: string) => (v.trim() ? <div><dt className="text-xs font-bold uppercase tracking-wide text-ink-mute">{k}</dt><dd className="whitespace-pre-line break-words">{v}</dd></div> : null);
+  return (
+    <section className="mb-5" data-testid="clinic-studies"><h2 className="mb-2 font-display text-lg font-semibold">{ms ? 'Kajian kes di klinik anda' : z('Case studies at your clinic')}</h2>
+      <ul className="grid gap-3 lg:grid-cols-2 [&>*]:min-w-0">{rows.map(s => (
+        <li key={s.id} className="card p-4" data-clinic-study={s.code}><p className="break-words font-semibold">{s.title} <span className="text-sm font-normal text-ink-soft">({s.code})</span></p>
+          {s.summary && <p className="mt-1 break-words text-sm text-ink-soft">{s.summary}</p>}
+          <dl className="mt-2 grid gap-2 text-sm">{line(ms ? 'Objektif' : z('Objective'), s.objective ?? '')}{line(ms ? 'Produk' : z('Product'), s.products ?? '')}{line(ms ? 'Lawatan' : z('Visits'), (s.visits ?? []).map(d => visitName(d, ms)).join(', '))}</dl></li>))}</ul>
+    </section>
   );
 }
 
@@ -76,6 +96,7 @@ export default function DoctorPatients() {
       <p className="mb-4 max-w-3xl text-sm text-ink-soft" data-testid="doctor-scope">{ms
         ? 'Hanya pesakit kajian kes yang memilih klinik anda ditunjukkan di sini. Pesakit klinik lain tidak dapat dilihat.'
         : z('Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.')}</p>
+      <ClinicStudies />
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}

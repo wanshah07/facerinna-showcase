@@ -122,8 +122,11 @@ export function useDirectory(): { clinics: Clinic[]; cards: DoctorCardData[] } |
   return d;
 }
 /** A patient's choice of clinic and doctor ('' = not through a clinic / no doctor named). */
-export interface Care { clinic: string; doctor: string }
+/* other: the clinic is not on the list, so its name and contact number are typed (a note for the team; no doctor sees the ticket) */
+export interface Care { clinic: string; doctor: string; other?: { name: string; phone: string } }
+export const CLINIC_OTHER = '__other__';
 export async function saveCare(enrolment: string, c: Care): Promise<string> {
+  if (c.clinic === CLINIC_OTHER) { const { error } = await supabase.rpc('fx_set_clinic_note', { p_enrolment: enrolment, p_name: c.other?.name ?? '', p_phone: c.other?.phone ?? '' }); return error ? error.message : ''; }
   const { error } = await supabase.rpc('fx_set_clinic', { p_enrolment: enrolment, p_clinic: c.clinic || null, p_doctor: c.clinic && c.doctor ? c.doctor : null });
   return error ? error.message : '';
 }

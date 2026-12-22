@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Send } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { INSTRUMENTS, visitName } from '../lib/instruments';
+import { visitName } from '../lib/instruments';
+import { OWN_NOTE, useForms } from '../lib/forms';
 import { dueReminders, sendReminders, type Due } from '../lib/reminders';
 import type { Enrolment, Study } from '../lib/types';
 import { Note, Spinner } from '../components/ui';
@@ -61,7 +62,10 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
     return () => { live = false; };
   }, [ids]);
   const visits = useMemo(() => [...(study.visits ?? [0])].sort((a, b) => a - b), [study.visits]);
-  const forms = useMemo(() => INSTRUMENTS.filter(i => (study.instruments ?? []).includes(i.key)), [study.instruments]);
+  const { forms: all } = useForms();
+  const forms = useMemo(() => all.filter(i => (study.instruments ?? []).includes(i.key)), [all, study.instruments]);
+  /* a form without a total has no mean: say how many filled it in, not that nobody did */
+  const filled = (form: string, visit: number) => (rows ?? []).filter(r => r.instrument === form && r.visit === visit).length;
   const cell = useCallback((form: string, visit: number) => {
     const v = (rows ?? []).filter(r => r.instrument === form && r.visit === visit && typeof r.total === 'number').map(r => Number(r.total));
     return v.length ? { n: v.length, mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
@@ -69,9 +73,11 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
   function download() {
     const ticket = new Map(enrolments.map(e => [e.id, e.ticket]));
     const prod = new Map(enrolments.map(e => [e.id, `"${(e.products ?? []).join('; ').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`]));
+    /* an own form's key means nothing to a reader: its name goes in the file (the built-in ones keep the key they always had) */
+    const name = (k: string) => { const f = all.find(x => x.key === k); return f?.own ? `"${f.title[0].replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"` : k; };
     const lines = [['ticket', 'visit_day', 'form', 'filled_in_by', 'total', 'date', 'products'].join(',')]
       .concat((rows ?? []).slice().sort((a, b) => (ticket.get(a.enrolment_id) ?? '').localeCompare(ticket.get(b.enrolment_id) ?? '') || a.visit - b.visit || a.instrument.localeCompare(b.instrument))
-        .map(r => [ticket.get(r.enrolment_id) ?? '', r.visit, r.instrument, r.rater, r.total ?? '', r.done_on, prod.get(r.enrolment_id) ?? ''].join(',')));
+        .map(r => [ticket.get(r.enrolment_id) ?? '', r.visit, name(r.instrument), r.rater, r.total ?? '', r.done_on, prod.get(r.enrolment_id) ?? ''].join(',')));
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = `${study.code}-forms.csv`; a.click(); URL.revokeObjectURL(url);
   }
@@ -104,8 +110,8 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
                 const first = have[0], last = have[have.length - 1];
                 return (
                   <tr key={f.key} className="border-b border-line/70 last:border-0" data-result={f.key}>
-                    <td className="px-3 py-2"><span className="font-semibold">{f.title[0]}</span><span className="block text-xs text-ink-mute">{f.rater === 'patient' ? 'by the participant' : 'by the assessor'}</span></td>
-                    {cs.map(x => <td key={x.visit} className="px-3 py-2 whitespace-nowrap" data-visit={x.visit}>{x.c ? <><b>{x.c.mean.toFixed(1)}</b> <span className="text-xs text-ink-mute">n={x.c.n}</span></> : <span className="text-ink-mute">no entry</span>}</td>)}
+                    <td className="px-3 py-2"><span className="font-semibold">{f.title[0]}</span><span className="block text-xs text-ink-mute">{f.rater === 'patient' ? 'by the participant' : 'by the assessor'}</span>{f.own && <span className="block text-xs text-ink-mute">{OWN_NOTE[0]}</span>}</td>
+                    {cs.map(x => <td key={x.visit} className="px-3 py-2 whitespace-nowrap" data-visit={x.visit}>{x.c ? <><b>{x.c.mean.toFixed(1)}</b> <span className="text-xs text-ink-mute">n={x.c.n}</span></> : filled(f.key, x.visit) ? <span className="text-xs text-ink-mute">n={filled(f.key, x.visit)}, no total</span> : <span className="text-ink-mute">no entry</span>}</td>)}
                     <td className="px-3 py-2 whitespace-nowrap">{have.length >= 2 ? `${(last.c.mean - first.c.mean) >= 0 ? '+' : ''}${(last.c.mean - first.c.mean).toFixed(1)} (${visitName(first.visit)} to ${visitName(last.visit)})` : <span className="text-ink-mute">needs two visits</span>}</td>
                     <td className="px-3 py-2"><Spark pts={have.map(x => ({ visit: x.visit, mean: x.c.mean }))} /></td>
                   </tr>);

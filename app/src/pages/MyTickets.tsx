@@ -9,6 +9,7 @@ import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
 import { TicketCard } from '../components/ui/steps';
 import { TicketClinic } from '../components/Doctors';
+import TicketAnswers from '../components/TicketExtra';
 import TicketConsents from '../components/MediaConsent';
 import { photoUse } from '../lib/content';
 import ProductPicker, { ProductChips } from '../components/ui/product-picker';
@@ -107,7 +108,8 @@ export default function MyTickets() {
                 </div>
               ) : <button type="button" onClick={() => { setStopFor(r.id); setWhy([]); setWhyOther(''); }} disabled={busy === r.id} data-testid="stop-ask" className="ml-4 mt-3 text-sm font-semibold text-amber-800 underline-offset-2 hover:underline disabled:opacity-50">{lang === 'ms' ? 'Saya terfikir untuk berhenti' : z('I am thinking of stopping')}</button>
             ))}
-            <TicketClinic enrolmentId={r.id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
+            <TicketClinic enrolmentId={r.id} studyId={r.study_id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
+            <TicketAnswers enrolmentId={r.id} />
             <div className="mt-4 border-t border-line pt-4">
               <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>
               <TicketProducts key={(r.products ?? []).join('|')} ticket={r} canWrite={open(r)} onChanged={load} />

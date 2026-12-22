@@ -1,5 +1,7 @@
 import { supabase } from '../lib/supabase';
-import { INSTRUMENTS, visitName, visitDate } from '../lib/instruments';
+import { visitName, visitDate } from '../lib/instruments';
+import { allForms, loadForms } from '../lib/forms';
+import { concernEn, skinEn } from '../lib/joinForm';
 import type { Enrolment, Study } from '../lib/types';
 import { photoUse } from '../lib/content';
 
@@ -10,6 +12,7 @@ import { photoUse } from '../lib/content';
 export async function printPatient(e: Enrolment, study: Study | null, withName: boolean): Promise<void> {
   const win = window.open('', '_blank');
   if (!win) throw new Error('The browser blocked the new tab. Allow pop-ups for this site and try again.');
+  await loadForms();
   const [a, f, u] = await Promise.all([
     supabase.from('fx_assessments').select('visit,instrument,rater,total,note,done_on').eq('enrolment_id', e.id),
     supabase.from('fx_feedback').select('body,created_at').eq('enrolment_id', e.id).order('created_at'),
@@ -34,7 +37,7 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   const pair = (a1: string, b: string) => { el('span', a1, k).className = 'm'; el('span', b || '-', k); };
   if (withName) { pair('Name', e.full_name); pair('E-mail', e.email ?? ''); pair('Phone', e.phone ?? ''); }
   pair('Status', e.status); pair('Joined', day(e.consented_at)); pair('Day 0', day(e.started_on ?? e.consented_at.slice(0, 10)));
-  pair('Born', String(e.birth_year ?? '')); pair('Gender', e.gender ?? ''); pair('Skin type', e.skin_type ?? ''); pair('Concerns', (e.concerns ?? []).join(', '));
+  pair('Born', String(e.birth_year ?? '')); pair('Gender', e.gender ?? ''); pair('Skin type', skinEn(e.skin_type)); pair('Concerns', (e.concerns ?? []).map(concernEn).join(', '));
   /* the optional permissions, each on its own line: the answer, the wording's version, and when */
   const use = photoUse(e);
   const said = (on: boolean | undefined, at: string | null | undefined, ver: string | null | undefined, extra = '') => !at ? 'not asked' : `${on ? 'YES' : 'no'}${on && extra ? ` (${extra})` : ''} · ${day(at)} · wording ${ver || '-'}`;
@@ -42,18 +45,24 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   pair('Photos and results without name', e.consent_publish_at ? said(e.consent_publish, e.consent_publish_at, e.consent_publish_version, use.unnamedEarlier ? 'earlier wording of the join form: for education and marketing' : '') : e.consent_publish ? 'YES (at joining, earlier wording of the join form: for education and marketing)' : 'no yes on record');
   pair('Content shooting', said(e.consent_media, e.consent_media_at, e.consent_media_version, use.earlierMedia ? 'earlier wording: also covers the study photos, for social media and marketing' : ''));
   pair('Product tested (chosen by the participant)', (e.products ?? []).join(', ') + ((e.products ?? []).length && e.products_locked ? ' (confirmed by the team)' : ''));
+  if (withName && e.clinic_name) pair('Clinic (not on the FACERINNA list)', `${e.clinic_name}, ${e.clinic_phone ?? ''}`);
   if (e.withdrawn_at) pair('Withdrew', day(e.withdrawn_at));
   if (study?.products) pair('Product named by the study', study.products);
 
   el('h2', 'Visits and forms');
   const visits = [...(study?.visits ?? [0])].sort((x, y) => x - y);
-  const forms = INSTRUMENTS.filter(i => (study?.instruments ?? []).includes(i.key));
+  const forms = allForms().filter(i => (study?.instruments ?? []).includes(i.key));
   const t = el('table'); const hr = el('tr', undefined, el('thead', undefined, t));
   el('th', 'Form', hr); visits.forEach(v => el('th', `${visitName(v)}${visitDate(e.started_on ?? e.consented_at.slice(0, 10), v) ? ` (${day(visitDate(e.started_on ?? e.consented_at.slice(0, 10), v))})` : ''}`, hr));
   const tb = el('tbody', undefined, t);
-  forms.forEach(fm => { const r = el('tr', undefined, tb); el('td', `${fm.title[0]} (${fm.rater === 'patient' ? 'participant' : 'assessor'})`, r);
+  forms.forEach(fm => { const r = el('tr', undefined, tb); el('td', `${fm.title[0]} (${fm.rater === 'patient' ? 'participant' : 'assessor'}${fm.own ? ', a scale of this study, not a validated instrument' : ''})`, r);
     visits.forEach(v => { const m = marks.find(x => x.instrument === fm.key && x.visit === v); el('td', m ? `${m.total ?? '-'}${m.note ? ` · ${m.note}` : ''}` : '', r); }); });
   if (!forms.length) el('p', 'This study uses no graded forms.').className = 'm';
+
+  if (e.answers?.length) {
+    el('h2', 'Answers to the study\'s questions'); const g = el('div'); g.className = 'k';
+    e.answers.forEach(x => { el('span', x.q, g).className = 'm'; el('span', String(x.a), g); });
+  }
 
   el('h2', 'Photographs and results');
   if (!files.length) el('p', 'None added.').className = 'm';

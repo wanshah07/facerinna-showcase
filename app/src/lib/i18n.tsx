@@ -37,8 +37,8 @@ export function z(en: string): string {
 }
 /** One of three: for a sentence built with a name or a count in it, where a lookup by the English cannot work. */
 export function pick<T>(en: T, my: T, zh?: T): T { return CUR === 'ms' ? my : CUR === 'zh' && zh !== undefined ? zh : en; }
-/** A pair kept as [English, Bahasa Malaysia]: the one for the language in use (Chinese by way of the English). */
-export const two = (l: readonly [string, string, ...unknown[]]): string => (CUR === 'ms' ? l[1] || l[0] : z(l[0]));
+/** A pair kept as [English, Bahasa Malaysia]: the one for the language in use (Chinese by way of the English, or its own third text where an admin wrote one). */
+export const two = (l: readonly [string, string, ...unknown[]]): string => (CUR === 'ms' ? l[1] || l[0] : CUR === 'zh' && typeof l[2] === 'string' && l[2] ? l[2] : z(l[0]));
 /** "Day 14" of a study, for English or Chinese (Bahasa Malaysia is written where it is used). */
 export const zDay = (d: number | string): string => (CUR === 'zh' ? `第 ${d} 天` : `Day ${d}`);
 /** The locale for dates and month names. */
