@@ -21,6 +21,7 @@ import JumpNav from '../components/ui/jump';
 import NextVisit, { inDays } from '../components/NextVisit';
 import { nextVisit } from '../lib/visits';
 import DoctorGrades from '../components/DoctorGrades';
+import StudyReports from '../components/StudyReports';
 import ProductBatches from '../components/Batches';
 import ClinicToDo from '../components/ClinicToDo';
 import SummaryButton from '../components/SummaryButton';
@@ -120,6 +121,7 @@ export default function DoctorPatients() {
       <ClinicReactionList rows={reactions} names={Object.fromEntries((rows ?? []).map(p => [p.id, `${p.ticket} · ${p.full_name}`]))} onOpen={setOpenId} />
       <ClinicStudies />
       <DoctorGrades />
+      {rows && rows.length > 0 && <StudyReports quiet studies={[...new Map(rows.map(p => [p.study_id, { id: p.study_id, title: p.study_title }])).values()]} />}
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}

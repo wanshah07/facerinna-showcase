@@ -24,9 +24,9 @@ const SAME = new Set(['FACERINNA', 'FACERINNA Portal', 'FACERINNA Malaysia', 'En
   'you@example.com', 'name@example.com', 'name@company.com', 'doctor@clinic.com', 'https://', 'https://script.google.com/macros/s/…/exec', 'https://api.example.com/v1', '0x4AAAAAAA…']);
 /* Not words of a page: shown to nobody, or part of a file that is in English on purpose. */
 const NOT_SHOWN = [/^use\w+ must be used inside/, /^Turnstile did not load$/, /^[a-z]+(-[a-z0-9]+)*$/, /^\{[a-z]+\}$/, /^consent\./, /^line\d$/, /^[a-z]+(_[a-z]+)+$/, /^[a-z]+([A-Z][a-z]+)+$/];
-/* The printed record of one participant is an English document whatever the portal is read in. The invitation is a mail
+/* The printed record of one participant and the study report are English documents whatever the portal is read in. The invitation is a mail
    in English and Bahasa Malaysia together. These parts of components/ui belong to the main page (home/words.ts). */
-const LEAVE = [/^admin\/patientSheet\.ts$/, /^lib\/(zh|zh-staff)\.ts$/, /^home\//, /^components\/ui\/(orbit-slider|runway-lookbook|not-found-glitch)/];
+const LEAVE = [/^admin\/patientSheet\.ts$/, /^lib\/studyReport\.ts$/, /^lib\/(zh|zh-staff)\.ts$/, /^home\//, /^components\/ui\/(orbit-slider|runway-lookbook|not-found-glitch)/];
 /* Who needs the staff part (auth/AuthProvider.tsx waits for it): staff, admins, booth crew, and members an admin let
    into the test reports or the product list. Everything else is read by members, patients and doctors too. */
 const STAFF = [/^admin\//, /^work\//, /^pages\/(Products|Team|Reports\w*|guideStaff)\.tsx?$/, /^site\//, /^components\/ui\/(project-timeline|flowchart|tracker|toast-save)\.tsx$/,

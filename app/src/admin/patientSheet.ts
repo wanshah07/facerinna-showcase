@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { visitDate } from '../lib/instruments';
+import { visitDate, type Scores } from '../lib/instruments';
 import { allForms, loadForms } from '../lib/forms';
 import { concernEn, skinEn } from '../lib/joinForm';
 import type { Enrolment, Study } from '../lib/types';
@@ -15,13 +15,13 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   if (!win) throw new Error('The browser blocked the new tab. Allow pop-ups for this site and try again.');
   await loadForms();
   const [a, f, u] = await Promise.all([
-    supabase.from('fx_assessments').select('visit,instrument,rater,total,note,done_on').eq('enrolment_id', e.id),
+    supabase.from('fx_assessments').select('visit,instrument,rater,scores,total,note,done_on').eq('enrolment_id', e.id),
     supabase.from('fx_feedback').select('body,created_at').eq('enrolment_id', e.id).order('created_at'),
     supabase.from('fx_uploads').select('kind,caption,note,created_at,visit').eq('enrolment_id', e.id).order('created_at'),
   ]);
   const changed = await changeCounts([e.id]).catch(() => null);
   const err = a.error || f.error || u.error; if (err) { win.close(); throw err; }
-  const marks = (a.data ?? []) as { visit: number; instrument: string; rater: string; total: number | null; note: string; done_on: string }[];
+  const marks = (a.data ?? []) as { visit: number; instrument: string; rater: string; scores: Scores; total: number | null; note: string; done_on: string }[];
   const notes = (f.data ?? []) as { body: string; created_at: string }[];
   const files = (u.data ?? []) as { kind: string; caption: string; note: string; created_at: string }[];
   const d = win.document; const day = (s: string | null | undefined) => s ? new Date(s.length === 10 ? s + 'T00:00:00' : s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
@@ -59,7 +59,7 @@ export async function printPatient(e: Enrolment, study: Study | null, withName: 
   const tb = el('tbody', undefined, t);
   forms.forEach(fm => { const r = el('tr', undefined, tb); el('td', `${fm.title[0]} (${fm.rater === 'patient' ? 'participant' : 'assessor'}${fm.own ? ', a scale of this study, not a validated instrument' : ''})`, r);
     visits.forEach(v => { const m = marks.find(x => x.instrument === fm.key && x.visit === v); const n = changed?.get(changeKey({ enrolment_id: e.id, visit: v, instrument: fm.key, rater: fm.rater })) ?? 0;
-      el('td', `${m ? `${m.total ?? '-'}${m.note ? ` · ${m.note}` : ''}` : ''}${n ? ` (changed ${n === 1 ? 'once' : `${n} times`})` : ''}`.trim(), r); }); });
+      el('td', `${m ? `${m.total ?? fm.says?.(m.scores)[1][0] ?? '-'}${m.note ? ` · ${m.note}` : ''}` : ''}${n ? ` (changed ${n === 1 ? 'once' : `${n} times`})` : ''}`.trim(), r); }); });
   if (changed?.size) el('p', '"Changed" counts how often a form was changed after it was first saved. The earlier values, who changed them and why are kept in the portal.').className = 'm';
   if (!forms.length) el('p', 'This study uses no graded forms.').className = 'm';
 

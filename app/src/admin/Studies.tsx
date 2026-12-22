@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
 import ReactionsCard from './ReactionsCard';
+import StudyReports from '../components/StudyReports';
+import { REPORT_SETS } from '../lib/reportForms';
 import { PatientReactions } from '../components/Reactions';
 import { printPatient } from './patientSheet';
 import { NoteOpened, noteView } from '../lib/recordTrail';
@@ -105,6 +107,8 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
       {ready && <ClinicTicks studyId={study?.id} value={clinics} onChange={(v, first) => { setClinics(v); if (first) { setHad(v); setStart(s => { const o = JSON.parse(s) as unknown[]; o[4] = [...v].sort(); return JSON.stringify(o); }); } }} />}
       {ready && <JoinFormEditor value={join} onChange={setJoin} forms={all} ticked={forms} onTick={keys => setForms(v => [...v, ...keys.filter(k => !v.includes(k))])} />}
       <fieldset className="seg" data-testid="study-forms"><legend>{tt('Assessment forms used at each visit', 'Borang penilaian yang digunakan pada setiap lawatan')}</legend>
+        <div className="mb-3 rounded-xl bg-brand-soft/60 p-3 text-sm" data-testid="report-sets"><p>{tt('For a study report with charts and a self-assessment, start from a ready set, then take out what the clinic cannot measure.', 'Untuk laporan kajian dengan carta dan penilaian sendiri, mulakan dengan set sedia ada, kemudian keluarkan apa yang tidak dapat diukur oleh klinik.')}</p>
+          <div className="mt-2 flex flex-wrap gap-2">{REPORT_SETS.map(r => <button key={r.key} type="button" className="btn-ghost !py-1.5 text-sm" data-set={r.key} disabled={r.forms.every(k => forms.includes(k))} onClick={() => setForms(v => [...v, ...r.forms.filter(k => !v.includes(k))])}>{two(r.name)}</button>)}</div></div>
         <div className="grid gap-1.5 sm:grid-cols-2">{all.filter(i => !i.archived || forms.includes(i.key)).map(i => { const on = forms.includes(i.key); return (
           <label key={i.key} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#276AA5]" checked={on} onChange={() => setForms(v => on ? v.filter(x => x !== i.key) : [...v, i.key])} data-form={i.key} />
@@ -362,7 +366,7 @@ export default function Studies() {
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
       <CaseTabs tab={tab} onTab={setTab} counts={{ reactions: toDo, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: real?.length ?? 0 }} />
-      {(tab === 'patients' || tab === 'gifts' || tab === 'results') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
+      {(tab === 'patients' || tab === 'gifts' || tab === 'results' || tab === 'reports') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
         <select id="case-study" className="field" value={sel} onChange={ev => setSel(ev.target.value)}>{studies.map(x => <option key={x.id} value={x.id}>{x.title} ({x.code})</option>)}</select></div>}
       <Part name="reactions" tab={tab}><ReactionsCard onOpen={openTicket} onCount={setToDo} /><BatchesCard onOpen={openTicket} /></Part>
       <Part name="studies" tab={tab}>
@@ -439,6 +443,7 @@ export default function Studies() {
       </Part>
       <Part name="gifts" tab={tab}>{current && real && real.length > 0 ? <JourneyTable study={current} enrolments={real} skip={rows?.filter(r => r.is_test).map(r => r.id)} /> : tab === 'gifts' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
       <Part name="results" tab={tab}>{current && real && real.length > 0 ? <StudyResults study={current} enrolments={real} /> : tab === 'results' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
+      <Part name="reports" tab={tab}>{current && (tab === 'reports' || tab === 'all') && <StudyReports studies={[{ id: current.id, title: current.title }]} />}</Part>
       <Part name="grades" tab={tab}><OwnForms /></Part>
       {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} onErased={() => loadRows(sel)} />}
     </div>
