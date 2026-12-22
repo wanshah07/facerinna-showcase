@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Wait } from '../lib/later';
 import { useAuth } from '../auth/AuthProvider';
 import { Note, Page } from '../components/ui';
 import { two, useLang, z } from '../lib/i18n';
@@ -15,7 +16,7 @@ export default function Admin() {
   return (
     <Page title={(ms ? TITLES_MS[page] : z(TITLES[page])) ?? two(['Admin', 'Admin'])} eyebrow={two(['Admin', 'Admin'])} wide>
       {none && <div className="mb-4"><Note>{ms ? 'Anda log masuk sebagai kakitangan, tetapi belum ada bahagian yang dihidupkan. Admin menetapkannya di bawah Ahli.' : z('You are signed in as staff, with no area switched on yet. An admin sets that under Members.')}</Note></div>}
-      <Outlet />
+      <Wait><Outlet /></Wait>
     </Page>
   );
 }

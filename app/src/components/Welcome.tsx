@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { getContent } from '../lib/content';
-import { CinematicWelcome, type WelcomeCopy } from '@/components/ui/cinematic-welcome';
+import type { WelcomeCopy } from '@/components/ui/cinematic-welcome';
+
+/* the moving screen and what moves it are fetched only when there is a welcome to show; if they cannot be, there is none */
+type Screened = typeof import('@/components/ui/cinematic-welcome').CinematicWelcome;
+const CinematicWelcome = lazy((): Promise<{ default: Screened }> => import('@/components/ui/cinematic-welcome').then(m => ({ default: m.CinematicWelcome }), () => ({ default: NoWelcome as unknown as Screened })));
+function NoWelcome({ onDone }: { onDone: () => void }) { useEffect(() => { onDone(); }, [onDone]); return null; }
 
 /* The welcome, once per log in (per browser tab): staff get one wording, guests another. Both, and whether it
    shows at all, are set under Admin > Content. A first name is put where the text says {name}. */
@@ -35,7 +40,8 @@ export default function Welcome() {
     return () => { live = false; };
   }, [uid, profile, isStaff, lang]);
   let seenNow = ''; try { seenNow = sessionStorage.getItem(KEY) ?? ''; } catch { /* private window */ }
-  if (uid && profile?.status === 'active' && decided !== uid && seenNow !== uid) return <div data-testid="welcome-cover" aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 199, background: '#061428' }} />;
+  const cover = <div data-testid="welcome-cover" aria-hidden="true" style={{ position: 'fixed', inset: 0, zIndex: 199, background: '#061428' }} />;
+  if (uid && profile?.status === 'active' && decided !== uid && seenNow !== uid) return cover;
   if (!copy || !uid) return null;
-  return <CinematicWelcome copy={copy} enter={lang === 'ms' ? 'Masuk' : z('Enter')} onDone={() => { try { sessionStorage.setItem(KEY, uid); } catch { /* ignore */ } setCopy(null); }} />;
+  return <Suspense fallback={cover}><CinematicWelcome copy={copy} enter={lang === 'ms' ? 'Masuk' : z('Enter')} onDone={() => { try { sessionStorage.setItem(KEY, uid); } catch { /* ignore */ } setCopy(null); }} /></Suspense>;
 }

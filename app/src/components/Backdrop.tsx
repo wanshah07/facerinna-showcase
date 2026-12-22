@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { LangToggle, Wordmark } from './Shell';
-import { NotFoundGlitch } from '@/components/ui/not-found-glitch';
 import { useLang, z } from '../lib/i18n';
+import { Wait, later } from '../lib/later';
+
+const NotFoundGlitch = later(() => import('@/components/ui/not-found-glitch').then(m => ({ default: m.NotFoundGlitch })));
 
 /** The deep-blue moving background with a slim bar on top: used by the log in page and "page not found". */
 export function DeepBlue({ children }: { children: ReactNode }) {
@@ -29,8 +31,8 @@ export function NotFound() {
   const { lang } = useLang(); const ms = lang === 'ms';
   return (
     <DeepBlue>
-      <NotFoundGlitch title={ms ? 'Halaman ini tiada' : z('This page is not here')} description={ms ? 'Alamat mungkin salah taip, atau halaman telah dipindahkan.' : z('The address may be mistyped, or the page has moved.')}
-        homeHref="/" homeLabel={ms ? 'Ke laman FACERINNA' : z('Back to FACERINNA')} browseHref="#/" browseLabel={ms ? 'Buka portal' : z('Open the portal')} />
+      <Wait><NotFoundGlitch title={ms ? 'Halaman ini tiada' : z('This page is not here')} description={ms ? 'Alamat mungkin salah taip, atau halaman telah dipindahkan.' : z('The address may be mistyped, or the page has moved.')}
+        homeHref="/" homeLabel={ms ? 'Ke laman FACERINNA' : z('Back to FACERINNA')} browseHref="#/" browseLabel={ms ? 'Buka portal' : z('Open the portal')} /></Wait>
     </DeepBlue>
   );
 }

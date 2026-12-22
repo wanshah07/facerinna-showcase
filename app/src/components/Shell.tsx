@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, useEffect, useState, type ReactNode } from 'react';
+import { Wait } from '../lib/later';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
@@ -9,7 +10,7 @@ import IdleGuard from './IdleGuard';
 import { clinicTodo, useClinicReactions } from '../lib/reactions';
 import { SEGMENTS, catName } from '../lib/segments';
 import { supabase } from '../lib/supabase';
-import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
+import type { Action } from '@/components/ui/action-search-bar';
 import { useLang, LANGS, type Key, two, z } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
@@ -121,6 +122,11 @@ function HoverNav() {
 
 /** The search box in the top bar: every page this person may open, and for staff every piece of work by its
     title. Choosing one goes there. */
+/* the search box has room from 1500 px: a narrower screen neither shows it nor downloads it */
+type Search = typeof import('@/components/ui/action-search-bar').ActionSearchBar;
+const ActionSearchBar = lazy((): Promise<{ default: Search }> => import('@/components/ui/action-search-bar').then(m => ({ default: m.ActionSearchBar }), () => ({ default: (() => <></>) as unknown as Search })));
+const WIDE = '(min-width: 1500px)';
+function useWide() { const [on, setOn] = useState(() => matchMedia(WIDE).matches); useEffect(() => { const m = matchMedia(WIDE), f = () => setOn(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []); return on; }
 function PortalSearch() {
   const items = useItems(); const { isStaff } = useAuth(); const { lang } = useLang(); const go = useNavigate();
   const [work, setWork] = useState<{ id: string; kind: string; title: string; category: string; status: string }[] | null>(null);
@@ -130,9 +136,9 @@ function PortalSearch() {
     ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : z('Page') })),
     ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: catName(w.category), end: lang === 'ms' ? w.status : z(w.status) })),
   ];
-  return <ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : z('Search pages or work')} label={lang === 'ms' ? 'Cari dalam portal' : z('Search the portal')}
+  return <Wait quiet><ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : z('Search pages or work')} label={lang === 'ms' ? 'Cari dalam portal' : z('Search the portal')}
     foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : [z('Ctrl+K to search'), z('Esc to close')]}
-    onPick={a => { const [kind, ...rest] = a.id.split(':'); if (kind === 'page') go(rest.join(':')); else { const to = rest.slice(1).join(':'); go(to.endsWith('/seg/') ? '/work/activation' : to); } }} />;
+    onPick={a => { const [kind, ...rest] = a.id.split(':'); if (kind === 'page') go(rest.join(':')); else { const to = rest.slice(1).join(':'); go(to.endsWith('/seg/') ? '/work/activation' : to); } }} /></Wait>;
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
@@ -166,6 +172,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Signed in: a sidebar on the left, the page on the right (a drawer on a phone). */
 function Workspace() {
+  const wide = useWide();
   const { profile, isAdmin, isStaff, signOut } = useAuth(); const { t } = useLang();
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -191,7 +198,7 @@ function Workspace() {
           <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark compact /></span>
           <HoverNav />
-          <PortalSearch />
+          {wide && <PortalSearch />}
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <OnlineNow />
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
@@ -202,7 +209,7 @@ function Workspace() {
             <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">{t('logout')}</span><span className="sr-only lg:hidden">{t('logout')}</span></button>
           </div>
         </header>
-        <main><Outlet /></main>
+        <main><Wait><Outlet /></Wait></main>
       </div>
     </div>
   );
@@ -244,5 +251,5 @@ function Front({ children }: { children: ReactNode }) {
 export default function Shell() {
   const { session, profile } = useAuth();
   /* whoever has two-step login on gives the code before anything else is shown */
-  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /><IdleGuard /></TwoStepGate> : <Front><Outlet /></Front>;
+  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /><IdleGuard /></TwoStepGate> : <Front><Wait><Outlet /></Wait></Front>;
 }

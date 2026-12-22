@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { curLang, useLang, z, two } from '../lib/i18n';
-import { visitDate, visitName, type Instrument, type L, type Scores } from '../lib/instruments';
+import { visitName, type Instrument, type L, type Scores } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
 import { formSaved } from '../lib/reactions';
 import GradeTrail, { ReasonField } from './GradeTrail';
 import { useTrail } from '../lib/recordTrail';
+import { todayHere, visitOn } from '../lib/visits';
+import { useAppointments } from '../lib/clinicDay';
 
 interface Row { id: string; visit: number; instrument: string; rater: 'patient' | 'assessor'; scores: Scores; total: number | null; note: string; done_on: string; updated_at: string }
 
@@ -22,9 +24,9 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   const days = useMemo(() => [...new Set(visits.length ? visits : [0])].sort((a, b) => a - b), [visits]);
   const { forms: all, asked } = useForms();
   const forms = useMemo(() => all.filter(i => instruments.includes(i.key)), [all, instruments]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayHere(); const times = useAppointments(enrolmentId);
   /* open on the visit that is due: the last one whose day has come */
-  const due = useMemo(() => { let d = days[0]; for (const x of days) { const on = visitDate(startedOn, x); if (on && on <= today) d = x; } return d; }, [days, startedOn, today]);
+  const due = useMemo(() => { let d = days[0]; for (const x of days) { const on = visitOn(startedOn, x, times); if (on && on <= today) d = x; } return d; }, [days, startedOn, today, times]);
   const [visit, setVisit] = useState(due); const [edit, setEdit] = useState<string | null>(null);
   useEffect(() => { setVisit(due); }, [due]);
   /* after the last own form of a visit is saved, the panel moves on to the next visit and says so */
@@ -54,7 +56,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
     <div ref={box} className="grid gap-3" data-testid="assessments">
       {/* the visits, in order: where the patient is in the study */}
       <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : z('Visits')} data-testid="visits">
-        {days.map(d => { const on = visitDate(startedOn, d); const all = mine.length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
+        {days.map(d => { const on = visitOn(startedOn, d, times); const all = mine.length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
           return (
             <li key={d}><button type="button" onClick={() => { setVisit(d); setEdit(null); setMoved(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
               className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
@@ -64,7 +66,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
             </button></li>); })}
       </ol>
       {err && <Note tone="error">{err}</Note>}
-      {moved && <div data-testid="visit-moved"><Note tone="ok">{movedText(moved, moved.to === null ? null : visitDate(startedOn, moved.to), today, ms)}</Note></div>}
+      {moved && <div data-testid="visit-moved"><Note tone="ok">{movedText(moved, moved.to === null ? null : visitOn(startedOn, moved.to, times), today, ms)}</Note></div>}
       <ul className="grid gap-2">
         {forms.map(f => { const row = got(visit, f.key, f.rater); const prev = before(visit, f); const own = f.rater === rater; const editing = edit === f.key;
           return (

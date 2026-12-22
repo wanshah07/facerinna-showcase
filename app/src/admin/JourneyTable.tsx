@@ -21,12 +21,13 @@ const HAS: Record<Exclude<Filter, 'all'>, (r: StudyRow) => boolean> = {
 /* a cell that starts with = + - or @ would run as a formula in a spreadsheet: it is written as text */
 const cell = (v: unknown) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
 
-export default function JourneyTable({ study, enrolments }: { study: Study; enrolments: Enrolment[] }) {
+/** `skip` holds the test tickets of the study: they are in none of the counts here. */
+export default function JourneyTable({ study, enrolments, skip = [] }: { study: Study; enrolments: Enrolment[]; skip?: string[] }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [rows, setRows] = useState<StudyRow[] | null>(null); const [filter, setFilter] = useState<Filter>('all'); const [q, setQ] = useState('');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [book, setBook] = useState<{ id: string; date: string } | null>(null);
-  const load = useCallback(async () => { setRows(await studyJourney(study.id)); }, [study.id]);
+  const left = skip.join(); const load = useCallback(async () => { const l = await studyJourney(study.id); setRows(l && l.filter(r => !left.split(',').includes(r.enrolment_id))); }, [study.id, left]);
   useEffect(() => { setRows(null); setFilter('all'); setQ(''); }, [study.id]);
   useEffect(() => { void load(); }, [load, enrolments]);
   const set = readSet((study as { journey?: unknown }).journey); const none = !set.gifts.length && !set.complete_gift && !set.shooting;

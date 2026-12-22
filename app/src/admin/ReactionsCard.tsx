@@ -47,7 +47,8 @@ export default function ReactionsCard({ onOpen, onCount }: { onOpen: (enrolment:
           <li key={r.id} className={`rounded-xl border border-line p-3 ${edit === r.id ? 'col-span-full' : ''}`} data-reaction={r.id} data-status={r.status}>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(9.5rem,max-content)_minmax(0,1fr)_auto] sm:items-start">
               <div className="min-w-0"><button type="button" className="min-h-[2.75rem] break-words text-left font-display font-semibold tracking-wide text-brand-deep underline-offset-2 hover:underline sm:min-h-0" onClick={() => { setErr(''); onOpen(r.enrolment_id, r.study_id ?? '').catch(e => setErr(message(e))); }} data-testid="reaction-ticket">{r.ticket}</button>
-                <p className="break-words text-xs text-ink-mute">{[r.study_code, r.clinic].filter(Boolean).join(' · ')}</p></div>
+                <p className="break-words text-xs text-ink-mute">{[r.study_code, r.clinic].filter(Boolean).join(' · ')}</p>
+                {(r.batches ?? []).length > 0 && <p className="break-words text-xs text-ink-soft" data-batches>{tt('Batch', 'Kelompok')}: {r.batches!.join(', ')}</p>}</div>
               <div className="min-w-0"><ReactionLine r={r} />
                 {r.action.length > 0 && <p className="mt-1 break-words text-sm">{r.action.map(a => word(ACTION, a)).join(', ')}</p>}
                 {r.clinic_note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-soft">{tt('Clinic', 'Klinik')}: {r.clinic_note}</p>}{r.staff_note && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-soft">{tt('Team', 'Pasukan')}: {r.staff_note}</p>}

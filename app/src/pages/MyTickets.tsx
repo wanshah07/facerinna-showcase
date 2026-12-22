@@ -19,6 +19,7 @@ import { useSiteProducts } from '../lib/studyProducts';
 import { MyJourney } from '../components/Journey';
 import { MyReactions } from '../components/Reactions';
 import NextVisit from '../components/NextVisit';
+import ProductBatches from '../components/Batches';
 import JumpNav from '../components/ui/jump';
 import DataRequests from '../components/DataRequests';
 
@@ -114,7 +115,7 @@ export default function MyTickets() {
             <TicketCard className="!mx-0 !max-w-none" ticket={r.ticket} study={r.study_title} status={<Badge tone={STATUS_TONE[r.status]}>{t(`s_${r.status}` as Key)}</Badge>}
               lines={[[t('joinedOn'), fmtDate(r.consented_at)], [t('noticeVersion'), r.consent_version]]} />
             </div>
-            <NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} /></div>
+            <NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} enrolmentId={r.id} /></div>
             <MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} />
             <MyJourney ticket={r} />
             <TicketClinic enrolmentId={r.id} studyId={r.study_id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
@@ -122,6 +123,7 @@ export default function MyTickets() {
             <div className="seg">
               <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>
               <TicketProducts key={(r.products ?? []).join('|')} ticket={r} canWrite={open(r)} onChanged={load} />
+              <ProductBatches enrolmentId={r.id} products={r.products ?? []} canWrite={false} />
             </div>
             <div className="seg" data-jump={lang === 'ms' ? 'Lawatan' : z('Visits')} id={`visits-${r.id}`} data-testid="my-visits">
               <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : z('Your visits and forms')}</h3>

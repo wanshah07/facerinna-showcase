@@ -1,5 +1,6 @@
 import { HashRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { Suspense, lazy, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { later } from './lib/later';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { FinishJoin, Forgot, Login, NewPassword, Signup } from './auth/AuthPages';
 import { LangProvider, useLang } from './lib/i18n';
@@ -10,41 +11,44 @@ import { Link } from 'react-router-dom';
 import { Note, Spinner } from './components/ui';
 import Home from './pages/Home';
 import CaseStudies from './pages/CaseStudies';
-import Join from './pages/Join';
 import MyTickets from './pages/MyTickets';
-import Account from './pages/Account';
-import Reports from './pages/Reports';
-import Team from './pages/Team';
-import DoctorPatients from './pages/DoctorPatients';
-import DoctorProfile from './pages/DoctorProfile';
-import ReportsEdit from './admin/ReportsEdit';
-import Products from './pages/Products';
-import Scripts from './admin/Scripts';
 import { useDoctor } from './lib/doctor';
 import { segment } from './lib/segments';
-import Admin, { AdminIndex } from './admin/Admin';
-import Members from './admin/Members';
-import Studies from './admin/Studies';
-import Content from './admin/Content';
-import Overview from './admin/Overview';
-import Activity from './admin/Activity';
-import Subscribers from './admin/Subscribers';
-import Testimonials from './pages/Testimonials';
-import TestimonialsAdmin from './admin/Testimonials';
-import Booth, { BoothCrew } from './admin/Booth';
-import SiteEditor from './admin/Site';
-import ProjectFlows from './work/ProjectFlows';
 import Welcome from './components/Welcome';
 import { PresenceProvider } from './lib/people';
-import Work from './work/Work';
-import People from './work/People';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
 
-/* opened now and then, so each is its own file, fetched when first opened */
-const Inbox = lazy(() => import('./admin/Inbox'));
-const Guide = lazy(() => import('./pages/Guide'));
+/* A participant's phone downloads what a participant opens. Every page of the team, of an admin and of a doctor is a file of its
+   own, fetched when it is first opened, so nothing here may be imported at the top of this file or by a page above. */
+const Join = later(() => import('./pages/Join'));
+const Account = later(() => import('./pages/Account'));
+const Testimonials = later(() => import('./pages/Testimonials'));
+const Inbox = later(() => import('./admin/Inbox'));
+const Guide = later(() => import('./pages/Guide'));
+const ReportsEdit = later(() => import('./admin/ReportsEdit'));
+const Scripts = later(() => import('./admin/Scripts'));
+const Members = later(() => import('./admin/Members'));
+const Studies = later(() => import('./admin/Studies'));
+const Content = later(() => import('./admin/Content'));
+const Activity = later(() => import('./admin/Activity'));
+const Subscribers = later(() => import('./admin/Subscribers'));
+const TestimonialsAdmin = later(() => import('./admin/Testimonials'));
+const SiteEditor = later(() => import('./admin/Site'));
+const ProjectFlows = later(() => import('./work/ProjectFlows'));
+const Work = later(() => import('./work/Work'));
+const People = later(() => import('./work/People'));
+const Reports = later(() => import('./pages/Reports'));
+const Products = later(() => import('./pages/Products'));
+const Team = later(() => import('./pages/Team'));
+const Overview = later(() => import('./admin/Overview'));
+const DoctorPatients = later(() => import('./pages/DoctorPatients'));
+const DoctorProfile = later(() => import('./pages/DoctorProfile'));
+const Admin = later(() => import('./admin/Admin'));
+const AdminIndex = later(() => import('./admin/Admin').then(m => ({ default: m.AdminIndex })));
+const Booth = later(() => import('./admin/Booth'));
+const BoothCrew = later(() => import('./admin/Booth').then(m => ({ default: m.BoothCrew })));
 
 /** Pages for signed-in members. A signed-out visitor is sent to log in and brought back afterwards. */
 function SegmentPage() {
@@ -104,7 +108,7 @@ function Routed() {
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
         <Route path="testimonials" element={<Private><Testimonials /></Private>} />
-        <Route path="guide" element={<Private><Suspense fallback={<Spinner />}><Guide /></Suspense></Private>} />
+        <Route path="guide" element={<Private><Guide /></Private>} />
         <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
         <Route path="booth" element={<Private><BoothCrew /></Private>} />
@@ -122,7 +126,7 @@ function Routed() {
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />
           <Route path="overview" element={<Overview />} />
-          <Route path="inbox" element={<Gate adminOnly><Suspense fallback={<Spinner />}><Inbox /></Suspense></Gate>} />
+          <Route path="inbox" element={<Gate adminOnly><Inbox /></Gate>} />
           <Route path="activity" element={<Gate adminOnly><Activity /></Gate>} />
           <Route path="scripts" element={<Gate adminOnly><Scripts /></Gate>} />
           <Route path="subscribers" element={<Gate adminOnly><Subscribers /></Gate>} />

@@ -109,7 +109,7 @@ export default function Overview() {
         isAdmin ? supabase.from('fx_profiles').select('k:role,wants_staff') : none,
         isAdmin ? supabase.from('fx_invites').select('email', { count: 'exact', head: true }) : none,
         can('case_studies') ? supabase.from('fx_studies').select('k:status') : none,
-        can('case_studies') ? supabase.from('fx_enrolments').select('k:status,stop_intent_at') : none,
+        can('case_studies') ? supabase.from('fx_enrolments').select('k:status,stop_intent_at').eq('is_test', false) : none,
         supabase.from('fx_items').select('id,kind,title,status,category,ends_on,assignees'),
         isAdmin ? supabase.from('fx_audit').select('id,at,actor,action').order('id', { ascending: false }).limit(6) : none,
         supabase.from('fx_content').select('value').eq('key', 'dashboard.widgets').maybeSingle(),
