@@ -233,7 +233,8 @@ begin
   exception when others then r := r || E'\nok an admin cannot change their own'; end;
   select d.status || '/' || d.kind || '/' || d.verified || '/' || d.display_name into t from public.fx_set_category(mem, 'doctor', ca) d;
   r := r || E'\nmember made a doctor (want approved/doctor/false/Test Member Q): ' || t;
-  select d.status || '/' || (select p.role || cardinality(p.areas) from public.fx_profiles p where p.id = stf) into t from public.fx_set_category(stf, 'assessor', ca) d;
+  perform public.fx_set_category(stf, 'assessor', ca);
+  select d.status || '/' || p.role || cardinality(p.areas) into t from public.fx_doctors d join public.fx_profiles p on p.id = d.id where d.id = stf;
   r := r || E'\nstaff made an assessor (want approved/public0): ' || t;
   execute 'reset role';
 
