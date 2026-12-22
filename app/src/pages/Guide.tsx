@@ -110,9 +110,9 @@ export const GUIDES: Record<GuideKey, GuideDef> = {
 
 function Steps({ g, k }: { g: GuideDef; k: GuideKey }) {
   return (
-    <ol className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-testid={`guide-steps-${k}`}>
+    <ol className="grid grid-cols-1 gap-3 lg:grid-cols-2 min-[1800px]:grid-cols-3 [&>*]:min-w-0" data-testid={`guide-steps-${k}`}>
       {g.steps.map((s, i) => (
-        <li key={s.t[0]} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-xl border border-line p-3" data-step={i + 1}>
+        <li key={s.t[0]} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-xl border border-line bg-white p-3" data-step={i + 1}>
           <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-soft text-sm font-bold text-brand-deep" aria-hidden>{i + 1}</span>
           <div className="min-w-0">
             <h3 className="break-words font-semibold leading-snug">{two(s.t)}</h3>
@@ -132,11 +132,11 @@ export default function Guide() {
   const head = (k: GuideKey) => { const g = GUIDES[k]; return <><g.icon className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden /><span className="min-w-0 break-words">{two(g.title)}</span></>; };
   return (
     <Page title={two(['Guide', 'Panduan'])} eyebrow="FACERINNA">
-      <div className="grid max-w-3xl grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="guide" data-first={first}>
+      <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="guide" data-first={first}>
         <p className="-mt-2 text-sm text-ink-soft">{two(['A few short steps for what you can do here. Each step names the page it is on.', 'Beberapa langkah ringkas untuk apa yang boleh anda lakukan di sini. Setiap langkah menamakan halamannya.'])}</p>
-        <section className="card grid gap-3 p-4" data-guide={first}>
-          <h2 className="flex items-start gap-2 text-lg font-semibold leading-snug">{head(first)}</h2>
-          <p className="text-sm text-ink-soft">{two(GUIDES[first].intro)}</p>
+        <section className="sect" data-guide={first}>
+          <h2 className="sect-head flex items-start gap-2 text-lg leading-snug">{head(first)}</h2>
+          <p className="mb-3 text-sm text-ink-soft">{two(GUIDES[first].intro)}</p>
           <Steps g={GUIDES[first]} k={first} />
         </section>
         {first === 'patient' && !profile?.wants_staff && <p className="text-sm text-ink-soft" data-testid="guide-staff-hint">{two(['Doctor, assessor or FACERINNA staff? Ask for that access on your Account page.', 'Doktor, penilai atau kakitangan FACERINNA? Minta akses itu di halaman Akaun anda.'])} <Link to="/account" className="font-semibold text-brand-deep underline-offset-2 hover:underline">{two(['Open Account', 'Buka Akaun'])}</Link></p>}
