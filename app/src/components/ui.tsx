@@ -1,4 +1,4 @@
-import { curLang } from '../lib/i18n';
+import { curLang, two } from '../lib/i18n';
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
@@ -32,8 +32,12 @@ export function Badge({ tone = 'slate', children }: { tone?: keyof typeof TONES;
 }
 export const STATUS_TONE: Record<string, keyof typeof TONES> = {
   submitted: 'blue', screening: 'amber', accepted: 'green', active: 'purple', completed: 'green', declined: 'slate', withdrawn: 'red',
-  draft: 'slate', open: 'green', closed: 'amber', admin: 'purple', staff: 'blue', booth: 'amber', public: 'slate', disabled: 'red',
+  draft: 'slate', open: 'green', closed: 'amber', admin: 'purple', staff: 'blue', booth: 'amber', public: 'slate', doctor: 'green', assessor: 'green', disabled: 'red',
 };
+/** Says what the star beside a label means. The star itself comes from the field (index.css, .label:has). */
+export function RequiredHint({ className = '' }: { className?: string }) {
+  return <p className={`text-xs text-ink-mute ${className}`} data-testid="required-hint"><span className="font-bold text-rose-700" aria-hidden>*</span> {two(['Must be filled in', 'Wajib diisi'])}</p>;
+}
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="card px-4 py-10 text-center text-ink-soft">{children}</div>;
 }

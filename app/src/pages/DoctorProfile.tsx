@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase, message } from '../lib/supabase';
+import { ExternalLink } from 'lucide-react';
 import { pick as pick3, useLang, z } from '../lib/i18n';
 import { STATES } from '../lib/types';
-import { chooseClinic, draftChanged, forgetDoctors, kindOf, myProposal, useDirectory, useDoctor, type Clinic, type ClinicProposal, type Credentials, type DoctorKind, type DoctorRow } from '../lib/doctor';
-import { Badge, Note, Page, Spinner } from '../components/ui';
+import { chooseClinic, draftChanged, mmcRegisterUrl, forgetDoctors, kindOf, myProposal, useDirectory, useDoctor, type Clinic, type ClinicProposal, type Credentials, type DoctorKind, type DoctorRow } from '../lib/doctor';
+import { Badge, Note, Page, RequiredHint, Spinner } from '../components/ui';
 import { DoctorCard } from '../components/Doctors';
 import { DoctorAccount, KindChoice } from '../components/DoctorRequest';
 
@@ -56,7 +57,7 @@ function ClinicChoice({ doctor, clinics, onSaved }: { doctor: DoctorRow; clinics
         `您提议了“${prop.name}”。该诊所正在等待 FACERINNA 管理员批准，患者暂时还不能选择它。`)}</Note></div>}
       <div>
         <label className="label" htmlFor="dp-clinic">{ms ? 'Klinik tempat anda berkhidmat' : z('The clinic where you practise')}</label>
-        <select id="dp-clinic" className="field" value={pick} onChange={e => { setPick(e.target.value); setMsg(null); }}>
+        <select id="dp-clinic" className="field" data-required="" value={pick} onChange={e => { setPick(e.target.value); setMsg(null); }}>
           <option value="">{ms ? 'Pilih klinik' : z('Choose the clinic')}</option>
           {clinics.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}
           <option value={NEW}>{ms ? 'Klinik saya tiada dalam senarai: cadangkannya' : z('My clinic is not listed: propose it')}</option>
@@ -65,7 +66,7 @@ function ClinicChoice({ doctor, clinics, onSaved }: { doctor: DoctorRow; clinics
       {pick === NEW && <div className="grid gap-3 sm:grid-cols-2" data-testid="clinic-propose">
         <div className="sm:col-span-2"><label className="label" htmlFor="cp-name">{ms ? 'Nama klinik' : z('Clinic name')}</label><input id="cp-name" className="field" required minLength={2} maxLength={160} value={f.name} onChange={set('name')} /></div>
         <div><label className="label" htmlFor="cp-state">{ms ? 'Negeri' : z('State')}</label><select id="cp-state" className="field" value={f.state} onChange={set('state')}><option value="">{ms ? 'Pilih negeri' : z('Choose the state')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select></div>
-        <div><label className="label" htmlFor="cp-phone">{ms ? 'Telefon klinik' : z('Clinic phone')}</label><input id="cp-phone" className="field" type="tel" maxLength={40} value={f.phone} onChange={set('phone')} /></div>
+        <div><label className="label" htmlFor="cp-phone">{ms ? 'Nombor telefon klinik' : z('Clinic contact number')}</label><input id="cp-phone" className="field" type="tel" required minLength={7} maxLength={40} placeholder="03-1234 5678" value={f.phone} onChange={set('phone')} /></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="cp-address">{ms ? 'Alamat' : z('Address')}</label><input id="cp-address" className="field" maxLength={400} value={f.address} onChange={set('address')} /></div>
         <p className="text-xs text-ink-mute sm:col-span-2">{ms ? 'Klinik yang dicadangkan disimpan dalam keadaan dimatikan sehingga admin FACERINNA meluluskannya. Pesakit tidak melihatnya sehingga itu.' : z('A proposed clinic is kept switched off until a FACERINNA admin approves it. Patients do not see it until then.')}</p>
       </div>}
@@ -143,7 +144,8 @@ export default function DoctorProfile() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div><label className="label" htmlFor="dp-qual">{ms ? 'Kelayakan' : z('Qualifications')}</label><input id="dp-qual" className="field" maxLength={200} placeholder={assessor ? (ms ? 'cth. Ijazah Sains Bioperubatan' : z('e.g. BSc Biomedical Science')) : (ms ? 'cth. MBBS, MMed' : z('e.g. MBBS, MMed'))} value={f.qualifications} onChange={set('qualifications')} /></div>
               <div><label className="label" htmlFor="dp-spec">{ms ? 'Kepakaran' : z('Specialty')}</label><input id="dp-spec" className="field" maxLength={120} placeholder={ms ? 'cth. Dermatologi' : z('e.g. Dermatology')} value={f.specialty} onChange={set('specialty')} /></div>
-              {!assessor && <div><label className="label" htmlFor="dp-mmc">{ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.')}</label><input id="dp-mmc" className="field" required minLength={3} maxLength={20} pattern="[A-Za-z0-9 ./\-]{3,20}" placeholder={ms ? 'Seperti dalam daftar MPM' : z('As on the MMC register')} value={f.mmc_no} onChange={set('mmc_no')} /></div>}
+              {!assessor && <div><label className="label" htmlFor="dp-mmc">{ms ? 'No. pendaftaran MPM (MMC)' : z('MMC registration no.')}</label><input id="dp-mmc" className="field" required minLength={3} maxLength={20} pattern="[A-Za-z0-9 ./\-]{3,20}" placeholder={ms ? 'Seperti dalam daftar MPM' : z('As on the MMC register')} value={f.mmc_no} onChange={set('mmc_no')} />
+                <a href={mmcRegisterUrl(f.mmc_no)} target="_blank" rel="noopener noreferrer" data-testid="mmc-link" className="mt-1 inline-flex min-h-[2.75rem] items-center gap-1 text-sm font-semibold text-brand-deep underline-offset-2 hover:underline">{ms ? 'Cari pendaftaran anda dalam daftar MPM' : z('Find your registration on the MMC register')}<ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden /></a></div>}
               {!assessor && <div><label className="label" htmlFor="dp-apc">{ms ? 'Tahun Sijil Amalan Tahunan' : z('Annual practising certificate, year')}</label><input id="dp-apc" className="field" type="number" min={2000} max={year + 1} placeholder={String(year)} value={f.apc_year} onChange={set('apc_year')} /></div>}
             </div>
             {assessor && <div><label className="label" htmlFor="dp-training">{ms ? 'Latihan sebagai penilai' : z('Training as an assessor')}</label><textarea id="dp-training" className="field" rows={3} maxLength={1200} placeholder={ms ? 'cth. Kursus penilaian kulit yang anda hadiri, dan tahunnya' : z('e.g. The skin grading courses you took, and the year')} value={f.training} onChange={set('training')} />
@@ -155,6 +157,7 @@ export default function DoctorProfile() {
               {doctor.photo && <button type="button" className="text-sm font-semibold text-rose-700 underline-offset-2 hover:underline" onClick={() => { setPhBusy(true); void setPhoto(null); }}>{ms ? 'Buang gambar' : z('Remove the photo')}</button>}
               <span className="text-xs text-ink-mute">{ms ? 'Pilihan. JPEG, PNG atau WebP, sehingga 1 MB. Gambar ini boleh dilihat umum, jadi muat naik gambar profesional anda sendiri sahaja.' : z('Optional. JPEG, PNG or WebP, up to 1 MB. This photo is public, so upload only your own professional photo.')}</span>
             </div>
+            <RequiredHint />
             {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
             <button className="btn justify-self-start" disabled={busy}>{ms ? 'Simpan draf' : z('Save the draft')}</button>
           </form>

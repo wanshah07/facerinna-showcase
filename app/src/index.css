@@ -79,6 +79,14 @@
   .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-[15px] font-semibold text-ink transition hover:border-brand hover:text-brand-deep disabled:opacity-50; }
   .card { @apply rounded-2xl border border-line shadow-card; }
   .label { @apply mb-1 block text-sm font-semibold text-ink; }
+  /* An answer that must be given is marked with a star, everywhere, from the field itself: the mark cannot be forgotten
+     on a new form or stay behind on a field that is no longer required. data-required is for a field the page checks
+     itself. The star has no spoken text, since "required" is already announced with the field. */
+  .label:has(+ :is(:required, [data-required]))::after, .label:has(+ * :is(:required, [data-required]))::after {
+    content: ' *'; content: ' *' / ''; @apply font-bold text-rose-700; }
+  /* a field with no label above it (a row of boxes) carries the star inside, at its right edge */
+  .field[aria-label]:required { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='%23be123c' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M5 1.5v7M2 3.2l6 3.6M8 3.2l-6 3.6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-size: 9px; background-position: right 6px top 6px; }
+  select.field[aria-label]:required { background-position: right 24px top 6px; }
   .eyebrow { @apply text-xs font-bold uppercase tracking-[.14em] text-brand-deep; }
   .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--brand) / 0.35) transparent; }
 }

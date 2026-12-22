@@ -54,4 +54,9 @@ export const ERRORS_MS: Record<string, string> = {
   'Unknown request.': 'Permintaan tidak dikenali.',
   'Write the reason, so the person can read it.': 'Tulis sebabnya, supaya orang itu boleh membacanya.',
   'That request is no longer waiting.': 'Permintaan itu tidak lagi menunggu.',
+  'Enter the contact number of your clinic.': 'Masukkan nombor telefon klinik anda.',
+  'Only an admin can change a category.': 'Hanya admin boleh menukar kategori.',
+  'Choose a category.': 'Pilih kategori.',
+  'That person has no account.': 'Orang itu tiada akaun.',
+  'Ask another admin to change your own category.': 'Minta admin lain menukar kategori anda sendiri.',
 };

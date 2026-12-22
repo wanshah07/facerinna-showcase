@@ -3484,12 +3484,11 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
 
   const ad = await seen('admin');
   const A = await shape(ad.p);
-  chk('guide: an admin sees all four guides, the admin one first', A.first === 'admin' && A.all.join() === 'admin,staff,doctor,patient', A.all);
+  chk('guide: an admin sees the admin guide and no other', A.first === 'admin' && A.all.join() === 'admin', A.all);
   chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 8), A.steps);
-  chk('...every link in a step goes to a page the portal really has', A.links.length >= 15 && A.links.every(known), A.links.filter(h => !known(h)));
+  chk('...every link in a step goes to a page the portal really has', A.links.length >= 5 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
-  chk('the staff guide covers asking for access, People, events and training, the template and the reports', ['#/account', '#/work/seg/people', '#/work/events', '#/work/training', '#/reports'].every(h => A.links.includes(h)) && /Download the template/.test(A.text) && /Ask for staff access/.test(A.text));
   chk('the menu has the guide for an admin', await ad.p.locator('aside a[href="#/guide"]').count() === 1);
   chk('no em dash in the guides (English)', !/[\u2014\u2013]/.test(A.text));
   /* the pages a step sends the reader to are there: none of them is the "not here" page */
@@ -3500,10 +3499,9 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
 
   const gu = await seen('public');
   const G = await shape(gu.p);
-  chk('a guest sees the member guide first, then the doctor one, and neither the staff nor the admin guide', G.first === 'patient' && G.all.join() === 'patient,doctor' && !/For admins|For FACERINNA staff/.test(G.text), G.all);
+  chk('a guest sees the member guide only: not the doctor, staff or admin one', G.first === 'patient' && G.all.join() === 'patient' && !/For doctors/.test(G.text) && !/For admins|For FACERINNA staff/.test(G.text), G.all);
   chk('...it covers joining, the consents, visit forms, photos from a phone and testimonials', ['#/case-studies', '#/my', '#/testimonials'].every(h => G.links.includes(h)) && /Join a case study/.test(G.text) && /give your consent/.test(G.text) && /forms for each visit/.test(G.text) && /photos from your phone/.test(G.text) && /Write a testimonial/.test(G.text));
-  chk('...the doctor guide covers asking for access, credentials and their own clinic\'s patients', ['#/account', '#/doctor/profile', '#/doctor/patients'].every(h => G.links.includes(h)) && /Ask for doctor access/.test(G.text));
-  chk('...and a guest is told where staff ask for access', /Ask for staff access on your Account page/.test(await gu.p.textContent('[data-testid="guide-staff-hint"]')) && await gu.p.locator('aside a[href="#/guide"]').count() === 1);
+  chk('...and a guest is told where doctors, assessors and staff ask for access', /Doctor, assessor or FACERINNA staff\? Ask for that access on your Account page/.test(await gu.p.textContent('[data-testid="guide-staff-hint"]')) && await gu.p.locator('aside a[href="#/guide"]').count() === 1);
   for (const w of [390, 320]) { await gu.p.setViewportSize({ width: w, height: 800 }); await gu.p.evaluate(() => document.querySelectorAll('details[data-guide]').forEach(d => { d.open = true; })); await sleep(250);
     chk(`the guide fits a ${w} px screen with no sideways scroll, every guide opened`, await fits(gu.p) && await gu.p.evaluate(() => [...document.querySelectorAll('[data-guide] li[data-step]')].every(l => l.getBoundingClientRect().right <= window.innerWidth + 1)), await gu.p.evaluate(() => document.documentElement.scrollWidth)); }
   if (process.env.SHOTS) await gu.p.screenshot({ path: process.env.SHOTS + 'guide-320.png', fullPage: true });
@@ -3512,21 +3510,24 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
 
   const dc = await seen('doctor'); await until(() => dc.p.getAttribute('[data-testid="guide"]', 'data-first').then(f => f === 'doctor'), 5000);
   const D = await shape(dc.p);
-  chk('a doctor sees the doctor guide first, then the member one', D.first === 'doctor' && D.all.join() === 'doctor,patient', D.all);
+  chk('a doctor sees the doctor guide only', D.first === 'doctor' && D.all.join() === 'doctor', D.all);
+  chk('...it covers asking for access, credentials and their own clinic\'s patients', ['#/account', '#/doctor/profile', '#/doctor/patients'].every(h => D.links.includes(h)) && D.links.every(known) && /Ask for doctor access/.test(D.text) && D.steps.doctor >= 5);
   await dc.c.close();
   const sf = await seen('staff');
   const S = await shape(sf.p);
+  chk('the staff guide covers asking for access, People, events and training, the template and the reports', ['#/account', '#/work/seg/people', '#/work/events', '#/work/training', '#/reports'].every(h => S.links.includes(h)) && S.links.every(known) && /Download the template/.test(S.text) && /Ask for staff access/.test(S.text) && S.steps.staff >= 5);
   chk('staff see the staff guide, and not the admin one', S.first === 'staff' && S.all.join() === 'staff' && !/For admins/.test(S.text) && !S.links.some(h => h.startsWith('#/admin')), S.all);
   await sf.c.close();
 
-  const zhp = await seen('public', 'zh');
-  const Z = await zhp.p.evaluate(() => ({ title: document.querySelector('h1').textContent, lines: [...document.querySelectorAll('[data-guide] h2, [data-guide] summary, [data-guide] h3, [data-guide] p, [data-guide] li a')].map(x => x.textContent) }));
-  chk('in Chinese, every line of the member and doctor guides is in Chinese', Z.title === '使用指南' && Z.lines.length > 40 && Z.lines.every(l => CJK.test(l)) && Z.lines.every(l => !/[\u2014\u2013]/.test(l)), Z.lines.find(l => !CJK.test(l)));
-  await zhp.c.close();
-  const msp = await seen('admin', 'ms');
-  const M = await shape(msp.p);
-  chk('in Bahasa Malaysia, all four guides are in Bahasa Malaysia with no em dash', /Panduan/.test(await msp.p.textContent('h1')) && /Untuk admin/.test(M.text) && /Untuk kakitangan FACERINNA/.test(M.text) && /Untuk doktor/.test(M.text) && /Untuk ahli dan peserta kajian kes/.test(M.text) && !/For admins|Open Account|Join a case study/.test(M.text) && !/[\u2014\u2013]/.test(M.text));
-  await msp.c.close(); asRole = 'admin';
+  for (const [who, least] of [['public', 20], ['doctor', 15]]) {
+    const zhp = await seen(who, 'zh'); if (who === 'doctor') await until(() => zhp.p.getAttribute('[data-testid="guide"]', 'data-first').then(f => f === 'doctor'), 5000);
+    const Z = await zhp.p.evaluate(() => ({ title: document.querySelector('h1').textContent, lines: [...document.querySelectorAll('[data-guide] h2, [data-guide] h3, [data-guide] p, [data-guide] li a')].map(x => x.textContent) }));
+    chk(`in Chinese, every line of the ${who === 'public' ? 'member' : who} guide is in Chinese`, Z.title === '使用指南' && Z.lines.length > least && Z.lines.every(l => CJK.test(l)) && Z.lines.every(l => !/[\u2014\u2013]/.test(l)), Z.lines.find(l => !CJK.test(l)) || Z.lines.length);
+    await zhp.c.close();
+  }
+  let bm = ''; for (const who of ['admin', 'staff', 'doctor', 'public']) { const x = await seen(who, 'ms'); if (who === 'doctor') await until(() => x.p.getAttribute('[data-testid="guide"]', 'data-first').then(f => f === 'doctor'), 5000); bm += (await x.p.textContent('h1')) + (await shape(x.p)).text; await x.c.close(); }
+  chk('in Bahasa Malaysia, all four guides are in Bahasa Malaysia with no em dash', /Panduan/.test(bm) && /Untuk admin/.test(bm) && /Untuk kakitangan FACERINNA/.test(bm) && /Untuk doktor/.test(bm) && /Untuk ahli dan peserta kajian kes/.test(bm) && !/For admins|Open Account|Join a case study/.test(bm) && !/[\u2014\u2013]/.test(bm));
+  asRole = 'admin';
 }
 
 /* ── PDPA data rights: an admin exports and erases a person, a participant asks, the inbox answers ──
@@ -3813,6 +3814,92 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const gmt = await gm.p.textContent('[data-guide="admin"]');
   chk('...and in Bahasa Malaysia', /Salinan atau pemadaman data seseorang \(PDPA\)/.test(gmt) && /Tolak dengan sebab/.test(gmt) && /Log hak data/.test(gmt) && !/Copy or erase/.test(gmt) && !/[\u2014\u2013]/.test(gmt));
   await gm.c.close();
+}
+
+console.log('\ndoctors and assessors as a category of their own: shown, set by an admin, their own menu and guide, required marks');
+{
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const CL = [{ id: 'cq1', name: 'Test Clinic One', address: '', state: 'Selangor', phone: '0300000001', active: true, review: 'listed' }, { id: 'cq2', name: 'Test Clinic Two', address: '', state: 'Johor', phone: '', active: true, review: 'listed' }, { id: 'cq3', name: 'Test Clinic Off', address: '', state: '', phone: '', active: false, review: 'listed' }];
+  const person = (n, over) => ({ id: `aaaaaaa${n}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, email: `cat${n}@test.invalid`, full_name: `Test Person ${n}`, phone: `01200000${n}0`, role: 'public', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z', vault: false, products: false, ...over });
+  const docOf = (n, over) => ({ ...DOC_ME, id: `aaaaaaa${n}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, status: 'approved', kind: 'doctor', clinic_id: 'cq1', clinic_wanted: null, display_name: 'Dr. Test ' + n, ...over });
+  let people = [person(1), person(2), person(3), person(4, { role: 'staff', areas: ['content'] })], docs = [docOf(2), docOf(3, { kind: 'assessor' })]; const asked = [];
+  asRole = 'admin'; docRow = null; docCards = [];
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
+  await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+  await c.route(/\/rest\/v1\/fx_doctors(\?|$)/, r => r.request().method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/0' } }) : json(r, docs));
+  await c.route(/\/rest\/v1\/fx_clinics(\?|$)/, r => r.request().method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/0' } }) : json(r, CL));
+  await c.route(/\/rest\/v1\/fx_profiles(\?|$)/, r => { const q = r.request(), u = new URL(q.url()); if (q.method() === 'OPTIONS') return json(r, {});
+    if (/vnd\.pgrst\.object/.test(q.headers()['accept'] || '') || q.method() === 'HEAD' || (q.method() === 'GET' && u.searchParams.get('id'))) return r.fallback();
+    if (q.method() === 'PATCH') { const b2 = JSON.parse(q.postData() || '{}'), id = (u.searchParams.get('id') || '').replace('eq.', ''); asked.push(['profile', id, b2]); people = people.map(x => x.id === id ? { ...x, ...b2 } : x); return json(r, []); }
+    return json(r, people); });
+  await c.route(/\/rest\/v1\/rpc\/fx_set_category(\?|$)/, r => { if (r.request().method() === 'OPTIONS') return json(r, {}); const a = JSON.parse(r.request().postData() || '{}'); asked.push(['category', a]);
+    docs = docs.filter(x => x.id !== a.p_user).concat([{ ...DOC_ME, id: a.p_user, status: a.p_category === 'member' ? 'off' : 'approved', kind: a.p_category === 'assessor' ? 'assessor' : 'doctor', clinic_id: a.p_clinic, clinic_wanted: null }]); return json(r, docs[docs.length - 1]); });
+  const p = await c.newPage(); const errs = [], said = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => { said.push(d.message()); d.accept(); });
+  await p.goto(BASE + '/portal/#/admin/members', { waitUntil: 'load' });
+  const row = n => `[data-member="cat${n}@test.invalid"]`;
+  await until(() => p.locator(row(2)).count().then(n => n > 0)); await until(() => txt(p, row(2) + ' [data-testid="member-category"]').then(x => x === 'Doctor'));
+  chk('Members names a doctor Doctor and an assessor Assessor, not public; a member stays Public user', await txt(p, row(2) + ' [data-testid="member-category"]') === 'Doctor' && await txt(p, row(3) + ' [data-testid="member-category"]') === 'Assessor' && await txt(p, row(1) + ' [data-testid="member-category"]') === 'Public user' && !/Own tickets only/.test(await txt(p, row(2))));
+  const opts = await p.$$eval(row(1) + ' select >> nth=0', l => [...l[0].options].map(o => o.value));
+  chk('the category list offers doctor and assessor beside member, booth crew, staff and admin', opts.join() === 'public,doctor,assessor,booth,staff,admin', opts);
+  const filt = await p.$$eval('select[aria-label="Show"] option', l => l.map(o => o.textContent));
+  chk('the list can be narrowed to doctors or assessors, who are no longer counted as public users', filt.includes('Doctors (1)') && filt.includes('Assessors (1)') && filt.includes('Public users (1)'), filt);
+  chk('the page says each e-mail address holds one account', /One account for each e-mail address: 4 accounts, none repeated/.test(await txt(p, '[data-testid="members-repeats"]')), await txt(p, '[data-testid="members-repeats"]'));
+  /* a member becomes a doctor: the clinic is required, and the database function decides */
+  await p.selectOption(row(1) + ' select >> nth=0', 'doctor');
+  chk('choosing Doctor asks for the clinic, from the clinics that are listed and on', (await p.$$eval(row(1) + ' [data-testid="member-clinic"] option', l => l.map(o => o.value))).join() === ',cq1,cq2');
+  await p.click(row(1) + ' button.btn'); await sleep(250);
+  chk('...without a clinic nothing is sent', asked.length === 0 && /Choose the clinic first/.test(await txt(p, row(1))));
+  await p.selectOption(row(1) + ' [data-testid="member-clinic"] select', 'cq2'); await p.click(row(1) + ' button.btn');
+  await until(() => txt(p, row(1) + ' [data-testid="member-category"]').then(x => x === 'Doctor'));
+  chk('...with one, the category is set through the database function, and the stored role stays public', asked[0][0] === 'category' && asked[0][1].p_category === 'doctor' && asked[0][1].p_clinic === 'cq2' && asked[1][0] === 'profile' && asked[1][2].role === 'public', asked);
+  /* a doctor becomes an ordinary member again */
+  asked.length = 0; said.length = 0;
+  await p.selectOption(row(2) + ' select >> nth=0', 'public'); await p.click(row(2) + ' button.btn');
+  await until(() => txt(p, row(2) + ' [data-testid="member-category"]').then(x => x === 'Public user'));
+  chk('a doctor set back to public user is asked about first, and their workspace is closed', said.length === 1 && /Close this person's doctor workspace/.test(said[0]) && asked[0][1].p_category === 'member', [said, asked]);
+  /* staff changed as before: no doctor call */
+  asked.length = 0; await p.selectOption(row(4) + ' select >> nth=0', 'booth'); await p.click(row(4) + ' button.btn'); await until(() => asked.length > 0);
+  chk('changing staff to booth crew is sent as before, with no doctor call', asked.length === 1 && asked[0][0] === 'profile' && asked[0][2].role === 'booth', asked);
+  /* the same person twice */
+  people = [person(1, { email: 'test.person@gmail.com', phone: '' }), person(2, { email: 'testperson+x@gmail.com', phone: '' }), person(3, { phone: '+60 12-345 6789' }), person(4, { phone: '012-3456789' })];
+  await p.reload(); await until(() => txt(p, '[data-testid="members-repeats"]').then(x => /may belong/.test(x)));
+  const rp = await txt(p, '[data-testid="members-repeats"]');
+  chk('two addresses of one inbox, and one phone number on two accounts, are pointed out', /test\.person@gmail\.com, testperson\+x@gmail\.com \(same inbox\)/.test(rp) && /cat3@test\.invalid, cat4@test\.invalid \(same phone number\)/.test(rp), rp);
+  await p.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+  chk('Members with the categories fits a phone with no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  chk('no errors', errs.length === 0, errs[0]);
+  await c.close();
+
+  /* the doctor's own side */
+  const keep = [docPatients, docClinics, docClinic]; asRole = 'doctor'; docClinic = 'cl1';
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: [], full_name: 'Test Patient', phone: '0123456789', birth_year: 1990, gender: 'female', state: 'Kedah', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no',
+    status: 'active', consented_at: '2026-12-05T00:00:00Z', started_on: '2026-12-05', stop_intent_at: null, doctor_id: null, products: ['Test Barrier Cream'], products_locked: false, study_products: '' }];
+  const d = await open('/portal/#/doctor/patients', { signedIn: true });
+  await until(() => d.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(300);
+  const menu = await d.p.$$eval('aside nav a', l => l.map(x => x.getAttribute('href')));
+  chk('a doctor has no Case studies and no My tickets in the menu', !menu.includes('#/case-studies') && !menu.includes('#/my') && menu.includes('#/doctor/patients') && menu.includes('#/guide'), menu);
+  chk('the patient list names the product the patient chose', /Test Barrier Cream/.test(await txt(d.p, '[data-patient="FX-TEST-0001"] [data-products]')));
+  await d.p.click('[data-patient="FX-TEST-0001"]'); await until(() => d.p.locator('[data-testid="doctor-products"]').count().then(n => n > 0));
+  chk('...and so does the record, saying it is not confirmed yet', /Test Barrier Cream/.test(await txt(d.p, '[data-testid="doctor-products"]')) && /not confirmed by the study team yet/.test(await txt(d.p, '[data-testid="doctor-products"]')));
+  await d.p.goto(BASE + '/portal/#/case-studies'); await until(() => d.p.evaluate(() => location.hash).then(h => h === '#/doctor/patients'), 4000);
+  chk('the case studies page sends a doctor to their patients', await d.p.evaluate(() => location.hash) === '#/doctor/patients');
+  await d.p.goto(BASE + '/portal/#/account'); await until(() => txt(d.p, '[data-testid="account-category"]').then(x => x === 'Doctor'));
+  chk('Account says Doctor, not public, and asks for no staff access', await txt(d.p, '[data-testid="account-category"]') === 'Doctor' && !/>public</i.test(await d.p.innerHTML('main')) && !/Ask for staff access/.test(await txt(d.p, 'main')));
+  await d.p.goto(BASE + '/portal/#/doctor/profile'); await until(() => d.p.locator('[data-testid="mmc-link"]').count().then(n => n > 0));
+  chk('My credentials links to the MMC register, opened apart, asking for the number typed', /^https:\/\/merits\.mmc\.gov\.my\/search\/registeredDoctor/.test(await d.p.getAttribute('[data-testid="mmc-link"]', 'href')) && await d.p.getAttribute('[data-testid="mmc-link"]', 'target') === '_blank' && /noopener/.test(await d.p.getAttribute('[data-testid="mmc-link"]', 'rel')));
+  const star = (pg, id) => pg.evaluate(i => getComputedStyle(document.querySelector(`label[for="${i}"]`), '::after').content, id);
+  chk('a required answer is marked with a star and an optional one is not, with one line saying what it means', /\*/.test(await star(d.p, 'dp-name')) && /\*/.test(await star(d.p, 'dp-mmc')) && /\*/.test(await star(d.p, 'dp-clinic')) && !/\*/.test(await star(d.p, 'dp-bio')) && /Must be filled in/.test(await txt(d.p, '[data-testid="required-hint"]')), [await star(d.p, 'dp-name'), await star(d.p, 'dp-bio')]);
+  await d.p.selectOption('#dp-clinic', '__new__'); await d.p.fill('#cp-name', 'Test New Clinic');
+  chk('a proposed clinic needs its contact number', /\*/.test(await star(d.p, 'cp-phone')) && !(await d.p.evaluate(() => document.querySelector('#cp-phone').checkValidity())) && /Clinic contact number/.test(await txt(d.p, '[data-testid="clinic-propose"]')));
+  if (process.env.SHOTS) await d.p.screenshot({ path: process.env.SHOTS + 'doctor-profile-new.png', fullPage: true });
+  chk('no errors', d.errs.length === 0, d.errs[0]);
+  await d.c.close(); [docPatients, docClinics, docClinic] = keep; asRole = 'public';
+  const s = await open('/portal/#/signup'); await until(() => s.p.locator('#su-pass').count().then(n => n > 0));
+  chk('sign up marks what must be filled in, the password included', /\*/.test(await star(s.p, 'su-email')) && /\*/.test(await star(s.p, 'su-pass')));
+  await s.c.close(); asRole = 'admin';
 }
 
 await b.close(); srv.close();
