@@ -3494,6 +3494,8 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 12), A.steps);
   chk('...every link in a step goes to a page the portal really has', A.links.length >= 5 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
+  await ad.p.setViewportSize({ width: 1440, height: 900 }); await sleep(250);
+  chk('on a wide screen the steps fill it, side by side and in order', await ad.p.evaluate(() => { const b = [...document.querySelectorAll('[data-guide="admin"] li[data-step]')].map(e => e.getBoundingClientRect()), m = document.querySelector('main').getBoundingClientRect(); return b[1].left > b[0].right && Math.abs(b[1].top - b[0].top) < 2 && b[2].top > b[0].top && m.right - b[1].right < 80; }));
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
   chk('the menu has the guide for an admin', await ad.p.locator('aside a[href="#/guide"]').count() === 1);
   chk('no em dash in the guides (English)', !/[\u2014\u2013]/.test(A.text));
