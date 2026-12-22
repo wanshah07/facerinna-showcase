@@ -171,7 +171,9 @@ the owner at once, and a key must be replaced where it was issued.
 - **Fill the width.** No page of the portal keeps a narrow column with an empty half beside it. Tiles and slots go in `.fill` (they share
   the row, however many there are; `--least` is the narrowest one), cards of different heights in `.flow` columns, a form beside its
   preview. Long lines are kept short by columns, never by leaving a gap.
-- **Sizes.** Write text sizes in rem, never `text-[13px]`: the root is larger from 1800 px (TV) and again from 2300 and 3400 px. Under
+- **Sizes.** Write text sizes in rem, never `text-[13px]`, and widths, heights and columns too (`w-[9.5rem]`, not `w-[152px]`): the
+  root is larger from 1800 px (TV) and again from 2300 and 3400 px, unless the browser is zoomed out, and a box in px would stay small
+  around it (the log in card once did). Under
   "Fingers" in `index.css`, what is pressed is at least 44 px high and what is typed in at least 16 px on a phone, a tablet or a touch
   screen (an iPhone zooms the page into anything smaller).
 - **A record over the page is a `Window`** (`components/ui/window.tsx`): Esc, the phone's Back and a press outside close it, and it asks

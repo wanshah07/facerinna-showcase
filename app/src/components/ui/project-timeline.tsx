@@ -55,7 +55,7 @@ export function ProjectTimeline({ items, title, description, today, onSelect, cl
       {items.length === 0 ? <p className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-ink-mute">{two(['Nothing to show on a timeline yet.', 'Belum ada apa-apa untuk ditunjukkan pada garis masa.'])}</p> : (
         <div className="overflow-x-auto rounded-xl border border-line">
           <div style={{ minWidth: 170 + span * (zoom === 'weeks' ? 56 : 30) }} className="flex">
-            <div className="w-[170px] shrink-0 border-r border-line bg-page/40">
+            <div className="w-[10.625rem] shrink-0 border-r border-line bg-page/40">
               <div className="flex h-10 items-center border-b border-line px-3 text-[0.625rem] font-semibold uppercase tracking-wide text-ink-mute">{two(['Work', 'Kerja'])}</div>
               {items.map(it => (
                 <div key={it.id} className="flex h-14 flex-col justify-center gap-0.5 border-b border-line/60 px-3 last:border-0">

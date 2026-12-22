@@ -54,7 +54,7 @@ function Changes() {
   if (!rows.length) return <Empty>{tt('Nothing has happened yet.', 'Belum ada apa-apa berlaku.')}</Empty>;
   return (
     <div className="card overflow-x-auto">
-      <table className="w-full min-w-[620px] text-left text-sm">
+      <table className="w-full min-w-[38.75rem] text-left text-sm">
         <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('When', 'Bila')}</th><th className="px-3 py-2">{tt('Who', 'Siapa')}</th><th className="px-3 py-2">{tt('What', 'Apa')}</th><th className="px-3 py-2">{tt('Record', 'Rekod')}</th><th className="px-3 py-2">{tt('Detail', 'Butiran')}</th></tr></thead>
         <tbody>{rows.map(r => (
           <tr key={r.id} className="border-b border-line/70 align-top last:border-0">

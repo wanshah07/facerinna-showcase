@@ -23,7 +23,7 @@ export function BoothFrame({ part, title }: { part: 'booth' | 'page'; title: str
     return () => removeEventListener('message', onMsg);
   }, []);
   return <iframe ref={frame} title={title} src={part === 'page' ? '/admin.html?part=page' : '/admin.html'} data-part={part}
-    className="h-[calc(100vh-190px)] min-h-[560px] w-full rounded-2xl border border-line bg-white shadow-card" />;
+    className="h-[calc(100vh-11.875rem)] min-h-[35rem] w-full rounded-2xl border border-line bg-white shadow-card" />;
 }
 
 /** Booth controls for staff and admins: games and gifts, the counter, QR codes and posters, documents, visitors. */

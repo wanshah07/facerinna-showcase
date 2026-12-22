@@ -4798,6 +4798,15 @@ console.log('\nthe portal by hand: a phone, a tablet, a desk and a TV');
   await d.p.evaluate(() => { location.hash = '#/doctor/profile'; }); await there(d, '[data-testid="doctor-form"]'); await d.p.setViewportSize({ width: DESK[0], height: DESK[1] }); await sleep(200);
   chk('My credentials on a desk has something in its right half', await d.p.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(), mid = (m.left + m.right) / 2; return [...document.querySelectorAll('main .card')].some(e => { const r = e.getBoundingClientRect(); return r.left >= mid - 20 && r.width > 200; }); })); await d.c.close();
 
+  /* the log in card on a very large screen, and with the browser zoomed out: the words stay on the blue, the boxes stay wide */
+  const card = async (w, h, dpr) => { const cx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr }); await cx.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); const p = await cx.newPage(); await p.goto(BASE + '/portal/#/login', { waitUntil: 'load' }); await until(() => p.locator('.asw-box input[type="email"]').count().then(n => n > 0)); await sleep(300);
+    const r = await p.evaluate(() => { const B = document.querySelector('.asw-box'), x = B.getBoundingClientRect(), d = getComputedStyle(B, '::before'), W = parseFloat(d.width), cx = x.right - parseFloat(d.right) - W / 2, cy = x.top + parseFloat(d.top);
+      const on = e => { const q = e.getBoundingClientRect(); return [[q.left, q.top], [q.right, q.top], [q.left, q.bottom], [q.right, q.bottom]].every(([a, c]) => Math.hypot(a - cx, c - cy) < W / 2 && a > x.left); };
+      const f = parseFloat(getComputedStyle(document.documentElement).fontSize); return { root: f, words: [...document.querySelectorAll('.asw-left h3, .asw-left p, .asw-left button')].map(on), email: Math.round(document.querySelector('.asw-box input[type="email"]').getBoundingClientRect().width / f), wide: Math.round(x.width / f) }; }); await cx.close(); return r; };
+  const c4 = [await card(3840, 2000, 1), await card(3840, 2000, 0.5), await card(2560, 1300, 1), await card(1920, 950, 1), await card(900, 700, 1)];
+  chk('the log in card keeps its words on the blue at every size, up to a 4K TV', c4.every(r => r.words.length === 3 && r.words.every(Boolean) && r.email >= 18), c4);
+  chk('letters grow on a 4K TV, and not when somebody zooms the browser out', c4[0].root === 30 && c4[1].root === 16, c4.map(r => r.root));
+
   /* Case studies: one part at a time */
   list = [{ id: 'r1', enrolment_id: 'en1', study_code: 'FXA', ticket: 'FX-TEST-0001', clinic: '', source: 'form_participant', visit: 14, instrument: 'reaction', what: ['stinging'], note: '', known: false, opened_at: '2026-12-10T00:00:00Z', corrected_at: null, severity: null, action: [], outcome: null, clinic_note: '', status: 'open', closed_at: null }];
   const fresh = () => { try { if (!sessionStorage.getItem('zz')) { sessionStorage.setItem('zz', '1'); localStorage.setItem('fx.cases.tab', 'none'); } } catch (e) {} };

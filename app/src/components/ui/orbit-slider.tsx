@@ -334,14 +334,14 @@ export function OrbitSlider({ slides, interval = 6, duration = 1.2, className = 
           <Swap index={index} prev={prev} words className="text-[clamp(2.4rem,6vw,6rem)] leading-[0.95] font-semibold tracking-[-0.045em]">
             {(i) => slides[i].title}
           </Swap>
-          <Swap index={index} prev={prev} delay={90} className="mt-3 text-[1rem] leading-[22px]">
+          <Swap index={index} prev={prev} delay={90} className="mt-3 text-[1rem] leading-[1.375rem]">
             {(i) => <span className="opacity-80">{slides[i].caption ?? ""}</span>}
           </Swap>
         </div>
         {n > 1 && (
           <div className="pointer-events-auto flex items-center gap-3">
             {/* The next three, small: click one to go straight there. */}
-            <div className="relative mr-2 hidden h-14 w-[152px] sm:block">
+            <div className="relative mr-2 hidden h-14 w-[9.5rem] sm:block">
               {[0, 1, 2, 3].map((k) => {
                 const i = (index + k) % n;
                 return (

@@ -14,14 +14,16 @@ export type AuthSwitchProps = {
   copy: { newHere: string; newHereBody: string; signUp: string; oneOfUs: string; oneOfUsBody: string; signIn: string };
 };
 
+/* measured in rem, like the rest of the portal: on a TV, or with the browser zoomed out, the letters grow and the frame must
+   grow with them. Only the width at which it folds is in px. */
 const CSS = `
 .asw, .asw * { box-sizing: border-box; }
 /* the frame's insides are all positioned, so it takes its width from here, not from its contents */
-.asw { width: 100%; max-width: 960px; }
-.asw-box { position: relative; width: 100%; max-width: 960px; min-height: 660px; margin: 0 auto; background: rgb(var(--surface)); color: rgb(var(--ink));
-  border-radius: 22px; box-shadow: 0 30px 80px rgba(3, 11, 24, .45); overflow: hidden; }
+.asw { width: 100%; max-width: 60rem; }
+.asw-box { position: relative; width: 100%; max-width: 60rem; min-height: 41.25rem; margin: 0 auto; background: rgb(var(--surface)); color: rgb(var(--ink));
+  border-radius: 1.375rem; box-shadow: 0 1.875rem 5rem rgba(3, 11, 24, .45); overflow: hidden; }
 /* the forms are in the flow, so the frame grows with the longer form: nothing is ever cut off at the bottom */
-.asw-forms { position: relative; min-height: 660px; display: flex; align-items: center; }
+.asw-forms { position: relative; min-height: 41.25rem; display: flex; align-items: center; }
 .asw-pair { position: relative; width: 50%; margin-left: 50%; padding: 1.75rem 0; transition: margin-left 1s .7s ease-in-out;
   display: grid; grid-template-columns: 1fr; align-items: center; z-index: 5; }
 .asw-form { grid-column: 1 / 2; grid-row: 1 / 2; display: flex; flex-direction: column; justify-content: center; padding: 0 3.25rem;
@@ -38,22 +40,22 @@ const CSS = `
 .asw-content { color: #fff; transition: transform .9s ease-in-out .6s; }
 .asw-content h3 { font-weight: 600; line-height: 1.1; font-size: 1.6rem; margin: 0 0 .6rem; }
 .asw-content p { font-size: .95rem; padding: .4rem 0 1rem; margin: 0; color: rgba(255,255,255,.85); }
-.asw-ghost { background: none; border: 2px solid #fff; color: #fff; border-radius: 999px; height: 42px; min-width: 132px; padding: 0 1.2rem;
+.asw-ghost { background: none; border: 2px solid #fff; color: #fff; border-radius: 999px; height: 2.625rem; min-width: 8.25rem; padding: 0 1.2rem;
   font-weight: 600; font-size: .85rem; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; transition: .3s; }
 .asw-ghost:hover { background: rgba(255,255,255,.12); transform: translateY(-2px); }
 .asw-ghost:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.asw-right .asw-content { transform: translateX(900px); }
-.asw-box::before { content: ""; position: absolute; height: 2600px; width: 2600px; top: -10%; right: 48%; transform: translateY(-50%);
+.asw-right .asw-content { transform: translateX(56.25rem); }
+.asw-box::before { content: ""; position: absolute; height: 162.5rem; width: 162.5rem; top: -10%; right: 48%; transform: translateY(-50%);
   background: linear-gradient(-45deg, #4898D8 0%, #276AA5 45%, #0B2A55 100%); transition: 1.8s ease-in-out; border-radius: 50%; z-index: 6; }
 .asw-box.asw-mode-up::before { transform: translate(100%, -50%); right: 52%; }
-.asw-box.asw-mode-up .asw-left .asw-content { transform: translateX(-900px); }
+.asw-box.asw-mode-up .asw-left .asw-content { transform: translateX(-56.25rem); }
 .asw-box.asw-mode-up .asw-right .asw-content { transform: translateX(0); }
 .asw-box.asw-mode-up .asw-left { pointer-events: none; }
 .asw-box.asw-mode-up .asw-right { pointer-events: all; }
 .asw-banner { display: none; }
-@keyframes asw-from-left { from { opacity: 0; transform: translateX(-36px); } to { opacity: 1; transform: none; } }
-@keyframes asw-from-right { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
-@keyframes asw-roll { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes asw-from-left { from { opacity: 0; transform: translateX(-2.25rem); } to { opacity: 1; transform: none; } }
+@keyframes asw-from-right { from { opacity: 0; transform: translateX(2.25rem); } to { opacity: 1; transform: none; } }
+@keyframes asw-roll { from { opacity: 0; transform: translateY(0.625rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .asw-box::before, .asw-pair, .asw-form, .asw-content, .asw-banner { transition: none !important; } .asw-form, .asw-banner > * { animation: none !important; } }
 @media (max-width: 870px) {
   .asw-box { min-height: 0; }

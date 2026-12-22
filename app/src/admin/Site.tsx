@@ -373,7 +373,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
       )}
       {value.length > 0 && view === 'table' && (
         <div className="overflow-x-auto rounded-xl border border-line">
-          <table className="w-full min-w-[520px] text-left text-sm">
+          <table className="w-full min-w-[32.5rem] text-left text-sm">
             <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
               <th className="w-10 px-2 py-2">#</th>{picKey && <th className="px-2 py-2">{tt('Picture', 'Gambar')}</th>}<th className="px-2 py-2">{(() => { const g = f.item.find(x => x.k === f.title); return g ? lab(g).split(' (')[0] : tt('Title', 'Tajuk'); })()}</th>
               {glance.map(g => <th key={g.k} className="px-2 py-2">{lab(g).split(' (')[0]}</th>)}<th className="px-2 py-2"><span className="sr-only">{tt('Actions', 'Tindakan')}</span></th>
@@ -382,8 +382,8 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
               <tr key={i} data-row={i} data-off={row.off === true ? '' : undefined} className={`border-b border-line/70 last:border-0 ${row.off === true ? 'opacity-55' : ''} ${open === i ? 'bg-brand-soft/30' : ''}`}>
                 <td className="px-2 py-1.5 text-ink-mute">{i + 1}</td>
                 {picKey && <td className="px-2 py-1.5">{pic(row, 'h-11 w-11')}</td>}
-                <td className="max-w-[260px] px-2 py-1.5"><button type="button" data-title className="line-clamp-2 text-left font-semibold hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>{title(row)}</button></td>
-                {glance.map(g => <td key={g.k} className="max-w-[200px] truncate px-2 py-1.5 text-ink-soft">{show(g, row[g.k]) || '-'}</td>)}
+                <td className="max-w-[16.25rem] px-2 py-1.5"><button type="button" data-title className="line-clamp-2 text-left font-semibold hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>{title(row)}</button></td>
+                {glance.map(g => <td key={g.k} className="max-w-[12.5rem] truncate px-2 py-1.5 text-ink-soft">{show(g, row[g.k]) || '-'}</td>)}
                 <td className="px-2 py-1.5"><div className="flex justify-end">{tools(i)}</div></td>
               </tr>))}</tbody>
           </table>

@@ -150,7 +150,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                 <li key={i.to}>
                   <NavLink to={i.to} end={i.end} onClick={onNavigate} data-group={g}
                     className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-brand-soft text-ink' : 'text-ink-soft hover:bg-slate-900/[0.04] hover:text-ink'}`}>
-                    <i.icon className="h-[17px] w-[17px] shrink-0" strokeWidth={1.75} aria-hidden /><span className="min-w-0 break-words leading-tight">{i.label}</span><Count i={i} />
+                    <i.icon className="h-[1.0625rem] w-[1.0625rem] shrink-0" strokeWidth={1.75} aria-hidden /><span className="min-w-0 break-words leading-tight">{i.label}</span><Count i={i} />
                   </NavLink>
                 </li>))}
             </ul>
@@ -197,7 +197,7 @@ function Workspace() {
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
             <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <Avatar name={who} avatar={profile?.avatar} size={32} online={isStaff} />
-              <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
+              <span className="min-w-0 leading-tight"><span className="block max-w-[11.25rem] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
             </NavLink>
             <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">{t('logout')}</span><span className="sr-only lg:hidden">{t('logout')}</span></button>
           </div>

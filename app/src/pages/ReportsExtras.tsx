@@ -48,7 +48,7 @@ export function Compare({ view, ms, onPick }: { view: VaultView; ms: boolean; on
             const inner = (<>
               <span className="min-w-0"><span className="block break-words text-sm text-ink">{r.name}</span>{sub(r) && <span className="block break-words text-xs text-ink-mute">{sub(r)}</span>}</span>
               <span className="flex min-w-0 items-center gap-2">
-                <span className="block h-[18px] min-w-0 flex-1 rounded-r bg-page"><span data-bar className="block h-full min-w-[2px] rounded-r bg-brand-deep motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${c.max ? (r.value / c.max) * 100 : 0}%` }} /></span>
+                <span className="block h-[1.125rem] min-w-0 flex-1 rounded-r bg-page"><span data-bar className="block h-full min-w-[2px] rounded-r bg-brand-deep motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${c.max ? (r.value / c.max) * 100 : 0}%` }} /></span>
                 <span className="w-8 shrink-0 text-right text-sm font-bold tabular-nums text-ink">{r.value}</span>
               </span></>);
             const cls = 'grid w-full grid-cols-1 items-center gap-1 rounded-lg px-1 py-1.5 text-left sm:grid-cols-[minmax(10rem,22rem)_1fr] sm:gap-3';
