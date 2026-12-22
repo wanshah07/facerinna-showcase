@@ -4314,7 +4314,7 @@ console.log('\nevery staff and admin page reads in Chinese');
   };
   const press = async (p, sel, wait) => { await p.locator(sel).first().click(); if (wait) await until(() => p.locator(wait).count().then(v => v > 0), 6000); await sleep(350); };
 
-  const keep = { segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined };
+  const keep = { segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined, dailyOn }; dailyOn = true;
   segItems = ['Proposed', 'Confirmed', 'Done', 'Cancelled'].map((status, i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000b' + i, kind: 'activation', category: 'CME & Public Event', title: 'Test meeting ' + (i + 1), status, starts_on: '2026-12-1' + i, ends_on: '2026-12-1' + i }))
     .concat(['Lead', 'Accepted'].map((status, i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000c' + i, kind: 'activation', category: 'Clinic Activation', title: 'Test clinic ' + (i + 1), status })))
     .concat([['Consultant Dermatologist', 'Ongoing'], ['Clinical Studies', 'Recruitment'], ['Budget', 'Planned'], ['Wellness', 'On hold']].map(([category, status], i) => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000d' + i, kind: 'activation', category, title: 'Test entry ' + (i + 1), status })));
@@ -4370,7 +4370,7 @@ console.log('\nevery staff and admin page reads in Chinese');
   f = await fetched('admin', 'en'); chk('nor does an admin reading in English', f.urls.length === 0); chk('...until they choose Chinese', await f.switched() === 1, f.urls); await f.c.close();
   f = await fetched('admin', 'zh', true); chk('on a slow line an admin sees the page once its Chinese is there, not in English first', f.urls.length === 1 && !/[A-Za-z]{4,} [a-z]{3,}/.test(f.early.replace(/FACERINNA|PORTAL/gi, '')) && /审批请求/.test(f.text), [f.early.slice(0, 200), f.urls.length]); await f.c.close();
 
-  ({ segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined } = keep); people.splice(people.findIndex(x => x.id === 'zz-1'), 1); withGuest = false; asRole = 'admin';
+  ({ segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined, dailyOn } = keep); people.splice(people.findIndex(x => x.id === 'zz-1'), 1); withGuest = false; asRole = 'admin';
 }
 
 await b.close(); srv.close();

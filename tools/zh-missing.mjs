@@ -42,6 +42,8 @@ const fail = []; const keysOf = f => {
       if (!v.trim()) fail.push(`${f}: "${k}" has no Chinese`);
       if (/[\u2013\u2014]/.test(v)) fail.push(`${f}: a dash (en or em) in the Chinese of "${k}"`);
       const holes = s => (s.match(/#/g) ?? []).length; if (holes(k) !== holes(v)) fail.push(`${f}: "${k}" and its Chinese do not hold the same numbers`);
+      /* on the page every figure becomes a #, so "about #:00" would never be found: it has to be "about #:#" ("! @ # ?" is the sign itself) */
+      if (/#/.test(k.replace('! @ # ?', '')) && /\d/.test(k) && !k.includes('{}')) fail.push(`${f}: "${k}" has a # and a figure written out: write each figure as #`);
       const names = (s) => (s.match(/\{[a-z]\}/g) ?? []).filter(x => x !== '{z}').sort().join(); if (names(k) !== names(v)) fail.push(`${f}: "${k}" and its Chinese do not hold the same {a}, {b}`);
       out.set(k, v);
     }

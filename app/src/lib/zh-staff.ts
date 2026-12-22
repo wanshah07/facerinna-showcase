@@ -1052,7 +1052,7 @@ export const ZH_STAFF: Record<string, string> = {
   'Daily update from MYRA': '每日从 MYRA 更新',
   'Only a portal admin can see this.': '只有门户管理员可以查看。',
   'Off': '关闭',
-  'Runs by itself once a day, about #:00 (the script\'s time zone), even when nobody is signed in.': '每天约 #:00（脚本的时区）自动运行一次，即使没有人登录。',
+  'Runs by itself once a day, about #:# (the script\'s time zone), even when nobody is signed in.': '每天约 #:#（脚本的时区）自动运行一次，即使没有人登录。',
   'Switch it on and the list follows MYRA by itself every day.': '开启后，清单每天会自动与 MYRA 同步。',
   '# products (# new, # changed, # removed)': '# 个产品（# 个新增，# 个更改，# 个移除）',
   'Switching on…': '开启中…',
