@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Stethoscope } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
-import { forgetDoctors, kindOf, saveCare, useDirectory, type Care, type Credentials, type DoctorCardData } from '../lib/doctor';
+import { ticketExtra, type TicketExtra } from './TicketExtra';
+import { useForms, useStudyClinics } from '../lib/forms';
+import { CLINIC_OTHER, forgetDoctors, kindOf, saveCare, useDirectory, type Care, type Credentials, type DoctorCardData } from '../lib/doctor';
 import { Note, fmtDate } from './ui';
 
 /** A doctor's or an assessor's credentials, as a patient is shown them. Only what they entered and FACERINNA
@@ -39,20 +41,32 @@ const asCard = (c: DoctorCardData) => <DoctorCard d={c} clinic={c.clinic_name} v
 
 /** Choosing a clinic and, where the patient knows, the doctor who consulted them: from the clinics FACERINNA
     lists and the doctors it has verified. Optional. The line under the clinic says who will see the record. */
-export function ClinicPicker({ value, onChange, id = 'care' }: { value: Care; onChange: (c: Care) => void; id?: string }) {
+export function ClinicPicker({ value, onChange, id = 'care', only }: { value: Care; onChange: (c: Care) => void; id?: string;
+  /** the clinics the study runs at; none, or not given: every listed one */
+  only?: string[] | null }) {
   const dir = useDirectory(); const { lang } = useLang(); const ms = lang === 'ms';
-  if (!dir || dir.clinics.length === 0) return null;
+  const { ready } = useForms();   // the database takes a clinic that is not on the list (0053)
+  if (!dir || (dir.clinics.length === 0 && !ready)) return null;
+  const list = only?.length ? dir.clinics.filter(c => only.includes(c.id) || c.id === value.clinic) : dir.clinics;
+  const other = value.clinic === CLINIC_OTHER; const at = dir.clinics.find(c => c.id === value.clinic);
   const docs = dir.cards.filter(c => c.clinic_id === value.clinic);
   return (
     <div className="grid gap-3" data-testid="clinic-picker">
       <div>
         <label className="label" htmlFor={`${id}-clinic`}>{ms ? 'Klinik anda (pilihan)' : z('Your clinic (optional)')}</label>
-        <select id={`${id}-clinic`} className="field" value={value.clinic} onChange={e => onChange({ clinic: e.target.value, doctor: '' })}>
+        <select id={`${id}-clinic`} className="field" value={value.clinic} onChange={e => onChange({ clinic: e.target.value, doctor: '', ...(e.target.value === CLINIC_OTHER ? { other: value.other ?? { name: '', phone: '' } } : {}) })}>
           <option value="">{ms ? 'Bukan melalui klinik' : z('Not through a clinic')}</option>
-          {dir.clinics.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}
+          {list.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}
+          {ready && <option value={CLINIC_OTHER}>{ms ? 'Klinik saya tiada dalam senarai' : z('My clinic is not listed')}</option>}
         </select>
+        {at?.phone && <p className="mt-1 text-sm text-ink-soft" data-testid="clinic-phone">{ms ? 'Nombor telefon klinik' : z('Clinic phone number')}: <a className="font-semibold text-brand-deep hover:underline" href={`tel:${at.phone.replace(/[^\d+]/g, '')}`}>{at.phone}</a></p>}
       </div>
-      {value.clinic && <>
+      {other && <div className="grid gap-3 sm:grid-cols-2" data-testid="clinic-other">
+        <div><label className="label" htmlFor={`${id}-oname`}>{ms ? 'Nama klinik' : z('Clinic name')}</label><input id={`${id}-oname`} className="field" required minLength={2} maxLength={160} value={value.other?.name ?? ''} onChange={e => onChange({ ...value, other: { name: e.target.value, phone: value.other?.phone ?? '' } })} /></div>
+        <div><label className="label" htmlFor={`${id}-ophone`}>{ms ? 'Nombor telefon klinik' : z('Clinic phone number')}</label><input id={`${id}-ophone`} className="field" type="tel" required minLength={7} maxLength={40} pattern="[0-9+\-\s\(\)\/.]{7,40}" title={ms ? 'Nombor telefon' : z('A phone number')} placeholder="03-1234 5678" value={value.other?.phone ?? ''} onChange={e => onChange({ ...value, other: { name: value.other?.name ?? '', phone: e.target.value } })} /></div>
+        <p className="text-sm text-ink-soft sm:col-span-2">{ms ? 'Hanya pasukan kajian FACERINNA melihatnya. Klinik ini tidak mendapat akses kepada rekod anda.' : z('Only the FACERINNA study team sees this. The clinic gets no access to your record.')}</p>
+      </div>}
+      {value.clinic && !other && <>
         <div data-testid="clinic-consent"><Note tone="warn">{ms
           ? 'Doktor di klinik ini yang berdaftar dengan FACERINNA akan dapat melihat rekod kajian anda: butiran dalam borang ini, borang lawatan, gambar dan keputusan, serta maklum balas anda. Pilih "Bukan melalui klinik" jika anda tidak mahu. Anda boleh mengubahnya pada bila-bila masa pada tiket anda.'
           : z('The doctors of this clinic who are registered with FACERINNA will be able to see your study record: your details on this form, your visit forms, your photographs and results, and your feedback. Choose "Not through a clinic" if you do not want that. You can change this at any time on your ticket.')}</Note></div>
@@ -77,22 +91,26 @@ export function ClinicPicker({ value, onChange, id = 'care' }: { value: Care; on
 /** The clinic and doctor on one ticket. The patient sees their consulting doctor's verified credentials and can
     change or remove the clinic; with `staff`, the study team sets or corrects it. Nothing is drawn while
     FACERINNA lists no clinic and the ticket names none. */
-export function TicketClinic({ enrolmentId, canChange, staff }: { enrolmentId: string; canChange: boolean; staff?: boolean }) {
+export function TicketClinic({ enrolmentId, studyId, canChange, staff }: { enrolmentId: string; studyId?: string; canChange: boolean; staff?: boolean }) {
+  const only = useStudyClinics(studyId); const { ready } = useForms(); const [extra, setExtra] = useState<TicketExtra | null>(null);
   const dir = useDirectory(); const { lang } = useLang(); const ms = lang === 'ms';
   const [link, setLink] = useState<{ clinic_id: string; doctor_id: string | null } | null | undefined>(undefined);
   const [edit, setEdit] = useState<Care | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const load = useCallback(async () => {
     const { data } = await supabase.from('fx_enrolment_clinic').select('clinic_id,doctor_id').eq('enrolment_id', enrolmentId);
     setLink((Array.isArray(data) ? data[0] : null) ?? null);
+    setExtra(await ticketExtra(enrolmentId));
   }, [enrolmentId]);
   useEffect(() => { void load(); }, [load]);
   if (!dir || link === undefined) return null;
-  if (!link && dir.clinics.length === 0) return null;
+  if (!link && dir.clinics.length === 0 && !ready) return null;
+  const typed = !link && extra?.clinic_name ? { name: extra.clinic_name, phone: extra.clinic_phone ?? '' } : null;
   const clinic = link ? dir.clinics.find(c => c.id === link.clinic_id) : null;
   const doc = link?.doctor_id ? dir.cards.find(c => c.id === link.doctor_id && c.clinic_id === link.clinic_id) : null;
   /* no doctor named on the ticket: the patient is still shown who the clinic's verified doctors are */
   const at = link ? dir.cards.filter(c => c.clinic_id === link.clinic_id) : [];
   async function save(c: Care) {
+    if (c.clinic === CLINIC_OTHER && ((c.other?.name ?? '').trim().length < 2 || (c.other?.phone ?? '').replace(/\D/g, '').length < 7)) { setErr(ms ? 'Isi nama klinik dan nombor telefonnya.' : z('Fill in the clinic\'s name and phone number.')); return; }
     setBusy(true); setErr('');
     const m = await saveCare(enrolmentId, c);
     setBusy(false);
@@ -104,7 +122,7 @@ export function TicketClinic({ enrolmentId, canChange, staff }: { enrolmentId: s
       <h3 className="mb-1 font-semibold">{staff ? (ms ? 'Klinik dan doktor pesakit' : z('The patient\'s clinic and doctor')) : (ms ? 'Klinik dan doktor anda' : z('Your clinic and doctor'))}</h3>
       {!edit && (link ? (
         <div className="grid gap-2">
-          <p className="text-sm"><span className="text-ink-soft">{ms ? 'Klinik' : z('Clinic')}: </span><b>{clinic ? `${clinic.name}${clinic.state ? `, ${clinic.state}` : ''}` : (ms ? 'Klinik ini tidak lagi disenaraikan' : z('This clinic is no longer listed'))}</b></p>
+          <p className="text-sm"><span className="text-ink-soft">{ms ? 'Klinik' : z('Clinic')}: </span><b>{clinic ? `${clinic.name}${clinic.state ? `, ${clinic.state}` : ''}` : (ms ? 'Klinik ini tidak lagi disenaraikan' : z('This clinic is no longer listed'))}</b>{clinic?.phone && <> · <a className="font-semibold text-brand-deep hover:underline" href={`tel:${clinic.phone.replace(/[^\d+]/g, '')}`} data-testid="ticket-clinic-phone">{clinic.phone}</a></>}</p>
           {doc && <div className="max-w-md">{<DoctorCard d={doc} clinic={doc.clinic_name} verifiedAt={doc.verified_at} />}</div>}
           {!doc && clinic && at.length > 0 && <div data-testid="clinic-doctors">
             <p className="mb-1 text-sm text-ink-soft">{ms ? 'Doktor klinik ini yang telah disahkan oleh FACERINNA:' : z('The doctors of this clinic whom FACERINNA has verified:')}</p>
@@ -114,16 +132,19 @@ export function TicketClinic({ enrolmentId, canChange, staff }: { enrolmentId: s
             ? (ms ? 'Doktor klinik ini yang berdaftar dengan FACERINNA boleh melihat rekod tiket ini.' : z('The doctors of this clinic who are registered with FACERINNA can see this ticket\'s record.'))
             : (ms ? 'Doktor klinik ini yang berdaftar dengan FACERINNA boleh melihat rekod kajian anda pada tiket ini. Anda boleh mengubah atau membuangnya.' : z('The doctors of this clinic who are registered with FACERINNA can see your study record on this ticket. You can change or remove this.'))}</p>
         </div>
-      ) : <p className="text-sm text-ink-soft">{staff ? (ms ? 'Bukan melalui klinik: tiada doktor klinik melihat tiket ini.' : z('Not through a clinic: no clinic doctor sees this ticket.')) : (ms ? 'Bukan melalui klinik: hanya anda dan pasukan kajian FACERINNA melihat tiket ini.' : z('Not through a clinic: only you and the FACERINNA study team see this ticket.'))}</p>)}
+      ) : typed ? <div className="text-sm" data-testid="clinic-typed">
+          <p><span className="text-ink-soft">{ms ? 'Klinik' : z('Clinic')}: </span><b>{typed.name}</b> · <a className="font-semibold text-brand-deep hover:underline" href={`tel:${typed.phone.replace(/[^\d+]/g, '')}`}>{typed.phone}</a></p>
+          <p className="mt-1 text-ink-soft">{ms ? 'Klinik ini tiada dalam senarai FACERINNA, jadi tiada doktor klinik melihat tiket ini.' : z('This clinic is not on the FACERINNA list, so no clinic doctor sees this ticket.')}</p>
+        </div> : <p className="text-sm text-ink-soft">{staff ? (ms ? 'Bukan melalui klinik: tiada doktor klinik melihat tiket ini.' : z('Not through a clinic: no clinic doctor sees this ticket.')) : (ms ? 'Bukan melalui klinik: hanya anda dan pasukan kajian FACERINNA melihat tiket ini.' : z('Not through a clinic: only you and the FACERINNA study team see this ticket.'))}</p>)}
       {edit && <div className="grid gap-3">
-        <ClinicPicker value={edit} onChange={setEdit} id={`tc-${enrolmentId}`} />
-        {staff && edit.clinic && <Note tone="warn">{ms ? 'Tetapkan klinik hanya seperti yang diberitahu oleh pesakit: doktor klinik itu akan melihat rekod mereka.' : z('Set a clinic only as the patient told you: that clinic\'s doctors will see their record.')}</Note>}
+        <ClinicPicker value={edit} onChange={setEdit} id={`tc-${enrolmentId}`} only={only} />
+        {staff && edit.clinic && edit.clinic !== CLINIC_OTHER && <Note tone="warn">{ms ? 'Tetapkan klinik hanya seperti yang diberitahu oleh pesakit: doktor klinik itu akan melihat rekod mereka.' : z('Set a clinic only as the patient told you: that clinic\'s doctors will see their record.')}</Note>}
         <div className="flex gap-2"><button type="button" className="btn !py-2" disabled={busy} onClick={() => save(edit)} data-testid="clinic-save">{ms ? 'Simpan' : z('Save')}</button><button type="button" className="btn-ghost !py-2" onClick={() => { setEdit(null); setErr(''); }}>{ms ? 'Batal' : z('Cancel')}</button></div>
       </div>}
       {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
-      {!edit && (canChange || (link && !staff)) && <div className="mt-2 flex flex-wrap gap-4 text-sm font-semibold">
-        {canChange && dir.clinics.length > 0 && <button type="button" className="text-brand-deep underline-offset-2 hover:underline" onClick={() => setEdit({ clinic: clinic ? link!.clinic_id : '', doctor: doc ? doc.id : '' })} data-testid="clinic-change">{link ? (ms ? 'Tukar' : z('Change')) : (ms ? 'Pilih klinik' : z('Choose a clinic'))}</button>}
-        {link && <button type="button" className="text-rose-700 underline-offset-2 hover:underline disabled:opacity-50" disabled={busy} onClick={() => save({ clinic: '', doctor: '' })} data-testid="clinic-remove">{ms ? 'Buang klinik' : z('Remove the clinic')}</button>}
+      {!edit && (canChange || ((link || typed) && !staff)) && <div className="mt-2 flex flex-wrap gap-4 text-sm font-semibold">
+        {canChange && (dir.clinics.length > 0 || ready) && <button type="button" className="text-brand-deep underline-offset-2 hover:underline" onClick={() => setEdit({ clinic: clinic ? link!.clinic_id : typed ? CLINIC_OTHER : '', doctor: doc ? doc.id : '', ...(typed ? { other: typed } : {}) })} data-testid="clinic-change">{link || typed ? (ms ? 'Tukar' : z('Change')) : (ms ? 'Pilih klinik' : z('Choose a clinic'))}</button>}
+        {(link || typed) && <button type="button" className="text-rose-700 underline-offset-2 hover:underline disabled:opacity-50" disabled={busy} onClick={() => save({ clinic: '', doctor: '' })} data-testid="clinic-remove">{ms ? 'Buang klinik' : z('Remove the clinic')}</button>}
       </div>}
     </div>
   );

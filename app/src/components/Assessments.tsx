@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { useLang, z, two } from '../lib/i18n';
-import { INSTRUMENTS, visitDate, visitName, type Instrument, type Scores } from '../lib/instruments';
+import { curLang, useLang, z, two } from '../lib/i18n';
+import { visitDate, visitName, type Instrument, type L, type Scores } from '../lib/instruments';
+import { OWN_NOTE, useForms } from '../lib/forms';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
 
@@ -16,23 +17,30 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   const { lang } = useLang(); const ms = lang === 'ms'; const tx = two;
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState('');
   const days = useMemo(() => [...new Set(visits.length ? visits : [0])].sort((a, b) => a - b), [visits]);
-  const forms = useMemo(() => INSTRUMENTS.filter(i => instruments.includes(i.key)), [instruments]);
+  const { forms: all, asked } = useForms();
+  const forms = useMemo(() => all.filter(i => instruments.includes(i.key)), [all, instruments]);
   const today = new Date().toISOString().slice(0, 10);
   /* open on the visit that is due: the last one whose day has come */
   const due = useMemo(() => { let d = days[0]; for (const x of days) { const on = visitDate(startedOn, x); if (on && on <= today) d = x; } return d; }, [days, startedOn, today]);
   const [visit, setVisit] = useState(due); const [edit, setEdit] = useState<string | null>(null);
   useEffect(() => { setVisit(due); }, [due]);
+  /* after the last own form of a visit is saved, the panel moves on to the next visit and says so */
+  const [moved, setMoved] = useState<{ from: number; to: number | null } | null>(null);
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_assessments').select('id,visit,instrument,rater,scores,total,note,done_on,updated_at').eq('enrolment_id', enrolmentId);
-    if (error) setErr(message(error)); else setRows(data as Row[]);
+    if (error) { setErr(message(error)); return null; }
+    setRows(data as Row[]); return data as Row[];
   }, [enrolmentId]);
   useEffect(() => { void load(); }, [load]);
 
+  if (!asked && instruments.some(k => k.startsWith('x_'))) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : 'No assessment forms are ticked for this study. Tick them under Edit.'}</p>;
   if (err && !rows) return <Note tone="error">{err}</Note>;
   if (!rows) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   const got = (v: number, key: string, who: Row['rater']) => rows.find(r => r.visit === v && r.instrument === key && r.rater === who);
   const mine = forms.filter(f => f.rater === rater);
+  /* the answer to the same form at the last visit before this one, for reference beside it: never filled in for them */
+  const before = (v: number, f: Instrument) => { for (const d of [...days].reverse()) if (d < v) { const r = got(d, f.key, f.rater); if (r) return r; } return undefined; };
   const doneAt = (v: number) => mine.filter(f => got(v, f.key, rater)).length;
 
   return (
@@ -41,7 +49,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
       <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : z('Visits')} data-testid="visits">
         {days.map(d => { const on = visitDate(startedOn, d); const all = mine.length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
           return (
-            <li key={d}><button type="button" onClick={() => { setVisit(d); setEdit(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
+            <li key={d}><button type="button" onClick={() => { setVisit(d); setEdit(null); setMoved(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
               className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
               <span className="flex items-center gap-1.5 text-sm font-semibold">{state === 'done' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : <CircleDashed className={`h-4 w-4 ${state === 'due' ? 'text-amber-600' : 'text-ink-mute'}`} aria-hidden />}{visitName(d, ms)}</span>
               <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : z('Date not set'))}</span>
@@ -49,23 +57,32 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
             </button></li>); })}
       </ol>
       {err && <Note tone="error">{err}</Note>}
+      {moved && <div data-testid="visit-moved"><Note tone="ok">{movedText(moved, moved.to === null ? null : visitDate(startedOn, moved.to), today, ms)}</Note></div>}
       <ul className="grid gap-2">
-        {forms.map(f => { const row = got(visit, f.key, f.rater); const own = f.rater === rater; const editing = edit === f.key;
+        {forms.map(f => { const row = got(visit, f.key, f.rater); const prev = before(visit, f); const own = f.rater === rater; const editing = edit === f.key;
           return (
             <li key={f.key} className="rounded-xl border border-line bg-white p-3" data-form={f.key} data-rater={f.rater}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0"><p className="font-semibold">{tx(f.title)}</p>
-                  <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : z('Filled in by the participant')) : (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor'))}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
+                  <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : z('Filled in by the participant')) : (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor'))}{f.own ? ` · ${tx(OWN_NOTE)}` : ''}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
                 <div className="flex items-center gap-2">
                   {row && <Result f={f} row={row} tx={tx} />}
                   {own && canWrite && !editing && <button type="button" className={row ? 'btn-ghost !px-3 !py-1.5 text-sm' : 'btn !px-3 !py-1.5 text-sm'} onClick={() => setEdit(f.key)}>{row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : z('Change')}</> : (ms ? 'Isi' : z('Fill in'))}</button>}
                   {!row && !(own && canWrite) && <Badge>{ms ? 'Belum diisi' : z('Not filled in yet')}</Badge>}
                 </div>
               </div>
+              {prev && <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-soft" data-testid="previous-result"><span>{visitName(prev.visit, ms)}:</span><Result f={f} row={prev} tx={tx} /></p>}
               {editing && <Form f={f} row={row} tx={tx} ms={ms} onCancel={() => setEdit(null)} onSave={async (scores, total, note) => {
                 const { error } = await supabase.from('fx_assessments').upsert({ enrolment_id: enrolmentId, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today }, { onConflict: 'enrolment_id,visit,instrument,rater' });
                 if (error) return message(error);
-                setEdit(null); void load(); return '';
+                setEdit(null);
+                const fresh = await load();
+                /* all of this person's forms for the visit are in: on to the next visit, or, after the last one, say it is complete */
+                if (fresh && mine.every(x => fresh.some(r => r.visit === visit && r.instrument === x.key && r.rater === rater))) {
+                  const next = days.find(d => d > visit && !mine.every(x => fresh.some(r => r.visit === d && r.instrument === x.key && r.rater === rater)));
+                  if (next !== undefined) { setMoved({ from: visit, to: next }); setVisit(next); } else if (visit === days[days.length - 1]) setMoved({ from: visit, to: null });
+                }
+                return '';
               }} />}
               {row && !editing && row.note && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{row.note}</p>}
             </li>); })}
@@ -74,7 +91,16 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   );
 }
 
-function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: readonly [string, string]) => string }) {
+/** What is said when the panel moves on: which visit is complete, and when the next one is. */
+function movedText(m: { from: number; to: number | null }, on: string | null, today: string, ms: boolean): string {
+  const done = ms ? `${visitName(m.from, true)} selesai.` : curLang() === 'zh' ? `${visitName(m.from)}已完成。` : `${visitName(m.from)} is complete.`;
+  if (m.to === null) return `${done} ${ms ? 'Itulah lawatan terakhir. Terima kasih.' : z('That was the last visit. Thank you.')}`;
+  const when = on ? `, ${fmtDate(on)}` : '';
+  const next = ms ? `Seterusnya: ${visitName(m.to, true)}${when}.` : curLang() === 'zh' ? `下一次：${visitName(m.to)}${when}。` : `Next: ${visitName(m.to)}${when}.`;
+  return `${done} ${next}${on && on > today ? ` ${ms ? 'Isi borang di bawah apabila hari itu tiba.' : z('Fill in the forms below when that day comes.')}` : ''}`;
+}
+
+function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: L) => string }) {
   const band = row.total !== null && f.band ? f.band(Number(row.total)) : null; const flag = f.flag?.(row.scores);
   /* a single choice reads better as its own words than as a number */
   const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
@@ -88,7 +114,7 @@ function Result({ f, row, tx }: { f: Instrument; row: Row; tx: (l: readonly [str
   );
 }
 
-function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: readonly [string, string]) => string; ms: boolean; onSave: (s: Scores, total: number | null, note: string) => Promise<string>; onCancel: () => void }) {
+function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: L) => string; ms: boolean; onSave: (s: Scores, total: number | null, note: string) => Promise<string>; onCancel: () => void }) {
   const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const mine = f.rater === 'patient';
   const [noteOpen, setNoteOpen] = useState(!mine || Boolean(row?.note)); const left = f.items.filter(i => typeof s[i.k] !== 'number').length; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const total = f.total ? f.total(s) : null; const band = total !== null && f.band ? f.band(total) : null;
@@ -100,7 +126,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
   return (
     <form onSubmit={submit} className="mt-3 grid gap-3 border-t border-line pt-3">
       {mine && <Guide>{ms ? `Kurang seminit: ${f.items.length} soalan, setiap satu hanya perlu ditekan. Tiada jawapan yang salah. Untuk mengubah jawapan, tekan jawapan lain; selepas disimpan, tekan Ubah.` : z(`Under a minute: ${f.items.length} ${f.items.length === 1 ? 'question' : 'questions'}, each one a tap. There are no wrong answers. To change an answer, tap another one; after saving, press Change.`)}</Guide>}
-      <p className="text-sm text-ink-soft">{tx(f.about)}</p>
+      {f.about[0] && <p className="text-sm text-ink-soft">{tx(f.about)}</p>}
       <div className={f.items.length > 2 ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
         {f.items.map(i => (
           <div key={i.k}>
@@ -112,7 +138,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
                     <button key={n} type="button" role="radio" aria-checked={s[i.k] === n} onClick={() => setS(v => ({ ...v, [i.k]: n }))} data-value={n}
                       className={`grid h-11 w-11 place-items-center rounded-full border text-sm font-bold transition ${s[i.k] === n ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{n}</button>))}
                 </div>
-                <p className="mt-1 flex justify-between text-xs text-ink-mute"><span>{i.min}: {tx(i.lo)}</span><span>{i.max}: {tx(i.hi)}</span></p>
+                <p className="mt-1 flex justify-between text-xs text-ink-mute"><span>{i.min}{i.lo[0] && `: ${tx(i.lo)}`}</span><span>{i.max}{i.hi[0] && `: ${tx(i.hi)}`}</span></p>
               </div>
             ) : i.type === 'yesno' ? (
               <div className="flex gap-2" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
@@ -138,7 +164,7 @@ function Form({ f, row, tx, ms, onSave, onCancel }: { f: Instrument; row?: Row; 
       {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : z('Add a note (optional)')}</button></div> :
       <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : z('Note (optional)')}</label>
         <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : z('e.g. Itchier at night')) : 'e.g. Assessed under the same light as Day 0'} /></div>}
-      <p className="text-[11px] leading-snug text-ink-mute">{f.source}</p>
+      <p className="text-[11px] leading-snug text-ink-mute">{f.own ? tx(OWN_NOTE) : f.source}</p>
       {err && <Note tone="error">{err}</Note>}
       {mine && left > 0 && f.items.length > 1 && <p className="text-sm text-ink-soft" aria-live="polite">{ms ? `${left} soalan lagi.` : z(`${left} ${left === 1 ? 'question' : 'questions'} left.`)}</p>}
       <div className="flex gap-2"><button className="btn !py-2" disabled={busy}>{ms ? 'Simpan' : z('Save')}</button><button type="button" className="btn-ghost !py-2" onClick={onCancel}>{ms ? 'Batal' : z('Cancel')}</button></div>

@@ -3,19 +3,21 @@ import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
-import { useLang, type Key, z } from '../lib/i18n';
+import { two, useLang, type Key, z } from '../lib/i18n';
 import { usePdpa, ZH_LEGAL_NOTE } from '../lib/content';
 import { STATES, type Study } from '../lib/types';
-import { Note, Page, Spinner } from '../components/ui';
+import { Note, Page, RequiredHint, Spinner } from '../components/ui';
 import { Steps, TicketCard, stepValid } from '../components/ui/steps';
 import { ClinicPicker } from '../components/Doctors';
-import { saveCare, type Care } from '../lib/doctor';
+import { CLINIC_OTHER, saveCare, type Care } from '../lib/doctor';
+import { useForms, useStudyClinics } from '../lib/forms';
+import { concernText, joinFormOf, SKIN, SKIN_ONE, SKIN_TWO } from '../lib/joinForm';
+import OwnQuestions, { toSend, type OwnAnswers } from '../components/OwnQuestions';
 import { Chips, Guide, asText, type Choice } from '../components/ui/choices';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
 import { ExtraConsentFields } from '../components/MediaConsent';
 
-const CONCERNS = ['dryness', 'acne', 'eczema', 'redness', 'pigmentation', 'sensitivity', 'ageing', 'other'] as const;
 /* Ready answers. What is chosen is kept as plain English words in the same boxes staff have always read. */
 const HOW_LONG: Choice[] = [['lt1', 'Less than 1 month', 'Kurang 1 bulan'], ['1to6', '1 to 6 months', '1 hingga 6 bulan'], ['6to12', '6 to 12 months', '6 hingga 12 bulan'], ['gt12', 'More than a year', 'Lebih setahun']];
 const AREAS: Choice[] = [['face', 'Face', 'Muka'], ['neck', 'Neck', 'Leher'], ['scalp', 'Scalp', 'Kulit kepala'], ['hands', 'Hands', 'Tangan'], ['arms', 'Arms', 'Lengan'], ['legs', 'Legs', 'Kaki'], ['body', 'Body', 'Badan']];
@@ -46,6 +48,7 @@ export default function Join() {
     return () => { alive = false; };
   }, [id]);
 
+  const jf = joinFormOf(study); const [own, setOwn] = useState<OwnAnswers>({}); const { ready } = useForms(); const only = useStudyClinics(id);
   const products = useSiteProducts(study?.products); const ms = lang === 'ms';
   const year = new Date().getFullYear();
   const age = f.birth_year.length === 4 ? year - Number(f.birth_year) : null;
@@ -69,12 +72,13 @@ export default function Join() {
     const note = [how_long.length ? `Duration: ${asText(HOW_LONG, how_long)}` : '', areas.length ? `Area: ${asText(AREAS, areas)}` : '', f.concerns.includes('other') && concern_note.trim() ? `Other concern: ${concern_note.trim()}` : ''].filter(Boolean).join('. ');
     const { data, error } = await supabase.rpc('fx_enrol', {
       p_study: id, p_details: { ...details, birth_year: Number(f.birth_year), concern_note: note, current_treatment: asText(TREATS, treat, treat_other), allergies: asText(ALLERGIES, allergy, allergy_other),
+        ...(jf.questions.length ? { answers: toSend(jf.questions, own) } : {}), ...(care.clinic === CLINIC_OTHER ? { clinic_name: care.other?.name.trim() ?? '', clinic_phone: care.other?.phone.trim() ?? '' } : {}),
         consent_testimonial_named: f.consent_testimonial && f.consent_testimonial_named }, p_signature: signature, p_lang: pdpa?.shown ?? 'en', p_user_agent: '',
     });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
     /* the clinic they chose goes on the ticket just made; if that fails they can still set it on the ticket */
-    const made = (data as { id?: string }[])[0]?.id; if (made && care.clinic) await saveCare(made, care);
+    const made = (data as { id?: string }[])[0]?.id; if (made && care.clinic && care.clinic !== CLINIC_OTHER) await saveCare(made, care);
     setTicket((data as { ticket: string }[])[0]?.ticket ?? '');
     window.scrollTo({ top: 0 });
   }
@@ -106,6 +110,7 @@ export default function Join() {
       <form onSubmit={submit} noValidate className="grid gap-5">
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
         <Guide>{ms ? 'Kira-kira 3 minit, dalam tiga langkah pendek. Kebanyakan jawapan hanya perlu ditekan. Tiada jawapan yang salah, dan anda boleh menekan Kembali untuk mengubah jawapan sebelum menghantar.' : z('About 3 minutes, in three short steps. Most answers are a tap. There are no wrong answers, and you can press Back to change an answer before you send.')}</Guide>
+        <RequiredHint className="-mb-3" />
         <section ref={el => { parts.current[0] = el; }} data-step={0} className={step === 0 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
           <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : z('Your full name, as on your IC')} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>
@@ -114,29 +119,30 @@ export default function Join() {
             {age !== null && age < 18 && <p className="mt-1 text-sm text-rose-700">{t('adult')}</p>}</div>
           <div><label className="label" htmlFor="j-gender">{t('gender')}</label><select id="j-gender" className="field" required value={f.gender} onChange={set('gender')}><option value="">{t('choose')}</option><option value="female">{t('female')}</option><option value="male">{t('male')}</option><option value="undisclosed">{t('undisclosed')}</option></select></div>
           <div><label className="label" htmlFor="j-state">{t('state')}</label><select id="j-state" className="field" required value={f.state} onChange={set('state')}><option value="">{t('choose')}</option>{STATES.map(s => <option key={s}>{s}</option>)}</select></div>
-          <div className="sm:col-span-2"><ClinicPicker value={care} onChange={setCare} /></div>
+          <div className="sm:col-span-2"><ClinicPicker value={care} onChange={setCare} only={only} /></div>
         </section>
 
         <section ref={el => { parts.current[1] = el; }} data-step={1} className={step === 1 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourSkin')}</h2>
-          <div><label className="label" htmlFor="j-skin">{t('skinType')}</label><select id="j-skin" className="field" required value={f.skin_type} onChange={set('skin_type')}><option value="">{t('choose')}</option>{(['normal', 'dry', 'oily', 'combination', 'sensitive', 'unsure'] as const).map(k => <option key={k} value={k}>{t(k)}</option>)}</select></div>
+          <div><label className="label" htmlFor="j-skin">{t('skinType')}</label><select id="j-skin" className="field" required value={f.skin_type} onChange={set('skin_type')}><option value="">{t('choose')}</option>{SKIN_ONE.map(k => <option key={k} value={k}>{two(SKIN[k])}</option>)}{ready && <optgroup label={ms ? 'Dua jenis bersama' : z('Two types together')}>{SKIN_TWO.map(k => <option key={k} value={k}>{two(SKIN[k])}</option>)}</optgroup>}</select></div>
           <div><label className="label" htmlFor="j-preg">{t('pregnant')}</label><select id="j-preg" className="field" required value={f.pregnant_or_nursing} onChange={set('pregnant_or_nursing')}><option value="">{t('choose')}</option><option value="no">{t('no')}</option><option value="yes">{t('yes')}</option><option value="na">{t('na')}</option></select></div>
           <fieldset className="sm:col-span-2">
             <legend className="label">{t('concerns')}</legend>
             <div className="flex flex-wrap gap-2">
-              {CONCERNS.map(c => { const on = f.concerns.includes(c); return (
+              {jf.concerns.map(c => { const on = f.concerns.includes(c); return (
                 <label key={c} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'}`}>
-                  <input type="checkbox" className="sr-only" checked={on} onChange={() => setF(v => ({ ...v, concerns: on ? v.concerns.filter(x => x !== c) : [...v.concerns, c] }))} />{t(`c_${c}` as Key)}
+                  <input type="checkbox" className="sr-only" checked={on} onChange={() => setF(v => ({ ...v, concerns: on ? v.concerns.filter(x => x !== c) : [...v.concerns, c] }))} />{concernText(c)}
                 </label>); })}
             </div>
           </fieldset>
           {f.concerns.includes('other') && <div className="sm:col-span-2"><label className="label" htmlFor="j-note">{ms ? 'Apakah masalah yang lain itu? (pilihan)' : z('What is the other concern? (optional)')}</label><input id="j-note" className="field" maxLength={300} value={f.concern_note} onChange={set('concern_note')} /></div>}
-          <div className="sm:col-span-2"><Chips ms={ms} testid="j-howlong" legend={ms ? 'Sudah berapa lama? (pilihan)' : z('How long have you had it? (optional)')} options={HOW_LONG} value={f.how_long} onChange={v => setF(x => ({ ...x, how_long: v }))} /></div>
-          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-areas" legend={ms ? 'Di mana? Pilih semua yang berkenaan (pilihan)' : z('Where? Choose all that apply (optional)')} options={AREAS} value={f.areas} onChange={v => setF(x => ({ ...x, areas: v }))} /></div>
-          <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-treat" legend={t('treatment')} options={TREATS} value={f.treat} onChange={v => setF(x => ({ ...x, treat: alone(v, x.treat) }))} />
-            {f.treat.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Rawatan lain' : z('Other treatment')} placeholder={ms ? 'cth. Krim herba, dua kali sehari' : z('e.g. A herbal cream, twice a day')} value={f.treat_other} onChange={set('treat_other')} data-testid="j-treat-other" />}</div>
+          {jf.blocks.includes('how_long') && <div className="sm:col-span-2"><Chips ms={ms} testid="j-howlong" legend={ms ? 'Sudah berapa lama? (pilihan)' : z('How long have you had it? (optional)')} options={HOW_LONG} value={f.how_long} onChange={v => setF(x => ({ ...x, how_long: v }))} /></div>}
+          {jf.blocks.includes('areas') && <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-areas" legend={ms ? 'Di mana? Pilih semua yang berkenaan (pilihan)' : z('Where? Choose all that apply (optional)')} options={AREAS} value={f.areas} onChange={v => setF(x => ({ ...x, areas: v }))} /></div>}
+          {jf.blocks.includes('treatment') && <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-treat" legend={t('treatment')} options={TREATS} value={f.treat} onChange={v => setF(x => ({ ...x, treat: alone(v, x.treat) }))} />
+            {f.treat.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Rawatan lain' : z('Other treatment')} placeholder={ms ? 'cth. Krim herba, dua kali sehari' : z('e.g. A herbal cream, twice a day')} value={f.treat_other} onChange={set('treat_other')} data-testid="j-treat-other" />}</div>}
           <div className="sm:col-span-2"><Chips ms={ms} multi testid="j-allergy" legend={t('allergies')} options={ALLERGIES} value={f.allergy} onChange={v => setF(x => ({ ...x, allergy: alone(v, x.allergy) }))} />
             {f.allergy.includes('other') && <input className="field mt-2" maxLength={300} aria-label={ms ? 'Alahan lain' : z('Other allergy')} placeholder={ms ? 'cth. Lateks' : z('e.g. Latex')} value={f.allergy_other} onChange={set('allergy_other')} data-testid="j-allergy-other" />}</div>
+          <OwnQuestions questions={jf.questions} value={own} onChange={setOwn} />
           <div className="sm:col-span-2" data-testid="j-products">
             <label className="label" htmlFor="j-prod">{ms ? 'Produk FACERINNA yang anda uji (pilihan)' : z('The FACERINNA product you are testing (optional)')}</label>
             <ProductPicker id="j-prod" ms={ms} products={products ?? []} value={f.products} onChange={v => setF(x => ({ ...x, products: v }))} />

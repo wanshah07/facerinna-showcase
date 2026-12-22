@@ -6,7 +6,8 @@ import { zDay } from './i18n';
    validated vIGA-AD wording, the PP-NRS wording) are not copied: a study that needs one records it on paper
    under its licence. Sources are given with each form; nothing here is a diagnosis. */
 
-export type L = readonly [en: string, ms: string];
+/** [English, Bahasa Malaysia], and the Chinese where the text is an admin's own (lib/forms.ts); for the built-in ones it is in lib/zh.ts */
+export type L = readonly [en: string, ms: string, zh?: string];
 export type Option = readonly [value: number, label: L];
 export type Item =
   | { k: string; label: L; type: 'scale'; min: number; max: number; lo: L; hi: L }
@@ -24,6 +25,8 @@ export interface Instrument {
   /** true when the answers should be brought to the team's attention */
   flag?: (s: Scores) => boolean;
   source: string;
+  /** written by an admin for our own studies, not one of the built-in ones; archived: no new study can take it */
+  own?: boolean; archived?: boolean;
 }
 
 const AREA: readonly Option[] = [[0, ['0: none', '0: tiada']], [1, ['1: under 10%', '1: kurang 10%']], [2, ['2: 10 to 29%', '2: 10 hingga 29%']], [3, ['3: 30 to 49%', '3: 30 hingga 49%']],

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
 import { printPatient } from './patientSheet';
@@ -7,13 +7,17 @@ import { useSiteProducts } from '../lib/studyProducts';
 import { Download, Plus, X, Printer } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
-import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
 import StudyFiles, { type StudyFile } from '../components/StudyFiles';
-import { INSTRUMENTS } from '../lib/instruments';
-import { useLang, z } from '../lib/i18n';
+import { two, useLang, z } from '../lib/i18n';
+import { OWN_NOTE, useForms } from '../lib/forms';
+import { answersLine, concernText, skinEn, skinText } from '../lib/joinForm';
+import TicketAnswers from '../components/TicketExtra';
+import OwnForms from './OwnForms';
+import { ClinicTicks, FormFrame, JoinFormEditor, joinDraft, joinRow, PutAway, saveClinics, VisitPlan } from './StudyTools';
 import { TicketClinic } from '../components/Doctors';
 import { photoUse } from '../lib/content';
 import { useAuth } from '../auth/AuthProvider';
@@ -24,29 +28,40 @@ import type { JourneySet } from '../lib/journey';
 
 /* Bahasa Malaysia for the case study admin. Statuses stay stored in English; only their names are shown in BM. */
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
-  draft: 'draf', open: 'dibuka', closed: 'ditutup' };
+  draft: 'draf', open: 'dibuka', closed: 'ditutup', archived: 'diarkibkan' };
 function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)), st: (x: string) => (ms ? STATUS_MS[x] ?? x : z(x)) }; }
 
 const blank = { code: '', title: '', summary: '', details: '', objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: '0, 14, 28' };
 
-function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void }) {
+function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: () => void; onDirty: (d: boolean) => void }) {
   const [f, setF] = useState(study ? { code: study.code, title: study.title, summary: study.summary, details: study.details, objective: study.objective ?? '', duration: study.duration ?? '', methodology: study.methodology ?? '',
     ethics: study.ethics ?? '', sponsors: study.sponsors ?? '', assessors: study.assessors ?? '', products: study.products ?? '', visits: (study.visits ?? [0]).join(', ') } : blank);
-  const [forms, setForms] = useState<string[]>(study?.instruments ?? []); const [files, setFiles] = useState<StudyFile[]>(study?.files ?? []); const [journey, setJourney] = useState<JourneySet | null>(null);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { ms, tt } = useTt();
+  const [forms, setForms] = useState<string[]>(study?.instruments ?? []); const [files, setFiles] = useState<StudyFile[]>(study?.files ?? []);
+  const [journey, setJourney] = useState<JourneySet | null>(null);   // the gift steps, once the database has answered
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt();
+  /* 0053: the join form by focus, and the clinics of the study. Offered, and sent, only once the database has them */
+  const { forms: all, ready } = useForms(); const [join, setJoin] = useState(() => joinDraft(study));
+  const [clinics, setClinics] = useState<string[] | null>(null); const [had, setHad] = useState<string[]>([]);
+  const now = JSON.stringify([f, forms, files, join, [...(clinics ?? had)].sort(), journey]); const [start, setStart] = useState(now);
+  useEffect(() => { onDirty(now !== start); return () => onDirty(false); }, [now, start, onDirty]);
   const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
   async function save(e: FormEvent) {
     e.preventDefault(); setBusy(true); setErr('');
     const days = [...new Set(f.visits.split(/[\s,;]+/).filter(Boolean).map(x => Number(x.replace(/^d(ay)?\s*-?/i, ''))))].sort((a, b) => a - b);
     if (!days.length || days.some(d => !Number.isInteger(d) || d < 0 || d > 730)) { setBusy(false); setErr(tt('Visits are days from the start, for example: 0, 14, 28.', 'Lawatan ialah hari dari permulaan, contohnya: 0, 14, 28.')); return; }
     const row = { code: f.code.trim().toUpperCase(), title: f.title.trim(), summary: f.summary.trim(), details: f.details.trim(), objective: f.objective.trim(), duration: f.duration.trim(), methodology: f.methodology.trim(),
-      ethics: f.ethics.trim(), sponsors: f.sponsors.trim(), assessors: f.assessors.trim(), products: f.products.trim(), visits: days, instruments: forms, files: files.map(x => ({ label: x.label.trim() || 'Attachment', path: x.path })), ...(journey ? { journey } : {}) };
-    const { error } = study ? await supabase.from('fx_studies').update(row).eq('id', study.id) : await supabase.from('fx_studies').insert(row);
+      ethics: f.ethics.trim(), sponsors: f.sponsors.trim(), assessors: f.assessors.trim(), products: f.products.trim(), visits: days, instruments: forms, files: files.map(x => ({ label: x.label.trim() || 'Attachment', path: x.path })), ...(ready ? joinRow(join) : {}), ...(journey ? { journey } : {}) };
+    let id = study?.id ?? ''; let error;
+    if (study) ({ error } = await supabase.from('fx_studies').update(row).eq('id', study.id));
+    else if (ready && clinics?.length) { const r = await supabase.from('fx_studies').insert(row).select('id').single(); error = r.error; id = (r.data as { id?: string } | null)?.id ?? ''; }
+    else ({ error } = await supabase.from('fx_studies').insert(row));
+    if (!error && ready && clinics && id) { const m = await saveClinics(id, had, clinics); if (m) { setBusy(false); if (!study) alert(m); else { setErr(m); return; } } }
     setBusy(false);
     if (error) setErr(/duplicate key/.test(error.message) ? tt('Another study already uses that code.', 'Kajian lain sudah menggunakan kod itu.') : message(error)); else onDone();
   }
   return (
     <form onSubmit={save} className="card grid gap-3 p-4 sm:grid-cols-[130px_1fr]">
+      <RequiredHint className="sm:col-span-2" />
       <div><label className="label" htmlFor="st-code">{tt('Ticket code', 'Kod tiket')}</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">{tt('2 to 6 letters. Tickets read', '2 hingga 6 huruf. Tiket berbunyi')} {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
       <div><label className="label" htmlFor="st-title">{tt('Title', 'Tajuk')}</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder={tt('e.g. Ceramide B5 Moisturiser, four-week use study', 'cth. Ceramide B5 Moisturiser, kajian penggunaan empat minggu')} value={f.title} onChange={set('title')} /></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">{tt('One-line summary', 'Ringkasan satu baris')}</label><input id="st-sum" className="field" maxLength={300} placeholder={tt('e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels', 'cth. Gunakan pelembap dua kali sehari selama empat minggu dan beritahu kami keadaan kulit anda')} value={f.summary} onChange={set('summary')} /></div>
@@ -55,20 +70,22 @@ function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void 
       <div className="sm:col-span-2"><label className="label" htmlFor="st-obj">{tt('Objective', 'Objektif')}</label><textarea id="st-obj" className="field" rows={2} maxLength={4000} placeholder={tt('e.g. To see whether twice-daily use for 28 days reduces dryness and itch in adults with dry, sensitive skin', 'cth. Untuk melihat sama ada penggunaan dua kali sehari selama 28 hari mengurangkan kekeringan dan gatal pada orang dewasa berkulit kering dan sensitif')} value={f.objective} onChange={set('objective')} /></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-prod">{tt('Product used', 'Produk yang digunakan')}</label><input id="st-prod" className="field" maxLength={1000} placeholder={tt('e.g. Ceramide B5 Moisturiser, 50 ml, batch number', 'cth. Ceramide B5 Moisturiser, 50 ml, nombor kelompok')} value={f.products} onChange={set('products')} /></div>
       <div><label className="label" htmlFor="st-dur">{tt('Duration', 'Tempoh')}</label><input id="st-dur" className="field" maxLength={200} placeholder={tt('e.g. 28 days', 'cth. 28 hari')} value={f.duration} onChange={set('duration')} /></div>
-      <div><label className="label" htmlFor="st-vis">{tt('Visits (days from the start)', 'Lawatan (hari dari permulaan)')}</label><input id="st-vis" className="field" maxLength={120} placeholder="0, 14, 28" value={f.visits} onChange={set('visits')} aria-describedby="st-vis-h" /><p id="st-vis-h" className="mt-1 text-xs text-ink-mute">{tt('Day 0 is the baseline. Forms and photographs are filed under each visit.', 'Hari 0 ialah garis dasar. Borang dan gambar difailkan di bawah setiap lawatan.')}</p></div>
+      <div><VisitPlan value={f.visits} onPick={v => setF(x => ({ ...x, visits: v }))} /><label className="label" htmlFor="st-vis">{tt('Visits (days from the start)', 'Lawatan (hari dari permulaan)')}</label><input id="st-vis" className="field" maxLength={120} placeholder="0, 14, 28" value={f.visits} onChange={set('visits')} aria-describedby="st-vis-h" /><p id="st-vis-h" className="mt-1 text-xs text-ink-mute">{tt('Day 0 is the baseline. Forms and photographs are filed under each visit.', 'Hari 0 ialah garis dasar. Borang dan gambar difailkan di bawah setiap lawatan.')}</p></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-meth">{tt('Methodology', 'Metodologi')}</label><textarea id="st-meth" className="field" rows={4} maxLength={8000} placeholder={tt("e.g. Open-label, single-arm, in-use study.\nWho is included and excluded.\nHow the product is used.\nWhat is assessed at each visit, by whom, and how photographs are taken (same light, distance and angle).", "cth. Kajian penggunaan label terbuka, satu kumpulan.\nSiapa yang dimasukkan dan dikecualikan.\nCara produk digunakan.\nApa yang dinilai pada setiap lawatan, oleh siapa, dan cara gambar diambil (cahaya, jarak dan sudut yang sama).")} value={f.methodology} onChange={set('methodology')} /></div>
       <div><label className="label" htmlFor="st-eth">{tt('Ethics approval', 'Kelulusan etika')}</label><input id="st-eth" className="field" maxLength={1000} placeholder={tt('e.g. Committee name and reference number, or: not applicable, with the reason', 'cth. Nama jawatankuasa dan nombor rujukan, atau: tidak berkenaan, dengan sebabnya')} value={f.ethics} onChange={set('ethics')} /></div>
       <div><label className="label" htmlFor="st-spon">{tt('Sponsor and collaborators', 'Penaja dan rakan kerjasama')}</label><input id="st-spon" className="field" maxLength={1000} placeholder={tt('e.g. FACERINNA Malaysia, with a clinic or a university', 'cth. FACERINNA Malaysia, bersama klinik atau universiti')} value={f.sponsors} onChange={set('sponsors')} /></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-ass">{tt('Assessors', 'Penilai')}</label><input id="st-ass" className="field" maxLength={1000} placeholder={tt('e.g. Name and qualification of each assessor', 'cth. Nama dan kelayakan setiap penilai')} value={f.assessors} onChange={set('assessors')} /></div>
+      {ready && <ClinicTicks studyId={study?.id} value={clinics} onChange={(v, first) => { setClinics(v); if (first) { setHad(v); setStart(s => { const o = JSON.parse(s) as unknown[]; o[4] = [...v].sort(); return JSON.stringify(o); }); } }} />}
+      {ready && <JoinFormEditor value={join} onChange={setJoin} forms={all} ticked={forms} onTick={keys => setForms(v => [...v, ...keys.filter(k => !v.includes(k))])} />}
       <fieldset className="sm:col-span-2" data-testid="study-forms"><legend className="label">{tt('Assessment forms used at each visit', 'Borang penilaian yang digunakan pada setiap lawatan')}</legend>
-        <div className="grid gap-1.5 sm:grid-cols-2">{INSTRUMENTS.map(i => { const on = forms.includes(i.key); return (
+        <div className="grid gap-1.5 sm:grid-cols-2">{all.filter(i => !i.archived || forms.includes(i.key)).map(i => { const on = forms.includes(i.key); return (
           <label key={i.key} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#276AA5]" checked={on} onChange={() => setForms(v => on ? v.filter(x => x !== i.key) : [...v, i.key])} data-form={i.key} />
-            <span><span className="block font-semibold">{ms ? i.title[1] || i.title[0] : i.title[0]}</span><span className="block text-xs text-ink-soft">{i.rater === 'patient' ? tt('Filled in by the participant', 'Diisi oleh peserta') : tt('Filled in by the assessor', 'Diisi oleh penilai')}</span></span>
+            <span><span className="block font-semibold">{two(i.title)}</span><span className="block text-xs text-ink-soft">{i.rater === 'patient' ? tt('Filled in by the participant', 'Diisi oleh peserta') : tt('Filled in by the assessor', 'Diisi oleh penilai')}{i.own && ` · ${two(OWN_NOTE)}`}</span></span>
           </label>); })}</div>
         <p className="mt-1 text-xs text-ink-mute">{tt('Licensed questionnaires such as the DLQI are not included: a study that needs one records it on paper under its licence.', 'Soal selidik berlesen seperti DLQI tidak disertakan: kajian yang memerlukannya merekodkannya di atas kertas di bawah lesennya.')}</p>
       </fieldset>
-      <JourneyFields study={study} visits={f.visits} value={journey} onChange={setJourney} />
+      <JourneyFields study={study} visits={f.visits} value={journey} onChange={v => { if (!journey) setStart(x => { const o = JSON.parse(x) as unknown[]; o[5] = v; return JSON.stringify(o); }); setJourney(v); }} />
       <div className="sm:col-span-2"><span className="label">{tt('Attachments (poster, protocol, ethics letter)', 'Lampiran (poster, protokol, surat etika)')}</span>
         {study ? <StudyFiles studyId={study.id} files={files} onChange={setFiles} /> : <p className="text-sm text-ink-soft">{tt('Add the study as a draft first, then open Edit to attach files.', 'Tambah kajian sebagai draf dahulu, kemudian buka Sunting untuk melampirkan fail.')}</p>}
         <p className="mt-1 text-xs text-ink-mute">{tt('Kept privately. Only your study team and the people with access to this study can open them. Press Save changes after adding or removing one.', 'Disimpan secara peribadi. Hanya pasukan kajian anda dan orang yang mempunyai akses kepada kajian ini boleh membukanya. Tekan Simpan perubahan selepas menambah atau membuang lampiran.')}</p></div>
@@ -80,10 +97,11 @@ function StudyForm({ study, onDone }: { study: Study | null; onDone: () => void 
 
 function csv(rows: Enrolment[], code: string) {
   const cols: (keyof Enrolment)[] = ['ticket', 'status', 'full_name', 'email', 'phone', 'birth_year', 'gender', 'state', 'skin_type', 'concerns', 'concern_note',
-    'current_treatment', 'allergies', 'pregnant_or_nursing', 'products', 'consent_testimonial', 'consent_testimonial_named', 'consent_testimonial_version', 'consent_testimonial_at', 'consent_publish', 'consent_publish_version', 'consent_publish_at', 'consent_media', 'consent_media_version', 'consent_media_at', 'consent_media_covers_photos', 'signature_name', 'consent_version', 'consent_lang', 'consented_at', 'staff_note', 'withdrawn_at'];
+    'current_treatment', 'allergies', 'pregnant_or_nursing', 'products', 'consent_testimonial', 'consent_testimonial_named', 'consent_testimonial_version', 'consent_testimonial_at', 'consent_publish', 'consent_publish_version', 'consent_publish_at', 'consent_media', 'consent_media_version', 'consent_media_at', 'consent_media_covers_photos', 'signature_name', 'consent_version', 'consent_lang', 'consented_at', 'staff_note', 'withdrawn_at', 'clinic_name', 'clinic_phone', 'answers'];
   /* a cell that starts with = + - or @ would run as a formula in a spreadsheet: it is written as text */
   const cell = (v: unknown) => { let s = Array.isArray(v) ? v.join('; ') : v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
-  const text = '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n');
+  const val = (r: Enrolment, c: keyof Enrolment) => (c === 'answers' ? answersLine(r.answers) : c === 'skin_type' ? skinEn(r.skin_type) : r[c]);
+  const text = '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => cell(val(r, c))).join(','))].join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   a.download = `${code}-patients-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -114,7 +132,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
         </div>
         <dl className="mt-3">
           {row(tt('E-mail', 'E-mel'), e.email)}{row(tt('Phone', 'Telefon'), e.phone)}{row(tt('Born', 'Tahun lahir'), e.birth_year)}{row(tt('Gender', 'Jantina'), e.gender)}{row(tt('State', 'Negeri'), e.state)}
-          {row(tt('Skin type', 'Jenis kulit'), e.skin_type)}{row(tt('Concerns', 'Masalah kulit'), e.concerns.join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
+          {row(tt('Skin type', 'Jenis kulit'), skinText(e.skin_type))}{row(tt('Concerns', 'Masalah kulit'), e.concerns.map(concernText).join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
           {row(tt('Pregnant / nursing', 'Hamil / menyusu'), e.pregnant_or_nursing)}
           {row(tt('Consent', 'Persetujuan'), tt('PDPA, sensitive data, photos for assessment: yes', 'PDPA, data sensitif, gambar untuk penilaian: ya'))}
           {/* the optional permissions: each its own answer, never implied by another or by taking part. A yes from before
@@ -142,7 +160,8 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <p className="mt-1 text-amber-900">{tt('Get in touch with them. Their ticket is unchanged until they withdraw.', 'Hubungi mereka. Tiket mereka tidak berubah sehingga mereka menarik diri.')}</p>
           <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>{tt('Mark as dealt with (then Save)', 'Tanda sebagai sudah diuruskan (kemudian Simpan)')}</button>
         </div>}
-        <TicketClinic enrolmentId={e.id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
+        <TicketAnswers enrolmentId={e.id} answers={e.answers ?? []} />
+        <TicketClinic enrolmentId={e.id} studyId={e.study_id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
         <div className="mt-4 border-t border-line pt-3" data-testid="patient-products">
           <h3 className="mb-2 font-semibold">{tt('Product being tested', 'Produk yang diuji')}</h3>
           <ProductPicker ms={ms} products={siteProducts ?? []} value={prods} onChange={setProds} />
@@ -244,11 +263,20 @@ export default function Studies() {
   const [rows, setRows] = useState<Enrolment[] | null>(null); const [open, setOpen] = useState<Enrolment | null>(null);
   const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all'); const [perm, setPerm] = useState<'all' | 'testimonial' | 'publish' | 'media' | 'both' | 'none'>('all');
   const { ms, tt, st: stName } = useTt();
+  /* one study form is open at a time: opening another asks first when the open one holds changes */
+  const dirty = useRef(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
+  const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
+  function openForm(s: Study | 'new') {
+    if (editing && (editing === 'new' ? 'new' : editing.id) === (s === 'new' ? 'new' : s.id)) return;
+    if (editing && dirty.current && !confirm(tt('The form that is open has changes you have not saved. Leave them and open the other one?', 'Borang yang dibuka mempunyai perubahan yang belum disimpan. Tinggalkannya dan buka yang lain?'))) return;
+    setEditing(s);
+  }
+  const closeForm = () => { setEditing(null); void loadStudies(); };
 
   const loadStudies = useCallback(async () => {
     const { data, error } = await supabase.from('fx_studies').select('*').order('created_at', { ascending: false });
     if (error) { setErr(message(error)); return; }
-    setStudies(data as Study[]); setSel(s => s || (data as Study[])[0]?.id || '');
+    const l = data as Study[]; setStudies(l); setSel(s => (l.some(x => x.id === s) ? s : (l.find(x => x.status !== 'archived') ?? l[0])?.id ?? ''));
   }, []);
   const loadRows = useCallback(async (id: string) => {
     if (!id) { setRows([]); return; }
@@ -269,14 +297,33 @@ export default function Studies() {
     && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'publish' ? Boolean(r.consent_publish) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_publish && r.consent_media) : !r.consent_testimonial && !r.consent_publish && !r.consent_media))
     && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st, perm]);
 
+  const card = (s: Study) => (
+      <li key={s.id} className={`card p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" className="min-w-0 text-left" onClick={() => setSel(s.id)}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
+          <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge>
+        </div>
+        {s.summary && <p className="mt-1 text-sm text-ink-soft">{s.summary}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          {s.status !== 'open' && s.status !== 'archived' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</button>}
+          {s.status === 'open' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'closed')}>{tt('Close', 'Tutup')}</button>}
+          {s.status === 'closed' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'draft')}>{tt('Back to draft', 'Kembali ke draf')}</button>}
+          <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => openForm(s)}>{tt('Edit', 'Sunting')}</button>
+          {ready && <PutAway study={s} onDone={loadStudies} />}
+        </div>
+        {editing && editing !== 'new' && editing.id === s.id && <div className="mt-3"><FormFrame title={`${tt('Edit', 'Sunting')} ${s.code}`}><StudyForm key={s.id} study={editing} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
+        {s.status !== 'archived' && <Invited study={s} />}
+      </li>
+  );
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
       <Reminders />
+      <OwnForms />
       <section>
         <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-semibold">{tt('Studies', 'Kajian')}</h2>
-          {!editing && <button type="button" className="btn !py-2" onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden />{tt('New study', 'Kajian baharu')}</button>}</div>
-        {editing && <div className="mb-3"><StudyForm study={editing === 'new' ? null : editing} onDone={() => { setEditing(null); loadStudies(); }} /></div>}
+          {editing !== 'new' && <button type="button" className="btn !py-2" onClick={() => openForm('new')}><Plus className="h-4 w-4" aria-hidden />{tt('New study', 'Kajian baharu')}</button>}</div>
+        {editing === 'new' && <div className="mb-3"><FormFrame title={tt('New study', 'Kajian baharu')}><StudyForm key="new" study={null} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
         {!studies && !err && <Spinner label={tt('Loading studies', 'Memuatkan kajian')} />}
         <details className="mb-3 rounded-xl border border-line bg-white p-3 text-sm" data-testid="study-how">
           <summary className="cursor-pointer font-semibold text-brand-deep">{tt('How to invite patients, and what they can see', 'Cara menjemput pesakit, dan apa yang boleh mereka lihat')}</summary>
@@ -301,24 +348,12 @@ export default function Studies() {
           </>}
         </details>
         {studies && studies.length === 0 && !editing && <Empty>{tt('No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.', 'Belum ada kajian kes. Tambah satu: ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">
-          {studies?.map(s => (
-            <li key={s.id} className={`card p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <button type="button" className="min-w-0 text-left" onClick={() => setSel(s.id)}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
-                <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge>
-              </div>
-              {s.summary && <p className="mt-1 text-sm text-ink-soft">{s.summary}</p>}
-              <div className="mt-3 flex flex-wrap gap-2">
-                {s.status !== 'open' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</button>}
-                {s.status === 'open' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'closed')}>{tt('Close', 'Tutup')}</button>}
-                {s.status === 'closed' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'draft')}>{tt('Back to draft', 'Kembali ke draf')}</button>}
-                <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setEditing(s)}>{tt('Edit', 'Sunting')}</button>
-              </div>
-              <Invited study={s} />
-            </li>
-          ))}
-        </ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{studies?.filter(s => s.status !== 'archived').map(card)}</ul>
+        {studies?.some(s => s.status === 'archived') && <details className="mt-3 rounded-xl border border-line bg-page/50 p-3" data-testid="archived-studies" open={putOpen} onToggle={e => setPutOpen((e.currentTarget as HTMLDetailsElement).open)}>
+          <summary className="cursor-pointer font-semibold">{tt('Archived', 'Diarkibkan')} ({studies.filter(s => s.status === 'archived').length})</summary>
+          <p className="mb-2 mt-1 text-sm text-ink-soft">{tt('Members do not see these. Participants still read their own tickets. Press a title to see who joined.', 'Ahli tidak melihatnya. Peserta masih membaca tiket mereka sendiri. Tekan tajuk untuk melihat siapa yang menyertai.')}</p>
+          <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{studies.filter(s => s.status === 'archived').map(card)}</ul>
+        </details>}
       </section>
 
       {current && (

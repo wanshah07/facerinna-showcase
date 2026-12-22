@@ -32,7 +32,7 @@ export function Badge({ tone = 'slate', children }: { tone?: keyof typeof TONES;
 }
 export const STATUS_TONE: Record<string, keyof typeof TONES> = {
   submitted: 'blue', screening: 'amber', accepted: 'green', active: 'purple', completed: 'green', declined: 'slate', withdrawn: 'red',
-  draft: 'slate', open: 'green', closed: 'amber', admin: 'purple', staff: 'blue', booth: 'amber', public: 'slate', doctor: 'green', assessor: 'green', disabled: 'red',
+  draft: 'slate', open: 'green', closed: 'amber', archived: 'slate', admin: 'purple', staff: 'blue', booth: 'amber', public: 'slate', doctor: 'green', assessor: 'green', disabled: 'red',
 };
 /** Says what the star beside a label means. The star itself comes from the field (index.css, .label:has). */
 export function RequiredHint({ className = '' }: { className?: string }) {
