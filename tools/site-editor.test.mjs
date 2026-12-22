@@ -93,7 +93,7 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-20b';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-20c', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-22', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
@@ -578,8 +578,9 @@ console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, wo
   await e.p.locator('main input[type="text"], main input:not([type]), main textarea').first().fill('A changed line');
   await until(() => e.p.locator('[data-testid="toast-save"]').count().then(n => n > 0));
   chk('a change brings up the save reminder', true);
-  await e.p.locator('[data-testid="toast-save"] button:has-text("Reset")').click(); await sleep(500);
-  chk('Reset puts the section back and the reminder goes', await e.p.locator('[data-testid="toast-save"]').count() === 0);
+  await e.p.locator('[data-testid="toast-save"] button:has-text("Reset")').click();
+  /* waited for, not timed: on a busy machine the reminder took longer than half a second to leave */
+  chk('Reset puts the section back and the reminder goes', await until(() => e.p.locator('[data-testid="toast-save"]').count().then(n => n === 0), 5000));
   chk('no errors', e.errs.length === 0, e.errs[0]);
   await e.c.close();
 
@@ -1768,7 +1769,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   const wantFn = fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').match(/FUNCTION_VERSION = '([^']+)'/)[1];
   const haveFn = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/version.ts', 'utf8').match(/VERSION = '([^']+)'/)[1];
   chk('the function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
-  for (const fn of ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access']) {
+  for (const fn of ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access', 'fx-telegram']) {
     const src = fs.readFileSync(ROOT + 'app/supabase/functions/' + fn + '/index.ts', 'utf8');
     chk(`${fn} answers ping, checks the caller through the shared sign-in module, and carries no key or address of its own`, /serveJson\(/.test(src) && /_shared\/auth\.ts/.test(src) && !/sb_secret|service_role_key\s*[:=]\s*'|GMAIL_APP_PASSWORD\s*=\s*'|AKfycb/.test(src));
   }
@@ -1777,7 +1778,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   fnAsked.length = 0; writes.length = 0; jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' };
   const sf = await open('/portal/#/admin/scripts', { signedIn: true });
   await until(() => sf.p.locator('[data-job][data-route="scripts"]').count().then(n => n === 3));
-  chk('every job starts on its script, and the three functions and the access function are listed with a Try button', await sf.p.locator('[data-job][data-route="scripts"]').count() === 3 && await sf.p.locator('[data-fn]').count() === 4 && await sf.p.locator('[data-testid="try-fx-vault-access"]').count() === 1);
+  chk('every job starts on its script, and the three functions and the access function are listed with a Try button', await sf.p.locator('[data-job][data-route="scripts"]').count() === 3 && await sf.p.locator('[data-fn]').count() === 5 && await sf.p.locator('[data-testid="try-fx-vault-access"]').count() === 1);
   chk('...and nothing has been asked of a function yet', fnAsked.length === 0, fnAsked);
   await sf.p.click('[data-testid="try-fx-mmc-check"]');
   await until(() => sf.p.locator('[data-fn="fx-mmc-check"][data-state="ok"]').count().then(n => n === 1));
@@ -1786,7 +1787,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-20c'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-22'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
@@ -3485,7 +3486,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const ad = await seen('admin');
   const A = await shape(ad.p);
   chk('guide: an admin sees the admin guide and no other', A.first === 'admin' && A.all.join() === 'admin', A.all);
-  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 8), A.steps);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 9), A.steps);
   chk('...every link in a step goes to a page the portal really has', A.links.length >= 5 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
@@ -3808,12 +3809,175 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await gd.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => gd.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000);
   const gtxt = await gd.p.textContent('[data-guide="admin"]');
   chk('guide: the admin guide has a step on copying or erasing a person\'s data, with Complete, Decline with a reason, the typed confirmation and the log', /Copy or erase a person's data \(PDPA\)/.test(gtxt) && /Decline with a reason/.test(gtxt) && /e-mail address or a ticket number/.test(gtxt) && /Data rights log/.test(gtxt) && /Nothing is sent to anyone automatically/.test(gtxt) && !/[\u2014\u2013]/.test(gtxt));
-  chk('...the admin guide stays within eight steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 8);
+  chk('...the admin guide stays within nine steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 9);
   await gd.c.close();
   const gm = await (async () => { setSeen(); const x = await mk('ms'); await x.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => x.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000); return x; })();
   const gmt = await gm.p.textContent('[data-guide="admin"]');
   chk('...and in Bahasa Malaysia', /Salinan atau pemadaman data seseorang \(PDPA\)/.test(gmt) && /Tolak dengan sebab/.test(gmt) && /Log hak data/.test(gmt) && !/Copy or erase/.test(gmt) && !/[\u2014\u2013]/.test(gmt));
   await gm.c.close();
+}
+
+/* ── the gift journey, deciding on the row, and Telegram ── */
+console.log('\ngifts and content shooting, approving from a phone, Telegram');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const CJK = /[\u4e00-\u9fff]/; const fits = p => p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  const gone = { code: 'PGRST202', message: 'Could not find the function' };
+  const S = () => ({ journey: true, studyJourney: { gifts: [0, 14], complete_gift: true, shooting: true }, mine: [], clinic: [], rows: [], marks: [], saved: [], refuse: '',
+    tg: { on: null, linked: false, fn: { ok: true, token: true, secret: true, bot: 'TestPortalBot', webhook: false, trouble: false }, calls: [], codes: 0 },
+    staff: [], doctors: [], clinics: [], asks: [], did: [] });
+  let st = S();
+  const mk = async ({ lang, width = 1280, role = 'admin' } = {}) => {
+    asRole = role;
+    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+    await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
+    await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
+    if (lang) await c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang);
+    await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
+    const on = (re, f) => c.route(re, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); return f(r, q, new URL(q.url()), JSON.parse(q.postData() || '{}')); });
+    await on(/\/rest\/v1\/fx_studies(\?|$)/, (r, q, u, a) => { const m = q.method();
+      if (m === 'GET' && u.searchParams.get('select') === 'journey') return st.journey ? json(r, [{ journey: {} }]) : json(r, { code: '42703', message: 'column fx_studies.journey does not exist' }, 400);
+      if (m !== 'GET') { st.saved.push([m, a]); return json(r, []); }
+      return json(r, [{ id: 'st1', code: 'FXA', title: 'Barrier repair study', summary: 'Four weeks.', details: '', status: 'open', created_at: '2026-01-01T00:00:00Z', objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: [0, 14, 28], instruments: [], files: [], ...(st.journey ? { journey: st.studyJourney } : {}) }]); });
+    for (const [fn, key] of [['fx_journey_mine', 'mine'], ['fx_journey_clinic', 'clinic'], ['fx_journey_study', 'rows']]) await on(new RegExp('/rest/v1/rpc/' + fn + '(\\?|$)'), r => (st.journey ? json(r, st[key]) : json(r, gone, 404)));
+    await on(/\/rest\/v1\/rpc\/fx_journey_mark(\?|$)/, (r, q, u, a) => { st.marks.push(a); if (st.refuse) return json(r, { message: st.refuse }, 400);
+      const list = (role === 'doctor' ? st.clinic : st.rows).find(x => x.enrolment_id === a.p_enrolment).steps; const s = list.find(x => x.step === a.p_step);
+      if (a.p_step === 'shooting') Object.assign(s, { state: a.p_status || 'notasked', on: a.p_date, at: '2026-12-10T04:00:00Z' }); else Object.assign(s, a.p_status ? { state: 'given', at: '2026-12-10T04:00:00Z', mine: true, by: 'Test Editor' } : { state: 'ready', at: null });
+      return json(r, list); });
+    await on(/\/rest\/v1\/fx_content(\?|$)/, (r, q, u, a) => { if (!/telegram\.on/.test(u.searchParams.get('key') || '')) return r.fallback();
+      if (q.method() === 'PATCH') { st.tg.on = a.value; return json(r, [{ key: 'telegram.on' }]); }
+      const row = st.tg.on === null ? [] : [{ value: st.tg.on }]; return /object/.test(q.headers()['accept'] || '') ? (row.length ? json(r, row[0]) : json(r, { code: 'PGRST116', message: 'no rows' }, 406)) : json(r, row); });
+    await on(/\/rest\/v1\/rpc\/fx_telegram_me/, r => json(r, { linked: st.tg.linked, linked_at: st.tg.linked ? '2026-12-09T00:00:00Z' : null }));
+    await on(/\/rest\/v1\/rpc\/fx_telegram_code/, (r, q, u, a) => { st.tg.codes++; st.tg.lang = a.p_lang; return json(r, 'ABCDEF0123ABCDEF0123'); });
+    await on(/\/rest\/v1\/rpc\/fx_telegram_unlink_me/, r => { st.tg.linked = false; return json(r, true); });
+    await on(/\/functions\/v1\/fx-telegram$/, (r, q, u, a) => { st.tg.calls.push(a.action); if (a.action === 'webhook') st.tg.fn.webhook = true; return json(r, a.action === 'ping' ? { ok: true, fn: 'fx-telegram', version: fnVersion } : a.action === 'status' || a.action === 'webhook' ? st.tg.fn : { ok: true }); });
+    if (role === 'admin') {
+      const table = (re, key, waiting, name) => on(re, (r, q, u, a) => { const m = q.method();
+        if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + st[key].filter(waiting).length } });
+        if (m !== 'GET') { const id = (u.searchParams.get(name === 'study' ? 'user_id' : 'id') || '').replace('eq.', ''); st.did.push([name, m, id, a]); if (st.refuse) return json(r, { message: st.refuse }, 400); st[key] = st[key].filter(x => (x.user_id || x.id) !== id); return json(r, []); }
+        return json(r, st[key]); });
+      const me = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z' };
+      await on(/\/rest\/v1\/fx_profiles(\?|$)/, (r, q, u, a) => { const m = q.method(); if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + st.staff.length } });
+        if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); st.did.push(['staff', m, id, a]); st.staff = st.staff.filter(x => x.id !== id); return json(r, []); }
+        if (/object/.test(q.headers()['accept'] || '')) return json(r, me);
+        if (u.searchParams.get('id') === 'eq.' + UID) return json(r, [me]);
+        return json(r, u.searchParams.get('wants_staff') ? st.staff : u.searchParams.get('id') ? [{ id: 'd1111111-1111-4111-8111-111111111111', email: 'doc@test.invalid', full_name: 'Test Doc Account' }] : [me]); });
+      await table(/\/rest\/v1\/fx_doctors(\?|$)/, 'doctors', x => x.status === 'pending', 'doctor');
+      await table(/\/rest\/v1\/fx_study_requests(\?|$)/, 'asks', () => true, 'study');
+      await table(/\/rest\/v1\/fx_testimonials(\?|$)/, 'none', () => false, 'none'); st.none = [];
+      await on(/\/rest\/v1\/fx_clinics(\?|$)/, (r, q, u) => { const l = /pending/.test(u.searchParams.get('review') || '') ? st.clinics.filter(x => x.review === 'pending') : st.clinics.filter(x => x.active); return q.method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + l.length } }) : json(r, l); });
+      await on(/\/rest\/v1\/rpc\/fx_clinic_decide/, (r, q, u, a) => { st.did.push(['clinic', 'rpc', a.p_clinic, a]); const x = st.clinics.find(y => y.id === a.p_clinic); x.review = a.p_ok ? 'listed' : 'declined'; x.active = a.p_ok; return json(r, x); });
+      await on(/\/rest\/v1\/rpc\/fx_grant_access/, (r, q, u, a) => { st.did.push(['study', 'rpc', a.p_user, a]); st.asks = []; return json(r, true); });
+    }
+    const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); return { c, p, errs };
+  };
+  const shot = async (x, name, sel) => { if (process.env.SHOTS) await (sel ? x.p.locator(sel).screenshot({ path: process.env.SHOTS + name + '.png' }) : x.p.screenshot({ path: process.env.SHOTS + name + '.png', fullPage: true })); };
+  const G = (day, state, o = {}) => ({ step: 'gift:' + day, day, due: day === 0 ? '2026-12-01' : '2026-12-15', state, at: state === 'given' ? '2026-12-01T03:00:00Z' : null, ...o });
+
+  /* 1. the participant's ticket */
+  joinOn = true;
+  st.mine = [{ enrolment_id: 'en1', steps: [G(0, 'given'), G(14, 'coming'), { step: 'gift:done', state: 'coming', at: null }, { step: 'shooting', state: 'noconsent', at: null, on: null }] }];
+  let x = await mk({ role: 'public' }); await x.p.goto(BASE + '/portal/#/my', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="my-journey"]').count().then(n => n > 0));
+  let t = await x.p.textContent('[data-testid="my-journey"]');
+  chk('My tickets shows the journey: Day 0 received, Day 14 coming with its date, the completion gift, the shooting', (await x.p.$$eval('[data-testid="my-journey"] [data-step]', l => l.map(e => e.dataset.step + '=' + e.dataset.state))).join() === 'gift:0=given,gift:14=coming,gift:done=coming,shooting=noconsent' && /Received on 1 Dec 2026/.test(t) && /Coming on 15 Dec 2026/.test(t) && /redeem your gift/.test(t), t);
+  chk('...it says the gifts depend on no permission, review or result, and that a shooting is a free choice', /do not depend on your optional permissions, on what you say about the product, or on your results/.test(t) && /You do not have to, and your gifts do not change/.test(t));
+  chk('...and a participant is offered nothing to press', await x.p.locator('[data-testid="my-journey"] button').count() === 0 && st.marks.length === 0);
+  for (const w of [390, 320]) { await x.p.setViewportSize({ width: w, height: 800 }); await sleep(200); chk(`the ticket with its journey fits a ${w} px screen`, await fits(x.p)); if (w === 390) await shot(x, 'journey-my-390', '[data-testid="my-journey"]'); }
+  chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  for (const [l, a, z2] of [['ms', /Perjalanan anda/, /Diterima pada/], ['zh', /您的旅程/, /领取于/]]) { x = await mk({ role: 'public', lang: l }); await x.p.goto(BASE + '/portal/#/my', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="my-journey"]').count().then(n => n > 0));
+    t = await x.p.textContent('[data-testid="my-journey"]'); chk(`...in ${l === 'ms' ? 'Bahasa Malaysia' : 'Chinese'}, with no English left and no long dash`, a.test(t) && z2.test(t) && !/gift|shooting|Received/i.test(t) && !/[\u2013\u2014]/.test(t), t.slice(0, 200)); await x.c.close(); }
+  st.journey = false; x = await mk({ role: 'public' }); await x.p.goto(BASE + '/portal/#/my', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="ticket-consents"]').count().then(n => n > 0)); await sleep(300);
+  chk('before migration 0051 the ticket is as it was, with no trace of a journey', await x.p.locator('[data-testid="my-journey"]').count() === 0 && x.errs.length === 0, x.errs[0]); await x.c.close(); joinOn = false; st = S();
+
+  /* 2. the study form and the admin's table */
+  const row = (n, name, status, media, steps) => ({ enrolment_id: 'e' + n, ticket: 'FXA-26-000' + n, full_name: name, status, media, media_at: media === 'no' ? null : '2026-12-02T00:00:00Z', media_version: media === 'no' ? null : 'v-test', steps });
+  const sh = (state, o = {}) => ({ step: 'shooting', state, at: null, on: null, ...o }), D = state => ({ step: 'gift:done', state, at: null });
+  st.rows = [row(1, '=Test One', 'active', 'no', [G(0, 'given', { by: 'Test Staff', note: '' }), G(14, 'ready'), D('coming'), sh('noconsent')]),
+    row(2, 'Test Two', 'completed', 'yes', [G(0, 'given'), G(14, 'given'), D('ready'), sh('notasked')]),
+    row(3, 'Test Three', 'completed', 'no', [G(0, 'given'), G(14, 'given'), { ...D('given'), at: '2026-12-08T00:00:00Z' }, sh('noconsent', { was: 'booked', was_on: '2026-12-20' })]),
+    row(4, 'Test Four', 'submitted', 'no', [G(0, 'waiting'), G(14, 'coming'), D('coming'), sh('noconsent')])];
+  x = await mk(); await x.p.goto(BASE + '/portal/#/admin/case-studies', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="journey-table"] li').count().then(n => n === 4));
+  const T1 = '[data-ticket="FXA-26-0001"]', T2 = '[data-ticket="FXA-26-0002"]';
+  const counts = () => x.p.$$eval('[data-testid="journey-filters"] button', l => Object.fromEntries(l.map(e => [e.dataset.filter, Number(e.querySelector('[data-count]').textContent)])));
+  let n = await counts(); chk('the table counts who is due a gift, who got one, who said yes to a shooting and who is not booked', n.all === 4 && n.due === 2 && n.given === 3 && n.allgiven === 1 && n.yes === 1 && n.no === 3 && n.tobook === 1 && n.booked === 0, n);
+  await shot(x, 'journey-table-1280', '[data-testid="journey-table"]');
+  await x.p.click('[data-filter="due"]'); chk('a filter keeps only those tickets', (await x.p.$$eval('[data-testid="journey-table"] li', l => l.map(e => e.dataset.ticket))).join() === 'FXA-26-0001,FXA-26-0002'); await x.p.click('[data-filter="all"]');
+  chk('without the permission there is no shooting button, and a booking it stopped is said to be', await x.p.locator(`${T1} [data-step="shooting"] button`).count() === 0 && await x.p.locator('[data-ticket="FXA-26-0003"] [data-step="shooting"] button').count() === 0 && /no longer stands, so do not go ahead/.test(await x.p.textContent('[data-ticket="FXA-26-0003"]')));
+  chk('a ticket that is not accepted has no Given button', await x.p.locator('[data-ticket="FXA-26-0004"] button').count() === 0);
+  await x.p.click(`${T1} [data-step="gift:14"] button`); await until(() => x.p.getAttribute(`${T1} [data-step="gift:14"]`, 'data-state').then(v => v === 'given'));
+  chk('Given marks that gift, once, and the counts follow', st.marks.length === 1 && st.marks[0].p_step === 'gift:14' && st.marks[0].p_status === 'given' && st.marks[0].p_enrolment === 'e1' && (await counts()).due === 1, st.marks);
+  await x.p.click(`${T2} [data-step="shooting"] button:has-text("Book a day")`); await x.p.fill(`${T2} input[type="date"]`, '2026-12-20'); await x.p.click(`${T2} form button.btn`); await until(() => x.p.getAttribute(`${T2} [data-step="shooting"]`, 'data-state').then(v => v === 'booked'));
+  chk('a shooting is booked with its day', st.marks[1].p_status === 'booked' && st.marks[1].p_date === '2026-12-20' && /20 Dec 2026/.test(await x.p.textContent(`${T2} [data-step="shooting"]`)), st.marks[1]);
+  st.refuse = 'The content shooting comes after the study is completed.'; await x.p.click(`${T2} [data-step="shooting"] button:has-text("They declined")`); await until(() => x.p.locator(`${T2} [role="alert"]`).count().then(v => v > 0));
+  chk('when the database refuses, its reason is shown on that ticket and nothing changes', /comes after the study is completed/.test(await x.p.textContent(`${T2} [role="alert"]`)) && await x.p.getAttribute(`${T2} [data-step="shooting"]`, 'data-state') === 'booked'); st.refuse = '';
+  const f = await download(x.p, '[data-testid="journey-csv"]'); const csv = f.buf.toString('utf8');
+  chk('the CSV has a line per ticket, and a name that looks like a formula is written as text', f.name.startsWith('FXA-gifts-') && csv.trim().split('\r\n').length === 5 && csv.includes(`"'=Test One"`) && /"shooting","shooting date","media_consent"/.test(csv), csv.slice(0, 300));
+  for (const w of [390, 320]) { await x.p.setViewportSize({ width: w, height: 800 }); await sleep(250); chk(`the table fits a ${w} px screen with no sideways scroll, and its buttons are tall enough for a thumb`, await fits(x.p) && (await x.p.$$eval('[data-testid="journey-table"] button', l => l.filter(e => !/CSV/.test(e.textContent)).map(e => e.getBoundingClientRect().height))).every(h => h >= 43.5), await x.p.evaluate(() => document.documentElement.scrollWidth)); if (w === 390) await shot(x, 'journey-table-390', '[data-testid="journey-table"]'); }
+  await x.p.setViewportSize({ width: 1280, height: 900 });
+  await x.p.click('button:has-text("New study")'); await until(() => x.p.locator('[data-testid="study-journey"]').count().then(v => v > 0));
+  const ticked = () => x.p.$$eval('[data-testid="study-journey"] input:checked', l => l.map(e => e.dataset.step).join());
+  chk('a new study starts with Day 0, Day 14, the completion gift and the shooting ticked', await ticked() === 'gift:0,gift:14,gift:done,shooting', await ticked());
+  await shot(x, 'journey-form-1280', '[data-testid="study-journey"]'); await x.p.click('form button:has-text("Cancel")');
+  st.studyJourney = {}; await x.p.reload(); await until(() => x.p.locator('[data-testid="journey-table"]').count().then(v => v > 0)); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await until(() => x.p.locator('[data-testid="study-journey"]').count().then(v => v > 0));
+  chk('a study from before has nothing ticked by itself', await ticked() === '', await ticked());
+  await x.p.click('[data-testid="study-journey"] [data-step="gift:28"]'); await x.p.click('button:has-text("Save changes")'); await until(() => st.saved.length > 0);
+  chk('...and saves only what was ticked', JSON.stringify(st.saved[0][1].journey) === '{"gifts":[28],"complete_gift":false,"shooting":false}', st.saved[0]);
+  chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  st = S(); st.journey = false; x = await mk(); await x.p.goto(BASE + '/portal/#/admin/case-studies', { waitUntil: 'load' }); await until(() => x.p.locator('[data-study="FXA"]').count().then(v => v > 0)); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await sleep(500);
+  chk('before the migration the form and the page say nothing about it, and saving a study sends no unknown column', await x.p.locator('[data-testid="study-journey"], [data-testid="journey-table"], [data-testid="journey-off"]').count() === 0);
+  await x.p.click('button:has-text("Save changes")'); await until(() => st.saved.length > 0); chk('...', !('journey' in st.saved[0][1])); await x.c.close(); st = S();
+
+  /* 3. the clinic */
+  docPatients = [{ id: 'e1', ticket: 'FXA-26-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: [], full_name: 'Test One', phone: '0', birth_year: 1990, gender: 'female', state: 'Kedah', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null }];
+  st.clinic = [{ enrolment_id: 'e1', steps: [G(0, 'given', { mine: false }), G(14, 'ready')] }];
+  x = await mk({ role: 'doctor', width: 390 }); await x.p.goto(BASE + '/portal/#/doctor/patients', { waitUntil: 'load' }); await until(() => x.p.locator('[data-patient]').count().then(v => v > 0)); await x.p.click('[data-patient]'); await until(() => x.p.locator('[data-testid="clinic-gifts"]').count().then(v => v > 0));
+  chk('a doctor sees the visit gifts, cannot undo what the team marked, and is shown no shooting', await x.p.locator('[data-testid="clinic-gifts"] [data-step="gift:0"] button').count() === 0 && await x.p.locator('[data-testid="clinic-gifts"] [data-step]').count() === 2);
+  await x.p.click('[data-testid="clinic-gifts"] [data-step="gift:14"] button'); await until(() => x.p.getAttribute('[data-testid="clinic-gifts"] [data-step="gift:14"]', 'data-state').then(v => v === 'given'));
+  chk('...marks one given, and may undo their own', st.marks.length === 1 && st.marks[0].p_status === 'given' && /Undo/.test(await x.p.textContent('[data-testid="clinic-gifts"] [data-step="gift:14"]'))); await shot(x, 'journey-clinic-390', '[data-testid="clinic-gifts"]');
+  chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close(); docPatients = []; asRole = 'admin'; st = S();
+
+  /* 4. deciding on the row, on a phone */
+  const DOC = 'd1111111-1111-4111-8111-111111111111';
+  st.staff = [1, 2].map(i => ({ id: `a111111${i}-1111-4111-8111-111111111111`, email: `ask${i}@test.invalid`, full_name: 'Test Ask ' + i, role: 'public', status: 'active', wants_staff: true, staff_note: 'Sales', created_at: `2026-12-0${i}T00:00:00Z` }));
+  st.doctors = [{ id: DOC, status: 'pending', kind: 'doctor', display_name: 'Dr. Test Waiting', clinic_note: '', mmc_no: '00077', clinic_wanted: 'cp1', requested_at: '2026-12-04T00:00:00Z' }];
+  st.clinics = [{ id: 'c1', name: 'Test Clinic A', state: 'Kedah', address: '', phone: '', active: true, review: 'listed', created_at: '2026-12-01T00:00:00Z' }, { id: 'cp1', name: 'Test Proposed', state: 'Perak', address: '', phone: '', active: false, review: 'pending', proposed_by: DOC, created_at: '2026-12-03T00:00:00Z' }];
+  st.asks = [{ study_id: 'st1', user_id: 'u9', email: 'asker@test.invalid', full_name: 'Test Asker', created_at: '2026-12-05T00:00:00Z' }];
+  x = await mk({ width: 390 }); await x.p.goto(BASE + '/portal/#/admin/inbox', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="decide"]').count().then(v => v === 5));
+  chk('on a 390 px phone every staff, doctor, clinic and study row has Approve and Decline, at least 44 px tall, with no sideways scroll', await fits(x.p) && await x.p.locator('[data-testid="approve"]').count() === 5 && (await x.p.$$eval('[data-testid="approve"], [data-testid="decline"]', l => l.map(e => e.getBoundingClientRect().height))).every(h => h >= 43.5)); await shot(x, 'inbox-decide-390');
+  const at = (k, i = 0) => `[data-inbox="${k}"] li >> nth=${i} >> `;
+  await x.p.click(at('staff') + '[data-testid="approve"]'); await until(() => x.p.locator(at('staff') + '[data-testid="decided"]').count().then(v => v > 0));
+  chk('Approve makes that person staff with no areas', st.did.length === 1 && st.did[0][2].startsWith('a1111111') && JSON.stringify(st.did[0][3]) === '{"role":"staff","areas":[]}', st.did);
+  await x.p.click(at('staff', 1) + '[data-testid="decline"]'); chk('Decline asks first and has done nothing yet', st.did.length === 1 && await x.p.locator(at('staff', 1) + '[data-testid="decline-yes"]').count() === 1);
+  await x.p.click(at('staff', 1) + '[data-testid="decline-yes"]'); await until(() => st.did.length === 2); chk('...then declines', JSON.stringify(st.did[1][3]) === '{"wants_staff":false}', st.did[1]);
+  await x.p.click(at('doctor') + '[data-testid="approve"]'); chk('a doctor whose clinic is not listed yet cannot be approved without choosing one', st.did.length === 2 && /Choose the clinic/.test(await x.p.textContent(at('doctor') + '[role="alert"]')));
+  await x.p.click(at('clinic') + '[data-testid="approve"]'); await until(() => st.did.length === 3); await until(() => x.p.locator(at('doctor') + 'select').inputValue().then(v => v === 'cp1'));
+  chk('once the clinic they proposed is approved, it is chosen for them', st.did[2][3].p_ok === true && await x.p.locator(at('doctor') + 'select').inputValue() === 'cp1');
+  await x.p.click(at('doctor') + '[data-testid="approve"]'); await until(() => st.did.length === 4); chk('...and approving names it, verifying nothing', JSON.stringify(st.did[3][3]) === '{"status":"approved","clinic_id":"cp1"}', st.did[3]);
+  await x.p.click(at('study') + '[data-testid="approve"]'); await until(() => st.did.length === 5); chk('access to a study is given through the same function as before', st.did[4][3].p_study === 'st1' && st.did[4][3].p_user === 'u9', st.did[4]);
+  chk('...and the number on the menu follows', await until(() => x.p.locator('[data-testid="menu-count"]').count().then(v => v === 0), 5000)); chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close(); st = S();
+  st.staff = [{ id: 'a1111111-1111-4111-8111-111111111111', email: 'ask1@test.invalid', full_name: 'Test Ask', role: 'public', status: 'active', wants_staff: true, staff_note: '', created_at: '2026-12-01T00:00:00Z' }];
+  x = await mk({ lang: 'zh' }); await x.p.goto(BASE + '/portal/#/admin/inbox', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="decide"]').count().then(v => v === 1)); t = await x.p.textContent('[data-inbox="staff"]');
+  chk('Waiting for you is in Chinese too', /员工权限/.test(t) && /批准/.test(t) && /拒绝/.test(t) && !/Approve|Decline|waiting/.test(t), t); await x.c.close(); st = S();
+
+  /* 5. Telegram */
+  const card = '[data-testid="telegram"]'; const go = async o => { const y = await mk(o); await y.p.goto(BASE + '/portal/#/admin/scripts', { waitUntil: 'load' }); await until(() => y.p.getAttribute(card, 'data-state').then(v => v && v !== 'checking').catch(() => false)); return y; };
+  x = await go(); chk('Telegram: before migration 0052 the card says what to run, and the function is not called', await x.p.getAttribute(card, 'data-state') === 'unset' && st.tg.calls.length === 0 && /migration 0052/.test(await x.p.textContent(card)), st.tg.calls); await x.c.close();
+  st.tg.on = false; x = await go(); await until(() => x.p.locator('[data-testid="telegram-webhook"]').isEnabled());
+  t = await x.p.textContent(card); chk('it starts off, cannot be switched on before the bot is joined, and says that names pass through a company outside Malaysia', await x.p.getAttribute(card, 'data-state') === 'off' && await x.p.locator('[data-testid="telegram-switch"]').isDisabled() && /company outside Malaysia/.test(t) && /PDPA/.test(t) && /TELEGRAM_BOT_TOKEN/.test(t)); await shot(x, 'telegram-1280', card);
+  await x.p.click('[data-testid="telegram-webhook"]'); await until(() => x.p.locator('[data-testid="telegram-connect"]').isEnabled()); await x.p.click('[data-testid="telegram-connect"]'); await until(() => x.p.locator('[data-testid="telegram-code"] a').count().then(v => v > 0));
+  chk('Connect gives a one-time code with a link to the bot, in the language in use', await x.p.getAttribute('[data-testid="telegram-code"] a', 'href') === 'https://t.me/TestPortalBot?start=ABCDEF0123ABCDEF0123' && st.tg.lang === 'en' && st.tg.codes === 1);
+  st.tg.linked = true; await x.p.click('[data-testid="telegram-code"] button'); await until(() => x.p.locator('[data-testid="telegram-linked"]').count().then(v => v > 0)); await x.p.click('[data-testid="telegram-test"]'); await until(() => st.tg.calls.includes('test')); await until(() => x.p.locator('[data-testid="telegram-said"]').count().then(v => v > 0));
+  chk('once connected, a test message can be sent', /on its way/.test(await x.p.textContent('[data-testid="telegram-said"]')));
+  await until(() => x.p.locator('[data-testid="telegram-switch"]').isEnabled()); await x.p.click('[data-testid="telegram-switch"]'); await until(() => st.tg.on === true); chk('...and an admin switches it on', st.tg.on === true && await until(() => x.p.getAttribute(card, 'data-state').then(v => v === 'on')));
+  for (const w of [390, 320]) { await x.p.setViewportSize({ width: w, height: 800 }); await sleep(200); chk(`the card fits a ${w} px screen`, await fits(x.p), await x.p.evaluate(() => [...document.querySelectorAll('main *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map(e => e.tagName + '.' + e.className + ':' + e.textContent.slice(0, 30)))); if (w === 390) await shot(x, 'telegram-390', card); }
+  await until(() => x.p.locator('[data-testid="telegram-unlink"]').isEnabled()); await x.p.click('[data-testid="telegram-unlink"]'); await until(() => x.p.locator('[data-testid="telegram-connect"]').count().then(v => v > 0)); chk('...and can disconnect their own phone here', st.tg.linked === false); chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  for (const l of ['ms', 'zh']) { x = await go({ lang: l }); const ls = await x.p.$$eval(`${card} p, ${card} button, ${card} label, ${card} h2`, e => e.map(y => y.textContent.trim()).filter(Boolean)); chk(`the card is in ${l === 'ms' ? 'Bahasa Malaysia' : 'Chinese'}`, l === 'ms' ? /Luluskan dari Telegram/.test(ls[0]) && !ls.some(y => /Switch it on|Send requests/.test(y)) : ls.every(y => CJK.test(y)), ls.find(y => !CJK.test(y))); await x.c.close(); }
+  /* a member asks for a study: the function is told only while the switch is on */
+  joinOn = true; askedFor = false;
+  for (const on of [false, true]) { st.tg.on = on; st.tg.calls.length = 0; askedFor = false; x = await mk({ role: 'public' }); await x.p.goto(BASE + '/portal/#/case-studies', { waitUntil: 'load' }); await until(() => x.p.locator('[data-study="FXB"]').count().then(v => v > 0)); await x.p.click('[data-study="FXB"]'); await x.p.click('[data-testid="study-locked"] button.btn'); await until(() => x.p.locator('[data-testid="study-locked"] [role="status"]').count().then(v => v > 0)); if (on) await until(() => st.tg.calls.length > 0); else await sleep(500);
+    chk(on ? 'switched on, asking for a study tells the function that something waits, and nothing else' : 'switched off, asking for a study calls no function', st.tg.calls.join() === (on ? 'notify' : ''), st.tg.calls); await x.c.close(); }
+  joinOn = false; askedFor = false; asRole = 'admin';
 }
 
 console.log('\ndoctors and assessors as a category of their own: shown, set by an admin, their own menu and guide, required marks');

@@ -16,11 +16,11 @@ export const JOBS: Job[] = ['mail', 'mmc', 'reader'];
 export const FN_OF: Record<Job, string> = { mail: 'fx-mail', mmc: 'fx-mmc-check', reader: 'fx-reader' };
 /** The script each job goes to today. */
 export const SCRIPT_OF: Record<Job, 'vault' | 'booth'> = { mail: 'booth', mmc: 'vault', reader: 'vault' };
-/** Every function this build knows, with what each one replaces; fx-vault-access has no portal caller to route yet. */
-export const FUNCTIONS = ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access'] as const;
+/** Every function this build knows, with what each one replaces; fx-vault-access and fx-telegram have no route to choose. */
+export const FUNCTIONS = ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access', 'fx-telegram'] as const;
 export type Fn = typeof FUNCTIONS[number];
 /** The deployment the portal expects, as the function says in its ping; see app/supabase/functions/_shared/version.ts. */
-export const FUNCTION_VERSION = '2026-12-20c';
+export const FUNCTION_VERSION = '2026-12-22';
 export const FUNCTIONS_URL = `${SUPABASE_URL}/functions/v1`;
 export const ROUTES_KEY = 'jobs.routes';
 

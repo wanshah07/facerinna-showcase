@@ -6,6 +6,7 @@ import { useLang, z, zDay } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
+import { tellTelegram } from '../lib/telegram';
 import StudyFiles from '../components/StudyFiles';
 
 interface Card { id: string; code: string; title: string; summary: string | null; granted: boolean; asked: boolean }
@@ -28,7 +29,7 @@ export default function CaseStudies() {
     const { error } = await supabase.rpc('fx_ask_access', { p_study: c.id });
     setBusy(false);
     if (error) { setErr(message(error)); return; }
-    setOpen({ ...c, asked: true }); void load();
+    tellTelegram(); setOpen({ ...c, asked: true }); void load();
   }
   const study = open ? full.find(x => x.id === open.id) : undefined;
   const ticket = open ? mine.find(m => m.study_id === open.id) : undefined;

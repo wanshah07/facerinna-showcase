@@ -27,6 +27,7 @@ import { sendMail, closeMail, cleanEmail, mailReady, NOTIFY_TO } from '../_share
 import { noAddress } from '../_shared/failures.ts';
 import { sameKey, callerAddress, paused, wrongTry } from '../_shared/key.ts';
 import { runDigest } from '../_shared/digest.ts';
+import { sweepTelegram } from '../_shared/telegram.ts';
 import { VERSION } from '../_shared/version.ts';
 
 const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
@@ -185,6 +186,8 @@ async function digestCall(req: Request, body: Record<string, unknown>): Promise<
     }
     if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
     const r = await runDigest(via);
+    /* once a day, also tell connected admins on Telegram what nobody told them yet (its own switch decides, telegram.on) */
+    if (via === 'schedule') await sweepTelegram().catch(() => 0);
     return json(req, r, r.ok ? 200 : 502);
   } finally { await closeMail(); }
 }

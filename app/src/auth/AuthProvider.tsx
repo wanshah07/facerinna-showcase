@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { tellTelegram } from '../lib/telegram';
 import type { Area, Profile } from '../lib/types';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
 
@@ -59,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const m = (s.user.user_metadata ?? {}) as { full_name?: string; phone?: string; wants_staff?: boolean; staff_note?: string };
       if (m.full_name) {
         const r = await supabase.rpc('fx_join', { p_full_name: m.full_name, p_phone: m.phone ?? '', p_wants_staff: Boolean(m.wants_staff), p_staff_note: m.staff_note ?? '' });
-        if (!r.error) row = r.data as Profile;
+        if (!r.error) { row = r.data as Profile; if (row?.wants_staff) tellTelegram(); }
         else {
           /* another load of this same sign-in got there first: the profile exists, read it */
           const again = await supabase.from('fx_profiles').select('*').eq('id', s.user.id).maybeSingle();
@@ -114,6 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       join: async (fullName, phone, wantsStaff, staffNote) => {
         const { data, error } = await supabase.rpc('fx_join', { p_full_name: fullName, p_phone: phone, p_wants_staff: wantsStaff, p_staff_note: staffNote });
         if (error) return error.message;
+        if ((data as Profile | null)?.wants_staff) tellTelegram();
         setProfile(data as Profile); return null;
       },
       refresh: () => load(session),

@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
 import { useAuth } from '../auth/AuthProvider';
+import { tellTelegram } from './telegram';
 import type { Role } from './types';
 
 /* Doctors and medical practitioners. Whether someone is one is decided by the database (fx_doctors), never by
@@ -79,6 +80,7 @@ export async function chooseClinic(pick: { clinic: string } | { proposal: Clinic
   const { error } = await supabase.rpc('fx_doctor_clinic', 'clinic' in pick
     ? { p_clinic: pick.clinic, p_new: null }
     : { p_clinic: null, p_new: { name: pick.proposal.name.trim(), state: pick.proposal.state, address: pick.proposal.address.trim(), phone: pick.proposal.phone.trim() } });
+  if (!error) tellTelegram();   // a new clinic waits, or a doctor request now has the clinic an approval needs
   return error ? error.message : '';
 }
 /** The clinic the person proposed and that is still waiting (they may read their own proposal), or null. */
@@ -102,7 +104,9 @@ async function load(uid: string, force = false) {
   /* fx_doctor_sync also finishes an invitation or a request made on the sign-up form */
   const { data } = await supabase.rpc('fx_doctor_sync').then(r => r, () => ({ data: null }));
   flight = '';
-  put({ user: uid, row: row(data), ready: true });
+  const mine = row(data); put({ user: uid, row: mine, ready: true });
+  /* a request carried by the sign-up form is filed by that call, at the first log in */
+  if (mine?.status === 'pending' && Date.now() - Date.parse(mine.requested_at) < 120000) tellTelegram();
 }
 export function useDoctor() {
   const { session, profile } = useAuth(); const uid = session && profile?.status === 'active' ? session.user.id : '';
