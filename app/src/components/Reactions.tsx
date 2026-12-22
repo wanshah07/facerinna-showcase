@@ -59,7 +59,7 @@ export function MyReactions({ enrolmentId, canReport }: { enrolmentId: string; c
   if (!rows || (!canReport && !rows.length)) return null;
   const said: Record<ReactionStatus, string> = { open: tt('With the team', 'Dengan pasukan'), following: tt('The team is following up', 'Pasukan sedang membuat susulan'), closed: tt('Closed', 'Ditutup') };
   return (
-    <div className="seg" data-testid="my-reactions">
+    <div className="seg" data-jump={tt('Reactions', 'Tindak balas')} data-testid="my-reactions">
       <h3 className="mb-1 flex items-center gap-2 font-semibold"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('A reaction to the product?', 'Tindak balas terhadap produk?')}</h3>
       {told && !open && <div className="mb-3 grid gap-2" data-testid="reaction-told"><Note tone="ok"><b>{tt('The team has been told.', 'Pasukan telah dimaklumkan.')}</b> {tt('It is on their list to follow up.', 'Ia berada dalam senarai mereka untuk susulan.')}</Note><Advice strong={strong} /></div>}
       {canReport && !open && <>
@@ -103,7 +103,7 @@ export function FollowForm({ r, team, onDone, onCancel }: { r: Reaction; team: b
       {sev[0] === 'serious' && <div data-testid="npra-note"><Note tone="warn">{tt('A serious adverse event with a notified cosmetic may have to be reported to NPRA. Check the current NPRA rule and its deadline today, with whoever is responsible for the product notification.', 'Kejadian advers yang serius dengan kosmetik bernotifikasi mungkin perlu dilaporkan kepada NPRA. Semak peraturan semasa NPRA dan tarikh akhirnya hari ini, bersama orang yang bertanggungjawab atas notifikasi produk.')}</Note></div>}
       {team && <>
         <Chips multi ms={ms} legend={tt('What was done?', 'Apa yang telah dibuat?')} options={ACTION} value={act} onChange={setAct} testid="follow-action" />
-        <div className="max-w-md"><label className="label" htmlFor={`ro-${r.id}`}>{tt('How did it end?', 'Bagaimana ia berakhir?')}</label>
+        <div><label className="label" htmlFor={`ro-${r.id}`}>{tt('How did it end?', 'Bagaimana ia berakhir?')}</label>
           <select id={`ro-${r.id}`} className="field" value={out} onChange={e => { setOut(e.target.value); setErr(''); }} data-required={st[0] === 'closed' || undefined}><option value="">{tt('Not ended yet', 'Belum berakhir')}</option>{OUTCOME.map(o => <option key={o[0]} value={o[0]}>{ms ? o[2] : z(o[1])}</option>)}</select></div>
         <Chips ms={ms} legend={tt('Where it stands', 'Statusnya')} options={STATUS} value={st} onChange={v => { setSt(v); setErr(''); }} clearable={false} testid="follow-status" />
         {r.clinic_note && <p className="whitespace-pre-wrap break-words rounded-xl bg-page p-2 text-sm"><b>{tt('Note from the clinic', 'Catatan daripada klinik')}:</b> {r.clinic_note}</p>}</>}
@@ -123,7 +123,7 @@ export function PatientReactions({ enrolmentId, canReport, team = false }: { enr
   useEffect(() => { void load(); return onReaction(s => { if (s.enrolment === enrolmentId) void load(); }); }, [load, enrolmentId]);
   if (!rows) return null;
   return (
-    <div className="seg" data-testid="patient-reactions">
+    <div className="seg" data-jump={tt('Reactions', 'Tindak balas')} data-testid="patient-reactions">
       <h3 className="mb-2 flex items-center gap-2 font-semibold"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('Reactions to the product', 'Tindak balas terhadap produk')}</h3>
       {rows.length === 0 && <p className="mb-2 text-sm text-ink-soft">{tt('None reported.', 'Tiada yang dilaporkan.')}</p>}
       <ul className="grid gap-2">{[...rows].sort(byNeed).map(r => (

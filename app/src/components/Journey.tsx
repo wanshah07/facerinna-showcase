@@ -60,7 +60,7 @@ export function MyJourney({ ticket }: { ticket: MyTicket }) {
     }
   };
   return (
-    <div className="seg" data-testid="my-journey">
+    <div className="seg" data-jump={tt('Gifts', 'Hadiah')} data-testid="my-journey">
       <h3 className="mb-1 font-semibold">{tt('Your journey', 'Perjalanan anda')}</h3>
       <p className="mb-2 text-sm text-ink-soft">{tt('The gifts thank you for your time at each visit. They do not depend on your optional permissions, on what you say about the product, or on your results.', 'Hadiah ini tanda terima kasih atas masa anda pada setiap lawatan. Ia tidak bergantung pada kebenaran pilihan anda, pada apa yang anda katakan tentang produk, atau pada keputusan anda.')}</p>
       <ol className="grid gap-2">
@@ -85,7 +85,7 @@ export function ClinicGifts({ enrolmentId, status }: { enrolmentId: string; stat
   const can = status === 'accepted' || status === 'active' || status === 'completed';
   async function put(s: Step, to: 'given' | null) { setBusy(s.step); setErr(''); try { setList(await mark(enrolmentId, s.step, to)); } catch (e) { setErr(message(e)); } setBusy(''); }
   return (
-    <div className="seg" data-testid="clinic-gifts">
+    <div className="seg" data-jump={tt('Gifts', 'Hadiah')} data-testid="clinic-gifts">
       <h3 className="mb-1 font-semibold">{tt('Visit gifts', 'Hadiah lawatan')}</h3>
       <p className="mb-2 text-sm text-ink-soft">{tt('Mark a gift when you hand it over. It is a thank you for the visit and never depends on a result or a review.', 'Tandakan hadiah apabila anda menyerahkannya. Ia tanda terima kasih atas lawatan dan tidak bergantung pada keputusan atau ulasan.')}</p>
       <ul className="grid gap-2">{list.map(s => (

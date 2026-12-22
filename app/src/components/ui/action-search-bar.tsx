@@ -51,7 +51,7 @@ export function ActionSearchBar({ actions, onPick, onOpen, placeholder, label, f
                   <span className="flex shrink-0 items-center gap-2 text-xs text-ink-mute">{a.end}{i === at && <CornerDownLeft className="h-3.5 w-3.5" aria-hidden />}</span>
                 </motion.li>))}
             </ul>
-            <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[11px] text-ink-mute"><span>{foot[0]}</span><span>{foot[1]}</span></div>
+            <div className="flex items-center justify-between border-t border-line px-3 py-1.5 text-[0.6875rem] text-ink-mute"><span>{foot[0]}</span><span>{foot[1]}</span></div>
           </motion.div>)}
       </AnimatePresence>
     </div>

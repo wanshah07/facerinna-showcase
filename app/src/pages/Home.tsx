@@ -15,6 +15,8 @@ import { clinicTodo, useClinicReactions } from '../lib/reactions';
 import { nextVisit, type NextUp } from '../lib/visits';
 import { visitName } from '../lib/instruments';
 import { inDays } from '../components/NextVisit';
+import DoNow from '../components/DoNow';
+import InstallHint from '../components/InstallHint';
 import type { MyTicket } from '../lib/types';
 import { StaffAccess } from '../components/StaffAccess';
 import { usePendingStaff } from '../lib/pending';
@@ -34,12 +36,12 @@ export default function Home() {
   const [welcome, setWelcome] = useState('');
   /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the
      participants who have said they may stop */
-  const [due, setDue] = useState(0); const [next, setNext] = useState<NextUp | null>(null); const [stopping, setStopping] = useState(0);
+  const [due, setDue] = useState(0); const [next, setNext] = useState<NextUp | null>(null); const [mine, setMine] = useState<MyTicket[]>([]); const [stopping, setStopping] = useState(0);
   const uid = session?.user.id; const studies = can('case_studies');
   useEffect(() => {
     if (!uid) return;
     let live = true;
-    if (invited) supabase.rpc('fx_my_enrolments').then(({ data }) => { if (live && Array.isArray(data)) setNext((data as MyTicket[]).filter(r => !['withdrawn', 'declined', 'completed'].includes(r.status)).map(r => nextVisit(r.visits, r.started_on ?? r.consented_at?.slice(0, 10))).filter((x): x is NextUp => x !== null).sort((a, b) => a.on.localeCompare(b.on))[0] ?? null); });
+    if (invited) supabase.rpc('fx_my_enrolments').then(({ data }) => { if (!live || !Array.isArray(data)) return; const on = (data as MyTicket[]).filter(r => !['withdrawn', 'declined', 'completed'].includes(r.status)); setMine(on); setNext(on.map(r => nextVisit(r.visits, r.started_on ?? r.consented_at?.slice(0, 10))).filter((x): x is NextUp => x !== null).sort((a, b) => a.on.localeCompare(b.on))[0] ?? null); });
     if (invited) supabase.rpc('fx_my_forms_due').then(({ data }) => { if (live && typeof data === 'number') setDue(data); });
     if (studies) supabase.from('fx_enrolments').select('id', { count: 'exact', head: true }).not('stop_intent_at', 'is', null).neq('status', 'withdrawn').then(({ count }) => { if (live && typeof count === 'number') setStopping(count); });
     return () => { live = false; };
@@ -50,11 +52,13 @@ export default function Home() {
     <div className="w-full px-4 py-6 sm:px-6 sm:py-8 2xl:px-10">
       <div className="eyebrow mb-2">FACERINNA</div>
       <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
-      {welcome && <p className="mt-2 max-w-2xl text-lg text-ink-soft">{welcome}</p>}
+      {welcome && <p className="mt-2 text-lg text-ink-soft">{welcome}</p>}
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4"><StaffAccess waitingOnly /></div>}
       <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="home-tiles">
+      {invited && mine.length > 0 && <DoNow tickets={mine} />}
+      {session && <InstallHint />}
+      <div className="fill mt-6" data-testid="home-tiles">
         {isAdmin && pending > 0 && <Tile to="/admin/members" icon={<UserRoundCheck className="h-5 w-5" aria-hidden />} title={ms ? `${pending} orang menunggu kelulusan kakitangan` : z(`${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval`)} note={ms ? 'Mereka mendaftar sebagai kakitangan. Luluskan atau tolak di bawah Ahli.' : z('They signed up as staff. Approve or decline them under Members.')} />}
         {toLook > 0 && <Tile to="/doctor/patients" icon={<HeartPulse className="h-5 w-5" aria-hidden />} title={ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`)} note={ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.')} />}
         {next && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(next.day, ms)}`} note={`${fmtDate(next.on)} · ${inDays(next.days, ms)}`} />}
@@ -70,7 +74,7 @@ export default function Home() {
         {can('case_studies') && <Tile to="/admin/case-studies" icon={<ClipboardList className="h-5 w-5" aria-hidden />} title={ms ? 'Urus kajian kes' : z('Manage case studies')} note={ms ? 'Kajian, pesakit yang menyertai, status tiket' : z('Studies, patients who joined, ticket status')} />}
         {isAdmin && <Tile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Ahli dan akses' : z('Members and access')} note={ms ? 'Siapa kakitangan, siapa admin, apa yang boleh dibuka' : z('Who is staff, who is admin, what each can open')} />}
         {session && <Tile to="/testimonials" icon={<Star className="h-5 w-5" aria-hidden />} title={ms ? 'Testimoni' : z('Testimonials')} note={ms ? 'Beri bintang dan kongsi pengalaman anda; baca apa kata orang lain' : z('Give your stars and share your experience; read what others said')} />}
-        {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="sm:col-span-2"><Note>{ms ? 'Anda log masuk sebagai kakitangan, tetapi belum ada bahagian yang dibuka untuk anda. Admin menetapkannya di bawah Ahli.' : z('You are signed in as staff, with no area switched on yet. An admin sets that under Members.')}</Note></div>}
+        {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="col-span-full"><Note>{ms ? 'Anda log masuk sebagai kakitangan, tetapi belum ada bahagian yang dibuka untuk anda. Admin menetapkannya di bawah Ahli.' : z('You are signed in as staff, with no area switched on yet. An admin sets that under Members.')}</Note></div>}
       </div>
       {/* staff and admins get the whole overview here, the same one as under Admin: figures, charts, the due dates
           calendar, workload. Each of them sees only what they may open. */}

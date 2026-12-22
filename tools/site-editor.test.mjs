@@ -306,12 +306,15 @@ async function db(route) {
 }
 
 const b = await chromium.launch();
+const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); } catch (e) {} };
 async function open(url, { signedIn = false, init } = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
   /* The stub's dates are fixed (a study started 1 Dec 2026, a visit due on the 15th...), so every page's clock starts
      at 10 Dec 2026 and runs on from there: the suite gives the same answers whatever day it is run. */
   await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
   if (signedIn) await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
+  /* Case studies shows one part at a time; the suite reads it with all of them on one page, which is one of its own choices */
+  await c.addInitScript(ALLPARTS);
   if (init) await c.addInitScript(init);
   const errs = [];
   c.on('page', pg => pg.on('pageerror', e => errs.push(e.message)));
@@ -703,7 +706,7 @@ console.log('\nsubscribe, the hover menus, and the header for someone already lo
   const open1 = await g.locator('.nav-drop').evaluate(e => ({ v: getComputedStyle(e).visibility, o: getComputedStyle(e).opacity, inside: e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0 }));
   chk('a header menu is shut until the pointer is on it, then opens with its links', shut === 'hidden' && open1.v === 'visible' && open1.o === '1' && open1.inside && await g.locator('.nav-drop a').count() === 2, { shut, open1 });
   await m.p.mouse.move(800, 700); await sleep(400);
-  await g.locator('.nav-grp-btn').focus(); await m.p.keyboard.press('Enter'); await sleep(300);
+  await g.locator('.nav-grp-btn').focus(); await m.p.keyboard.press('Enter'); await until(() => g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility === 'visible'));
   chk('...and with the keyboard, saying so to a screen reader', await g.locator('.nav-grp-btn').getAttribute('aria-expanded') === 'true' && await g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility) === 'visible');
   await m.p.keyboard.press('Escape'); await sleep(200);
   chk('the header still fits the screen', await m.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
@@ -2325,7 +2328,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
       const b2 = JSON.parse(q.postData() || '{}'); asked.push(b2); mine = { ...mine, wants_staff: b2.p_ask === true, staff_note: b2.p_ask ? b2.p_note : mine.staff_note };
       return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(mine) }); });
   };
-  const wc = await b.newContext({ viewport: { width: 390, height: 844 } });
+  const wc = await b.newContext({ viewport: { width: 390, height: 844 } }); await wc.addInitScript(ALLPARTS);
   await wc.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   await wc.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await wc.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db); await asMe(wc);
   const wp = await wc.newPage(); const werrs = []; wp.on('pageerror', e => werrs.push(e.message));
@@ -2363,7 +2366,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   const A = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z' };
   const mk = (n, name, note) => ({ id: `7777777${n}-7777-4777-8777-777777777777`, email: `asker${n}@test.invalid`, full_name: name, phone: '0', role: 'public', status: 'active', areas: [], wants_staff: true, staff_note: note, created_at: '2026-12-1' + n + 'T00:00:00Z', vault: false, products: false });
   let people2 = [A, mk(1, 'Asker One', 'Marketing team'), mk(2, 'Asker Two', 'Medical affairs')]; const patches = []; let invites = []; const invited = [];
-  const ac = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const ac = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ac.addInitScript(ALLPARTS);
   await ac.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   await ac.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await ac.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await ac.route('**/rest/v1/fx_profiles**', r => { const q = r.request(), u = new URL(q.url()), m = q.method();
@@ -2789,7 +2792,7 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   chk('the page asks for its patients only through the doctor\'s own list, never the tickets or studies tables', seen.includes('POST /rest/v1/rpc/fx_doctor_patients') && !seen.some(x => /\/rest\/v1\/(fx_enrolments|fx_studies|fx_study_access)(\?|$)/.test(x)), seen);
   chk('...and the record it opens asks only for that one ticket\'s forms, results and feedback', seen.filter(x => /enrolment_id=/.test(x)).length > 0 && seen.filter(x => /enrolment_id=/.test(x)).every(x => /enrolment_id=eq\.en1$/.test(x)), seen.filter(x => /enrolment_id=/.test(x)));
   if (process.env.SHOTS) await d.p.screenshot({ path: process.env.SHOTS + 'doctor-record.png' });
-  await d.p.keyboard.press('Escape'); await d.p.click('[data-testid="doctor-record"] button[aria-label="Close"]');
+  await d.p.keyboard.press('Escape'); await until(() => d.p.locator('[data-testid="doctor-record"]').count().then(n => n === 0));
   await d.p.setViewportSize({ width: 390, height: 844 }); await sleep(500);
   chk('on a phone the patients page has no sideways scroll', await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
   await d.p.setViewportSize({ width: 1280, height: 900 });
@@ -2975,7 +2978,7 @@ console.log('\ndoctors and assessors: their own profile and clinic, a proposed c
   const LISTED = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '0300000001', active: true, review: 'listed', proposed_by: null }];
   const mk = async (url, { admin = false } = {}) => {
     asRole = admin ? 'admin' : 'public';
-    const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
@@ -3367,7 +3370,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
   const head = (r, n) => r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + n } });
   const mk = async () => {
-    const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
@@ -3419,7 +3422,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     && /Test Asker/.test(rq) && /FXA · Barrier repair study/.test(rq) && /asked 5 Dec 2026/.test(rq), [st, dr, te, rq]);
   chk('...a long testimonial is cut short, and one with no name shown says Anonymous', te.length < 330 && /…/.test(te) && /Anonymous/.test(te2), [te.length, te2]);
   const goes = await a.p.$$eval('[data-inbox] li a', ls => ls.map(l => l.closest('[data-inbox]').dataset.inbox + '>' + l.getAttribute('href')));
-  chk('each row has a button to the page where it is decided', goes.join() === 'staff>#/admin/members,staff>#/admin/members,doctor>#/admin/members,testimonial>#/admin/testimonials,testimonial>#/admin/testimonials,study>#/admin/case-studies', goes);
+  chk('each row has a button to the page where it is decided', goes.join() === 'staff>#/admin/members,staff>#/admin/members,doctor>#/admin/members,testimonial>#/admin/testimonials,testimonial>#/admin/testimonials,study>#/admin/case-studies?tab=studies', goes);
   chk('requests for the test reports are said to be kept by the reports script, with no count invented', /not listed here/.test(await a.p.textContent('[data-testid="inbox-reports"]')) && await a.p.locator('[data-testid="inbox-reports"] a[href="#/admin/members"]').count() === 1);
   chk('the inbox only reads: nothing is written from it', asked.every(x => x[0] === 'GET' || x[0] === 'HEAD'), asked.filter(x => x[0] !== 'GET' && x[0] !== 'HEAD'));
   chk('...and its page is titled in the admin area', /Waiting for you/.test(await a.p.textContent('h1')));
@@ -3571,7 +3574,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     kept: { consent_stubs: 1, request_rows: 1, activity_log_rows: 3 }, files: [{ bucket: 'fx-case', path: 'en1/one.jpg' }], drive_files: 0,
     auth_user: a.p_mode === 'account' ? PERSON.id : null, email: a.p_email || 'patient@test.invalid', tickets: ['FX-TEST-0001'], log_id: null });
   const mk = async (lang, width = 1280) => {
-    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true }); await c.addInitScript(ALLPARTS);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     if (lang) await c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang);
@@ -4038,7 +4041,7 @@ console.log('\ngifts and content shooting, approving from a phone, Telegram');
   let st = S();
   const mk = async ({ lang, width = 1280, role = 'admin' } = {}) => {
     asRole = role;
-    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true }); await c.addInitScript(ALLPARTS);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     if (lang) await c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang);
@@ -4198,7 +4201,7 @@ console.log('\ndoctors and assessors as a category of their own: shown, set by a
   const docOf = (n, over) => ({ ...DOC_ME, id: `aaaaaaa${n}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, status: 'approved', kind: 'doctor', clinic_id: 'cq1', clinic_wanted: null, display_name: 'Dr. Test ' + n, ...over });
   let people = [person(1), person(2), person(3), person(4, { role: 'staff', areas: ['content'] })], docs = [docOf(2), docOf(3, { kind: 'assessor' })]; const asked = [];
   asRole = 'admin'; docRow = null; docCards = [];
-  const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS);
   await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(/\/rest\/v1\/fx_doctors(\?|$)/, r => r.request().method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/0' } }) : json(r, docs));
@@ -4431,7 +4434,7 @@ console.log('\nreactions to the product: reported, followed up, and never lost')
   chk('the page fits a phone', await wide(a) <= 1); chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
 
   const i = await mount('#/admin/inbox', 'admin'); const G = '[data-inbox="reaction"]'; await until(() => i.p.locator(G).count().then(n => n > 0));
-  chk('Waiting for you puts the reactions nobody has started on first, and leads to Case studies', await i.p.locator(G + ' li').count() === 2 && await i.p.evaluate(() => document.querySelector('[data-inbox]').dataset.inbox) === 'reaction' && await i.p.getAttribute(G + ' li a', 'href') === '#/admin/case-studies' && /Trouble breathing · between visits/.test(await txt(i.p, G)) && /FX-TEST-0001/.test(await txt(i.p, G)));
+  chk('Waiting for you puts the reactions nobody has started on first, and leads to Case studies', await i.p.locator(G + ' li').count() === 2 && await i.p.evaluate(() => document.querySelector('[data-inbox]').dataset.inbox) === 'reaction' && await i.p.getAttribute(G + ' li a', 'href') === '#/admin/case-studies?tab=reactions' && /Trouble breathing · between visits/.test(await txt(i.p, G)) && /FX-TEST-0001/.test(await txt(i.p, G)));
   chk('...where it is followed up: nothing is decided here', await i.p.locator(G + ' button').count() === 0); await shot(i, 'safety-inbox'); chk('the lists are only ever read, never posted for', asked.length > 0 && asked.every(m => m === 'GET'));
   chk('no errors', i.errs.length === 0, i.errs[0]); await i.c.close();
 
@@ -4721,6 +4724,99 @@ console.log('\nparts that can be told apart, the next visit, the clinic\'s remin
   [docPatients, docClinic, joinOn, asRole] = keep; asRole = 'admin'; fnAsked.length = 0;
 }
 
+console.log('\nthe portal by hand: a phone, a tablet, a desk and a TV');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const keep = [docPatients, docClinic, joinOn, asRole, marks, ups, docRow, docClinics];
+  const PT = { id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14, 28], instruments: ['iga'], full_name: 'Test Person One', phone: '0100000000', birth_year: 1990, gender: 'female', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: [] };
+  let list = [], visits = [0, 14, 28]; marks = []; ups = []; docPatients = [PT];
+  const PHONE = [390, 844], TABLET = [820, 1180], DESK = [1440, 900], TV = [1920, 1080], TV2 = [2560, 1440];
+  const mount = async (hash, role, size = DESK, init) => { asRole = role; joinOn = role === 'public'; docClinic = 'cl1';
+    const x = await open('/portal/#/', { signedIn: true, init });
+    await x.c.route(/\/rest\/v1\/rpc\/fx_reactions_(staff|clinic|mine)(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, /_mine/.test(r.request().url()) ? [] : list));
+    if (role === 'public') await x.c.route(/\/rest\/v1\/rpc\/fx_my_enrolments(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, [{ id: 'en1', ticket: 'FX-TEST-0001', status: 'accepted', study_id: 'st1', study_title: 'Barrier repair study', study_code: 'FXA', consented_at: '2026-12-01T00:00:00Z', consent_version: 'v1', visits, instruments: ['itch_nrs', 'mmasi'], started_on: '2026-12-01', products: [] }]));
+    x.asks = []; x.yes = false; x.p.on('dialog', d => { x.asks.push(d.type() + ': ' + d.message()); return x.yes ? d.accept() : d.dismiss(); });
+    await x.p.setViewportSize({ width: size[0], height: size[1] }); await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const there = (x, sel) => until(() => x.p.locator(sel).count().then(n => n > 0));
+  const side = x => x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  /* what a finger is given: the lowest thing to press and the smallest letters to type in, among those that can be seen */
+  const hands = x => x.p.evaluate(() => { const vis = e => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('.sr-only'); };
+    const m = document.querySelector('main'), low = [...m.querySelectorAll('button, a.btn, a.btn-ghost, select, summary')].filter(vis).map(e => [Math.round((e.closest('label') || e).getBoundingClientRect().height), (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 30)]).filter(z => z[0] < 44);
+    const type = [...document.querySelectorAll('#root input:not([type=checkbox]):not([type=radio]):not([type=file]), #root select, #root textarea')].filter(vis).map(e => parseFloat(getComputedStyle(e).fontSize)); return { low, type: Math.min(99, ...type), n: type.length }; });
+  /* the empty strip between the last card and the edge of the page, which should be the page's own margin and no more */
+  const gap = x => x.p.evaluate(() => { const m = document.querySelector('main'), l = [...m.querySelectorAll('.card, .sect, .seg, table')].map(e => e.getBoundingClientRect()).filter(r => r.width > 40); const M = m.getBoundingClientRect(); return l.length ? { left: Math.round(Math.min(...l.map(r => r.left)) - M.left), right: Math.round(M.right - Math.max(...l.map(r => r.right))) } : { left: 0, right: 9999 }; });
+
+  /* the participant's Home: the one next thing, and the button that opens exactly that */
+  const H = '[data-testid="do-now"]'; const h = await mount('#/', 'public', PHONE); await there(h, H);
+  chk('Home shows the one thing to do now, for the visit whose day has come, and how many are left', /Day 0/.test(await txt(h.p, H + ' h2')) && await h.p.getAttribute(H, 'data-left') === '2' && /1 more after this/.test(await txt(h.p, H)), await txt(h.p, H));
+  await h.p.click(H + ' a'); await there(h, '[data-form="itch_nrs"] [role="radio"], [data-form="itch_nrs"] input');
+  chk('...its button opens that form on the ticket, ready to fill in', await h.p.locator('[data-form="itch_nrs"] textarea, [data-form="itch_nrs"] [data-testid="note-open"]').count() > 0);
+  await until(() => h.p.evaluate(() => { const r = document.querySelector('[data-form="itch_nrs"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })); chk('...in view, and the address is put right so a refresh does not open it again', await h.p.evaluate(() => { const r = document.querySelector('[data-form="itch_nrs"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && location.hash === '#/my'; }), await h.p.evaluate(() => location.hash));
+
+  /* the ticket: a menu of its parts, and leaving the study last */
+  const J = '[data-testid="jump-nav"]'; await there(h, J); const names = () => h.p.$$eval(J + ' button', l => l.map(e => e.textContent));
+  chk('a ticket has a row of buttons that lead to its parts', (await names()).includes('Visits') && (await names()).includes('Photos') && (await names()).length >= 4, await names());
+  await h.p.evaluate(() => scrollTo(0, 0)); await h.p.click(J + ' button:text-is("Photos")'); const at = () => h.p.evaluate(() => { const y = document.querySelector('[data-jump="Photos"]').getBoundingClientRect().top, b = document.querySelector('[data-testid="jump-nav"]').getBoundingClientRect(); return { y, under: b.bottom, bar: b.top }; });
+  await until(() => at().then(a => a.y >= a.under - 1 && a.y < 260)); const a1 = await at(); chk('...a press brings the part into view below the row, which stays in sight', a1.y >= a1.under - 1 && a1.y < 260 && a1.bar >= 0, a1);
+  await until(() => h.p.locator(J + ' [aria-current="true"]').textContent().then(x => x === 'Photos')); chk('...and the row shows where one is', await txt(h.p, J + ' [aria-current="true"]') === 'Photos');
+  chk('stopping and withdrawing are the last part of the ticket, not at the top', await h.p.evaluate(() => { const s = [...document.querySelectorAll('article .seg')], l = document.querySelector('[data-testid="leaving"]'); return s[s.length - 1] === l && l.contains(document.querySelector('[data-testid="stop-ask"]')) && /Withdraw/i.test(l.textContent); }));
+  let hd = await hands(h); chk('on a phone everything to press on a ticket is at least 44 px high', hd.low.length === 0, hd.low); chk('...and nothing typed in is under 16 px, which an iPhone would zoom into', hd.type >= 16, hd); chk('the ticket fits the phone', await side(h) <= 1);
+  marks = ['itch_nrs', 'mmasi'].map((k, i) => ({ id: 'm' + i, enrolment_id: 'en1', visit: 0, instrument: k, rater: 'patient', scores: {}, total: 0, note: '', updated_at: '2026-12-01T00:00:00Z' }));
+  await h.p.goto(BASE + '/portal/#/'); await h.p.reload(); await until(() => txt(h.p, H).then(x => /photo/.test(x))); chk('with the forms filled in, the visit\'s photo is next', /Add your photo/.test(await txt(h.p, H)) && /last one/i.test(await txt(h.p, H)), await txt(h.p, H));
+  ups = [{ id: 'u1', enrolment_id: 'en1', kind: 'before', visit: 0, caption: '', path: 'en1/a.png', drive_id: null, created_at: '2026-12-01T00:00:00Z' }]; await h.p.reload(); await there(h, '[data-testid="home-tiles"]'); await sleep(600);
+  chk('with everything done, nothing is asked', await h.p.locator(H).count() === 0); chk('no errors', h.errs.length === 0, h.errs[0]); await h.c.close(); marks = []; ups = [];
+
+  /* the home screen of a phone */
+  const I = '[data-testid="install-hint"]', iphone = () => { Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }); const mm = window.matchMedia.bind(window); window.matchMedia = q => (/pointer: coarse/.test(q) ? { matches: innerWidth < 1024, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q)); };
+  const i = await mount('#/', 'public', PHONE, iphone); await there(i, I); chk('an iPhone is told how to keep the portal on its home screen', /Add to Home Screen/.test(await txt(i.p, I)));
+  await i.p.click(I + ' button[aria-label]'); await i.p.reload(); await there(i, '[data-testid="home-tiles"]'); await sleep(300); chk('...and not again once it is put away', await i.p.locator(I).count() === 0); await i.c.close();
+  const man = await (await fetch(BASE + '/portal.webmanifest')).json(); const icons = await Promise.all(man.icons.map(z => fetch(BASE + z.src).then(r => r.ok))); chk('the portal can be put on a home screen: its own name, address and icons', man.start_url === '/portal/' && man.scope === '/portal/' && man.display === 'standalone' && icons.length >= 2 && icons.every(Boolean), man);
+
+  /* a record: Esc, Back and a press outside close it, and what is not saved is asked about */
+  const W = '[data-testid="doctor-record"]'; const d = await mount('#/doctor/patients', 'doctor', DESK); await there(d, '[data-patient]'); const shut = () => until(() => d.p.locator(W).count().then(n => n === 0)); const openIt = async () => { await d.p.click('[data-patient]'); await there(d, W + ' [data-form="iga"] button'); };
+  await openIt(); chk('a record opens with the keyboard in it and the page behind held still', await d.p.evaluate(w => document.querySelector(w).contains(document.activeElement) && getComputedStyle(document.documentElement).overflowY === 'hidden', W));
+  let kept = true; for (let k = 0; k < 40; k++) { await d.p.keyboard.press('Tab'); kept = kept && await d.p.evaluate(w => document.querySelector(w).contains(document.activeElement), W); } chk('...and Tab does not leave it', kept);
+  await d.p.keyboard.press('Escape'); await shut(); chk('Esc closes a record', await d.p.locator(W).count() === 0 && d.asks.length === 0, d.asks);
+  await openIt(); await d.p.goBack(); await shut(); chk('Back closes the record and stays on the page', await d.p.locator(W).count() === 0 && await d.p.evaluate(() => location.hash) === '#/doctor/patients' && await d.p.locator('[data-patient]').count() === 1);
+  await openIt(); await d.p.mouse.click(5, 450); await shut(); chk('a press outside closes it', await d.p.locator(W).count() === 0 && d.asks.length === 0, d.asks);
+  const grade = async () => { await openIt(); await d.p.click(W + ' [data-form="iga"] button'); await there(d, W + ' [data-form="iga"] select'); await d.p.locator(W + ' [data-form="iga"] select').first().selectOption({ index: 2 }); };
+  await grade(); await d.p.keyboard.press('Escape'); await sleep(250); chk('with a grade chosen and not saved, Esc asks first, and no keeps the record and the grade', d.asks.length === 1 && /not saved/.test(d.asks[0]) && await d.p.locator(W + ' [data-form="iga"] select').first().evaluate(e => e.value !== '').catch(() => false), d.asks);
+  await d.p.goBack(); await sleep(250); chk('...so does Back', d.asks.length === 2 && await d.p.locator(W + ' [data-form="iga"] select').first().evaluate(e => e.value !== '').catch(() => false), d.asks);
+  await d.p.click(W + ' button[aria-label="Close"]'); await sleep(250); chk('...and the cross', d.asks.length === 3 && await d.p.locator(W).count() === 1, d.asks);
+  d.yes = true; await d.p.keyboard.press('Escape'); await shut(); chk('...yes closes it', d.asks.length === 4 && await d.p.locator(W).count() === 0, d.asks);
+  d.asks.length = 0; await grade(); await d.p.click(W + ' [data-form="iga"] button[type="submit"], ' + W + ' [data-form="iga"] button:text-is("Save")'); await until(() => d.p.locator(W + ' [data-form="iga"] select').count().then(n => n === 0)); await d.p.keyboard.press('Escape'); await shut(); chk('once it is saved, nothing is asked', d.asks.length === 0 && await d.p.locator(W).count() === 0, d.asks);
+  await d.p.setViewportSize({ width: PHONE[0], height: PHONE[1] }); await openIt(); hd = await d.p.evaluate(w => [...document.querySelectorAll(w + ' button')].map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1).map(r => Math.round(Math.min(r.height, r.width))).filter(n => n < 44), W); chk('on a phone every button of the record is large enough for a thumb', hd.length === 0 && await side(d) <= 1, hd); await d.p.keyboard.press('Escape'); await shut(); chk('no errors', d.errs.length === 0, d.errs[0]);
+
+  /* the whole width is used, on every kind of screen, and a TV has larger letters */
+  const rem = () => d.p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)); const gaps = {}; const sizes = {};
+  for (const [name, hash, wait] of [['credentials', '#/doctor/profile', '[data-testid="doctor-form"]'], ['account', '#/account', 'main form'], ['patients', '#/doctor/patients', '[data-patient]']]) { await d.p.evaluate(z => { location.hash = z; }, hash); await there(d, wait);
+    for (const s of [PHONE, TABLET, DESK, TV, TV2]) { await d.p.setViewportSize({ width: s[0], height: s[1] }); await sleep(200); const g = await gap(d); sizes[s[0]] = await rem(); if (Math.abs(g.right - g.left) > 24 || await side(d) > 1) gaps[name + ' ' + s[0]] = g; } }
+  chk('My credentials, Account and My patients fill the page from edge to edge on a phone, a tablet, a desk and a TV', Object.keys(gaps).length === 0, gaps);
+  chk('letters are larger on a TV, and as they were on a desk', sizes[1440] === 16 && sizes[1920] === 18 && sizes[2560] === 22 && sizes[390] === 16, sizes);
+  await d.p.evaluate(() => { location.hash = '#/doctor/profile'; }); await there(d, '[data-testid="doctor-form"]'); await d.p.setViewportSize({ width: DESK[0], height: DESK[1] }); await sleep(200);
+  chk('My credentials on a desk has something in its right half', await d.p.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(), mid = (m.left + m.right) / 2; return [...document.querySelectorAll('main .card')].some(e => { const r = e.getBoundingClientRect(); return r.left >= mid - 20 && r.width > 200; }); })); await d.c.close();
+
+  /* Case studies: one part at a time */
+  list = [{ id: 'r1', enrolment_id: 'en1', study_code: 'FXA', ticket: 'FX-TEST-0001', clinic: '', source: 'form_participant', visit: 14, instrument: 'reaction', what: ['stinging'], note: '', known: false, opened_at: '2026-12-10T00:00:00Z', corrected_at: null, severity: null, action: [], outcome: null, clinic_note: '', status: 'open', closed_at: null }];
+  const fresh = () => { try { if (!sessionStorage.getItem('zz')) { sessionStorage.setItem('zz', '1'); localStorage.setItem('fx.cases.tab', 'none'); } } catch (e) {} };
+  const c = await mount('#/admin/case-studies', 'admin', DESK, fresh); const T = '[data-testid="case-tabs"]'; await there(c, '[data-study]'); const showing = () => c.p.$$eval('[data-part]', l => l.filter(e => e.getClientRects().length).map(e => e.dataset.part));
+  chk('Case studies opens on the studies, the other parts behind their buttons', (await showing()).every(z => z === 'studies') && await c.p.locator(T + ' button').count() === 7, await showing());
+  await there(c, '[data-testid="reactions-bar"]'); chk('a reaction nobody has followed up is said on every part', /1 reaction has not been followed up/.test(await txt(c.p, '[data-testid="reactions-bar"]')));
+  await c.p.click('[data-testid="reactions-bar"]'); await until(() => showing().then(z => z.length > 0 && z.every(y => y === 'reactions'))); chk('...one press leads to it', (await showing()).every(z => z === 'reactions') && /tab=reactions/.test(await c.p.evaluate(() => location.hash)));
+  await c.p.goBack(); await until(() => showing().then(z => z.includes('studies'))); chk('Back returns to the part before', (await showing()).every(z => z === 'studies'), await showing());
+  await c.p.click('[data-study] button'); await until(() => showing().then(z => z.includes('patients'))); chk('pressing a study leads to its patients', (await showing()).every(z => z === 'patients'));
+  await c.p.goto('about:blank'); await c.p.goto(BASE + '/portal/#/admin/case-studies'); await until(() => showing().then(z => z.length > 0)); chk('the part is remembered', (await showing()).every(z => z === 'patients'), await showing());
+  await c.p.click(T + ' [data-tab="all"]'); await until(() => showing().then(z => z.length > 4)); chk('all of it on one page can still be chosen', (await showing()).includes('reactions') && (await showing()).includes('studies') && (await showing()).includes('patients'), await showing());
+  await c.p.click(T + ' [data-tab="patients"]'); await c.p.setViewportSize({ width: PHONE[0], height: PHONE[1] }); const PC = '[data-testid="patient-cards"]'; await until(() => c.p.locator(PC + ' button').first().isVisible());
+  chk('on a phone patients are cards, not a table to push sideways', await c.p.locator(PC + ' button').first().isVisible() && await c.p.locator('[data-testid="study-patients"] table').isVisible() === false && await side(c) <= 1);
+  hd = await hands(c); chk('...and everything to press is large enough', hd.low.length === 0 && hd.type >= 16, hd);
+  await c.p.locator(PC + ' button').first().click(); await there(c, '[data-testid="patient-window"]'); await c.p.locator('[data-testid="patient-window"] textarea').last().fill('Called the patient'); await c.p.keyboard.press('Escape'); await sleep(250);
+  chk('an admin\'s unsaved note is asked about too', c.asks.length === 1 && await c.p.locator('[data-testid="patient-window"]').count() === 1, c.asks); chk('no errors', c.errs.length === 0, c.errs[0]); await c.c.close();
+  [docPatients, docClinic, joinOn, asRole, marks, ups, docRow, docClinics] = keep; asRole = 'admin';
+}
+
 console.log('\nevery staff and admin page reads in Chinese');
 {
   /* The words the pages show that are not the pages' own: whatever the stand-in database answered with. A word that has
@@ -4790,7 +4886,7 @@ console.log('\nevery staff and admin page reads in Chinese');
     ['scripts', '/admin/scripts'], ['team', '/team'], ['guide', '/guide'],
     ['case studies', '/admin/case-studies', async (p, look) => { await p.locator('[data-testid="study-how"] summary').click(); await sleep(200); await look('how to invite');
       await p.locator('[data-study="FXA"] button', { hasText: '编辑' }).first().click(); await until(() => p.locator('#st-code').count().then(v => v > 0)); await look('study form');
-      await p.locator('td button', { hasText: 'FX-TEST-0001' }).first().click(); await until(() => p.locator('[data-testid="patient-consents"]').count().then(v => v > 0)); await sleep(400); await look('a patient'); }],
+      await p.locator('td button:visible, [data-testid="patient-cards"] button:visible', { hasText: 'FX-TEST-0001' }).first().click(); await until(() => p.locator('[data-testid="patient-consents"]').count().then(v => v > 0)); await sleep(400); await look('a patient'); }],
     ['members', '/admin/members', async (p, look) => { await press(p, '[data-testid="member-rights-toggle"]'); await look('data rights'); }],
     ['main page', '/admin/site', async (p, look) => { for (const k of ['events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra', 'lock']) { await press(p, `[data-key="${k}"]`); await look('main page ' + k); } }],
     ['project flows', '/work/projects'], ['project list', '/work/projects/list', async (p, look) => { await views(p, look, 'projects'); await press(p, '[data-view="cards"]'); await press(p, '[data-testid="work-cards"] [data-item]', '[data-testid="discussion"]'); await look('a project'); await p.keyboard.press('Escape'); await sleep(300);

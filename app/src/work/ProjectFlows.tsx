@@ -22,7 +22,7 @@ export default function ProjectFlows() {
         <div className="flex flex-wrap rounded-xl border border-line bg-white p-0.5" role="tablist">{WITH_FLOW.map(s => (
           <button key={s.key} type="button" role="tab" aria-selected={s.key === sg.key} data-seg-tab={s.key} onClick={() => pick(s.key)}
             className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${s.key === sg.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-page'}`}>{ms ? s.ms : z(s.label)}</button>))}</div>
-        <Link to="/work/projects/list" className="ml-auto text-sm font-semibold text-brand-deep hover:underline">{ms ? 'Senarai projek' : z('Project list')}</Link>
+        <Link to="/work/projects/list" className="link ml-auto text-sm text-brand-deep">{ms ? 'Senarai projek' : z('Project list')}</Link>
       </div>
       <Work key={sg.key} kind="activation" segment={sg} startView="flow" />
     </>

@@ -32,7 +32,7 @@ export function Wordmark({ compact }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <img src="/icon-192.png" alt="" className="h-8 w-8 rounded-lg" />
-      <span className={`leading-none ${compact ? 'hidden min-[420px]:block' : ''}`}><span className="block text-[15px] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[10px] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
+      <span className={`leading-none ${compact ? 'hidden min-[420px]:block' : ''}`}><span className="block text-[0.9375rem] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[0.625rem] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
     </span>
   );
 }
@@ -42,7 +42,7 @@ interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; gro
   /** how many things are waiting behind this item (people asking for staff access, on Members) */
   count?: number; countLabel?: string }
 function Count({ i }: { i: Item }) {
-  return i.count ? <span data-testid="menu-count" className="ml-auto inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-amber-500 px-1.5 text-[11px] font-bold leading-none text-white"><span aria-hidden>{i.count}</span><span className="sr-only">{i.countLabel}</span></span> : null;
+  return i.count ? <span data-testid="menu-count" className="ml-auto inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-amber-500 px-1.5 text-[0.6875rem] font-bold leading-none text-white"><span aria-hidden>{i.count}</span><span className="sr-only">{i.countLabel}</span></span> : null;
 }
 
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
@@ -144,7 +144,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label={two(['Portal', 'Portal'])}>
         {groups.map(([g, label]) => { const list = items.filter(i => i.group === g); if (!list.length) return null; return (
           <div key={g}>
-            <p className="mb-1 px-3 text-[10.5px] font-semibold uppercase tracking-[.08em] text-ink-mute">{t(label)}</p>
+            <p className="mb-1 px-3 text-[0.6562rem] font-semibold uppercase tracking-[.08em] text-ink-mute">{t(label)}</p>
             <ul className="space-y-0.5">
               {list.map(i => (
                 <li key={i.to}>
@@ -197,9 +197,9 @@ function Workspace() {
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
             <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <Avatar name={who} avatar={profile?.avatar} size={32} online={isStaff} />
-              <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[10.5px] text-ink-mute">{role}</span></span>
+              <span className="min-w-0 leading-tight"><span className="block max-w-[180px] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
             </NavLink>
-            <button type="button" onClick={signOut} className="btn-ghost !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('logout')}</span><span className="sr-only sm:hidden">{t('logout')}</span></button>
+            <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">{t('logout')}</span><span className="sr-only lg:hidden">{t('logout')}</span></button>
           </div>
         </header>
         <main><Outlet /></main>
@@ -214,7 +214,7 @@ function OnlineNow() {
   if (!isStaff) return null;
   const others = [...online].filter(id => id !== session?.user.id && people[id]).map(id => ({ ...people[id], online: true }));
   if (!others.length) return null;
-  return <span className="hidden items-center gap-1.5 md:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[11px] font-semibold text-ink-mute">{two(['online', 'dalam talian'])}</span></span>;
+  return <span className="hidden items-center gap-1.5 md:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[0.6875rem] font-semibold text-ink-mute">{two(['online', 'dalam talian'])}</span></span>;
 }
 
 /** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */
@@ -224,7 +224,7 @@ function Front({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
+        <div className="mx-auto flex w-full 2xl:px-10 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
           <NavLink to="/" aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink>
           <nav className="flex flex-1 gap-1" aria-label={two(['Portal', 'Portal'])}><NavLink to="/" end className={link}>{t('home')}</NavLink></nav>
           <div className="ml-auto flex items-center gap-2"><LangToggle /><ModeSwitch /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
@@ -232,7 +232,7 @@ function Front({ children }: { children: ReactNode }) {
       </header>
       <main className="flex-1">{children}</main>
       <footer className="border-t border-line bg-white/70">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-ink-soft">
+        <div className="mx-auto flex w-full 2xl:px-10 flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm text-ink-soft">
           <a href="/" className="inline-flex items-center gap-1.5 font-semibold hover:text-brand-deep"><ArrowLeft className="h-4 w-4" aria-hidden />{t('backToSite')}</a>
           <span className="flex gap-4"><a href="/privacy.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Privasi' : z('Privacy')}</a><a href="/terms.html" className="hover:text-brand-deep">{lang === 'ms' ? 'Terma' : z('Terms')}</a></span>
         </div>

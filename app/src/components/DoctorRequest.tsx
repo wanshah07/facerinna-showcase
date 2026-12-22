@@ -67,8 +67,8 @@ export function DoctorWaiting() {
     nav('/doctor/profile', { replace: true });
   }, [todo, doctor, nav]);
   if (!doctor) return null;
-  if (doctor.status === 'pending') return <div className="mt-4 max-w-2xl" data-testid="doctor-waiting"><Note tone="warn">{two(WAIT)}</Note></div>;
-  if (isDoctor) return <div className="mt-4 max-w-2xl" data-testid="doctor-home"><Note>{ms ? 'Ruang kerja doktor anda dibuka. ' : z('Your doctor workspace is open. ')}<Link to="/doctor/patients" className="font-semibold underline">{ms ? 'Pesakit saya' : z('My patients')}</Link>{' · '}<Link to="/doctor/profile" className="font-semibold underline">{ms ? 'Kelayakan saya' : z('My credentials')}</Link></Note></div>;
+  if (doctor.status === 'pending') return <div className="mt-4" data-testid="doctor-waiting"><Note tone="warn">{two(WAIT)}</Note></div>;
+  if (isDoctor) return <div className="mt-4" data-testid="doctor-home"><Note>{ms ? 'Ruang kerja doktor anda dibuka. ' : z('Your doctor workspace is open. ')}<Link to="/doctor/patients" className="font-semibold underline">{ms ? 'Pesakit saya' : z('My patients')}</Link>{' · '}<Link to="/doctor/profile" className="font-semibold underline">{ms ? 'Kelayakan saya' : z('My credentials')}</Link></Note></div>;
   return null;
 }
 
@@ -84,7 +84,7 @@ export function DoctorAccount() {
     if (error) setErr(message(error)); else { tellTelegram(); setAsk(NO_ASK); void reload(); }
   }
   return (
-    <div className="card mt-5 grid max-w-lg gap-3 p-5" data-testid="doctor-account">
+    <div className="card mt-5 grid gap-3 p-5" data-testid="doctor-account">
       <h2 className="font-semibold">{ms ? 'Doktor dan penilai' : z('Doctors and assessors')}</h2>
       {doctor?.status === 'pending' && <Note tone="warn">{two(WAIT)}</Note>}
       {isDoctor && <Note tone="ok">{ms ? 'Ruang kerja doktor anda dibuka.' : z('Your doctor workspace is open.')}</Note>}

@@ -127,7 +127,7 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
                 <li data-kept="backups">{tt('The nightly backup copies on Google Drive, until they are rotated out. Erasing here does not reach them.', 'Salinan sandaran malam di Google Drive, sehingga ia dikitar semula. Pemadaman di sini tidak sampai kepadanya.')}</li>
               </ul>
               <p className="mt-1 text-xs text-ink-mute">{tt('How long a consent record must be kept is the owner\'s decision. See docs/data-map.md.', 'Berapa lama rekod persetujuan mesti disimpan ialah keputusan pemilik. Lihat docs/data-map.md.')}</p></div>
-            <div className="grid gap-1.5 sm:max-w-md">
+            <div className="grid gap-1.5">
               <label className="label" htmlFor="dr-confirm">{tt('Type the person\'s e-mail address or a ticket number to confirm', 'Taip alamat e-mel atau nombor tiket orang itu untuk mengesahkan')}</label>
               <input id="dr-confirm" className="field" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} data-testid="dr-confirm" />
               {typed.trim() !== '' && !typedOk && <span className="text-xs text-rose-700" data-testid="dr-mismatch">{tt('That does not match this person. Nothing can be erased until it does.', 'Itu tidak sepadan dengan orang ini. Tiada apa-apa boleh dipadam sehingga ia sepadan.')}</span>}

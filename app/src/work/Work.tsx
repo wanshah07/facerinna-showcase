@@ -168,7 +168,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
               <li key={s} className="flex items-stretch gap-2">
                 <button type="button" onClick={() => setStatus(v => v === s ? '' : s)} aria-pressed={status === s} data-step={s}
                   title={what(s) || undefined} className={`flex h-full w-40 flex-col justify-between rounded-xl border px-3 py-2.5 text-left transition ${status === s ? 'border-brand bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
-                  <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-ink-mute">{tt('Step', 'Langkah')} {i + 1}</span>
+                  <span className="block text-[0.6562rem] font-semibold uppercase tracking-wide text-ink-mute">{tt('Step', 'Langkah')} {i + 1}</span>
                   <span className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{L(s)}</span><span className="rounded-full bg-page px-2 py-0.5 text-xs font-bold">{n}</span></span>
                 </button>
                 {i < a.length - 1 && <span className="h-px w-5 self-center bg-line" aria-hidden />}

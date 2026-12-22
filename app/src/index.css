@@ -29,6 +29,10 @@
     color-scheme: dark;
   }
   html, body, #root { min-height: 100%; }
+  /* Read from further away on a large monitor or a TV: everything is sized in rem, so it all grows together. */
+  @media (min-width: 1800px) { html { font-size: 112.5%; } }
+  @media (min-width: 2300px) { html { font-size: 137.5%; } }
+  @media (min-width: 3400px) { html { font-size: 187.5%; } }
   body { @apply text-ink antialiased; background: var(--base-b); }
   body, button, input, select, textarea { font-family: var(--font); }
   /* Chinese is drawn with the reader's own system font: no web font is fetched for it. Latin letters and
@@ -74,9 +78,9 @@
     background-color: rgb(var(--surface) / var(--glass-alpha));
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.2); backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
   }
-  .field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[15px] text-ink placeholder:text-ink-mute focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25; }
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-deep px-4 py-2.5 text-[15px] font-semibold text-white transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-[15px] font-semibold text-ink transition hover:border-brand hover:text-brand-deep disabled:opacity-50; }
+  .field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-mute focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-deep px-4 py-2.5 text-[0.9375rem] font-semibold text-white transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-[0.9375rem] font-semibold text-ink transition hover:border-brand hover:text-brand-deep disabled:opacity-50; }
   .card { @apply rounded-2xl border border-line shadow-card; }
   .label { @apply mb-1 block text-sm font-semibold text-ink; }
   /* An answer that must be given is marked with a star, everywhere, from the field itself: the mark cannot be forgotten
@@ -101,13 +105,19 @@
   .ask > legend { float: left; width: 100%; }
   .ask > legend + * { clear: both; }
   /* Ready answers stand in even columns. A square means several can be chosen, a circle means one. */
-  .picks { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.75rem), 1fr)); }
-  @media (min-width: 640px) { .picks { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr)); } .picks-sm { grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr)); } }
+  .picks { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.75rem), 1fr)); }
+  @media (min-width: 640px) { .picks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); } .picks-sm { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); } }
+  /* tiles and slots that share the whole width between them, however many there are */
+  .fill { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--least, 16rem)), 1fr)); }
   .pick { @apply flex min-h-[2.75rem] min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2 text-left text-sm font-semibold text-ink transition focus-within:ring-2 focus-within:ring-brand/40 hover:border-brand; overflow-wrap: anywhere; }
   .pick::before { content: ''; flex: none; width: 1.125rem; height: 1.125rem; border: 2px solid currentColor; border-radius: 0.3rem; opacity: 0.55; background: center / 0.8rem no-repeat; }
   .pick:has(input[type='radio'])::before { border-radius: 999px; }
   .pick:has(input:checked) { @apply border-brand-deep bg-brand-deep text-white; }
   .pick:has(input:checked)::before { opacity: 1; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6.5l2.6 2.6L10 3.4'/%3E%3C/svg%3E"); }
+  /* Cards of different heights, filling the width: they run down one column and on into the next. */
+  .flow > * { break-inside: avoid; margin: 0 0 1.25rem !important; max-width: none !important; }
+  /* a button that looks like a link */
+  .link { @apply inline-flex min-h-[2.75rem] items-center font-semibold underline-offset-2 hover:underline disabled:opacity-50; }
   .eyebrow { @apply text-xs font-bold uppercase tracking-[.14em] text-brand-deep; }
   .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(var(--brand) / 0.35) transparent; }
 }
@@ -137,3 +147,21 @@
 .dark [class*="text-violet-"] { color: rgb(196 181 253); }
 .dark select.field option { background: rgb(var(--surface)); color: rgb(var(--ink)); }
 .dark [class*="hover:bg-slate-900"]:hover { background-color: rgb(255 255 255 / 0.07); }
+
+/* ---------- Fingers ---------- */
+/* On a phone or a tablet, and on any screen used by touch: what is pressed is at least 44 px high, and what is typed in is at
+   least 16 px, because an iPhone zooms the page into anything smaller. */
+@media (max-width: 1023px), (pointer: coarse) {
+  #root input:not([type='checkbox']):not([type='radio']), #root select, #root textarea { font-size: max(1rem, 16px) !important; }
+  #root .btn, #root .btn-ghost, #root input.field, #root select.field, #root main summary, #root main button[class*='rounded-full'], #root main button[class*='underline'], #root main a[class*='rounded-full'] { min-height: 2.75rem; }
+  #root main button[class*='underline'] { display: inline-flex; align-items: center; }
+  /* every other button too, unless it states its own height (a day in a calendar, a switch) */
+  #root main button:not([class*=' h-']):not([class^='h-']):not([class*='size-']):not([role='switch']) { min-height: 2.75rem; }
+  #root main button[aria-label]:not([class*=' h-']):not([class^='h-']):not([class*='size-']):not([class*='w-']):not([role='switch']) { min-width: 2.75rem; }
+  [role='dialog'] button[aria-label] { display: inline-grid; place-items: center; }
+  #root main label:has(> input[type='checkbox']:not(.sr-only)), #root main label:has(> input[type='radio']:not(.sr-only)) { min-height: 2.75rem; align-items: center; }
+  #root main input[type='checkbox']:not(.sr-only), #root main input[type='radio']:not(.sr-only) { width: 1.25rem; height: 1.25rem; flex: none; }
+}
+/* a part reached from the jump menu stops below the bars that stay in view */
+[data-jump] { scroll-margin-top: 8.5rem; }
+[role='dialog'] [data-jump] { scroll-margin-top: 5rem; }

@@ -53,7 +53,7 @@ export function ExtraConsentFields({ value, onChange }: { value: ExtraConsents; 
           <p className="mt-1 text-xs text-ink-mute">{ms ? 'Versi' : z('Version')}: {texts[k].version}</p>
           <label className="mt-2 flex min-h-[2.75rem] cursor-pointer items-start gap-3">
             <input type="checkbox" checked={on} onChange={e => onChange({ ...value, [k]: e.target.checked, ...(k === 'testimonial' && !e.target.checked ? { named: false } : {}) })} className="mt-0.5 h-5 w-5 shrink-0 accent-[#276AA5]" data-testid={`consent-${k}`} />
-            <span className="text-[15px] font-semibold">{two(WORDS[k].tick)}</span>
+            <span className="text-[0.9375rem] font-semibold">{two(WORDS[k].tick)}</span>
           </label>
           {k === 'testimonial' && on && <NameChoice named={value.named} onChange={named => onChange({ ...value, named })} ms={ms} group="join-named" />}
         </div>); })}

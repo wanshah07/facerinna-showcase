@@ -21,7 +21,7 @@ import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 
 type Two = [string, string];
 const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: string; go: Two; when: Two; none: Two }> = {
-  reaction: { icon: HeartPulse, title: ['Reactions to follow up', 'Tindak balas untuk susulan'], to: '/admin/case-studies', go: ['Follow up on Case studies', 'Buat susulan di Kajian kes'], when: ['reported', 'dilaporkan pada'],
+  reaction: { icon: HeartPulse, title: ['Reactions to follow up', 'Tindak balas untuk susulan'], to: '/admin/case-studies?tab=reactions', go: ['Follow up on Case studies', 'Buat susulan di Kajian kes'], when: ['reported', 'dilaporkan pada'],
     note: ['A possible reaction to the product that nobody has started on. Call the participant, then record it under Reactions on Case studies. It leaves this list once somebody is following it up.', 'Kemungkinan tindak balas terhadap produk yang belum diuruskan oleh sesiapa. Hubungi peserta, kemudian rekodkan di bawah Tindak balas pada halaman Kajian kes. Ia keluar daripada senarai ini setelah ada yang membuat susulan.'],
     none: ['No reaction is waiting.', 'Tiada tindak balas yang menunggu.'] },
   staff: { icon: UserRoundCheck, title: ['Staff access', 'Akses kakitangan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['signed up', 'mendaftar pada'],
@@ -33,13 +33,13 @@ const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: str
   clinic: { icon: Building2, title: ['Proposed clinics', 'Klinik yang dicadangkan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['proposed', 'dicadangkan pada'],
     note: ['Clinics a doctor or assessor proposed because theirs was not listed. Each stays switched off until you approve it. To correct its details first, use Doctors, assessors and clinics on Members.', 'Klinik yang dicadangkan oleh doktor atau penilai kerana klinik mereka tiada dalam senarai. Setiap satu kekal dimatikan sehingga anda meluluskannya. Untuk membetulkan butirannya dahulu, gunakan Doktor, penilai dan klinik pada halaman Ahli.'],
     none: ['No proposed clinic is waiting.', 'Tiada klinik cadangan yang menunggu.'] },
-  form: { icon: ListChecks, title: ['Grades from doctors', 'Gred daripada doktor'], to: '/admin/case-studies', go: ['See more on Case studies', 'Lihat lagi di Kajian kes'], when: ['sent', 'dihantar pada'],
+  form: { icon: ListChecks, title: ['Grades from doctors', 'Gred daripada doktor'], to: '/admin/case-studies?tab=grades', go: ['See more on Case studies', 'Lihat lagi di Kajian kes'], when: ['sent', 'dihantar pada'],
     note: ['Grades a doctor or assessor wrote. No study can use one until you approve it. Do not approve a copy of a licensed questionnaire.', 'Gred yang ditulis oleh doktor atau penilai. Tiada kajian boleh menggunakannya sehingga anda meluluskannya. Jangan luluskan salinan soal selidik berlesen.'],
     none: ['No grade is waiting.', 'Tiada gred yang menunggu.'] },
   testimonial: { icon: Star, title: ['Testimonials to review', 'Testimoni untuk disemak'], to: '/admin/testimonials', go: ['Review it', 'Semak'], when: ['written', 'ditulis pada'],
     note: ['What members wrote. Nothing is public until it is approved.', 'Apa yang ditulis oleh ahli. Tiada yang dipaparkan kepada umum sehingga diluluskan.'],
     none: ['No testimonial is waiting for review.', 'Tiada testimoni yang menunggu semakan.'] },
-  study: { icon: ClipboardList, title: ['Case study access', 'Akses kajian kes'], to: '/admin/case-studies', go: ['See more on Case studies', 'Lihat lagi di Kajian kes'], when: ['asked', 'meminta pada'],
+  study: { icon: ClipboardList, title: ['Case study access', 'Akses kajian kes'], to: '/admin/case-studies?tab=studies', go: ['See more on Case studies', 'Lihat lagi di Kajian kes'], when: ['asked', 'meminta pada'],
     note: ['Members who pressed Ask for access on a study\'s card. Approving lets them open that study and join it.', 'Ahli yang menekan Minta akses pada kad kajian. Kelulusan membolehkan mereka membuka kajian itu dan menyertainya.'],
     none: ['Nobody is asking to open a case study.', 'Tiada sesiapa meminta untuk membuka kajian kes.'] },
   report: { icon: FileSearch, title: ['Test report access', 'Akses laporan ujian'], to: '/admin/members', go: ['Decide on Members', 'Putuskan di Ahli'], when: ['asked', 'meminta pada'],
@@ -74,7 +74,7 @@ function DataAction({ r, tt, finished, onFinished }: { r: InboxRow; tt: (en: str
         <button type="button" className="btn-ghost min-h-[2.75rem] !py-2 text-sm" disabled={busy} onClick={() => { setDeclining(v => !v); setOpen(false); }} data-testid="data-decline">{tt('Decline with a reason', 'Tolak dengan sebab')}</button>
         {!r.userId && <span className="self-center text-xs text-ink-mute">{tt('This account is already gone.', 'Akaun ini sudah tiada.')}</span>}
       </div>}
-      {!finished && declining && <div className="grid gap-2 sm:max-w-lg">
+      {!finished && declining && <div className="grid gap-2">
         <label className="label" htmlFor={`why-${r.id}`}>{tt('Why? The person will read this.', 'Mengapa? Orang itu akan membacanya.')}</label>
         <textarea id={`why-${r.id}`} className="field" rows={3} maxLength={400} value={why} onChange={e => setWhy(e.target.value)} data-testid="data-why" />
         <div><button type="button" className="btn !py-2 text-sm" disabled={busy || why.trim().length < 3} onClick={() => void decline()} data-testid="data-decline-send">{tt('Decline the request', 'Tolak permintaan')}</button></div>

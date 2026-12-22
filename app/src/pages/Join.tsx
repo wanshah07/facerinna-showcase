@@ -102,7 +102,7 @@ export default function Join() {
   const consent = (k: 'consent_pdpa' | 'consent_sensitive' | 'consent_photos', label: Key, required: boolean) => (
     <label className={`flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 ${f[k] ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
       <input type="checkbox" checked={f[k]} onChange={tick(k)} required={required} className="mt-0.5 h-5 w-5 shrink-0 accent-[#276AA5]" />
-      <span className="text-[15px]">{t(label)}{required && <Req />}</span>
+      <span className="text-[0.9375rem]">{t(label)}{required && <Req />}</span>
     </label>
   );
   return (
@@ -154,7 +154,7 @@ export default function Join() {
           <h2 className="font-display text-lg font-semibold">{t('consent')}</h2>
           <p className="text-sm text-ink-soft">{t('readNotice')}</p>
           {pdpa.fallback && <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" lang="zh-Hans" data-testid="legal-zh-note">{ZH_LEGAL_NOTE}</p>}
-          <div lang={pdpa.shown === 'zh' ? 'zh-Hans' : pdpa.shown} className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[15px] leading-relaxed" tabIndex={0} aria-label={two(['PDPA notice', 'Notis PDPA'])} data-testid="notice">{pdpa.notice}</div>
+          <div lang={pdpa.shown === 'zh' ? 'zh-Hans' : pdpa.shown} className="max-h-72 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-4 text-[0.9375rem] leading-relaxed" tabIndex={0} aria-label={two(['PDPA notice', 'Notis PDPA'])} data-testid="notice">{pdpa.notice}</div>
           <p className="text-xs text-ink-mute">{t('noticeVersion')}: {pdpa.version}</p>
           {consent('consent_pdpa', 'cPdpa', true)}
           {consent('consent_sensitive', 'cSensitive', true)}

@@ -66,8 +66,8 @@ function Ring({ parts }: { parts: { label: string; n: number; color: string }[] 
       <circle cx="60" cy="60" r={R} fill="none" stroke="#E2E8F0" strokeWidth="14" />
       {total > 0 && parts.filter(p => p.n > 0).map(p => { const len = (p.n / total) * C, off = at; at += len;
         return <circle key={p.label} cx="60" cy="60" r={R} fill="none" stroke={p.color} strokeWidth="14" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} transform="rotate(-90 60 60)" />; })}
-      <text x="60" y="58" textAnchor="middle" className="fill-current font-display text-[22px] font-semibold">{total}</text>
-      <text x="60" y="74" textAnchor="middle" className="fill-current text-[9px] opacity-60">{two(['items', 'perkara'])}</text>
+      <text x="60" y="58" textAnchor="middle" className="fill-current font-display text-[1.375rem] font-semibold">{total}</text>
+      <text x="60" y="74" textAnchor="middle" className="fill-current text-[0.5625rem] opacity-60">{two(['items', 'perkara'])}</text>
     </svg>
   );
 }
@@ -81,7 +81,7 @@ function Heat({ due, from }: { due: Record<string, number>; from: string }) {
   return (
     <div className="grid w-full min-w-[30rem] grid-flow-col gap-1" style={{ gridTemplateRows: 'auto repeat(7, 1.15rem)', gridAutoColumns: 'minmax(0, 1fr)' }} data-testid="due-heat">
       {weeks.map((wk, i) => [
-        <span key={`m${i}`} className="h-4 text-[10px] leading-4 text-ink-mute">{i === 0 || wk[0].slice(8) <= '07' ? new Date(wk[0] + 'T00:00:00Z').toLocaleDateString(curLang() === 'en' ? 'en-GB' : dateLocale(), { month: 'short', timeZone: 'UTC' }) : ''}</span>,
+        <span key={`m${i}`} className="h-4 text-[0.625rem] leading-4 text-ink-mute">{i === 0 || wk[0].slice(8) <= '07' ? new Date(wk[0] + 'T00:00:00Z').toLocaleDateString(curLang() === 'en' ? 'en-GB' : dateLocale(), { month: 'short', timeZone: 'UTC' }) : ''}</span>,
         ...wk.map(d => { const n = due[d] ?? 0; return <span key={d} data-day={d} data-n={n} title={`${fmtDate(d)}: ${two([`${n} due`, `${n} perlu disiapkan`])}`} className={`h-[1.15rem] w-full rounded-[4px] ${d === from ? 'ring-1 ring-ink/50' : ''} ${n ? 'bg-brand' : 'bg-page'}`} style={n ? { opacity: shade(n) } : undefined} />; }),
       ])}
     </div>
@@ -197,7 +197,7 @@ export default function Overview() {
       {on('chart') && <section data-widget="chart"><h2 className="mb-2 font-semibold">{tt('Work by area', 'Kerja mengikut bahagian')}</h2>
         <div className="card grid gap-3 p-4">
           {per.map(p => (
-            <Link key={p.kind} to={p.to} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 rounded-lg text-sm hover:bg-page/60" aria-label={`${tt(p.label, KIND_MS[p.label] ?? p.label)}: ${tt(`${p.open} open, ${p.done} done, ${p.stopped} stopped`, `${p.open} terbuka, ${p.done} selesai, ${p.stopped} dihentikan`)}`}>
+            <Link key={p.kind} to={p.to} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] min-h-[2.75rem] items-center gap-3 rounded-lg text-sm hover:bg-page/60 lg:min-h-0" aria-label={`${tt(p.label, KIND_MS[p.label] ?? p.label)}: ${tt(`${p.open} open, ${p.done} done, ${p.stopped} stopped`, `${p.open} terbuka, ${p.done} selesai, ${p.stopped} dihentikan`)}`}>
               <span className="truncate font-semibold">{tt(p.label, KIND_MS[p.label] ?? p.label)}</span>
               <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden>
                 <span className="bg-brand" style={{ width: `${(p.open / most) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(p.done / most) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(p.stopped / most) * 100}%` }} />
@@ -240,7 +240,7 @@ export default function Overview() {
           <div className="card grid gap-2.5 p-4">
             {segs.map(({ sg, total, done, stopped, groups }) => (
               <div key={sg.key} data-seg={sg.key}>
-                <Link to={`/work/seg/${sg.key}`} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] items-center gap-3 rounded-lg text-sm hover:bg-page/60" aria-label={`${tt(sg.label, sg.ms)}: ${tt(`${total} records, ${done} done`, `${total} rekod, ${done} selesai`)}`}>
+                <Link to={`/work/seg/${sg.key}`} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] min-h-[2.75rem] items-center gap-3 rounded-lg text-sm hover:bg-page/60 lg:min-h-0" aria-label={`${tt(sg.label, sg.ms)}: ${tt(`${total} records, ${done} done`, `${total} rekod, ${done} selesai`)}`}>
                   <span className="truncate font-semibold">{tt(sg.label, sg.ms)}</span>
                   <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden><span className="bg-brand" style={{ width: `${((total - done - stopped) / segMost) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(done / segMost) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(stopped / segMost) * 100}%` }} /></span>
                   <span className="tabular-nums text-ink-soft">{total}</span>
@@ -285,7 +285,7 @@ export default function Overview() {
         <ul className="card divide-y divide-line/70">{c.acts!.map(r => (
           <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 p-3 text-sm"><span>{ACT[r.action] ? two(ACT[r.action]) : r.action}<span className="text-ink-soft">{r.actor && people[r.actor] ? ` · ${people[r.actor].name}` : ''}</span></span>
             <span className="text-xs text-ink-soft">{fmtWhen(r.at)}</span></li>))}</ul>
-        <Link to="/admin/activity" className="mt-2 inline-block text-sm font-semibold text-brand-deep hover:underline">{tt('All activity', 'Semua aktiviti')}</Link>
+        <Link to="/admin/activity" className="link mt-1 text-sm text-brand-deep">{tt('All activity', 'Semua aktiviti')}</Link>
       </section>}
 
       {on('booth') && <section data-widget="booth"><h2 className="mb-2 font-semibold">{tt('Booth and site controls', 'Kawalan booth dan laman')}</h2>

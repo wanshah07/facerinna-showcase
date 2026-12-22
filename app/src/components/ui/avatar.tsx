@@ -57,7 +57,7 @@ export function AvatarGroup({ members, size = 28, limit = 4, className }: { memb
   return (
     <span className={cn('inline-flex items-center', className)} aria-label={members.map(m => m.name).join(', ')} data-avatar-group>
       {shown.map((m, i) => <Avatar key={m.id} {...m} size={size} className={cn('ring-2 ring-white', i !== 0 && '-ml-2')} />)}
-      {more > 0 && <span className="-ml-2 grid place-items-center rounded-full bg-slate-200 text-[10px] font-bold text-slate-700 ring-2 ring-white" style={{ width: size, height: size }} title={members.slice(shown.length).map(m => m.name).join(', ')}>+{more}</span>}
+      {more > 0 && <span className="-ml-2 grid place-items-center rounded-full bg-slate-200 text-[0.625rem] font-bold text-slate-700 ring-2 ring-white" style={{ width: size, height: size }} title={members.slice(shown.length).map(m => m.name).join(', ')}>+{more}</span>}
     </span>
   );
 }

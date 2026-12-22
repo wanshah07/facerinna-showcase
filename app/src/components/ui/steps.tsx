@@ -35,7 +35,7 @@ export function TicketCard({ ticket, study, status, lines, className }: { ticket
   return (
     <div className={cn('relative mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-line bg-white shadow-card', className)} data-testid="ticket-card">
       <div className="bg-gradient-to-br from-brand-deep to-brand px-5 py-4 text-white">
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em] opacity-80">{ms ? 'Kajian kes FACERINNA' : z('FACERINNA case study')}</p>
+        <p className="text-[0.6875rem] font-bold uppercase tracking-[0.2em] opacity-80">{ms ? 'Kajian kes FACERINNA' : z('FACERINNA case study')}</p>
         {study && <p className="mt-0.5 font-semibold leading-snug">{study}</p>}
       </div>
       {/* the tear line, with a notch at each end */}
