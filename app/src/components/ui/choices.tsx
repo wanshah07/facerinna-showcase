@@ -11,13 +11,13 @@ export function Guide({ children }: { children: ReactNode }) {
 
 /** Ready answers as large chips: real radio buttons (one answer) or tick boxes (several), so a keyboard and a
     screen reader use them as such. Tapping a chosen radio chip again clears it when `clearable`. */
-export function Chips({ legend, options, value, onChange, multi = false, ms, name, clearable = true, testid }:
-  { legend: ReactNode; options: readonly Choice[]; value: string[]; onChange: (v: string[]) => void; multi?: boolean; ms: boolean; name?: string; clearable?: boolean; testid?: string }) {
+export function Chips({ legend, options, value, onChange, multi = false, ms, name, clearable = true, required, testid }:
+  { legend: ReactNode; options: readonly Choice[]; value: string[]; onChange: (v: string[]) => void; multi?: boolean; ms: boolean; name?: string; clearable?: boolean; required?: boolean; testid?: string }) {
   const uid = useId(); const group = name ?? `ch-${uid}`;
   return (
     <fieldset data-testid={testid} className="min-w-0">
       <legend className="label">{legend}</legend>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" data-required={required || undefined}>
         {options.map(([v, en, my]) => { const on = value.includes(v); return (
           <label key={v} data-value={v} className={`flex min-h-[2.75rem] cursor-pointer items-center rounded-full border px-4 py-2 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-brand/40 ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft hover:border-brand'}`}>
             <input type={multi ? 'checkbox' : 'radio'} name={group} className="sr-only" checked={on}

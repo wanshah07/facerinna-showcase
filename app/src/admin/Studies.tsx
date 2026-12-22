@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
+import ReactionsCard from './ReactionsCard';
+import { PatientReactions } from '../components/Reactions';
 import { printPatient } from './patientSheet';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
@@ -160,6 +162,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <p className="mt-1 text-amber-900">{tt('Get in touch with them. Their ticket is unchanged until they withdraw.', 'Hubungi mereka. Tiket mereka tidak berubah sehingga mereka menarik diri.')}</p>
           <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>{tt('Mark as dealt with (then Save)', 'Tanda sebagai sudah diuruskan (kemudian Simpan)')}</button>
         </div>}
+        <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         <TicketAnswers enrolmentId={e.id} answers={e.answers ?? []} />
         <TicketClinic enrolmentId={e.id} studyId={e.study_id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
         <div className="mt-4 border-t border-line pt-3" data-testid="patient-products">
@@ -292,6 +295,12 @@ export default function Studies() {
     const { error } = await supabase.from('fx_studies').update({ status }).eq('id', s.id);
     if (error) setErr(message(error)); else loadStudies();
   }
+  /* from the list of reactions: that patient, over their own study */
+  async function openTicket(id: string, study: string) {
+    const { data, error } = await supabase.from('fx_enrolments').select('*').eq('id', id).maybeSingle();
+    if (error || !data) throw error ?? new Error('Not found');
+    if (study) setSel(study); setOpen(data as Enrolment);
+  }
   const current = studies?.find(s => s.id === sel) ?? null;
   const shown = useMemo(() => (rows ?? []).filter(r => (st === 'all' || r.status === st)
     && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'publish' ? Boolean(r.consent_publish) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_publish && r.consent_media) : !r.consent_testimonial && !r.consent_publish && !r.consent_media))
@@ -318,6 +327,7 @@ export default function Studies() {
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
+      <ReactionsCard onOpen={openTicket} />
       <Reminders />
       <OwnForms />
       <section>

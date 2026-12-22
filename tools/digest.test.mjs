@@ -13,7 +13,7 @@ let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PA
 /* the SMTP library the functions import by address is swapped for one that only records what it was asked to send */
 register('data:text/javascript,' + encodeURIComponent(`
   export async function resolve(spec, ctx, next) {
-    if (spec.startsWith('https://deno.land/x/denomailer')) return { url: 'data:text/javascript,' + encodeURIComponent("export class SMTPClient { constructor(o){ globalThis.__smtp.opened.push(o.connection.hostname); } async send(m){ if (globalThis.__smtp.fail) throw new Error(globalThis.__smtp.fail); globalThis.__smtp.sent.push(m); } async close(){} }"), shortCircuit: true };
+    if (spec.startsWith('https://deno.land/x/denomailer')) return { url: 'data:text/javascript,' + encodeURIComponent("export class SMTPClient { constructor(o){ globalThis.__smtp.opened.push(o.connection.hostname); } async send(m){ if (globalThis.__smtp.refuse === m.to) throw new Error('refused'); if (globalThis.__smtp.fail) throw new Error(globalThis.__smtp.fail); globalThis.__smtp.sent.push(m); } async close(){} }"), shortCircuit: true };
     return next(spec, ctx);
   }`));
 globalThis.__smtp = { opened: [], sent: [], fail: '' };
@@ -21,7 +21,7 @@ const env = { SUPABASE_URL: 'https://db.test.invalid', SUPABASE_SERVICE_ROLE_KEY
 globalThis.Deno = { env: { get: k => env[k] }, serve() {} };
 
 /* the database */
-const db = { digestOn: true, recent: false, counts: null, countsStatus: 200, admins: [{ email: 'admin.one@test.invalid' }, { email: 'Admin.Two@test.invalid' }], logs: [], failures: [], pruned: 0 };
+const db = { digestOn: true, recent: false, counts: null, countsStatus: 200, admins: [{ email: 'admin.one@test.invalid' }, { email: 'Admin.Two@test.invalid' }], logs: [], failures: [], pruned: 0, claim: { rows: [] }, told: [] };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url), p = u.pathname.replace('/rest/v1/', ''), m = init.method || 'GET';
   const ok = (b, s = 200) => new Response(b === undefined ? null : JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json' } });
@@ -30,6 +30,8 @@ globalThis.fetch = async (url, init = {}) => {
   if (p === 'fx_digest_log' && m === 'GET') return ok(db.recent ? [{ id: 1 }] : []);
   if (p === 'fx_digest_log' && m === 'POST') { db.logs.push(JSON.parse(init.body)); return ok(undefined, 201); }
   if (p === 'rpc/fx_digest_counts') return db.countsStatus === 200 ? ok(db.counts) : ok({ message: 'no function' }, db.countsStatus);
+  if (p === 'rpc/fx_reactions_claim') { if (db.claim === 404) return ok({ message: 'no function' }, 404); const c = db.claim; db.claim = { rows: [] }; return ok(c); }
+  if (p === 'rpc/fx_reactions_told') { db.told.push(JSON.parse(init.body)); return ok(1); }
   if (p === 'fx_profiles') return ok(db.admins);
   if (p === 'fx_job_failures' && m === 'DELETE') { db.pruned++; return ok(undefined, 204); }
   if (p === 'fx_job_failures' && m === 'POST') { db.failures.push(JSON.parse(init.body)); return ok(undefined, 201); }
@@ -42,13 +44,14 @@ const { runDigest } = await import(FN + 'digest.ts');
 const { recordFailure, noAddress } = await import(FN + 'failures.ts');
 const quiet = { log() {}, warn() {}, error() {} }; Object.assign(console, { warn: quiet.warn, error: quiet.error });
 
-const ZERO = { staff: 0, doctor: 0, clinic: 0, testimonial: 0, study: 0, report: 0, failures: 0, backup_hours: 5 };
+const ZERO = { reaction: 0, staff: 0, doctor: 0, clinic: 0, testimonial: 0, study: 0, report: 0, failures: 0, backup_hours: 5 };
 const C = o => ({ ...ZERO, ...o });
 
 console.log('\nwhat the counts say');
 {
   chk('a good answer is read', text.readCounts(C({ staff: 2 })).staff === 2);
   chk('a missing or negative count is refused', text.readCounts({ ...ZERO, staff: undefined }) === null && text.readCounts(C({ study: -1 })) === null && text.readCounts('x') === null && text.readCounts(null) === null);
+  chk('a database from before reactions were counted still gives its counts', text.readCounts({ ...ZERO, reaction: undefined, staff: 2 }).reaction === 0 && text.readCounts(C({ reaction: -1 })) === null);
   chk('no backup ever (null hours) is read as such', text.readCounts(C({ backup_hours: null })).backup_hours === null);
   chk('hours that are not a number are refused', text.readCounts(C({ backup_hours: 'soon' })) === null);
   chk('nothing waiting and nothing wrong: no mail', text.composeDigest(C({})) === null);
@@ -63,6 +66,7 @@ console.log('\nthe mail');
   chk('it is a digest, with the total in the subject, in both languages', m.kind === 'digest' && /7 waiting for you/.test(m.subject) && /7 menunggu anda/.test(m.subject), m.subject);
   chk('each non-zero kind is listed with its count, the zero ones are not', /Staff access: 2/.test(m.text) && /Doctor and assessor requests: 1/.test(m.text) && /Test report access: 4/.test(m.text) && !/Case study access: 0/.test(m.text) && !/Proposed clinics/.test(m.text));
   chk('Bahasa Malaysia follows English, with the same counts', m.text.indexOf('Hello,') < m.text.indexOf('Helo,') && /Akses kakitangan: 2/.test(m.text) && /Akses laporan ujian: 4/.test(m.text));
+  chk('a reaction to follow up is counted, in both languages', /1 waiting for you/.test(text.composeDigest(C({ reaction: 1 })).subject) && /Reactions to follow up: 1/.test(text.composeDigest(C({ reaction: 1 })).text) && /Tindak balas untuk susulan: 1/.test(text.composeDigest(C({ reaction: 1 })).text));
   chk('it carries the inbox link', m.text.includes('https://my.facerinna.com/portal/#/admin/inbox'));
   chk('no dash of the long kinds anywhere, no address, no Indonesian word for the language', !/[\u2013\u2014]/.test(m.subject + m.text) && !/@/.test(m.text) && !/Indonesia/i.test(m.text));
   chk('plain text: no markup', !/<[a-z/!]/i.test(m.text));
@@ -113,6 +117,26 @@ console.log('\nrunning it');
   reset({ admins: [] });
   r = await runDigest('manual');
   chk('with no admin address at all the notice address (the system account) is the last resort', r.sent && globalThis.__smtp.sent.length === 1 && globalThis.__smtp.sent[0].to === 'system@test.invalid', globalThis.__smtp.sent.map(x => x.to));
+}
+
+console.log('\nreactions: the mail to the team and the clinic');
+{
+  const { runSafetyAlerts } = await import(FN + 'safety.ts'); const { safetyMail } = await import(FN + 'safety-text.ts');
+  const A = '10000000-0000-4000-8000-000000000001', B = '10000000-0000-4000-8000-000000000002', CL = '20000000-0000-4000-8000-000000000001';
+  const claim = () => ({ claim: CL, team: ['admin.one@test.invalid', 'staff.one@test.invalid'], rows: [{ id: A, ticket: 'ZQSF-26-0001', visit: 14, clinic: ['doctor.one@test.invalid'] }, { id: B, ticket: 'ZQSF-26-0002', visit: null, clinic: ['doctor.two@test.invalid', 'admin.one@test.invalid'] }] });
+  const go = async (o = {}) => { db.claim = claim(); db.told.length = 0; db.failures.length = 0; globalThis.__smtp.sent.length = 0; globalThis.__smtp.fail = ''; globalThis.__smtp.refuse = ''; Object.assign(db, o.db); Object.assign(globalThis.__smtp, o.smtp); await runSafetyAlerts(); return globalThis.__smtp.sent; };
+  let m = await go(); const to = a => m.filter(x => x.to === a);
+  chk('one mail to each of the team and each doctor, nobody twice', m.map(x => x.to).sort().join() === 'admin.one@test.invalid,doctor.one@test.invalid,doctor.two@test.invalid,staff.one@test.invalid', m.map(x => x.to));
+  chk('the team reads both tickets, a doctor only their own clinic\'s', /ZQSF-26-0001: Day 14 visit/.test(to('staff.one@test.invalid')[0].content) && /ZQSF-26-0002: reported between visits/.test(to('staff.one@test.invalid')[0].content) && /0001/.test(to('doctor.one@test.invalid')[0].content) && !/0002/.test(to('doctor.one@test.invalid')[0].content + to('doctor.one@test.invalid')[0].subject));
+  chk('each is sent to the page they can open', /#\/admin\/case-studies/.test(to('staff.one@test.invalid')[0].content) && /#\/doctor\/patients/.test(to('doctor.two@test.invalid')[0].content) && !/#\/admin/.test(to('doctor.two@test.invalid')[0].content));
+  chk('in English and Bahasa Malaysia, plain, with no long dash and no symptom', /lawatan Hari 14/.test(m[0].content) && /dilaporkan di antara lawatan/.test(to('staff.one@test.invalid')[0].content) && !m.some(x => /[\u2013\u2014<>]/.test(x.subject + x.content) || /\b(stinging|redness|itching|swelling|rash|breathing)\b/i.test(x.subject + x.content)));
+  chk('the database is told both were sent', db.told.length === 1 && db.told[0].p_claim === CL && db.told[0].p_sent.sort().join() === [A, B].join(), db.told);
+  m = await go(); await runSafetyAlerts(); chk('a second run has nothing to send', m.length === 4 && db.told.length === 1);
+  m = await go({ smtp: { fail: 'closed' } }); chk('when nothing can be sent, all of it is given back, and the failures are recorded', m.length === 0 && db.told.length === 1 && db.told[0].p_sent.length === 0 && db.failures.length === 4 && db.failures.every(f => f.kind === 'safety.alert' && !/@/.test(f.reason)), [db.told, db.failures.length]);
+  m = await go({ smtp: { refuse: 'doctor.one@test.invalid' } }); chk('one address that fails does not hold up the rest, and nobody is told twice', m.length === 3 && db.told[0].p_sent.length === 2);
+  m = await go({ db: { claim: { rows: [] } } }); chk('switched off, or nothing to tell: nothing is sent and nothing is answered', m.length === 0 && db.told.length === 0);
+  m = await go({ db: { claim: 404 } }); chk('a database without the migration is quiet', m.length === 0 && db.told.length === 0);
+  const t = safetyMail([{ ticket: 'TEST-00-0000', visit: 14 }], 'team', true); chk('the test mail says it is one, in both languages', /^TEST: /.test(t.subject) && /No reaction was reported/.test(t.text) && /Tiada tindak balas dilaporkan/.test(t.text) && t.subject.length <= 150);
 }
 
 console.log('\nthe failure record');

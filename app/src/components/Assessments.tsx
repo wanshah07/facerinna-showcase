@@ -6,6 +6,7 @@ import { visitDate, visitName, type Instrument, type L, type Scores } from '../l
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
+import { formSaved } from '../lib/reactions';
 
 interface Row { id: string; visit: number; instrument: string; rater: 'patient' | 'assessor'; scores: Scores; total: number | null; note: string; done_on: string; updated_at: string }
 
@@ -76,6 +77,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 const { error } = await supabase.from('fx_assessments').upsert({ enrolment_id: enrolmentId, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today }, { onConflict: 'enrolment_id,visit,instrument,rater' });
                 if (error) return message(error);
                 setEdit(null);
+                formSaved(enrolmentId, f.flag?.(scores) === true, Boolean(row && f.flag?.(row.scores)));
                 const fresh = await load();
                 /* all of this person's forms for the visit are in: on to the next visit, or, after the last one, say it is complete */
                 if (fresh && mine.every(x => fresh.some(r => r.visit === visit && r.instrument === x.key && r.rater === rater))) {

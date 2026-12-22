@@ -103,6 +103,14 @@ questionnaire into one. `fx_studies.focus` and `.join_form` decide the join form
 it always was. Answers are kept with the words that were asked and never change. A study with rows in `fx_study_clinics` offers only
 those clinics. A clinic typed in by a participant is a note for the team and gives no doctor access.
 
+**Safety alerts** (migration `0055_fx_safety.sql`, `app/src/lib/reactions.ts`). A saved form that says there is a reaction opens a row in
+`fx_reactions` by itself; "Report a reaction" on a ticket or in a patient's record opens one between visits. The database applies the
+same rules as `flag` in `lib/instruments.ts` (`fx__reaction_what`): change one, change the other. Rows are never deleted by an answer
+changed later, only marked. Staff follow them up and close them under Case studies > Reactions; a clinic may grade and add a note. The
+mail (`fx-mail`, `safety.alert`, words in `_shared/safety-text.ts`) is OFF until an admin switches on `safety.mail`, and holds a ticket
+number and a visit: never a name, a symptom or a note. The page never says a mail went, and never states an NPRA deadline. The advice to
+stop the product and call 999 stays on the form.
+
 **The gift journey** (migration `0051_fx_journey.sql`, `app/src/lib/journey.ts`). A study may have a gift at chosen visits, a gift
 on completion and a content shooting after it (`fx_studies.journey`, empty until staff tick them). What happened is in
 `fx_journey_marks`, which nobody reads or writes directly: `fx_journey_mine / _clinic / _study` answer the steps and

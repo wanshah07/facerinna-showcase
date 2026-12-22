@@ -14,6 +14,7 @@ import TicketAnswers from '../components/TicketExtra';
 import { concernText, skinText } from '../lib/joinForm';
 import type { DoctorStudy } from '../lib/forms';
 import { ClinicGifts } from '../components/Journey';
+import { PatientReactions, ReactionBadge, useClinicReactions } from '../components/Reactions';
 import DoctorGrades from '../components/DoctorGrades';
 import { ProductChips } from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
@@ -58,6 +59,7 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
             ? <><ProductChips names={p.products!} products={site ?? []} /><p className="mt-1 text-xs text-ink-mute">{p.products_locked ? (ms ? 'Disahkan oleh pasukan kajian.' : z('Confirmed by the study team.')) : (ms ? 'Dipilih oleh pesakit; belum disahkan oleh pasukan kajian.' : z('Chosen by the patient; not confirmed by the study team yet.'))}</p></>
             : <p className="text-sm text-ink-soft">{ms ? 'Pesakit belum memilih produk.' : z('The patient has not chosen a product yet.')}{p.study_products ? ` ${ms ? 'Produk kajian' : z('Study product')}: ${p.study_products}` : ''}</p>}</div>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
+        <PatientReactions enrolmentId={p.id} canReport={open} />
         <ClinicGifts enrolmentId={p.id} status={p.status} />
         <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
@@ -91,6 +93,7 @@ export default function DoctorPatients() {
   const { doctor, ready, isDoctor } = useDoctor(); const { t, lang } = useLang(); const ms = lang === 'ms'; const dir = useDirectory();
   const [rows, setRows] = useState<Patient[] | null>(null); const [err, setErr] = useState(''); const [openId, setOpenId] = useState('');
   const [q, setQ] = useState(''); const [mineOnly, setMineOnly] = useState(false);
+  const reactions = useClinicReactions(isDoctor);
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('fx_doctor_patients');
     if (error) setErr(message(error)); else setRows(Array.isArray(data) ? data as Patient[] : []);
@@ -126,7 +129,7 @@ export default function DoctorPatients() {
                   className="card grid w-full grid-cols-1 items-center gap-2 p-3 text-left transition hover:border-brand sm:grid-cols-[150px_minmax(0,1fr)_auto_minmax(0,220px)]">
                   <span className="font-display font-semibold tracking-wide text-brand-deep">{p.ticket}</span>
                   <span className="min-w-0 break-words font-semibold">{p.full_name}{p.doctor_id === doctor?.id && <span className="ml-2 text-xs font-normal text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}{(p.products ?? []).length > 0 && <span className="block text-xs font-normal text-ink-soft" data-products>{p.products!.join(', ')}</span>}</span>
-                  <span><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge></span>
+                  <span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge><ReactionBadge rows={reactions} id={p.id} /></span>
                   <span className="text-sm text-ink-soft" data-next>{nv ? `${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(nv.day, ms)}, ${fmtDate(nv.on)}` : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed'))}</span>
                 </button></li>); })}
             </ul>

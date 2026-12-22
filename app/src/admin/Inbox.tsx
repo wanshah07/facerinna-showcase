@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, Inbox as InboxIcon, ListChecks, RefreshCw, ShieldCheck, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, HeartPulse, Inbox as InboxIcon, ListChecks, RefreshCw, ShieldCheck, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { message, supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, refreshInbox, type Inbox as Lists, type InboxKind, type InboxRow } from '../lib/inbox';
 import DataRights from './DataRights';
 import Decide, { DECIDES } from './InboxDecide';
+import { whatText } from '../lib/reactions';
+import { visitName } from '../lib/instruments';
 import { refreshPendingStaff } from '../lib/pending';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 
@@ -19,6 +21,9 @@ import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 
 type Two = [string, string];
 const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: string; go: Two; when: Two; none: Two }> = {
+  reaction: { icon: HeartPulse, title: ['Reactions to follow up', 'Tindak balas untuk susulan'], to: '/admin/case-studies', go: ['Follow up on Case studies', 'Buat susulan di Kajian kes'], when: ['reported', 'dilaporkan pada'],
+    note: ['A possible reaction to the product that nobody has started on. Call the participant, then record it under Reactions on Case studies. It leaves this list once somebody is following it up.', 'Kemungkinan tindak balas terhadap produk yang belum diuruskan oleh sesiapa. Hubungi peserta, kemudian rekodkan di bawah Tindak balas pada halaman Kajian kes. Ia keluar daripada senarai ini setelah ada yang membuat susulan.'],
+    none: ['No reaction is waiting.', 'Tiada tindak balas yang menunggu.'] },
   staff: { icon: UserRoundCheck, title: ['Staff access', 'Akses kakitangan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['signed up', 'mendaftar pada'],
     note: ['People who signed up as FACERINNA staff. Until you approve them they are guests.', 'Orang yang mendaftar sebagai kakitangan FACERINNA. Sehingga anda meluluskan mereka, mereka ialah tetamu.'],
     none: ['Nobody is waiting for staff access.', 'Tiada sesiapa menunggu akses kakitangan.'] },
@@ -111,7 +116,7 @@ export default function Inbox() {
       {total === 0 && <div className="card grid justify-items-center gap-2 px-4 py-10 text-center" data-testid="inbox-empty">
         <InboxIcon className="h-8 w-8 text-ink-mute" aria-hidden />
         <p className="font-semibold">{tt('Nothing is waiting for you.', 'Tiada apa-apa yang menunggu anda.')}</p>
-        <p className="max-w-md text-sm text-ink-soft">{tt('No staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada permintaan kakitangan, permohonan doktor, klinik cadangan, gred daripada doktor, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
+        <p className="max-w-md text-sm text-ink-soft">{tt('No reaction, staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada tindak balas, permintaan kakitangan, permohonan doktor, klinik cadangan, gred daripada doktor, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
       </div>}
       {INBOX_KINDS.map(k => { const g = KIND[k], list = lists[k]; if (!list.length) return null; return (
         <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
@@ -128,6 +133,7 @@ export default function Inbox() {
                   <div className="break-words font-semibold" data-who>{r.who || (k === 'testimonial' ? tt('Anonymous', 'Tanpa nama') : tt('(no name)', '(tiada nama)'))}</div>
                   {r.contact && <div className="break-words text-sm text-ink-soft">{r.contact}</div>}
                   {r.assessor && <div className="mt-0.5"><Badge tone="slate">{tt('Assessor', 'Penilai')}</Badge></div>}
+                  {r.signs && <div className="mt-0.5 break-words text-sm" data-what>{whatText(r.signs)} · {r.visit == null ? tt('between visits', 'di antara lawatan') : visitName(r.visit, ms)}</div>}
                   {r.what && <div className="mt-0.5 break-words text-sm" data-what>{k === 'data' ? two(ASKED[r.what] ?? ['', '']) : r.what}</div>}
                   <div className="mt-0.5 text-xs text-ink-mute" data-when={r.when.slice(0, 10)}>{two(g.when)} {fmtDate(r.when)}</div>
                 </div>

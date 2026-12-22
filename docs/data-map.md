@@ -1,7 +1,7 @@
 # Where personal data is held, and what erasing a person does
 
 This is the map behind the PDPA tools (Admin > Case studies > a ticket, Admin > Members, and Waiting for you). It was read
-from the migrations `0001` to `0046`, and `0053` and the stored-file buckets, not from the live database: if a table has been added
+from the migrations `0001` to `0046`, `0053` and `0055` and the stored-file buckets, not from the live database: if a table has been added
 since, add it here and to `fx_export_person` / `fx_erase_person` (migration `0048_fx_data_rights.sql`).
 
 Malaysia's PDPA 2010 gives a person the right to ask for access to their data, to ask for it to be corrected, and to
@@ -31,6 +31,7 @@ PDPA notice or any consent wording.
 | `fx_reminders` | when a visit reminder was sent | `enrolment_id` | all rows | **deleted** with the ticket | same |
 | `fx_enrolment_clinic` | which clinic and doctor the ticket goes through | `enrolment_id` | clinic name and doctor id | **deleted** with the ticket | same |
 | `fx_journey_marks` | which gifts were handed over and when, and where a content shooting stands (a day, a short staff note, who marked it) | `enrolment_id` | all rows without who marked them, by `fx_export_journey` | **deleted** with the ticket | same |
+| `fx_reactions` | reactions to the product, from the visit forms or reported between visits: what (from a list), the person's note, how bad, what was done, how it ended, the clinic's and the team's notes, who and when for each step | `enrolment_id` | all rows without the ids of the people who followed them up | counted, and **deleted** with the ticket | same |
 | `fx_study_requests` | a request to open a case study: name, e-mail | `user_id` | all rows | **deleted** | same |
 | `fx_study_access` | the invitation to a case study, by e-mail address | `email` | all rows | **deleted** | same |
 | `fx_testimonials` | the star rating, words, how the name is shown, the moderator's note | `user_id` | all rows | kept | **deleted** (and the moderator's note is taken out of the log line the delete writes) |
@@ -77,7 +78,7 @@ These are not reached by the tools. Each needs a person to look.
 - **The nightly backup** (`tools/backup.gs`, migration `0045`) copies every table and file to Google Drive: 30 nights, plus the first of each month for 12 months. **An erase does not reach the backups.** The erased person's data stays in them until those copies are rotated out (up to about 12 months). **OWNER DECISION:** accept that, or delete the copies on request, or shorten the monthly copies. `tools/restore.md` explains that a restore puts rows back: after restoring a table, run the erase again for anyone who was erased since that backup (the log has a hashed reference for each).
 - **Supabase Auth** holds the sign-in account (above). A short-lived copy of requests may sit in Supabase's own logs.
 - **Google Workspace scripts and sheets**: the booth script, the activation and events workbooks, the old report-request sheet. Anything a person typed there is outside the database.
-- **Mail**: mail the portal or the scripts sent (reminders, invitations, news) stays in the sender's mailbox and the recipient's.
+- **Mail**: mail the portal or the scripts sent (reminders, invitations, news, and the reaction alerts, which hold a ticket number and a visit only) stays in the sender's mailbox and the recipient's.
 - **Telegram**, if an admin switched it on (`docs/telegram.md`): the messages already sent (a name, an address with its first letter only) stay in the admins' chats and on Telegram's servers. No tool here reaches them: each admin deletes the chat by hand.
 - **What was already published**: a testimonial or a photograph shown on the website, printed or posted before consent was withdrawn. The consent wording says this itself; take it down from FACERINNA's own pages by hand.
 - **Results already used**: a person's data inside a report or a figure already issued cannot be taken back out of it.

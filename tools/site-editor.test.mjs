@@ -93,7 +93,7 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-20b';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-22', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-22b', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
@@ -1787,7 +1787,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-22'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-22b'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
@@ -3487,7 +3487,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const ad = await seen('admin');
   const A = await shape(ad.p);
   chk('guide: an admin sees the admin guide and no other', A.first === 'admin' && A.all.join() === 'admin', A.all);
-  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 10), A.steps);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 12), A.steps);
   chk('...every link in a step goes to a page the portal really has', A.links.length >= 5 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
@@ -3810,7 +3810,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await gd.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => gd.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000);
   const gtxt = await gd.p.textContent('[data-guide="admin"]');
   chk('guide: the admin guide has a step on copying or erasing a person\'s data, with Complete, Decline with a reason, the typed confirmation and the log', /Copy or erase a person's data \(PDPA\)/.test(gtxt) && /Decline with a reason/.test(gtxt) && /e-mail address or a ticket number/.test(gtxt) && /Data rights log/.test(gtxt) && /Nothing is sent to anyone automatically/.test(gtxt) && !/[\u2014\u2013]/.test(gtxt));
-  chk('...the admin guide stays within ten steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 10);
+  chk('...the admin guide stays within twelve steps, all linking to pages that exist', await gd.p.locator('[data-guide="admin"] li[data-step]').count() <= 12);
   await gd.c.close();
   const gm = await (async () => { setSeen(); const x = await mk('ms'); await x.p.goto(BASE + '/portal/#/guide', { waitUntil: 'load' }); await until(() => x.p.locator('[data-guide="admin"]').count().then(n => n > 0), 8000); return x; })();
   const gmt = await gm.p.textContent('[data-guide="admin"]');
@@ -4327,6 +4327,114 @@ console.log('\na doctor writes a grade, and an admin approves it');
   const oi = await mount('#/admin/inbox', 'admin'); await until(() => oi.p.locator('[data-testid="inbox"]').count().then(n => n > 0));
   chk('...and Waiting for you still opens', await oi.p.locator('[data-inbox="form"]').count() === 0 && oi.errs.length === 0, oi.errs[0]); await oi.c.close();
   [docPatients, docClinic] = keep; asRole = 'admin';
+}
+
+console.log('\nreactions to the product: reported, followed up, and never lost');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const keep = [docPatients, docClinic, joinOn, asRole, marks, myExtra];
+  const RX = (id, over) => ({ id, enrolment_id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', clinic: 'Test Clinic A', source: 'form_participant', visit: 14, instrument: 'reaction', what: ['stinging'], note: '', known: false,
+    opened_at: '2026-12-10T00:00:00Z', corrected_at: null, severity: null, action: [], outcome: null, staff_note: '', clinic_note: '', status: 'open', closed_at: null, notified_at: null, ...over });
+  let list = [], mine = [], ready = true, mailOn = false, refuse = null; const sent = [], asked = [];
+  const mount = async (hash, role, o = {}) => { asRole = role; docClinic = 'cl1';
+    const x = await open('/portal/#/', { signedIn: true, ...o }); const gone = r => json(r, { code: 'PGRST202', message: 'not found' }, 404);
+    await x.c.route(/\/rest\/v1\/rpc\/fx_reactions_(staff|clinic|mine)(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); asked.push(q.method()); if (!ready) return gone(r);
+      const u = new URL(q.url()), en = u.searchParams.get('p_enrolment'); return json(r, /_mine/.test(u.pathname) ? mine : list.filter(v => !en || v.enrolment_id === en)); });
+    await x.c.route(/\/rest\/v1\/fx_reactions(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : ready ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + list.filter(v => v.status === 'open').length } }) : gone(r));
+    await x.c.route(/\/rest\/v1\/rpc\/fx_(report_reaction|reaction_follow)(\?|$)/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); const a = JSON.parse(q.postData() || '{}'), report = /report_reaction/.test(q.url());
+      sent.push([report ? 'report' : 'follow', a]); if (refuse) return json(r, { code: 'P0001', message: refuse }, 400);
+      if (report) { mine = [{ at: '2026-12-11T00:00:00Z', what: a.p_what, status: 'open' }, ...mine]; list = [...list, RX('r' + (list.length + 1), { source: asRole === 'doctor' ? 'clinic' : 'staff', visit: null, instrument: null, what: a.p_what, note: a.p_note, enrolment_id: a.p_enrolment })]; return json(r, 'new'); }
+      list = list.map(v => v.id === a.p_id ? { ...v, severity: a.p_severity ?? v.severity, action: a.p_action ?? v.action, outcome: a.p_outcome ?? v.outcome, status: a.p_status ?? v.status, staff_note: a.p_note ?? v.staff_note } : v); return json(r, true); });
+    await x.c.route(/\/rest\/v1\/fx_content\?.*safety\.mail/, r => { const q = r.request(); if (q.method() === 'OPTIONS') return json(r, {}); if (!ready) return json(r, []);
+      if (q.method() === 'PATCH') { mailOn = JSON.parse(q.postData()).value; sent.push(['switch', mailOn]); return json(r, [{ key: 'safety.mail' }]); } return json(r, [{ value: mailOn }]); });
+    await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const shot = async (x, name) => { if (!process.env.SHOTS) return; for (const w of [390, 1280]) { await x.p.setViewportSize({ width: w, height: 900 }); await sleep(250); await x.p.screenshot({ path: `${process.env.SHOTS}${name}-${w}.png`, fullPage: true }); } };
+  const wide = async x => { await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); return x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth); };
+  const told = () => fnAsked.filter(f => f.fn === 'fx-mail' && f.body.action === 'safety.alert').length;
+
+  /* the participant */
+  joinOn = true; fnAsked.length = 0; const M = '[data-testid="my-reactions"]';
+  const t = await mount('#/my', 'public'); await until(() => t.p.locator(M).count().then(n => n > 0));
+  chk('a ticket has "Report a reaction" at any time, not only at a visit', /Report a reaction/.test(await txt(t.p, M)) && /do not need to wait for your next visit/.test(await txt(t.p, M)));
+  await t.p.click('[data-testid="reaction-report"]');
+  chk('the form first says to stop using the product, and when to go to emergency or call 999 and not wait', /Stop using the product/.test(await txt(t.p, '[data-testid="reaction-advice"]')) && /nearest emergency department or call 999 at once/.test(await txt(t.p, '[data-testid="reaction-advice"]')) && /Do not wait for the team/.test(await txt(t.p, '[data-testid="reaction-advice"]')) && await t.p.getAttribute('[data-testid="reaction-advice"] a', 'href') === 'tel:999');
+  await t.p.click('[data-testid="reaction-send"]'); await sleep(200);
+  chk('nothing is sent until something is tapped', sent.length === 0 && /Tap what happened first/.test(await txt(t.p, '[data-testid="reaction-form"]')));
+  await t.p.click('[data-testid="reaction-what"] label[data-value="rash"]');
+  chk('the advice is quiet for a rash', await t.p.getAttribute('[data-testid="reaction-advice"]', 'data-strong') === 'false');
+  await t.p.click('[data-testid="reaction-what"] label[data-value="face_swelling"]');
+  chk('...and plain for a swollen face', await t.p.getAttribute('[data-testid="reaction-advice"]', 'data-strong') === 'true');
+  await t.p.fill('[data-testid="reaction-form"] textarea', 'Test words'); chk('the form fits a phone', await wide(t) <= 1); await shot(t, 'safety-ticket-form');
+  refuse = 'That note is too long.'; await t.p.click('[data-testid="reaction-send"]'); await until(() => txt(t.p, '[data-testid="reaction-form"]').then(v => /too long/.test(v)));
+  chk('a refusal is shown, what was tapped stays, and nobody is said to have been told', await t.p.locator('[data-testid="reaction-told"]').count() === 0 && await t.p.locator('[data-testid="reaction-what"] input:checked').count() === 2 && told() === 0); refuse = null; sent.length = 0;
+  await t.p.click('[data-testid="reaction-send"]'); await until(() => t.p.locator('[data-testid="reaction-told"]').count().then(n => n > 0));
+  chk('it is sent with the keys and the note', sent.length === 1 && sent[0][0] === 'report' && sent[0][1].p_enrolment === 'en1' && sent[0][1].p_what.sort().join() === 'face_swelling,rash' && sent[0][1].p_note === 'Test words', sent);
+  const said = await txt(t.p, '[data-testid="reaction-told"]');
+  chk('then "The team has been told", nothing about a mail, and the emergency advice stays', /The team has been told/.test(said) && !/mail/i.test(said) && /call 999/.test(said));
+  await until(() => told() === 1); chk('the function that mails the team is asked once', told() === 1, fnAsked);
+  chk('the ticket lists it with where it stands', /Swelling of the face/.test(await txt(t.p, '[data-testid="my-reaction-list"]')) && /With the team/.test(await txt(t.p, '[data-testid="my-reaction-list"]'))); await shot(t, 'safety-ticket');
+  const V = '[data-testid="my-visits"] [data-form="reaction"]'; const fill = async yes => { await t.p.click(V + ' button:has-text("' + (await t.p.locator(V + ' button:has-text("Change")').count() ? 'Change' : 'Fill in') + '")'); for (const k of ['stinging', 'redness', 'itching', 'swelling']) await t.p.click(`${V} #as-reaction-${k} button[data-value="${k === 'redness' && yes ? 1 : 0}"]`); await t.p.click(V + ' form button.btn'); await until(() => t.p.locator(V + ' form').count().then(n => n === 0)); await sleep(300); };
+  fnAsked.length = 0; await t.p.reload(); await until(() => t.p.locator(V).count().then(n => n > 0));
+  await fill(false); chk('a form that says no reaction tells nobody', told() === 0 && await t.p.locator('[data-testid="reaction-told"]').count() === 0);
+  await fill(true); await until(() => told() === 1); chk('a form that says there is one does, and the advice appears', told() === 1 && /Stop using the product/.test(await txt(t.p, '[data-testid="reaction-told"]')));
+  chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
+  for (const [lang, re] of [['ms', /Laporkan tindak balas/], ['zh', /报告反应/]]) { const q = await mount('#/my', 'public'); await q.p.evaluate(l => localStorage.setItem('fx.portal.lang', l), lang); await q.p.reload(); await until(() => q.p.locator(M).count().then(n => n > 0)); const button = await txt(q.p, M); await q.p.click('[data-testid="reaction-report"]');
+    const all = button + await txt(q.p, M); chk(`in ${lang} too, with nothing left in English`, re.test(all) && /999/.test(all) && !/Report|Swelling|Stop using|the team/.test(all), all.slice(0, 200)); await q.c.close(); }
+
+  /* the doctor */
+  docPatients = [{ id: 'en1', ticket: 'FX-TEST-0001', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['reaction'], full_name: 'Test Patient', phone: '0', birth_year: 1990, gender: '', state: '', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: [] },
+    { id: 'en2', ticket: 'FX-TEST-0002', study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['reaction'], full_name: 'Test Second', phone: '0', birth_year: 1990, gender: '', state: '', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: [] }];
+  list = [RX('r1')]; sent.length = 0; fnAsked.length = 0;
+  const d = await mount('#/doctor/patients', 'doctor'); await until(() => d.p.locator('[data-testid="reaction-badge"]').count().then(n => n > 0));
+  chk('the patient with a reaction has a mark in the list, the other does not', await d.p.locator('[data-patient="FX-TEST-0001"] [data-testid="reaction-badge"]').count() === 1 && await d.p.locator('[data-testid="reaction-badge"]').count() === 1); await shot(d, 'safety-doctor-list');
+  await d.p.click('[data-patient="FX-TEST-0001"]'); const P = '[data-testid="patient-reactions"]'; await until(() => d.p.locator(P + ' [data-reaction]').count().then(n => n > 0));
+  await d.p.click(P + ' [data-testid="reaction-edit"]');
+  chk('the record has what was reported, and a doctor grades it and adds a note, with no way to close it', /Stinging or burning/.test(await txt(d.p, P)) && await d.p.locator(P + ' [data-testid="follow-severity"]').count() === 1 && await d.p.locator(P + ' [data-testid="follow-status"], ' + P + ' [data-testid="follow-action"], ' + P + ' select').count() === 0);
+  await d.p.click(P + ' [data-testid="follow-severity"] label[data-value="moderate"]'); await d.p.fill(P + ' [data-testid="reaction-follow"] textarea', 'Clinic words'); await d.p.click('[data-testid="follow-save"]'); await until(() => sent.length > 0);
+  chk('only the grade and the note are sent', sent[0][0] === 'follow' && sent[0][1].p_severity === 'moderate' && sent[0][1].p_note === 'Clinic words' && sent[0][1].p_status === null && sent[0][1].p_outcome === null && sent[0][1].p_action === null, sent[0]);
+  await until(() => d.p.locator(P + ' [data-testid="reaction-follow"]').count().then(n => n === 0)); await d.p.click(P + ' [data-testid="reaction-report"]'); await d.p.click('[data-testid="reaction-what"] label[data-value="blisters"]'); await shot(d, 'safety-doctor-record'); await d.p.click('[data-testid="reaction-send"]'); await until(() => sent.length > 1); await until(() => d.p.locator(P + ' [data-reaction]').count().then(n => n === 2));
+  chk('a doctor reports one a patient told them about, and it joins the list', sent[1][0] === 'report' && sent[1][1].p_what.join() === 'blisters' && /Reported by the clinic/.test(await txt(d.p, P)) && told() === 1);
+  chk('no errors', d.errs.length === 0, d.errs[0]); await d.c.close();
+
+  /* the team */
+  list = [RX('r1', { status: 'closed', outcome: 'recovered', severity: 'mild', closed_at: '2026-12-09T00:00:00Z' }), RX('r2', { status: 'following', what: ['redness'] }), RX('r3', { what: ['itching'], note: '=1+1' }), RX('r4', { what: ['breathing'], visit: null, instrument: null, source: 'participant', opened_at: '2026-12-08T00:00:00Z' }), RX('r5', { study_id: 'st2', study_code: 'FXB', known: true, corrected_at: '2026-12-10T00:00:00Z', what: ['change_5'], instrument: 'change', opened_at: '2026-12-07T00:00:00Z' })]; sent.length = 0; fnAsked.length = 0;
+  const a = await mount('#/admin/case-studies', 'admin'); const R = '[data-testid="reactions"]'; await until(() => a.p.locator(R + ' [data-reaction]').count().then(n => n > 0));
+  const order = () => a.p.$$eval(R + ' [data-reaction]', l => l.map(x => x.dataset.reaction).join());
+  chk('Case studies opens with the reactions, what cannot wait first, then what is to do, then what is followed up; closed ones are put away', await order() === 'r4,r3,r5,r2' && await a.p.evaluate(() => document.querySelector('[data-testid="reactions"]').compareDocumentPosition(document.querySelector('[data-study]')) & 4) > 0, await order());
+  chk('one whose answers were changed later stays, and says so', /Answers changed to clear/.test(await txt(a.p, R + ' [data-reaction="r5"]')) && /From before the alerts/.test(await txt(a.p, R + ' [data-reaction="r5"]')) && /Skin minimally worse/.test(await txt(a.p, R + ' [data-reaction="r5"]')));
+  await a.p.selectOption('[data-testid="reactions-show"]', 'all'); chk('all of them can be shown', await order() === 'r4,r3,r5,r2,r1'); await a.p.selectOption('[data-testid="reactions-study"]', 'st2'); chk('...or one study\'s', await order() === 'r5'); await a.p.selectOption('[data-testid="reactions-study"]', '');
+  await a.p.selectOption('[data-testid="reactions-severity"]', 'mild'); chk('...or one grade\'s', await order() === 'r1'); await a.p.selectOption('[data-testid="reactions-severity"]', '');
+  const csv = (await download(a.p, '[data-testid="reactions-csv"]')).buf.toString('utf8');
+  chk('the CSV has every row shown, and a cell that looks like a formula is text', csv.trim().split('\r\n').length === 6 && csv.includes('"\'=1+1"') && !csv.includes('"=1+1"'), csv.slice(0, 300));
+  const E = R + ' [data-reaction="r3"]'; await a.p.click(E + ' [data-testid="reaction-edit"]');
+  chk('"Follow up" starts as being followed up, and says nothing about NPRA yet', await a.p.isChecked(E + ' [data-testid="follow-status"] label[data-value="following"] input') && await a.p.locator('[data-testid="npra-note"]').count() === 0);
+  await a.p.click(E + ' [data-testid="follow-severity"] label[data-value="serious"]'); const np = await txt(a.p, '[data-testid="npra-note"]');
+  chk('"Serious" says it may have to be reported to NPRA and to check the current rule, with no deadline made up', /may have to be reported to NPRA/.test(np) && /Check the current NPRA rule/.test(np) && !/\d/.test(np), np); await shot(a, 'safety-admin'); await a.p.setViewportSize({ width: 1280, height: 900 });
+  await a.p.click(E + ' [data-testid="follow-action"] label[data-value="stopped"]'); await a.p.click(E + ' [data-testid="follow-status"] label[data-value="closed"]'); await a.p.click(E + ' [data-testid="follow-save"]'); await sleep(200);
+  chk('it cannot be closed without saying how it ended', sent.length === 0 && /Say how it ended/.test(await txt(a.p, E)));
+  await a.p.selectOption(E + ' select', 'recovered'); await a.p.click(E + ' [data-testid="follow-save"]'); await until(() => sent.length > 0);
+  chk('then it is saved with all of it', sent[0][1].p_id === 'r3' && sent[0][1].p_severity === 'serious' && sent[0][1].p_action.join() === 'stopped' && sent[0][1].p_outcome === 'recovered' && sent[0][1].p_status === 'closed', sent[0]);
+  await until(() => a.p.locator(E + '[data-status="closed"]').count().then(n => n > 0)); chk('...and the list follows', await a.p.locator(E + '[data-status="closed"]').count() === 1 && await a.p.getAttribute(R, 'data-open') === '2');
+  await a.p.click(R + ' [data-reaction="r4"] [data-testid="reaction-ticket"]'); await until(() => a.p.locator('[role="dialog"]').count().then(n => n > 0));
+  chk('a ticket opens that patient, with their reactions', /FX-TEST-0001/.test(await txt(a.p, '[role="dialog"]')) && await until(() => a.p.locator('[role="dialog"] [data-testid="patient-reactions"] [data-reaction]').count().then(n => n > 0))); await a.p.click('[role="dialog"] button[aria-label="Close"]');
+  chk('the mail starts switched off, and says what it does not carry', await a.p.isChecked('[data-testid="safety-switch"]') === false && /no name, no symptom, no note/.test(await txt(a.p, '[data-testid="safety-mail"]')));
+  await a.p.click('[data-testid="safety-test"]'); await until(() => txt(a.p, '[data-testid="safety-said"]').then(v => /on its way/.test(v))); chk('a test mail can be asked for first', fnAsked.some(f => f.body.action === 'safety.test') && told() === 0);
+  await a.p.click('[data-testid="safety-switch"]'); await until(() => told() === 1); chk('switched on, it is saved and what is still to do is told', mailOn === true && await a.p.isChecked('[data-testid="safety-switch"]') && told() === 1);
+  chk('the page fits a phone', await wide(a) <= 1); chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
+
+  const i = await mount('#/admin/inbox', 'admin'); const G = '[data-inbox="reaction"]'; await until(() => i.p.locator(G).count().then(n => n > 0));
+  chk('Waiting for you puts the reactions nobody has started on first, and leads to Case studies', await i.p.locator(G + ' li').count() === 2 && await i.p.evaluate(() => document.querySelector('[data-inbox]').dataset.inbox) === 'reaction' && await i.p.getAttribute(G + ' li a', 'href') === '#/admin/case-studies' && /Trouble breathing · between visits/.test(await txt(i.p, G)) && /FX-TEST-0001/.test(await txt(i.p, G)));
+  chk('...where it is followed up: nothing is decided here', await i.p.locator(G + ' button').count() === 0); await shot(i, 'safety-inbox'); chk('the lists are only ever read, never posted for', asked.length > 0 && asked.every(m => m === 'GET'));
+  chk('no errors', i.errs.length === 0, i.errs[0]); await i.c.close();
+
+  /* before the migration */
+  ready = false; const w = await mount('#/my', 'public'); await until(() => w.p.locator('[data-testid="my-visits"]').count().then(n => n > 0)); await sleep(400);
+  chk('before the database has it, a ticket shows no button that could not work', await w.p.locator(M).count() === 0 && w.errs.length === 0, w.errs[0]); await w.c.close();
+  const wa = await mount('#/admin/case-studies', 'admin'); await until(() => wa.p.locator('[data-study]').count().then(n => n > 0)); await sleep(400); chk('...Case studies has no card', await wa.p.locator(R).count() === 0 && wa.errs.length === 0, wa.errs[0]); await wa.c.close();
+  const wi = await mount('#/admin/inbox', 'admin'); await until(() => wi.p.locator('[data-testid="inbox"]').count().then(n => n > 0)); chk('...and Waiting for you still opens', await wi.p.locator(G).count() === 0 && wi.errs.length === 0, wi.errs[0]); await wi.c.close();
+  [docPatients, docClinic, joinOn, asRole, marks, myExtra] = keep; asRole = 'admin'; fnAsked.length = 0;
 }
 
 await b.close(); srv.close();
