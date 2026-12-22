@@ -578,8 +578,9 @@ console.log('\nproject tools: tracker, timeline, flow, dialog, save reminder, wo
   await e.p.locator('main input[type="text"], main input:not([type]), main textarea').first().fill('A changed line');
   await until(() => e.p.locator('[data-testid="toast-save"]').count().then(n => n > 0));
   chk('a change brings up the save reminder', true);
-  await e.p.locator('[data-testid="toast-save"] button:has-text("Reset")').click(); await sleep(500);
-  chk('Reset puts the section back and the reminder goes', await e.p.locator('[data-testid="toast-save"]').count() === 0);
+  await e.p.locator('[data-testid="toast-save"] button:has-text("Reset")').click();
+  /* waited for, not timed: on a busy machine the reminder took longer than half a second to leave */
+  chk('Reset puts the section back and the reminder goes', await until(() => e.p.locator('[data-testid="toast-save"]').count().then(n => n === 0), 5000));
   chk('no errors', e.errs.length === 0, e.errs[0]);
   await e.c.close();
 
