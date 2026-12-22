@@ -44,7 +44,7 @@ export default function Subscribers() {
       </div>
       {!shown.length ? <Empty>{rows.length ? tt('No address matches.', 'Tiada alamat yang sepadan.') : tt('Nobody has subscribed yet.', 'Belum ada sesiapa melanggan.')}</Empty> : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-sm">
+          <table className="w-full min-w-[32.5rem] text-left text-sm">
             <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr><th className="px-3 py-2">{tt('E-mail', 'E-mel')}</th><th className="px-3 py-2">{tt('Language', 'Bahasa')}</th><th className="px-3 py-2">{tt('Agreed on', 'Bersetuju pada')}</th><th className="px-3 py-2"><span className="sr-only">{tt('Remove', 'Buang')}</span></th></tr></thead>
             <tbody>{shown.map(r => (
               <tr key={r.id} className="border-b border-line/70 last:border-0">

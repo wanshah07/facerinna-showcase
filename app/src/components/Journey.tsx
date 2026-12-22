@@ -66,7 +66,7 @@ export function MyJourney({ ticket }: { ticket: MyTicket }) {
       <ol className="grid gap-2">
         {list.map(s => { const [text, tone, more] = words(s); const got = s.state === 'given' || s.state === 'done'; return (
           <li key={s.step} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 rounded-xl border border-line bg-white p-3" data-step={s.step} data-state={s.state}>
-            <span className={`grid h-9 w-9 place-items-center rounded-full ${got ? 'bg-emerald-100 text-emerald-700' : 'bg-page text-ink-soft'}`} aria-hidden>{got ? <CheckCircle2 className="h-5 w-5" /> : !isGift(s) ? <Camera className="h-[18px] w-[18px]" /> : s.state === 'ready' ? <Gift className="h-[18px] w-[18px] text-amber-700" /> : <CircleDashed className="h-[18px] w-[18px]" />}</span>
+            <span className={`grid h-9 w-9 place-items-center rounded-full ${got ? 'bg-emerald-100 text-emerald-700' : 'bg-page text-ink-soft'}`} aria-hidden>{got ? <CheckCircle2 className="h-5 w-5" /> : !isGift(s) ? <Camera className="h-[1.125rem] w-[1.125rem]" /> : s.state === 'ready' ? <Gift className="h-[1.125rem] w-[1.125rem] text-amber-700" /> : <CircleDashed className="h-[1.125rem] w-[1.125rem]" />}</span>
             <div className="min-w-0">
               <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="font-semibold">{s.step === 'gift:done' ? tt('Completed: redeem your gift', 'Selesai: tebus hadiah anda') : isGift(s) ? giftName(s, ms) : tt('Content shooting (optional)', 'Penggambaran kandungan (pilihan)')}</span><Badge tone={tone}>{text}</Badge></p>
               {more && <p className="mt-1 text-sm text-ink-soft">{more}</p>}

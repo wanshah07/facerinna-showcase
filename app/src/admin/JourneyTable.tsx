@@ -91,7 +91,7 @@ export default function JourneyTable({ study, enrolments }: { study: Study; enro
       {shown.length === 0 && <Empty>{tt('Nobody matches these filters.', 'Tiada sesiapa sepadan dengan penapis ini.')}</Empty>}
       <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">
         {shown.map(r => (
-          <li key={r.enrolment_id} className="card grid grid-cols-1 gap-3 p-3 lg:grid-cols-[210px_minmax(0,1fr)_minmax(0,300px)] [&>*]:min-w-0" data-ticket={r.ticket}>
+          <li key={r.enrolment_id} className="card grid grid-cols-1 gap-3 p-3 lg:grid-cols-[13.125rem_minmax(0,1fr)_minmax(0,18.75rem)] [&>*]:min-w-0" data-ticket={r.ticket}>
             <div><p className="font-semibold text-brand-deep">{r.ticket}</p><p className="break-words text-sm font-semibold">{r.full_name}</p>
               <p className="mt-1 text-xs text-ink-soft" data-media={r.media}>{tt('Content shooting permission', 'Kebenaran penggambaran kandungan')}: <b>{r.media === 'yes' ? tt('yes', 'ya') : r.media === 'earlier' ? tt('yes, earlier wording', 'ya, teks terdahulu') : tt('no', 'tidak')}</b>{r.media_at ? ` · ${fmtDate(r.media_at)}` : ''}{r.media_version ? ` · ${tt('wording', 'teks')} ${r.media_version}` : ''}</p></div>
             <div className="grid content-start gap-1.5 sm:grid-cols-2 xl:grid-cols-3">{r.steps.filter(isGift).map(s => gift(r, s))}</div>

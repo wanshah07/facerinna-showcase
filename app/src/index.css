@@ -29,10 +29,12 @@
     color-scheme: dark;
   }
   html, body, #root { min-height: 100%; }
-  /* Read from further away on a large monitor or a TV: everything is sized in rem, so it all grows together. */
-  @media (min-width: 1800px) { html { font-size: 112.5%; } }
-  @media (min-width: 2300px) { html { font-size: 137.5%; } }
-  @media (min-width: 3400px) { html { font-size: 187.5%; } }
+  /* Read from further away on a large monitor or a TV: everything is sized in rem, so it all grows together. Not when the browser is
+     zoomed out (below 1 dot per pixel): somebody who made the page smaller wants it smaller. */
+  @media (min-width: 1800px) and (min-resolution: 0.95dppx) { html { font-size: 112.5%; } }
+  @media (min-width: 1800px) { input[type='checkbox']:not(.sr-only), input[type='radio']:not(.sr-only) { width: 1rem; height: 1rem; } }
+  @media (min-width: 2300px) and (min-resolution: 0.95dppx) { html { font-size: 137.5%; } }
+  @media (min-width: 3400px) and (min-resolution: 0.95dppx) { html { font-size: 187.5%; } }
   body { @apply text-ink antialiased; background: var(--base-b); }
   body, button, input, select, textarea { font-family: var(--font); }
   /* Chinese is drawn with the reader's own system font: no web font is fetched for it. Latin letters and

@@ -215,9 +215,9 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       </div>
       {err && <Note tone="error">{err}</Note>}
       <div className="flex gap-2" data-testid="signup-buttons">
-        {step > 0 && <button key="back" type="button" className="btn-ghost min-h-[44px] !rounded-full" onClick={() => { setErr(''); setStep(step - 1); }}>{lang === 'ms' ? 'Kembali' : z('Back')}</button>}
-        {step < 2 ? <button key="next" type="button" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" onClick={nextStep}>{lang === 'ms' ? 'Seterusnya' : z('Next')}</button>
-          : <button key="send" className="btn min-h-[44px] flex-1 shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>}
+        {step > 0 && <button key="back" type="button" className="btn-ghost min-h-[2.75rem] !rounded-full" onClick={() => { setErr(''); setStep(step - 1); }}>{lang === 'ms' ? 'Kembali' : z('Back')}</button>}
+        {step < 2 ? <button key="next" type="button" className="btn min-h-[2.75rem] flex-1 shrink-0 !rounded-full" onClick={nextStep}>{lang === 'ms' ? 'Seterusnya' : z('Next')}</button>
+          : <button key="send" className="btn min-h-[2.75rem] flex-1 shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>}
       </div>
     </form>
   );

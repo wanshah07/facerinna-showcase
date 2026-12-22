@@ -36,17 +36,18 @@ export const presetIndex = (avatar?: string | null) => { const m = /^preset:(\d{
 
 export function Avatar({ name = '', avatar, size = 32, online, className, title }: { name?: string; avatar?: string | null; size?: number; online?: boolean; className?: string; title?: string }) {
   const i = presetIndex(avatar);
-  const style: CSSProperties = { width: size, height: size };
+  const rem = (px: number) => `${px / 16}rem`;   // grows with the letters beside it on a TV
+  const style: CSSProperties = { width: rem(size), height: rem(size) };
   const P = i >= 0 ? PRESETS[i] : null;
   return (
     <span className={cn('relative inline-block shrink-0', className)} style={style} title={title ?? name} data-avatar data-online={online ? '' : undefined}>
       <span className="grid h-full w-full place-items-center overflow-hidden rounded-full border border-black/10 text-white"
-        style={{ background: P ? P.bg : avatar ? '#fff' : toneOf(name || '?'), fontSize: size * 0.42, fontWeight: 700 }}>
+        style={{ background: P ? P.bg : avatar ? '#fff' : toneOf(name || '?'), fontSize: rem(size * 0.42), fontWeight: 700 }}>
         {P ? <Figure fg={P.fg} />
           : avatar ? <img src={avatar} alt="" className="h-full w-full object-cover" />
           : <span aria-hidden>{(name.trim()[0] || '?').toUpperCase()}</span>}
       </span>
-      {online && <span className="absolute bottom-0 right-0 rounded-full border-2 border-white bg-emerald-500" style={{ width: Math.max(8, size * 0.3), height: Math.max(8, size * 0.3) }}><span className="sr-only">{two(['online now', 'dalam talian sekarang'])}</span></span>}
+      {online && <span className="absolute bottom-0 right-0 rounded-full border-2 border-white bg-emerald-500" style={{ width: rem(Math.max(8, size * 0.3)), height: rem(Math.max(8, size * 0.3)) }}><span className="sr-only">{two(['online now', 'dalam talian sekarang'])}</span></span>}
     </span>
   );
 }

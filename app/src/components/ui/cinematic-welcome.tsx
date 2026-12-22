@@ -10,22 +10,22 @@ import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 export type WelcomeCopy = { line1: string; line2: string; body?: string };
 
 const CSS = `
-.cw{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;background:#061428;color:#fff;perspective:1500px}
+.cw{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;background:#061428;color:#fff;perspective:93.75rem}
 .cw-bg{position:absolute;inset:0;overflow:hidden}.cw-bg>*{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}
 .cw-grain{position:absolute;inset:0;pointer-events:none;opacity:.07;mix-blend-mode:overlay;
   background:url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(%23n)"/></svg>')}
-.cw-grid{position:absolute;inset:0;pointer-events:none;opacity:.5;background-size:60px 60px;
+.cw-grid{position:absolute;inset:0;pointer-events:none;opacity:.5;background-size:3.75rem 3.75rem;
   background-image:linear-gradient(to right,rgba(255,255,255,.06) 1px,transparent 1px),linear-gradient(to bottom,rgba(255,255,255,.06) 1px,transparent 1px);
   -webkit-mask-image:radial-gradient(ellipse at center,#000 0%,transparent 70%);mask-image:radial-gradient(ellipse at center,#000 0%,transparent 70%)}
-.cw-in{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;padding:24px;max-width:1100px}
-.cw-eyebrow{font:700 12px/1 Inter,system-ui,sans-serif;letter-spacing:.34em;text-transform:uppercase;color:#BFD8F5;margin-bottom:22px}
-.cw-1{font-weight:700;letter-spacing:-.02em;font-size:clamp(2.2rem,7vw,5.6rem);line-height:1.02;text-shadow:0 10px 30px rgba(0,0,0,.35),0 2px 4px rgba(0,0,0,.25);padding:.1em .2em}
+.cw-in{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;padding:1.5rem;max-width:68.75rem}
+.cw-eyebrow{font:700 0.75rem/1 Inter,system-ui,sans-serif;letter-spacing:.34em;text-transform:uppercase;color:#BFD8F5;margin-bottom:1.375rem}
+.cw-1{font-weight:700;letter-spacing:-.02em;font-size:clamp(2.2rem,7vw,5.6rem);line-height:1.02;text-shadow:0 0.625rem 1.875rem rgba(0,0,0,.35),0 2px 4px rgba(0,0,0,.25);padding:.1em .2em}
 .cw-2{font-weight:800;letter-spacing:-.03em;font-size:clamp(1.7rem,5.2vw,4.2rem);line-height:1.05;padding:.15em .25em;
   background:linear-gradient(180deg,#fff 0%,#9FC3EA 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  filter:drop-shadow(0 10px 20px rgba(0,0,0,.3))}
-.cw-body{margin-top:18px;max-width:34rem;font-size:clamp(.95rem,1.4vw,1.15rem);line-height:1.6;color:rgba(234,244,255,.82)}
-.cw-go{margin-top:30px;border:0;border-radius:999px;padding:13px 30px;font:700 15px/1 Inter,system-ui,sans-serif;color:#0B2A55;cursor:pointer;
-  background:linear-gradient(180deg,#fff,#E6F0FB);box-shadow:0 12px 24px -4px rgba(0,0,0,.4),inset 0 1px 1px #fff;transition:transform .25s}
+  filter:drop-shadow(0 0.625rem 1.25rem rgba(0,0,0,.3))}
+.cw-body{margin-top:1.125rem;max-width:34rem;font-size:clamp(.95rem,1.4vw,1.15rem);line-height:1.6;color:rgba(234,244,255,.82)}
+.cw-go{margin-top:1.875rem;border:0;border-radius:999px;padding:0.8125rem 1.875rem;font:700 0.9375rem/1 Inter,system-ui,sans-serif;color:#0B2A55;cursor:pointer;
+  background:linear-gradient(180deg,#fff,#E6F0FB);box-shadow:0 0.75rem 1.5rem -4px rgba(0,0,0,.4),inset 0 1px 1px #fff;transition:transform .25s}
 .cw-go:hover{transform:translateY(-2px)}.cw-go:focus-visible{outline:2px solid #fff;outline-offset:3px}
 .cw-bar{position:absolute;left:0;bottom:0;height:3px;background:linear-gradient(90deg,#4898D8,#fff);transform-origin:left}
 `;

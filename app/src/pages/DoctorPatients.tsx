@@ -36,7 +36,7 @@ interface Patient {
 }
 function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
   const { t, lang } = useLang(); const ms = lang === 'ms'; const root = useRef<HTMLDivElement>(null); const site = useSiteProducts(p.study_products);
-  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
+  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   const open = p.status !== 'declined' && p.status !== 'withdrawn';
   return (
     <Window label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClose={onClose} testid="doctor-record">{close => <div ref={root}><NoteOpened id={p.id} />
@@ -125,7 +125,7 @@ export default function DoctorPatients() {
             <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">
               {shown.filter(p => p.study_id === sid).map(p => { const nv = nextVisit(p.visits, p.started_on ?? p.consented_at.slice(0, 10)); return (
                 <li key={p.id}><button type="button" onClick={() => setOpenId(p.id)} data-patient={p.ticket}
-                  className="card grid w-full grid-cols-1 items-center gap-2 p-3 text-left transition hover:border-brand sm:grid-cols-[150px_minmax(0,1fr)_auto_minmax(0,220px)]">
+                  className="card grid w-full grid-cols-1 items-center gap-2 p-3 text-left transition hover:border-brand sm:grid-cols-[9.375rem_minmax(0,1fr)_auto_minmax(0,13.75rem)]">
                   <span className="font-display font-semibold tracking-wide text-brand-deep">{p.ticket}</span>
                   <span className="min-w-0 break-words font-semibold">{p.full_name}{p.doctor_id === doctor?.id && <span className="ml-2 text-xs font-normal text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}{(p.products ?? []).length > 0 && <span className="block text-xs font-normal text-ink-soft" data-products>{p.products!.join(', ')}</span>}</span>
                   <span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge><ReactionBadge rows={reactions} id={p.id} /></span>

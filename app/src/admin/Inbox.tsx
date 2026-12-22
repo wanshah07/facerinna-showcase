@@ -122,7 +122,7 @@ export default function Inbox() {
         <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h2 id={`inbox-${k}`} className="flex flex-wrap items-center gap-2 font-semibold"><g.icon className="h-[18px] w-[18px] shrink-0 text-brand-deep" aria-hidden />{two(g.title)} <Badge tone="amber">{list.length} {tt('waiting', 'menunggu')}</Badge></h2>
+              <h2 id={`inbox-${k}`} className="flex flex-wrap items-center gap-2 font-semibold"><g.icon className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-deep" aria-hidden />{two(g.title)} <Badge tone="amber">{list.length} {tt('waiting', 'menunggu')}</Badge></h2>
               <p className="mt-0.5 text-sm text-ink-soft">{two(g.note)}</p>
             </div>
           </div>
@@ -146,7 +146,7 @@ export default function Inbox() {
         </section>); })}
       {/* requests that reached the reports script instead of the fx-vault-access function are not in the database, so they cannot be listed or counted here */}
       <section className="card grid gap-2 p-4 text-sm" data-testid="inbox-reports">
-        <h2 className="flex items-center gap-2 font-semibold"><FileSearch className="h-[18px] w-[18px] shrink-0 text-brand-deep" aria-hidden />{tt('Test report access through the reports script', 'Akses laporan ujian melalui skrip laporan')}</h2>
+        <h2 className="flex items-center gap-2 font-semibold"><FileSearch className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-deep" aria-hidden />{tt('Test report access through the reports script', 'Akses laporan ujian melalui skrip laporan')}</h2>
         <p className="text-ink-soft">{tt('Requests to read the test reports that came through the reports script are not listed here. The script keeps them in its own request list and e-mails you when one comes in, so look for them there. Requests taken by the portal\'s own fx-vault-access function are listed above and decided under Access requests on Members. To let someone read the reports, tick "May open Test reports and claims" on their row under Members.', 'Permintaan untuk membaca laporan ujian yang masuk melalui skrip laporan tidak disenaraikan di sini. Skrip menyimpannya dalam senarai permintaannya sendiri dan menghantar e-mel kepada anda apabila ada yang masuk, jadi semak di sana. Permintaan yang diterima oleh fungsi fx-vault-access portal sendiri disenaraikan di atas dan diputuskan di bawah Permintaan akses pada halaman Ahli. Untuk membenarkan seseorang membaca laporan, tandakan "Boleh buka Laporan ujian dan tuntutan" pada baris mereka di bawah Ahli.')}</p>
         <div><Link to="/admin/members" className="btn-ghost min-h-[2.75rem] !py-2 text-sm">{tt('Open Members', 'Buka Ahli')}<ArrowRight className="h-4 w-4" aria-hidden /></Link></div>
       </section>

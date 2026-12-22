@@ -132,7 +132,7 @@ export function Benchmark({ ms }: { ms: boolean }) {
             </button>
           </div>
           <iframe key={key} data-testid="benchmark-frame" title={`${tt('Benchmark', 'Penanda aras')}: ${kind.name}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={doc}
-            className={full ? 'min-h-0 w-full flex-1 border-0 bg-white' : 'h-[78vh] min-h-[420px] w-full border-0 bg-white'} />
+            className={full ? 'min-h-0 w-full flex-1 border-0 bg-white' : 'h-[78vh] min-h-[26.25rem] w-full border-0 bg-white'} />
         </div>)}
 
       {isAdmin && got.state !== 'asking' && <div className="flex flex-wrap items-center gap-2" data-testid="benchmark-admin">
