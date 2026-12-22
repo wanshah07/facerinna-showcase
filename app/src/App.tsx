@@ -44,6 +44,7 @@ const Products = later(() => import('./pages/Products'));
 const Team = later(() => import('./pages/Team'));
 const Overview = later(() => import('./admin/Overview'));
 const DoctorPatients = later(() => import('./pages/DoctorPatients'));
+const StudyReport = later(() => import('./pages/StudyReport'));
 const DoctorProfile = later(() => import('./pages/DoctorProfile'));
 const Admin = later(() => import('./admin/Admin'));
 const AdminIndex = later(() => import('./admin/Admin').then(m => ({ default: m.AdminIndex })));
@@ -122,6 +123,7 @@ function Routed() {
         <Route path="work/seg/:key" element={<Private><SegmentPage /></Private>} />
         <Route path="team" element={<Private><Team /></Private>} />
         <Route path="doctor/patients" element={<Private><DoctorPatients /></Private>} />
+        <Route path="study-report/:study/:clinic" element={<Private><StudyReport /></Private>} />
         <Route path="doctor/profile" element={<Private><DoctorProfile /></Private>} />
         <Route path="admin" element={<Private><Admin /></Private>}>
           <Route index element={<AdminIndex />} />

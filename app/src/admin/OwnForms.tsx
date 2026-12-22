@@ -12,23 +12,24 @@ type Draft = Omit<FormRow, 'key' | 'active' | 'created_at' | 'review' | 'created
 const letter = (n: number) => String.fromCharCode(97 + n);
 const newItem = (used: string[]): FormItem => ({ k: Array.from({ length: 26 }, (_, i) => letter(i)).find(k => !used.includes(k)) ?? 'z' + letter(used.length % 26), type: 'choice', label: NO_WORDS,
   options: [[0, 'None', 'Tiada', '无'], [1, 'Mild', 'Ringan', '轻度'], [2, 'Moderate', 'Sederhana', '中度'], [3, 'Severe', 'Teruk', '重度']] });
+/** A question of a kind, new. Figures are averaged, so a form holds only figures of one unit, or none: changing one question to or
+    from a figure changes the others with it, and what is said of the first figure holds for all. */
+const ofKind = (type: string, base: { k: string; label: FormItem['label'] }): FormItem => type === 'scale' ? { ...base, type, max: 10, lo: NO_WORDS, hi: NO_WORDS } : type === 'yesno' ? { ...base, type } : type === 'number' ? { ...base, type, unit: '', max: 100, dp: 1, better: '' } : { ...newItem([]), ...base } as FormItem;
+const fit = (items: FormItem[], x: FormItem): FormItem[] => items.map(y => y.k === x.k ? x : x.type === 'number' ? { ...x, k: y.k, label: y.label } : y.type === 'number' ? ofKind(x.type, y) : y);
 const blank = (): Draft => ({ title_en: '', title_ms: '', title_zh: '', about_en: '', about_ms: '', about_zh: '', rater: 'assessor', items: [newItem([])], total: true });
 
 function ItemEditor({ item, n, onChange, onRemove }: { item: FormItem; n: number; onChange: (i: FormItem) => void; onRemove?: () => void }) {
   const { tt } = useTt(); const id = `of-${item.k}`;
-  const kind = (type: string) => {
-    const base = { k: item.k, label: item.label };
-    onChange(type === 'scale' ? { ...base, type: 'scale', max: 10, lo: NO_WORDS, hi: NO_WORDS } : type === 'yesno' ? { ...base, type: 'yesno' } : { ...base, type: 'choice', options: (newItem([]) as Extract<FormItem, { type: 'choice' }>).options });
-  };
+  const kind = (type: string) => onChange(ofKind(type, { k: item.k, label: item.label }));
   return (
     <li className="grid gap-3 rounded-xl border border-line bg-white p-3" data-item={item.k}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{tt('Question', 'Soalan')} {n}</span>
         <select className="field !w-auto !py-1.5 text-sm" aria-label={tt(`Kind of question ${n}`, `Jenis soalan ${n}`)} value={item.type} onChange={e => kind(e.target.value)}>
-          <option value="choice">{tt('Grades to choose from', 'Gred untuk dipilih')}</option><option value="scale">{tt('A scale from 0', 'Skala dari 0')}</option><option value="yesno">{tt('Yes or no', 'Ya atau tidak')}</option></select>
+          <option value="choice">{tt('Grades to choose from', 'Gred untuk dipilih')}</option><option value="scale">{tt('A scale from 0', 'Skala dari 0')}</option><option value="yesno">{tt('Yes or no', 'Ya atau tidak')}</option><option value="number">{tt('A figure read off a machine', 'Angka yang dibaca pada mesin')}</option></select>
         {onRemove && <button type="button" className="ml-auto rounded-lg p-1.5 text-ink-soft hover:bg-rose-50 hover:text-rose-700" aria-label={tt(`Remove question ${n}`, `Buang soalan ${n}`)} onClick={onRemove}><Trash2 className="h-4 w-4" /></button>}
       </div>
-      <Words3 id={`${id}-label`} label={tt('What is graded', 'Apa yang digred')} value={item.label} onChange={label => onChange({ ...item, label })} />
+      <Words3 id={`${id}-label`} label={item.type === 'number' ? tt('What the figure is', 'Angka apa') : tt('What is graded', 'Apa yang digred')} value={item.label} onChange={label => onChange({ ...item, label })} />
       {item.type === 'choice' && <div className="grid gap-2">
         <span className="text-sm font-semibold">{tt('Grades: the number, then its words', 'Gred: nombor, kemudian perkataannya')}</span>
         {item.options.map((o, i) => (
@@ -46,6 +47,12 @@ function ItemEditor({ item, n, onChange, onRemove }: { item: FormItem; n: number
         <Words3 id={`${id}-lo`} label={tt('What 0 means', 'Maksud 0')} need={false} max={120} value={item.lo} onChange={lo => onChange({ ...item, lo })} />
         <Words3 id={`${id}-hi`} label={tt('What the highest number means', 'Maksud nombor tertinggi')} need={false} max={120} value={item.hi} onChange={hi => onChange({ ...item, hi })} />
       </div>}
+      {item.type === 'number' && (n > 1 ? <p className="text-xs text-ink-mute">{tt('Same unit as question 1. The result is the mean of the figures.', 'Unit sama seperti soalan 1. Keputusannya ialah purata angka-angka itu.')}</p> : <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 [&>*]:min-w-0">
+        <div><label className="label" htmlFor={`${id}-unit`}>{tt('Unit (optional)', 'Unit (pilihan)')}</label><input id={`${id}-unit`} className="field !py-2" maxLength={20} placeholder="%" value={item.unit} onChange={e => onChange({ ...item, unit: e.target.value })} /></div>
+        <div><label className="label" htmlFor={`${id}-top`}>{tt('Highest figure it can show', 'Angka tertinggi yang boleh dipaparkan')}</label><input id={`${id}-top`} className="field !py-2" type="number" min={1} max={1000000} step="any" required value={item.max} onChange={e => onChange({ ...item, max: Number(e.target.value) })} /></div>
+        <div><label className="label" htmlFor={`${id}-dp`}>{tt('Decimals', 'Tempat perpuluhan')}</label><select id={`${id}-dp`} className="field !py-2" value={item.dp} onChange={e => onChange({ ...item, dp: Number(e.target.value) })}>{[0, 1, 2, 3].map(x => <option key={x} value={x}>{x}</option>)}</select></div>
+        <div><label className="label" htmlFor={`${id}-better`}>{tt('Which way is better', 'Arah yang lebih baik')}</label><select id={`${id}-better`} className="field !py-2" value={item.better} onChange={e => onChange({ ...item, better: e.target.value as typeof item.better })}><option value="">{tt('Neither', 'Tiada')}</option><option value="higher">{tt('Higher is better', 'Lebih tinggi lebih baik')}</option><option value="lower">{tt('Lower is better', 'Lebih rendah lebih baik')}</option></select></div>
+      </div>)}
       {item.type === 'yesno' && <p className="text-xs text-ink-mute">{tt('No counts as 0 and yes as 1.', 'Tidak dikira sebagai 0 dan ya sebagai 1.')}</p>}
     </li>
   );
@@ -59,7 +66,7 @@ export function Editor({ row, onDone, onCancel, propose }: { row: FormRow | null
     e.preventDefault(); setErr('');
     for (const i of f.items) if (i.type === 'choice' && new Set(i.options.map(o => o[0])).size !== i.options.length) { setErr(tt('Two grades of one question share a number. Give each its own.', 'Dua gred dalam satu soalan berkongsi nombor. Beri setiap satu nombornya sendiri.')); return; }
     setBusy(true);
-    const items = f.items.map(i => i.type === 'choice' ? { ...i, label: trimWords(i.label), options: i.options.map(o => [o[0], o[1].trim(), o[2].trim(), o[3].trim()]) } : i.type === 'scale' ? { ...i, label: trimWords(i.label), lo: trimWords(i.lo), hi: trimWords(i.hi) } : { ...i, label: trimWords(i.label) });
+    const items = f.items.map(i => i.type === 'choice' ? { ...i, label: trimWords(i.label), options: i.options.map(o => [o[0], o[1].trim(), o[2].trim(), o[3].trim()]) } : i.type === 'scale' ? { ...i, label: trimWords(i.label), lo: trimWords(i.lo), hi: trimWords(i.hi) } : i.type === 'number' ? { ...i, label: trimWords(i.label), unit: i.unit.trim() } : { ...i, label: trimWords(i.label) });
     const body = { title_en: f.title_en, title_ms: f.title_ms, title_zh: f.title_zh, about_en: f.about_en, about_ms: f.about_ms, about_zh: f.about_zh, rater: f.rater, total: f.total, items, ...(propose ? { wanted_for: f.wanted_for || null } : {}) };
     const { error } = row ? await supabase.from('fx_forms').update(body).eq('key', row.key) : await supabase.from('fx_forms').insert(body);
     setBusy(false);
@@ -73,9 +80,9 @@ export function Editor({ row, onDone, onCancel, propose }: { row: FormRow | null
       <div className="max-w-xs"><label className="label" htmlFor="of-rater">{tt('Filled in by', 'Diisi oleh')}</label><select id="of-rater" className="field !py-2" value={f.rater} onChange={e => setF(v => ({ ...v, rater: e.target.value as Draft['rater'] }))}><option value="assessor">{tt('The assessor or doctor', 'Penilai atau doktor')}</option><option value="patient">{tt('The participant', 'Peserta')}</option></select></div>
       {propose && propose.length > 0 && <div className="max-w-md"><label className="label" htmlFor="of-study">{tt('For which case study? (optional)', 'Untuk kajian kes yang mana? (pilihan)')}</label>
         <select id="of-study" className="field !py-2" value={f.wanted_for ?? ''} onChange={e => setF(v => ({ ...v, wanted_for: e.target.value || null }))}><option value="">{tt('Not for one in particular', 'Tidak khusus')}</option>{propose.map(s => <option key={s.id} value={s.id}>{s.title} ({s.code})</option>)}</select></div>}
-      <ol className="grid gap-3">{f.items.map((i, n) => <ItemEditor key={i.k} item={i} n={n + 1} onChange={x => setF(v => ({ ...v, items: v.items.map(y => y.k === i.k ? x : y) }))} onRemove={f.items.length > 1 ? () => setF(v => ({ ...v, items: v.items.filter(y => y.k !== i.k) })) : undefined} />)}</ol>
-      {f.items.length < 12 && <button type="button" className="btn-ghost justify-self-start !py-2 text-sm" onClick={() => setF(v => ({ ...v, items: [...v.items, newItem(v.items.map(x => x.k))] }))} data-testid="add-item"><Plus className="h-4 w-4" aria-hidden />{tt('Add another question', 'Tambah satu lagi soalan')}</button>}
-      {f.items.length > 1 && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={f.total} onChange={e => setF(v => ({ ...v, total: e.target.checked }))} />{tt('Add the numbers up to a total (without one, the results table has no mean for this form)', 'Jumlahkan nombor-nombor itu (tanpa jumlah, jadual keputusan tidak mempunyai purata bagi borang ini)')}</label>}
+      <ol className="grid gap-3">{f.items.map((i, n) => <ItemEditor key={i.k} item={i} n={n + 1} onChange={x => setF(v => ({ ...v, items: fit(v.items, x) }))} onRemove={f.items.length > 1 ? () => setF(v => ({ ...v, items: v.items.filter(y => y.k !== i.k) })) : undefined} />)}</ol>
+      {f.items.length < 12 && <button type="button" className="btn-ghost justify-self-start !py-2 text-sm" onClick={() => setF(v => { const one = newItem(v.items.map(x => x.k)), f0 = v.items[0]; return { ...v, items: [...v.items, f0.type === 'number' ? { ...f0, k: one.k, label: NO_WORDS } : one] }; })} data-testid="add-item"><Plus className="h-4 w-4" aria-hidden />{tt('Add another question', 'Tambah satu lagi soalan')}</button>}
+      {f.items.length > 1 && f.items[0].type !== 'number' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={f.total} onChange={e => setF(v => ({ ...v, total: e.target.checked }))} />{tt('Add the numbers up to a total (without one, the results table has no mean for this form)', 'Jumlahkan nombor-nombor itu (tanpa jumlah, jadual keputusan tidak mempunyai purata bagi borang ini)')}</label>}
       <p className="text-xs text-ink-mute">{tt('This is a scale of your own study, and every screen says so. Do not copy a licensed questionnaire here. Once a form has been filled in, its questions and numbers cannot change: archive it and add a new one.', 'Ini ialah skala kajian anda sendiri, dan setiap skrin menyatakannya. Jangan salin soal selidik berlesen di sini. Setelah borang diisi, soalan dan nombornya tidak boleh berubah: arkibkan dan tambah yang baharu.')}</p>
       {err && <Note tone="error">{err}</Note>}
       <div className="flex gap-2"><button className="btn !py-2" disabled={busy}>{propose ? tt('Send for approval', 'Hantar untuk kelulusan') : row ? tt('Save changes', 'Simpan perubahan') : tt('Add the grade', 'Tambah gred')}</button><button type="button" className="btn-ghost !py-2" onClick={onCancel ?? onDone}>{tt('Cancel', 'Batal')}</button></div>

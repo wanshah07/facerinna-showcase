@@ -125,6 +125,19 @@ day counted from Day 0: ask `visitOn` / `nextVisit(..., times)`, never `visitDat
 of Malaysia. A test ticket (`fx_enrolments.is_test`) is left out of every count, list of reactions, mail, digest, reminder, result and CSV:
 a new count of tickets must leave it out too. Batches trace a reaction; the page never says that a batch was the cause.
 
+**Study reports** (migration `0059_fx_doctor_reports.sql`, `pages/StudyReport.tsx`, `lib/studyReport.ts`). One report per study and clinic: a
+draft anybody of that clinic or the study team may write, then a final version that a doctor or an assessor of that clinic signs and nothing changes. The forms it is
+made from are in `lib/reportForms.ts` (the database lists the same keys; `when` there is `fx__form_at` here). Figures, tests and sentences
+come from `lib/reportFigures.ts` and `lib/stats.ts`, never from the page: a sentence says "significant" only when the test does, a change for
+the worse is named as one, and a measurement left out is named as left out. A person is a volunteer number, and the database refuses a name or a
+ticket number in the text. A volunteer who is shown is shown at every visit of the study, uncropped (`people` in the body, checked by the
+database again). Signing copies those photographs, eyes already covered, into the private bucket `fx-reports`; the owner decided on 22 Dec 2026
+that a signed report keeps its figures and photographs after a withdrawal or an erase. So that nobody is surprised by it, a report of real
+participants cannot be signed until `pdpa.keeps_reports` holds the version of the first notice that says so (the owner approves the wording,
+then an admin sets it), and only shows people who agreed to that version or a later one. The copy for use outside the study still leaves out
+everybody who does not allow it today.
+The report is an English document. Never put a laboratory's logo, a real report's figures or a real reading in the template or a test.
+
 **What a phone downloads.** A page of the team, an admin or a doctor is `later(() => import(...))` in `App.tsx` (`lib/later.tsx`), and the
 Chinese table is fetched only for a reader of Chinese (`main.tsx`). Do not import such a page, `motion` or `gsap` from anything a participant opens.
 
@@ -214,7 +227,7 @@ Chinese is drawn with the reader's system font (a CJK stack after the page's own
   runs on every pull request (job `private` in `verify.yml`). Its short list of words that are the same in every language is in
   the script. What is stored stays in English (statuses, categories, roles, form keys, the headings of the spreadsheet
   templates and the words to choose from in them): only what is shown is translated. In English on purpose: the printed record of
-  a participant, the readable copy of a data export, and every CSV.
+  a participant, the study report, the readable copy of a data export, and every CSV.
 - **Main page.** Its words are English in `app/home/page.html` and `app/src/home/*.ts`. `app/src/home/words.ts` maps each
   English sentence to `[Bahasa Malaysia, Chinese]`, and `app/src/home/lang.ts` swaps every piece of text, and whatever is drawn
   later, when one of those languages is chosen (English does nothing). Changing the language reloads the page. Words an admin

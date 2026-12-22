@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { curLang, useLang, z, two } from '../lib/i18n';
-import { visitName, type Instrument, type L, type Scores } from '../lib/instruments';
+import { complete as isComplete, formAt, visitName, type Instrument, type L, type Scores } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
@@ -47,16 +47,16 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   if (err && !rows) return <Note tone="error">{err}</Note>;
   if (!rows) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   const got = (v: number, key: string, who: Row['rater']) => rows.find(r => r.visit === v && r.instrument === key && r.rater === who);
-  const mine = forms.filter(f => f.rater === rater);
+  const mineAt = (v: number) => forms.filter(f => f.rater === rater && formAt(f, v, days)); const here = forms.filter(f => formAt(f, visit, days) || got(visit, f.key, f.rater));
   /* the answer to the same form at the last visit before this one, for reference beside it: never filled in for them */
   const before = (v: number, f: Instrument) => { for (const d of [...days].reverse()) if (d < v) { const r = got(d, f.key, f.rater); if (r) return r; } return undefined; };
-  const doneAt = (v: number) => mine.filter(f => got(v, f.key, rater)).length;
+  const doneAt = (v: number) => mineAt(v).filter(f => got(v, f.key, rater)).length;
 
   return (
     <div ref={box} className="grid gap-3" data-testid="assessments">
       {/* the visits, in order: where the patient is in the study */}
       <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : z('Visits')} data-testid="visits">
-        {days.map(d => { const on = visitOn(startedOn, d, times); const all = mine.length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
+        {days.map(d => { const on = visitOn(startedOn, d, times); const all = mineAt(d).length, n = doneAt(d); const state = all > 0 && n === all ? 'done' : on && on <= today ? 'due' : 'later';
           return (
             <li key={d}><button type="button" onClick={() => { setVisit(d); setEdit(null); setMoved(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
               className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
@@ -68,7 +68,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
       {err && <Note tone="error">{err}</Note>}
       {moved && <div data-testid="visit-moved"><Note tone="ok">{movedText(moved, moved.to === null ? null : visitOn(startedOn, moved.to, times), today, ms)}</Note></div>}
       <ul className="grid gap-2">
-        {forms.map(f => { const row = got(visit, f.key, f.rater); const prev = before(visit, f); const own = f.rater === rater; const editing = edit === f.key;
+        {here.map(f => { const row = got(visit, f.key, f.rater); const prev = before(visit, f); const own = f.rater === rater; const editing = edit === f.key;
           return (
             <li key={f.key} className="scroll-mt-36 rounded-xl border border-line bg-white p-3" data-form={f.key} data-rater={f.rater}>
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -88,8 +88,9 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 formSaved(enrolmentId, f.flag?.(scores) === true, Boolean(row && f.flag?.(row.scores)));
                 const fresh = await load();
                 /* all of this person's forms for the visit are in: on to the next visit, or, after the last one, say it is complete */
-                if (fresh && mine.every(x => fresh.some(r => r.visit === visit && r.instrument === x.key && r.rater === rater))) {
-                  const next = days.find(d => d > visit && !mine.every(x => fresh.some(r => r.visit === d && r.instrument === x.key && r.rater === rater)));
+                const inAt = (d: number) => mineAt(d).every(x => fresh!.some(r => r.visit === d && r.instrument === x.key && r.rater === rater));
+                if (fresh && inAt(visit)) {
+                  const next = days.find(d => d > visit && !inAt(d));
                   if (next !== undefined) { setMoved({ from: visit, to: next }); setVisit(next); } else if (visit === days[days.length - 1]) setMoved({ from: visit, to: null });
                 }
                 return '';
@@ -112,28 +113,37 @@ function movedText(m: { from: number; to: number | null }, on: string | null, to
 }
 
 function Result({ f, row, tx }: { f: Instrument; row: Pick<Row, 'scores' | 'total'>; tx: (l: L) => string }) {
-  const band = row.total !== null && f.band ? f.band(Number(row.total)) : null; const flag = f.flag?.(row.scores);
+  const band = row.total !== null && f.band ? f.band(Number(row.total)) : null; const flag = f.flag?.(row.scores); const says = f.says?.(row.scores);
   /* a single choice reads better as its own words than as a number */
   const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
   return (
     <span className="flex items-center gap-1.5 text-sm" data-result>
       {flag && <AlertTriangle className="h-4 w-4 text-rose-600" aria-label={two(['Needs attention', 'Perlu perhatian'])} />}
       {one ? <span className="max-w-[16rem] truncate font-semibold" title={tx(one[1])}>{tx(one[1])}</span>
-        : row.total !== null && <span className="font-semibold tabular-nums">{Number(row.total)}{f.max ? <span className="font-normal text-ink-mute"> / {f.max}</span> : null}</span>}
+        : says ? <Badge tone={says[0]}>{tx(says[1])}</Badge>
+        : row.total !== null && <span className="font-semibold tabular-nums">{Number(row.total)}{f.unit ? <span className="font-normal text-ink-mute"> {f.unit}</span> : null}{f.max ? <span className="font-normal text-ink-mute"> / {f.max}</span> : null}</span>}
       {band && <Badge tone={/severe|teruk/i.test(band[0]) ? 'red' : /moderate/i.test(band[0]) ? 'amber' : 'green'}>{tx(band)}</Badge>}
     </span>
   );
 }
 
+/** A figure as it is typed: with a point or a comma, cut to the decimals the form keeps. Empty is "not measured", never 0. */
+function Figure({ id, value, dp, required, onChange }: { id: string; value?: number; dp: number; required: boolean; onChange: (n: number | undefined) => void }) {
+  const [t, setT] = useState(value === undefined ? '' : String(value));
+  return <input id={id} className="field !w-32 !py-2 tabular-nums" inputMode={dp ? 'decimal' : 'numeric'} autoComplete="off" maxLength={9} data-required={required || undefined} value={t}
+    onChange={e => { const v = e.target.value.replace(',', '.').replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'); setT(v); const n = v === '' || v === '.' ? NaN : Number(Number(v).toFixed(dp)); onChange(Number.isFinite(n) ? n : undefined); }}
+    onBlur={() => { if (value !== undefined) setT(String(value)); }} />;
+}
+
 function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: L) => string; ms: boolean; askWhy: boolean; onSave: (s: Scores, total: number | null, note: string, why: string) => Promise<string>; onCancel: () => void }) {
   const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const mine = f.rater === 'patient';
-  const [noteOpen, setNoteOpen] = useState(!mine || Boolean(row?.note)); const left = f.items.filter(i => typeof s[i.k] !== 'number').length; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [noteOpen, setNoteOpen] = useState(!mine || Boolean(row?.note)); const left = f.items.filter(i => typeof s[i.k] !== 'number' && !(i.type === 'number' && i.optional)).length; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const total = f.total ? f.total(s) : null; const band = total !== null && f.band ? f.band(total) : null;
-  const complete = f.items.every(i => typeof s[i.k] === 'number');
+  const complete = isComplete(f, s); const wrong = f.items.find(i => i.type === 'number' && typeof s[i.k] === 'number' && (s[i.k] < i.min || s[i.k] > i.max));
   /* a saved grade that is really being changed: why */
   const [why, setWhy] = useState(''); const asks = askWhy && row !== undefined && (note.trim() !== row.note || f.items.some(i => s[i.k] !== row.scores[i.k]));
   async function submit(e: FormEvent) {
-    e.preventDefault(); if (!complete) { setErr(ms ? 'Sila jawab setiap soalan.' : z('Please answer every question.')); return; }
+    e.preventDefault(); if (wrong && wrong.type === 'number') { setErr(`${tx(wrong.label)}: ${ms ? `antara ${wrong.min} dan ${wrong.max}` : z(`between ${wrong.min} and ${wrong.max}`)}.`); return; } if (!complete) { setErr(ms ? 'Sila jawab setiap soalan.' : z('Please answer every question.')); return; }
     if (asks && !why.trim()) { setErr(ms ? 'Sila tulis sebab perubahan ini.' : z('Please write why you are changing it.')); return; }
     setBusy(true); setErr(''); const m = await onSave(s, total, note.trim(), asks ? why.trim() : ''); setBusy(false); if (m) setErr(m);
   }
@@ -154,6 +164,9 @@ function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row
                 </div>
                 <p className="mt-1 flex justify-between text-xs text-ink-mute"><span>{i.min}{i.lo[0] && `: ${tx(i.lo)}`}</span><span>{i.max}{i.hi[0] && `: ${tx(i.hi)}`}</span></p>
               </div>
+            ) : i.type === 'number' ? (
+              <div className="flex items-center gap-2"><Figure id={`as-${f.key}-${i.k}`} value={s[i.k]} dp={i.dp} required={!i.optional} onChange={n => setS(v => { const x = { ...v }; if (n === undefined) delete x[i.k]; else x[i.k] = n; return x; })} />
+                <span className="text-sm text-ink-soft">{i.unit}{i.optional ? `${i.unit ? ' ' : ''}(${ms ? 'pilihan' : z('optional')})` : ''}</span></div>
             ) : i.type === 'yesno' ? (
               <div className="flex gap-2" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
                 {([[0, ms ? 'Tidak' : z('No')], [1, ms ? 'Ya' : z('Yes')]] as const).map(([v, l]) => (
@@ -174,7 +187,7 @@ function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row
             )}
           </div>))}
       </div>
-      {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{ms ? 'Skor' : z('Score')}: </span><b className="tabular-nums">{total}</b>{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
+      {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{f.kind === 'measure' && f.key !== 'acne_count' ? (ms ? 'Min' : z('Mean')) : (ms ? 'Skor' : z('Score'))}: </span><b className="tabular-nums">{total}</b>{f.unit ? ` ${f.unit}` : ''}{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
       {!noteOpen ? <div><button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : z('Add a note (optional)')}</button></div> :
       <div><label className="label" htmlFor={`as-${f.key}-note`}>{ms ? 'Catatan (pilihan)' : z('Note (optional)')}</label>
         <textarea id={`as-${f.key}-note`} className="field !py-2" rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={f.rater === 'patient' ? (ms ? 'cth. Lebih gatal pada waktu malam' : z('e.g. Itchier at night')) : ms ? 'cth. Dinilai di bawah cahaya yang sama seperti Hari 0' : z('e.g. Assessed under the same light as Day 0')} /></div>}

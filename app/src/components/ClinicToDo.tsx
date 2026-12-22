@@ -4,7 +4,7 @@ import { ArrowRight, ListChecks } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { useForms } from '../lib/forms';
-import { visitName } from '../lib/instruments';
+import { formAt, visitName } from '../lib/instruments';
 import { apptTime, useAppointments } from '../lib/clinicDay';
 import { todayHere, visitOn } from '../lib/visits';
 import { Badge, fmtDate } from './ui';
@@ -28,7 +28,7 @@ export default function ClinicToDo({ patients, refresh = 0 }: { patients?: ToDoP
   const jobs = useMemo(() => {
     const out = { today: [] as Job[], late: [] as Job[], soon: [] as Job[] }; if (!list || !marks || !asked) return null; const today = todayHere(), week = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10); const open = new Set(ids.split(','));
     for (const p of list) { if (!open.has(p.id)) continue; const mine = times.filter(t => t.enrolment_id === p.id), day0 = p.started_on ?? p.consented_at.slice(0, 10); const need = forms.filter(f => f.rater === 'assessor' && (p.instruments ?? []).includes(f.key));
-      const on = [...new Set(p.visits?.length ? p.visits : [0])].map(day => { const at = mine.find(t => t.visit === day)?.starts_at; return { p, day, on: visitOn(day0, day, mine) ?? '', at, left: need.filter(f => !marks.some(m => m.enrolment_id === p.id && m.visit === day && m.instrument === f.key)).length }; }).filter(j => j.on).sort((a, b) => a.on.localeCompare(b.on));
+      const on = [...new Set(p.visits?.length ? p.visits : [0])].map(day => { const at = mine.find(t => t.visit === day)?.starts_at; return { p, day, on: visitOn(day0, day, mine) ?? '', at, left: need.filter(f => formAt(f, day, p.visits ?? []) && !marks.some(m => m.enrolment_id === p.id && m.visit === day && m.instrument === f.key)).length }; }).filter(j => j.on).sort((a, b) => a.on.localeCompare(b.on));
       const past = on.filter(j => j.on < today).pop(), now = on.find(j => j.on === today), next = on.find(j => j.on > today);
       if (now) out.today.push(now); else if (past && past.left > 0) out.late.push(past);
       if (next && next.on <= week) out.soon.push(next); }

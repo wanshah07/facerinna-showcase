@@ -9,7 +9,9 @@ export type Words = [en: string, ms: string, zh: string];
 export type FormItem =
   | { k: string; type: 'choice'; label: Words; options: [n: number, en: string, ms: string, zh: string][] }
   | { k: string; type: 'scale'; label: Words; max: number; lo: Words; hi: Words }
-  | { k: string; type: 'yesno'; label: Words };
+  | { k: string; type: 'yesno'; label: Words }
+  /** a figure read off an instrument (from migration 0059); a form has only these, of one unit, or none: their mean is the result */
+  | { k: string; type: 'number'; label: Words; unit: string; max: number; dp: number; better: 'lower' | 'higher' | '' };
 export interface FormRow {
   key: string; title_en: string; title_ms: string; title_zh: string; about_en: string; about_ms: string; about_zh: string;
   rater: 'patient' | 'assessor'; items: FormItem[]; total: boolean; active: boolean; created_at?: string;
@@ -22,12 +24,16 @@ export const OWN_NOTE: L = ['A scale defined by the study team, not a validated 
 /** An own form, in the shape of the built-in ones. */
 export function toInstrument(f: FormRow): Instrument {
   const items: Item[] = (f.items ?? []).map(i => i.type === 'choice' ? { k: i.k, label: i.label, type: 'choice', options: i.options.map(o => [o[0], [o[1], o[2], o[3]]] as const) }
-    : i.type === 'scale' ? { k: i.k, label: i.label, type: 'scale', min: 0, max: i.max, lo: i.lo, hi: i.hi } : { k: i.k, label: i.label, type: 'yesno' });
+    : i.type === 'scale' ? { k: i.k, label: i.label, type: 'scale', min: 0, max: i.max, lo: i.lo, hi: i.hi } : i.type === 'number' ? { k: i.k, label: i.label, type: 'number', unit: i.unit, min: 0, max: i.max, dp: i.dp } : { k: i.k, label: i.label, type: 'yesno' });
   const adds = f.total || items.length === 1; const keys = items.map(i => i.k);
+  const base = { key: f.key, rater: f.rater, title: [f.title_en, f.title_ms, f.title_zh] as L, about: [f.about_en, f.about_ms, f.about_zh] as L, items, own: true, archived: !f.active };
+  const first = f.items?.[0];
+  if (first?.type === 'number') return { ...base, kind: 'measure', unit: first.unit, dp: first.dp, better: first.better || undefined, device: 'MICET, FACERINNA dermatology machine', source: '',
+    total: s => (keys.every(k => typeof s[k] === 'number') ? Number((keys.reduce((n, k) => n + s[k], 0) / keys.length).toFixed(first.dp + 1)) : null) };
   return {
-    key: f.key, rater: f.rater, title: [f.title_en, f.title_ms, f.title_zh], about: [f.about_en, f.about_ms, f.about_zh], items, own: true, archived: !f.active,
+    ...base,
     total: adds ? (s: Scores) => (keys.every(k => typeof s[k] === 'number') ? keys.reduce((n, k) => n + s[k], 0) : null) : undefined,
-    max: adds ? items.reduce((n, i) => n + (i.type === 'choice' ? Math.max(...i.options.map(o => o[0])) : i.type === 'scale' ? i.max : 1), 0) : undefined,
+    max: adds ? items.reduce((n, i) => n + (i.type === 'choice' ? Math.max(...i.options.map(o => o[0])) : i.type === 'scale' || i.type === 'number' ? i.max : 1), 0) : undefined,
     source: '',
   };
 }

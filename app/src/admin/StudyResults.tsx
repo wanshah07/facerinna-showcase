@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Send } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { visitName } from '../lib/instruments';
+import { formAt, visitName } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { dueReminders, sendReminders, type Due } from '../lib/reminders';
 import type { Enrolment, Study } from '../lib/types';
@@ -117,7 +117,7 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
                 return (
                   <tr key={f.key} className="border-b border-line/70 last:border-0" data-result={f.key}>
                     <td className="px-3 py-2"><span className="font-semibold">{two(f.title)}</span><span className="block text-xs text-ink-mute">{f.rater === 'patient' ? tt('by the participant', 'oleh peserta') : tt('by the assessor', 'oleh penilai')}</span>{f.own && <span className="block text-xs text-ink-mute">{two(OWN_NOTE)}</span>}</td>
-                    {cs.map(x => <td key={x.visit} className="px-3 py-2 whitespace-nowrap" data-visit={x.visit}>{x.c ? <><b>{x.c.mean.toFixed(1)}</b> <span className="text-xs text-ink-mute">n={x.c.n}</span></> : filled(f.key, x.visit) ? <span className="text-xs text-ink-mute">n={filled(f.key, x.visit)}, {tt('no total', 'tiada jumlah')}</span> : <span className="text-ink-mute">{tt('no entry', 'tiada entri')}</span>}</td>)}
+                    {cs.map(x => <td key={x.visit} className="px-3 py-2 whitespace-nowrap" data-visit={x.visit}>{x.c ? <><b>{x.c.mean.toFixed(1)}</b> <span className="text-xs text-ink-mute">n={x.c.n}</span></> : filled(f.key, x.visit) ? <span className="text-xs text-ink-mute">n={filled(f.key, x.visit)}, {tt('no total', 'tiada jumlah')}</span> : <span className="text-ink-mute">{formAt(f, x.visit, visits) ? tt('no entry', 'tiada entri') : tt('not asked', 'tidak ditanya')}</span>}</td>)}
                     <td className="px-3 py-2 whitespace-nowrap">{have.length >= 2 ? `${(last.c.mean - first.c.mean) >= 0 ? '+' : ''}${(last.c.mean - first.c.mean).toFixed(1)} (${pick(`${vName(first.visit)} to ${vName(last.visit)}`, `${vName(first.visit)} hingga ${vName(last.visit)}`, `${vName(first.visit)} 至 ${vName(last.visit)}`)})` : <span className="text-ink-mute">{tt('needs two visits', 'memerlukan dua lawatan')}</span>}</td>
                     <td className="px-3 py-2"><Spark pts={have.map(x => ({ visit: x.visit, mean: x.c.mean }))} /></td>
                   </tr>);
