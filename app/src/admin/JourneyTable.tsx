@@ -78,8 +78,8 @@ export default function JourneyTable({ study, enrolments }: { study: Study; enro
         <button className={`btn ${small}`} disabled={wait || !book.date}>{tt('Save', 'Simpan')}</button><button type="button" className={`btn-ghost ${small}`} onClick={() => setBook(null)}>{tt('Cancel', 'Batal')}</button></form>}
     </div>); };
   return (
-    <section data-testid="journey-table">
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+    <section className="sect" data-testid="journey-table">
+      <div className="sect-head flex flex-wrap items-center gap-2">
         <h2 className="mr-auto w-full font-semibold sm:w-auto">{tt('Gifts and content shooting', 'Hadiah dan penggambaran kandungan')}</h2>
         <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search ticket or name', 'Cari tiket atau nama')} aria-label={tt('Search gifts', 'Cari hadiah')} value={q} onChange={e => setQ(e.target.value)} />
         <button type="button" className="btn-ghost !py-2" disabled={!shown.length} onClick={csv} data-testid="journey-csv"><Download className="h-4 w-4" aria-hidden />CSV</button>

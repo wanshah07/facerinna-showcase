@@ -6,6 +6,7 @@ import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import { TwoStepGate } from './TwoStep';
 import IdleGuard from './IdleGuard';
+import { clinicTodo, useClinicReactions } from '../lib/reactions';
 import { SEGMENTS, catName } from '../lib/segments';
 import { supabase } from '../lib/supabase';
 import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
@@ -48,7 +49,7 @@ function Count({ i }: { i: Item }) {
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
   const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor, clinician, ready } = useDoctor();
-  const pending = usePendingStaff(); const waiting = useInboxCount();
+  const pending = usePendingStaff(); const waiting = useInboxCount(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length;
   /* only an admin has an Admin section: what staff are given to manage sits with their other work */
   const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
@@ -60,7 +61,7 @@ function useItems(): Item[] {
     /* staff work on the studies; a ticket of their own is not part of their menu */
     { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff && ready && !clinician },
     /* the doctor workspace: their own clinic's patients, once an admin has approved them; their credentials from the day they ask */
-    { to: '/doctor/patients', label: ms ? 'Pesakit saya' : z('My patients'), icon: Stethoscope, group: 'study', show: isDoctor },
+    { to: '/doctor/patients', label: ms ? 'Pesakit saya' : z('My patients'), icon: Stethoscope, group: 'study', show: isDoctor, count: toLook, countLabel: ms ? `, ${toLook} tindak balas untuk dilihat` : z(`, ${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`) },
     { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : z('My credentials'), icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
     /* the test reports: staff and admins, and anyone an admin has allowed */
     { to: '/reports', label: ms ? 'Laporan ujian' : z('Test reports'), icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },

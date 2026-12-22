@@ -34,11 +34,18 @@ function getDriveUrl() {
 }
 /* The script decides nothing on its own: it takes the person's sign-in and asks the database, as them. A
    plain-text body keeps this a simple request, which is the only kind an Apps Script web app answers. */
+/* what the script says when its folder is not usable */
+const FOLDER = /^The photograph folder /;
+export async function checkPhotoFolder(url: string): Promise<string> {
+  /* asks for a photograph that cannot exist: the script opens its folder first, and only then finds nothing */
+  try { await drive(url, { action: 'get', id: '00000000-0000-4000-8000-000000000000' }); return ''; } catch (e) { const m = e instanceof Error ? e.message : ''; return m === 'Not found.' ? '' : m || 'Something went wrong.'; }
+}
 async function drive(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { data } = await supabase.auth.getSession();
   const res = await during(fetch(url, { method: 'POST', body: JSON.stringify({ ...body, token: data.session?.access_token ?? '' }) }));
   const out = await res.json() as Record<string, unknown>;
-  if (!out.ok) throw new Error(String(out.error || 'Something went wrong.'));
+  /* a folder that is not usable is the team's to put right, so somebody adding a photo is told that */
+  if (!out.ok) throw new Error(body.action === 'add' && FOLDER.test(String(out.error)) ? 'Your photo is not saved yet. The study team\'s photo folder has to be put right first. Please tell the team, and try again later.' : String(out.error || 'Something went wrong.'));
   return out;
 }
 function toBase64(b: Blob): Promise<string> {
@@ -93,14 +100,14 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
       <input ref={cam} type="file" accept="image/*" capture="user" className="sr-only" tabIndex={-1} aria-hidden data-testid="slot-camera-input" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; void picked(x); }} />
       <input ref={gal} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden data-testid="slot-gallery-input" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; void picked(x); }} />
       {pending ? <>
-        <img src={pending.url} alt={ms ? `Pratonton: ${title}` : z(`Preview: ${title}`)} className="max-h-72 w-full rounded-xl bg-page object-contain" data-testid="slot-preview" />
+        <img src={pending.url} alt={ms ? `Pratonton: ${title}` : z(`Preview: ${title}`)} className="h-64 w-full rounded-xl bg-page object-contain" data-testid="slot-preview" />
         <p className="text-xs text-ink-mute">{ms ? `Dikecilkan kepada ${Math.max(1, Math.round(pending.blob.size / 1024))} KB untuk data mudah alih.` : z(`Shrunk to ${Math.max(1, Math.round(pending.blob.size / 1024))} KB for mobile data.`)}</p>
         {stage !== 'sending' && <div className="grid grid-cols-2 gap-2">
           <button type="button" className="btn min-h-[3.5rem]" onClick={save} data-testid="slot-save">{ms ? 'Simpan gambar' : z('Save photo')}</button>
           <button type="button" className="btn-ghost min-h-[3.5rem]" onClick={() => { setPending(null); setErr(''); }} data-testid="slot-discard"><RefreshCw className="h-4 w-4" aria-hidden />{ms ? 'Ambil semula' : z('Retake')}</button>
         </div>}
       </> : row ? <>
-        <a href={url || undefined} target="_blank" rel="noreferrer" className="block rounded-xl bg-page">{url ? <img src={url} alt={`${title}${when ? ` (${when})` : ''}`} loading="lazy" className="max-h-72 w-full rounded-xl object-contain" /> : <span className="grid h-32 place-items-center text-sm text-ink-mute">{ms ? 'Memuatkan gambar' : z('Loading the photo')}</span>}</a>
+        <a href={url || undefined} target="_blank" rel="noreferrer" className="block rounded-xl bg-page">{url ? <img src={url} alt={`${title}${when ? ` (${when})` : ''}`} loading="lazy" className="h-64 w-full rounded-xl object-contain" /> : <span className="grid h-32 place-items-center text-sm text-ink-mute">{ms ? 'Memuatkan gambar' : z('Loading the photo')}</span>}</a>
         {pickers(true)}
         {canRemove && <button type="button" className="min-h-[2.75rem] justify-self-start text-sm font-semibold text-rose-700 underline-offset-2 hover:underline" onClick={() => onRemove(row)} data-testid="slot-remove"><Trash2 className="mr-1 inline h-4 w-4" aria-hidden />{ms ? 'Buang gambar ini' : z('Remove this photo')}</button>}
       </> : pickers(false)}

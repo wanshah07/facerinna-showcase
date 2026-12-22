@@ -21,9 +21,9 @@ interface Invite { email: string; role: 'admin' | 'staff' | 'booth'; areas: Area
 
 function AreaTicks({ value, onChange, disabled, boothOnly }: { value: Area[]; onChange: (v: Area[]) => void; disabled?: boolean; boothOnly?: boolean }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="picks picks-sm">
       {AREAS.filter(a => !boothOnly || BOOTH_AREAS.includes(a.key)).map(a => { const on = value.includes(a.key); return (
-        <label key={a.key} title={two(a.note)} className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-bold ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'} ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
+        <label key={a.key} title={two(a.note)} className={`pick ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
           <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => onChange(on ? value.filter(x => x !== a.key) : [...value, a.key])} />{two(a.label)}
         </label>); })}
     </div>

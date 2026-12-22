@@ -1,16 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound, UserRoundCheck } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound, UserRoundCheck, HeartPulse } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { getContent } from '../lib/content';
 import { supabase } from '../lib/supabase';
-import { Note } from '../components/ui';
+import { Note, fmtDate } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
 import Overview from '../admin/Overview';
 import { useNeedsTwoStep } from '../components/TwoStep';
 import { DoctorWaiting } from '../components/DoctorRequest';
 import { useDoctor } from '../lib/doctor';
+import { clinicTodo, useClinicReactions } from '../lib/reactions';
+import { nextVisit, type NextUp } from '../lib/visits';
+import { visitName } from '../lib/instruments';
+import { inDays } from '../components/NextVisit';
+import type { MyTicket } from '../lib/types';
 import { StaffAccess } from '../components/StaffAccess';
 import { usePendingStaff } from '../lib/pending';
 
@@ -24,16 +29,17 @@ function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title:
 }
 
 export default function Home() {
-  const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready } = useDoctor(); const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
+  const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready, isDoctor } = useDoctor(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
   const needsTwoStep = useNeedsTwoStep(); const pending = usePendingStaff();
   const [welcome, setWelcome] = useState('');
   /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the
      participants who have said they may stop */
-  const [due, setDue] = useState(0); const [stopping, setStopping] = useState(0);
+  const [due, setDue] = useState(0); const [next, setNext] = useState<NextUp | null>(null); const [stopping, setStopping] = useState(0);
   const uid = session?.user.id; const studies = can('case_studies');
   useEffect(() => {
     if (!uid) return;
     let live = true;
+    if (invited) supabase.rpc('fx_my_enrolments').then(({ data }) => { if (live && Array.isArray(data)) setNext((data as MyTicket[]).filter(r => !['withdrawn', 'declined', 'completed'].includes(r.status)).map(r => nextVisit(r.visits, r.started_on ?? r.consented_at?.slice(0, 10))).filter((x): x is NextUp => x !== null).sort((a, b) => a.on.localeCompare(b.on))[0] ?? null); });
     if (invited) supabase.rpc('fx_my_forms_due').then(({ data }) => { if (live && typeof data === 'number') setDue(data); });
     if (studies) supabase.from('fx_enrolments').select('id', { count: 'exact', head: true }).not('stop_intent_at', 'is', null).neq('status', 'withdrawn').then(({ count }) => { if (live && typeof count === 'number') setStopping(count); });
     return () => { live = false; };
@@ -50,6 +56,8 @@ export default function Home() {
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="home-tiles">
         {isAdmin && pending > 0 && <Tile to="/admin/members" icon={<UserRoundCheck className="h-5 w-5" aria-hidden />} title={ms ? `${pending} orang menunggu kelulusan kakitangan` : z(`${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval`)} note={ms ? 'Mereka mendaftar sebagai kakitangan. Luluskan atau tolak di bawah Ahli.' : z('They signed up as staff. Approve or decline them under Members.')} />}
+        {toLook > 0 && <Tile to="/doctor/patients" icon={<HeartPulse className="h-5 w-5" aria-hidden />} title={ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`)} note={ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.')} />}
+        {next && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(next.day, ms)}`} note={`${fmtDate(next.on)} · ${inDays(next.days, ms)}`} />}
         {due > 0 && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${due} borang menunggu anda` : z(`${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`)} note={ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : z('Your visit day has come. Fill them in under your ticket.')} />}
         {stopping > 0 && <Tile to="/admin/case-studies" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${stopping} peserta mungkin berhenti` : z(`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`)} note={ms ? 'Mereka memberitahu kami melalui portal. Buka rekod mereka dan hubungi mereka.' : z('They have told us so in the portal. Open their record and get in touch.')} />}
         {session && invited && !isStaff && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}

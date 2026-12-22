@@ -111,6 +111,12 @@ mail (`fx-mail`, `safety.alert`, words in `_shared/safety-text.ts`) is OFF until
 number and a visit: never a name, a symptom or a note. The page never says a mail went, and never states an NPRA deadline. The advice to
 stop the product and call 999 stays on the form.
 
+**Parts and choices** (`app/src/index.css`). A part of a ticket, a record or a long form is a `.seg` whose first child is its `h3` or
+`legend`; a part of a page is a `.sect` with a `.sect-head`. Ready answers are `.pick` labels in a `.picks` grid, inside an `.ask` fieldset
+(or use `Chips`): never a thin line between parts, never pills of different widths. A picture on a card sits in a box of fixed shape with
+the image `absolute inset-0`, so a tall picture cannot stretch it. The next visit (`components/NextVisit.tsx`, `lib/visits.ts`) works itself
+out from the study's visits and Day 0. A clinic's reactions are counted by `clinicTodo` (`lib/reactions.ts`) in the menu, Home and My patients.
+
 **Record trail and login protection** (migration `0056_fx_record_trail.sql`). A trigger on `fx_assessments` keeps the values a form had
 before a real change in `fx_assessment_history`; send the reason as `change_reason` in the same write. Any page that shows, prints or
 downloads a participant's record calls `noteView()` (`app/src/lib/recordTrail.ts`): the log holds only what goes through the portal. With two-step login set up, `fx_is_admin`, `fx_is_staff`,

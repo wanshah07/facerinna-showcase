@@ -47,9 +47,9 @@ export function joinRow(d: JoinDraft): { focus: Focus | null; join_form: JoinFor
 
 function Ticks({ legend, all, value, onChange, testid }: { legend: string; all: [string, string][]; value: string[]; onChange: (v: string[]) => void; testid: string }) {
   return (
-    <fieldset data-testid={testid}><legend className="label">{legend}</legend>
-      <div className="flex flex-wrap gap-2">{all.map(([k, name]) => { const on = value.includes(k); return (
-        <label key={k} data-value={k} className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold focus-within:ring-2 focus-within:ring-brand/40 ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'}`}>
+    <fieldset data-testid={testid} className="ask"><legend className="label">{legend}</legend>
+      <div className="picks">{all.map(([k, name]) => { const on = value.includes(k); return (
+        <label key={k} data-value={k} className="pick">
           <input type="checkbox" className="sr-only" checked={on} onChange={() => onChange(on ? value.filter(x => x !== k) : all.map(a => a[0]).filter(x => x === k || value.includes(x)))} />{name}</label>); })}</div>
     </fieldset>
   );
@@ -80,7 +80,8 @@ export function JoinFormEditor({ value, onChange, forms, ticked, onTick }: { val
   const suggested = d.focus ? FOCI[d.focus].forms.filter(k => forms.some(f => f.key === k)) : []; const missing = suggested.filter(k => !ticked.includes(k));
   const next = () => { let n = 1; while (d.questions.some(q => q.k === `q${n}`)) n++; return `q${n}`; };
   return (
-    <fieldset className="grid gap-4 sm:col-span-2" data-testid="join-form-editor">
+    <fieldset className="seg" data-testid="join-form-editor"><legend>{tt('The join form', 'Borang penyertaan')}</legend>
+      <div className="grid gap-4">
       <div className="max-w-md"><label className="label" htmlFor="st-focus">{tt('What the study is about', 'Kajian ini tentang apa')}</label>
         <select id="st-focus" className="field" value={d.focus} onChange={e => { const k = e.target.value; onChange(isFocus(k) ? { ...d, focus: k, concerns: FOCI[k].concerns, blocks: FOCI[k].blocks } : { ...joinDraft(null) }); }}>
           <option value="">{tt('Not set: the usual join form', 'Tidak ditetapkan: borang penyertaan biasa')}</option>
@@ -99,6 +100,7 @@ export function JoinFormEditor({ value, onChange, forms, ticked, onTick }: { val
           {d.questions.length < 10 && <button type="button" className="btn-ghost justify-self-start !py-2 text-sm" data-testid="add-question" onClick={() => onChange({ ...d, questions: [...d.questions, { k: next(), type: 'one', label: NO_WORDS, options: [NO_WORDS, NO_WORDS], required: false }] })}><Plus className="h-4 w-4" aria-hidden />{tt('Add a question', 'Tambah soalan')}</button>}
           <p className="text-xs text-ink-mute">{tt('Ask only what the study needs. An answer cannot be changed after joining, and it keeps the words of the question as they were asked.', 'Tanya hanya apa yang diperlukan oleh kajian. Jawapan tidak boleh diubah selepas menyertai, dan ia mengekalkan perkataan soalan seperti yang ditanya.')}</p></div>
       </>}
+      </div>
     </fieldset>
   );
 }
@@ -111,7 +113,7 @@ export function ClinicTicks({ studyId, value, onChange }: { studyId?: string; va
   }, [studyId]);
   if (!dir || value === null) return null;
   return (
-    <fieldset className="sm:col-span-2" data-testid="study-clinics"><legend className="label">{tt('Clinics that run this study', 'Klinik yang menjalankan kajian ini')}</legend>
+    <fieldset className="seg" data-testid="study-clinics"><legend>{tt('Clinics that run this study', 'Klinik yang menjalankan kajian ini')}</legend>
       {dir.clinics.length === 0 ? <p className="text-sm text-ink-soft">{tt('No clinic is listed yet. Add one under Members, Doctors, assessors and clinics.', 'Belum ada klinik disenaraikan. Tambah di bawah Ahli, Doktor, penilai dan klinik.')}</p>
         : <div className="grid gap-1.5 sm:grid-cols-2">{dir.clinics.map(c => { const on = value.includes(c.id); return (
           <label key={c.id} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>

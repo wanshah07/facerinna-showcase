@@ -128,7 +128,7 @@ function Viewer({ view, ms, staff }: { view: VaultView; ms: boolean; staff: bool
               <li key={it.key} className="min-w-0">
                 <button type="button" onClick={() => pick(it.key)} data-sku={it.code || it.name}
                   className="card flex h-full w-full flex-col overflow-hidden text-left transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-deep">
-                  <Shot item={it} className="aspect-square w-full" />
+                  <Shot item={it} className="aspect-square w-full border-b border-line" />
                   <span className="flex flex-1 flex-col gap-1 p-3">
                     <span className="break-words text-sm font-semibold leading-snug text-ink">{it.name}</span>
                     {it.code && <span className="text-xs text-ink-mute">{it.code}</span>}
@@ -157,9 +157,9 @@ function Chip({ on, onClick, name, children }: { on: boolean; onClick: () => voi
 function Shot({ item, className }: { item: VItem; className: string }) {
   const [bad, setBad] = useState(false);
   return (
-    <span className={`flex items-center justify-center bg-page ${className}`}>
+    <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-white ${className}`} data-shot>
       {item.img && !bad
-        ? <img src={item.img} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} className="h-full w-full object-contain" />
+        ? <img src={item.img} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBad(true)} className="absolute inset-0 h-full w-full object-contain p-3" />
         : <Package className="h-8 w-8 text-ink-mute" aria-hidden />}
     </span>
   );

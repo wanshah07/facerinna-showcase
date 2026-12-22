@@ -26,6 +26,9 @@ import { TicketClinic } from '../components/Doctors';
 import { photoUse } from '../lib/content';
 import { useAuth } from '../auth/AuthProvider';
 import DataRights from './DataRights';
+import NextVisit from '../components/NextVisit';
+import { typedDays } from '../lib/visits';
+import { visitName } from '../lib/instruments';
 import JourneyTable from './JourneyTable';
 import { JourneyFields } from '../components/Journey';
 import type { JourneySet } from '../lib/journey';
@@ -68,24 +71,33 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
     if (error) setErr(/duplicate key/.test(error.message) ? tt('Another study already uses that code.', 'Kajian lain sudah menggunakan kod itu.') : message(error)); else onDone();
   }
   return (
-    <form onSubmit={save} className="card grid gap-3 p-4 sm:grid-cols-[130px_1fr]">
-      <RequiredHint className="sm:col-span-2" />
-      <div><label className="label" htmlFor="st-code">{tt('Ticket code', 'Kod tiket')}</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">{tt('2 to 6 letters. Tickets read', '2 hingga 6 huruf. Tiket berbunyi')} {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
-      <div><label className="label" htmlFor="st-title">{tt('Title', 'Tajuk')}</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder={tt('e.g. Ceramide B5 Moisturiser, four-week use study', 'cth. Ceramide B5 Moisturiser, kajian penggunaan empat minggu')} value={f.title} onChange={set('title')} /></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">{tt('One-line summary', 'Ringkasan satu baris')}</label><input id="st-sum" className="field" maxLength={300} placeholder={tt('e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels', 'cth. Gunakan pelembap dua kali sehari selama empat minggu dan beritahu kami keadaan kulit anda')} value={f.summary} onChange={set('summary')} /></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-det">{tt('What taking part involves', 'Apa yang terlibat dalam penyertaan')}</label><textarea id="st-det" className="field" rows={4} maxLength={4000} placeholder={tt("e.g. Who can join (age, skin type).\nWhat to do each day and for how long.\nWhat to send us: a photo before, at week 2 and at week 4, and a short note each week.\nWho to contact with a question.", "cth. Siapa boleh menyertai (umur, jenis kulit).\nApa yang perlu dibuat setiap hari dan berapa lama.\nApa yang perlu dihantar kepada kami: gambar sebelum, pada minggu 2 dan minggu 4, serta nota ringkas setiap minggu.\nSiapa yang perlu dihubungi jika ada soalan.")} value={f.details} onChange={set('details')} /></div>
-      <h3 className="mt-2 border-t border-line pt-3 font-semibold sm:col-span-2">{tt('The study', 'Kajian')}</h3>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-obj">{tt('Objective', 'Objektif')}</label><textarea id="st-obj" className="field" rows={2} maxLength={4000} placeholder={tt('e.g. To see whether twice-daily use for 28 days reduces dryness and itch in adults with dry, sensitive skin', 'cth. Untuk melihat sama ada penggunaan dua kali sehari selama 28 hari mengurangkan kekeringan dan gatal pada orang dewasa berkulit kering dan sensitif')} value={f.objective} onChange={set('objective')} /></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-prod">{tt('Product used', 'Produk yang digunakan')}</label><input id="st-prod" className="field" maxLength={1000} placeholder={tt('e.g. Ceramide B5 Moisturiser, 50 ml, batch number', 'cth. Ceramide B5 Moisturiser, 50 ml, nombor kelompok')} value={f.products} onChange={set('products')} /></div>
-      <div><label className="label" htmlFor="st-dur">{tt('Duration', 'Tempoh')}</label><input id="st-dur" className="field" maxLength={200} placeholder={tt('e.g. 28 days', 'cth. 28 hari')} value={f.duration} onChange={set('duration')} /></div>
-      <div><VisitPlan value={f.visits} onPick={v => setF(x => ({ ...x, visits: v }))} /><label className="label" htmlFor="st-vis">{tt('Visits (days from the start)', 'Lawatan (hari dari permulaan)')}</label><input id="st-vis" className="field" maxLength={120} placeholder="0, 14, 28" value={f.visits} onChange={set('visits')} aria-describedby="st-vis-h" /><p id="st-vis-h" className="mt-1 text-xs text-ink-mute">{tt('Day 0 is the baseline. Forms and photographs are filed under each visit.', 'Hari 0 ialah garis dasar. Borang dan gambar difailkan di bawah setiap lawatan.')}</p></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-meth">{tt('Methodology', 'Metodologi')}</label><textarea id="st-meth" className="field" rows={4} maxLength={8000} placeholder={tt("e.g. Open-label, single-arm, in-use study.\nWho is included and excluded.\nHow the product is used.\nWhat is assessed at each visit, by whom, and how photographs are taken (same light, distance and angle).", "cth. Kajian penggunaan label terbuka, satu kumpulan.\nSiapa yang dimasukkan dan dikecualikan.\nCara produk digunakan.\nApa yang dinilai pada setiap lawatan, oleh siapa, dan cara gambar diambil (cahaya, jarak dan sudut yang sama).")} value={f.methodology} onChange={set('methodology')} /></div>
-      <div><label className="label" htmlFor="st-eth">{tt('Ethics approval', 'Kelulusan etika')}</label><input id="st-eth" className="field" maxLength={1000} placeholder={tt('e.g. Committee name and reference number, or: not applicable, with the reason', 'cth. Nama jawatankuasa dan nombor rujukan, atau: tidak berkenaan, dengan sebabnya')} value={f.ethics} onChange={set('ethics')} /></div>
-      <div><label className="label" htmlFor="st-spon">{tt('Sponsor and collaborators', 'Penaja dan rakan kerjasama')}</label><input id="st-spon" className="field" maxLength={1000} placeholder={tt('e.g. FACERINNA Malaysia, with a clinic or a university', 'cth. FACERINNA Malaysia, bersama klinik atau universiti')} value={f.sponsors} onChange={set('sponsors')} /></div>
-      <div className="sm:col-span-2"><label className="label" htmlFor="st-ass">{tt('Assessors', 'Penilai')}</label><input id="st-ass" className="field" maxLength={1000} placeholder={tt('e.g. Name and qualification of each assessor', 'cth. Nama dan kelayakan setiap penilai')} value={f.assessors} onChange={set('assessors')} /></div>
+    <form onSubmit={save} className="segs grid grid-cols-1 gap-4">
+      <RequiredHint />
+      <section className="seg" data-testid="study-basics"><h3>{tt('Basics', 'Asas')}</h3>
+        <div className="grid gap-3 sm:grid-cols-[130px_1fr]">
+        <div><label className="label" htmlFor="st-code">{tt('Ticket code', 'Kod tiket')}</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">{tt('2 to 6 letters. Tickets read', '2 hingga 6 huruf. Tiket berbunyi')} {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
+        <div><label className="label" htmlFor="st-title">{tt('Title', 'Tajuk')}</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder={tt('e.g. Ceramide B5 Moisturiser, four-week use study', 'cth. Ceramide B5 Moisturiser, kajian penggunaan empat minggu')} value={f.title} onChange={set('title')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">{tt('One-line summary', 'Ringkasan satu baris')}</label><input id="st-sum" className="field" maxLength={300} placeholder={tt('e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels', 'cth. Gunakan pelembap dua kali sehari selama empat minggu dan beritahu kami keadaan kulit anda')} value={f.summary} onChange={set('summary')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="st-det">{tt('What taking part involves', 'Apa yang terlibat dalam penyertaan')}</label><textarea id="st-det" className="field" rows={4} maxLength={4000} placeholder={tt("e.g. Who can join (age, skin type).\nWhat to do each day and for how long.\nWhat to send us: a photo before, at week 2 and at week 4, and a short note each week.\nWho to contact with a question.", "cth. Siapa boleh menyertai (umur, jenis kulit).\nApa yang perlu dibuat setiap hari dan berapa lama.\nApa yang perlu dihantar kepada kami: gambar sebelum, pada minggu 2 dan minggu 4, serta nota ringkas setiap minggu.\nSiapa yang perlu dihubungi jika ada soalan.")} value={f.details} onChange={set('details')} /></div>
+        </div></section>
+      <section className="seg" data-testid="study-about"><h3>{tt('The study', 'Kajian')}</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2"><label className="label" htmlFor="st-obj">{tt('Objective', 'Objektif')}</label><textarea id="st-obj" className="field" rows={2} maxLength={4000} placeholder={tt('e.g. To see whether twice-daily use for 28 days reduces dryness and itch in adults with dry, sensitive skin', 'cth. Untuk melihat sama ada penggunaan dua kali sehari selama 28 hari mengurangkan kekeringan dan gatal pada orang dewasa berkulit kering dan sensitif')} value={f.objective} onChange={set('objective')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="st-prod">{tt('Product used', 'Produk yang digunakan')}</label><input id="st-prod" className="field" maxLength={1000} placeholder={tt('e.g. Ceramide B5 Moisturiser, 50 ml, batch number', 'cth. Ceramide B5 Moisturiser, 50 ml, nombor kelompok')} value={f.products} onChange={set('products')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="st-meth">{tt('Methodology', 'Metodologi')}</label><textarea id="st-meth" className="field" rows={4} maxLength={8000} placeholder={tt("e.g. Open-label, single-arm, in-use study.\nWho is included and excluded.\nHow the product is used.\nWhat is assessed at each visit, by whom, and how photographs are taken (same light, distance and angle).", "cth. Kajian penggunaan label terbuka, satu kumpulan.\nSiapa yang dimasukkan dan dikecualikan.\nCara produk digunakan.\nApa yang dinilai pada setiap lawatan, oleh siapa, dan cara gambar diambil (cahaya, jarak dan sudut yang sama).")} value={f.methodology} onChange={set('methodology')} /></div>
+        <div><label className="label" htmlFor="st-eth">{tt('Ethics approval', 'Kelulusan etika')}</label><input id="st-eth" className="field" maxLength={1000} placeholder={tt('e.g. Committee name and reference number, or: not applicable, with the reason', 'cth. Nama jawatankuasa dan nombor rujukan, atau: tidak berkenaan, dengan sebabnya')} value={f.ethics} onChange={set('ethics')} /></div>
+        <div><label className="label" htmlFor="st-spon">{tt('Sponsor and collaborators', 'Penaja dan rakan kerjasama')}</label><input id="st-spon" className="field" maxLength={1000} placeholder={tt('e.g. FACERINNA Malaysia, with a clinic or a university', 'cth. FACERINNA Malaysia, bersama klinik atau universiti')} value={f.sponsors} onChange={set('sponsors')} /></div>
+        <div className="sm:col-span-2"><label className="label" htmlFor="st-ass">{tt('Assessors', 'Penilai')}</label><input id="st-ass" className="field" maxLength={1000} placeholder={tt('e.g. Name and qualification of each assessor', 'cth. Nama dan kelayakan setiap penilai')} value={f.assessors} onChange={set('assessors')} /></div>
+        </div></section>
+      <section className="seg" data-testid="study-visits"><h3>{tt('Visits', 'Lawatan')}</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label" htmlFor="st-dur">{tt('Duration', 'Tempoh')}</label><input id="st-dur" className="field" maxLength={200} placeholder={tt('e.g. 28 days', 'cth. 28 hari')} value={f.duration} onChange={set('duration')} /></div>
+        <div><VisitPlan value={f.visits} onPick={v => setF(x => ({ ...x, visits: v }))} /><label className="label" htmlFor="st-vis">{tt('Visits (days from the start)', 'Lawatan (hari dari permulaan)')}</label><input id="st-vis" className="field" maxLength={120} placeholder="0, 14, 28" value={f.visits} onChange={set('visits')} aria-describedby="st-vis-h" /><p id="st-vis-h" className="mt-1 text-xs text-ink-mute">{tt('Day 0 is the baseline. Forms and photographs are filed under each visit.', 'Hari 0 ialah garis dasar. Borang dan gambar difailkan di bawah setiap lawatan.')}</p></div>
+          {typedDays(f.visits).length === 1 && <div className="sm:col-span-2" data-testid="one-visit"><Note tone="warn">{tt('One visit only: participants will not see a next visit. Choose a template such as Day 0, 14, 28 to add more.', 'Satu lawatan sahaja: peserta tidak akan melihat lawatan seterusnya. Pilih templat seperti Hari 0, 14, 28 untuk menambah.')}</Note></div>}
+        </div></section>
       {ready && <ClinicTicks studyId={study?.id} value={clinics} onChange={(v, first) => { setClinics(v); if (first) { setHad(v); setStart(s => { const o = JSON.parse(s) as unknown[]; o[4] = [...v].sort(); return JSON.stringify(o); }); } }} />}
       {ready && <JoinFormEditor value={join} onChange={setJoin} forms={all} ticked={forms} onTick={keys => setForms(v => [...v, ...keys.filter(k => !v.includes(k))])} />}
-      <fieldset className="sm:col-span-2" data-testid="study-forms"><legend className="label">{tt('Assessment forms used at each visit', 'Borang penilaian yang digunakan pada setiap lawatan')}</legend>
+      <fieldset className="seg" data-testid="study-forms"><legend>{tt('Assessment forms used at each visit', 'Borang penilaian yang digunakan pada setiap lawatan')}</legend>
         <div className="grid gap-1.5 sm:grid-cols-2">{all.filter(i => !i.archived || forms.includes(i.key)).map(i => { const on = forms.includes(i.key); return (
           <label key={i.key} className={`flex cursor-pointer items-start gap-2 rounded-xl border px-3 py-2 text-sm ${on ? 'border-brand bg-brand-soft/50' : 'border-line bg-white'}`}>
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#276AA5]" checked={on} onChange={() => setForms(v => on ? v.filter(x => x !== i.key) : [...v, i.key])} data-form={i.key} />
@@ -94,11 +106,11 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
         <p className="mt-1 text-xs text-ink-mute">{tt('Licensed questionnaires such as the DLQI are not included: a study that needs one records it on paper under its licence.', 'Soal selidik berlesen seperti DLQI tidak disertakan: kajian yang memerlukannya merekodkannya di atas kertas di bawah lesennya.')}</p>
       </fieldset>
       <JourneyFields study={study} visits={f.visits} value={journey} onChange={v => { if (!journey) setStart(x => { const o = JSON.parse(x) as unknown[]; o[5] = v; return JSON.stringify(o); }); setJourney(v); }} />
-      <div className="sm:col-span-2"><span className="label">{tt('Attachments (poster, protocol, ethics letter)', 'Lampiran (poster, protokol, surat etika)')}</span>
+      <section className="seg" data-testid="study-attach"><h3>{tt('Attachments (poster, protocol, ethics letter)', 'Lampiran (poster, protokol, surat etika)')}</h3>
         {study ? <StudyFiles studyId={study.id} files={files} onChange={setFiles} /> : <p className="text-sm text-ink-soft">{tt('Add the study as a draft first, then open Edit to attach files.', 'Tambah kajian sebagai draf dahulu, kemudian buka Sunting untuk melampirkan fail.')}</p>}
-        <p className="mt-1 text-xs text-ink-mute">{tt('Kept privately. Only your study team and the people with access to this study can open them. Press Save changes after adding or removing one.', 'Disimpan secara peribadi. Hanya pasukan kajian anda dan orang yang mempunyai akses kepada kajian ini boleh membukanya. Tekan Simpan perubahan selepas menambah atau membuang lampiran.')}</p></div>
-      {err && <div className="sm:col-span-2"><Note tone="error">{err}</Note></div>}
-      <div className="flex gap-2 sm:col-span-2"><button className="btn" disabled={busy}>{study ? tt('Save changes', 'Simpan perubahan') : tt('Add as a draft', 'Tambah sebagai draf')}</button><button type="button" className="btn-ghost" onClick={onDone}>{tt('Cancel', 'Batal')}</button></div>
+        <p className="mt-1 text-xs text-ink-mute">{tt('Kept privately. Only your study team and the people with access to this study can open them. Press Save changes after adding or removing one.', 'Disimpan secara peribadi. Hanya pasukan kajian anda dan orang yang mempunyai akses kepada kajian ini boleh membukanya. Tekan Simpan perubahan selepas menambah atau membuang lampiran.')}</p></section>
+      {err && <div><Note tone="error">{err}</Note></div>}
+      <div className="flex flex-wrap gap-2"><button className="btn" disabled={busy}>{study ? tt('Save changes', 'Simpan perubahan') : tt('Add as a draft', 'Tambah sebagai draf')}</button><button type="button" className="btn-ghost" onClick={onDone}>{tt('Cancel', 'Batal')}</button></div>
     </form>
   );
 }
@@ -138,14 +150,17 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div></div>
           <button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
-        <dl className="mt-3">
+        <div className="mt-3"><NextVisit visits={study?.visits} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" /></div>
+        <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
+        <div className="seg"><h3>{tt('Patient details', 'Butiran pesakit')}</h3>
+        <dl className="sm:grid sm:grid-cols-2 sm:gap-x-6">
           {row(tt('E-mail', 'E-mel'), e.email)}{row(tt('Phone', 'Telefon'), e.phone)}{row(tt('Born', 'Tahun lahir'), e.birth_year)}{row(tt('Gender', 'Jantina'), word(e.gender))}{row(tt('State', 'Negeri'), e.state)}
           {row(tt('Skin type', 'Jenis kulit'), skinText(e.skin_type))}{row(tt('Concerns', 'Masalah kulit'), e.concerns.map(concernText).join(', '))}{row(tt('More', 'Lagi'), e.concern_note)}{row(tt('Now using', 'Sedang guna'), e.current_treatment)}{row(tt('Allergies', 'Alahan'), e.allergies)}
           {row(tt('Pregnant / nursing', 'Hamil / menyusu'), word(e.pregnant_or_nursing))}
           {row(tt('Consent', 'Persetujuan'), tt('PDPA, sensitive data, photos for assessment: yes', 'PDPA, data sensitif, gambar untuk penilaian: ya'))}
           {/* the optional permissions: each its own answer, never implied by another or by taking part. A yes from before
               the three were set apart is shown with the wording it was given under, and is never read as the new one. */}
-          <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm" data-testid="patient-consents">
+          <div className="grid grid-cols-[130px_1fr] gap-2 border-b border-line/70 py-1.5 text-sm sm:col-span-2" data-testid="patient-consents">
             <dt className="text-ink-soft">{tt('Optional permissions', 'Kebenaran pilihan')}</dt>
             <dd className="grid min-w-0 gap-1">
               <span data-consent="testimonial" data-on={Boolean(e.consent_testimonial)}><Badge tone={e.consent_testimonial ? 'green' : 'slate'}>{tt('Testimonial', 'Testimoni')}: {e.consent_testimonial ? tt('yes', 'ya') : tt('no', 'tidak')}</Badge>{' '}
@@ -161,42 +176,41 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           {e.withdrawn_at && row(tt('Withdrew', 'Menarik diri'), `${new Date(e.withdrawn_at).toLocaleString(dateLocale())} ${e.withdrawn_reason ?? ''}`)}
         </dl>
         <button type="button" className="mt-2 text-sm font-semibold text-brand-deep hover:underline" onClick={() => setShowNotice(v => !v)}>{showNotice ? tt('Hide the notice this patient signed', 'Sembunyikan notis yang ditandatangani pesakit ini') : tt('Show the notice this patient signed', 'Tunjukkan notis yang ditandatangani pesakit ini')}</button>
-        {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}
+        {showNotice && <div className="mt-2 max-h-56 overflow-y-auto whitespace-pre-line rounded-xl border border-line bg-page/60 p-3 text-sm">{e.consent_notice}</div>}</div>
         {stop && <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="stop-notice">
           <p className="font-semibold text-amber-900">{tt('This patient said they are thinking of stopping', 'Pesakit ini berkata mereka sedang berfikir untuk berhenti')} ({fmtDate(stop)}).</p>
           {e.stop_intent_note && <p className="mt-1 whitespace-pre-wrap text-amber-900">{e.stop_intent_note}</p>}
           <p className="mt-1 text-amber-900">{tt('Get in touch with them. Their ticket is unchanged until they withdraw.', 'Hubungi mereka. Tiket mereka tidak berubah sehingga mereka menarik diri.')}</p>
           <button type="button" className="btn-ghost mt-2 !py-1.5 text-sm" onClick={() => setStop(null)}>{tt('Mark as dealt with (then Save)', 'Tanda sebagai sudah diuruskan (kemudian Simpan)')}</button>
         </div>}
-        <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         <TicketAnswers enrolmentId={e.id} answers={e.answers ?? []} />
         <TicketClinic enrolmentId={e.id} studyId={e.study_id} canChange={e.status !== 'withdrawn' && e.status !== 'declined'} staff />
-        <div className="mt-4 border-t border-line pt-3" data-testid="patient-products">
+        <div className="seg" data-testid="patient-products">
           <h3 className="mb-2 font-semibold">{tt('Product being tested', 'Produk yang diuji')}</h3>
           <ProductPicker ms={ms} products={siteProducts ?? []} value={prods} onChange={setProds} />
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#276AA5]" checked={lock} onChange={ev => setLock(ev.target.checked)} data-testid="products-lock" />{tt('Confirmed: the participant can no longer change it', 'Disahkan: peserta tidak lagi boleh mengubahnya')}</label>
           <p className="mt-1 text-xs text-ink-mute">{tt('Chosen by the participant when joining or on their ticket. Press Save after changing it.', 'Dipilih oleh peserta semasa menyertai atau pada tiket mereka. Tekan Simpan selepas mengubahnya.')}</p>
         </div>
-        <div className="mt-4 border-t border-line pt-3" data-testid="patient-visits">
+        <div className="seg" id="patient-visits" data-testid="patient-visits">
           <h3 className="mb-2 font-semibold">{tt('Visits and assessments', 'Lawatan dan penilaian')}</h3>
           <div className="mb-3 max-w-xs"><label className="label" htmlFor="pt-day0">{tt('Day 0 for this patient', 'Hari 0 untuk pesakit ini')}</label><input id="pt-day0" type="date" className="field !py-2" value={day0} onChange={ev => setDay0(ev.target.value)} />
             <p className="mt-1 text-xs text-ink-mute">{tt('Visit dates are counted from this day. Empty: the day they joined. Press Save after changing it.', 'Tarikh lawatan dikira dari hari ini. Kosong: hari mereka menyertai. Tekan Simpan selepas mengubahnya.')}</p></div>
           <Assessments enrolmentId={e.id} visits={study?.visits ?? [0]} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} rater="assessor" canWrite={e.status !== 'withdrawn' && e.status !== 'declined'} />
         </div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{tt('Feedback from the patient', 'Maklum balas daripada pesakit')}</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
-        <div className="mt-4 border-t border-line pt-3"><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-[180px_1fr]">
+        <div className="seg"><h3 className="mb-2 font-semibold">{tt('Feedback from the patient', 'Maklum balas daripada pesakit')}</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
+        <div className="seg"><h3 className="mb-2 font-semibold">{tt('Photos and results from the patient', 'Gambar dan keputusan daripada pesakit')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
+        <div className="seg"><h3>{tt('Status and staff note', 'Status dan nota kakitangan')}</h3><div className="grid gap-3 sm:grid-cols-[180px_1fr]">
           <div><label className="label" htmlFor="pt-status">{tt('Status', 'Status')}</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
               {ENROL_STATUSES.map(s => <option key={s} value={s}>{s === 'withdrawn' && e.status !== 'withdrawn' ? tt('withdrawn (the patient asked)', 'ditarik balik (atas permintaan pesakit)') : st(s)}</option>)}
             </select></div>
           <div><label className="label" htmlFor="pt-note">{tt('Staff note (the patient never sees this)', 'Nota kakitangan (pesakit tidak akan melihatnya)')}</label><textarea id="pt-note" className="field" rows={3} maxLength={2000} placeholder={tt('e.g. Called on 3 Dec, starts on Monday. Sample posted.', 'cth. Ditelefon pada 3 Dis, mula pada hari Isnin. Sampel telah dipos.')} value={note} onChange={ev => setNote(ev.target.value)} /></div>
-        </div>
+        </div></div>
         {gone && <div className="mt-3" data-testid="patient-gone"><Note tone="warn">{tt('This person\'s case study data was erased. What is shown above is no longer held. Close this window.', 'Data kajian kes orang ini telah dipadam. Apa yang ditunjukkan di atas tidak lagi disimpan. Tutup tetingkap ini.')}</Note></div>}
         {e.status === 'withdrawn' && <div className="mt-3"><Note tone="warn">{tt('This patient withdrew their consent. Their data must not be used for the study any more.', 'Pesakit ini telah menarik balik persetujuan. Data mereka tidak boleh digunakan untuk kajian ini lagi.')}</Note></div>}
         {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
         {isAdmin && <WhoOpened enrolmentId={e.id} />}
-        {isAdmin && <div className="mt-4 border-t border-line pt-3" data-testid="patient-rights">
+        {isAdmin && <div className="seg" data-testid="patient-rights">
           <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="patient-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
           {rights && <div className="mt-2"><DataRights subject={{ userId: e.user_id, email: e.email, ticket: e.ticket }} name={e.ticket} onDone={() => { setGone(true); onErased?.(); }} /></div>}
         </div>}
@@ -272,7 +286,7 @@ export default function Studies() {
   const [editing, setEditing] = useState<Study | 'new' | null>(null); const [sel, setSel] = useState<string>('');
   const [rows, setRows] = useState<Enrolment[] | null>(null); const [open, setOpen] = useState<Enrolment | null>(null);
   const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all'); const [perm, setPerm] = useState<'all' | 'testimonial' | 'publish' | 'media' | 'both' | 'none'>('all');
-  const { tt, st: stName } = useTt();
+  const { tt, st: stName } = useTt(); const { lang } = useLang();
   /* one study form is open at a time: opening another asks first when the open one holds changes */
   const dirty = useRef(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
   const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
@@ -314,7 +328,7 @@ export default function Studies() {
     && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, st, perm]);
 
   const card = (s: Study) => (
-      <li key={s.id} className={`card p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
+      <li key={s.id} className={`rounded-2xl border border-line bg-white p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''}`} data-study={s.code}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button type="button" className="min-w-0 text-left" onClick={() => setSel(s.id)}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
           <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge>
@@ -327,6 +341,7 @@ export default function Studies() {
           <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => openForm(s)}>{tt('Edit', 'Sunting')}</button>
           {ready && <PutAway study={s} onDone={loadStudies} />}
         </div>
+        <p className="mt-2 break-words text-sm text-ink-soft" data-visits>{tt('Visits', 'Lawatan')}: {(s.visits?.length ? s.visits : [0]).map(d => visitName(d, lang === 'ms')).join(', ')}{(s.visits?.length ?? 1) < 2 && <> · <span className="font-semibold text-amber-800">{tt('one visit only, so no next visit is shown', 'satu lawatan sahaja, jadi tiada lawatan seterusnya ditunjukkan')}</span></>}</p>
         {editing && editing !== 'new' && editing.id === s.id && <div className="mt-3"><FormFrame title={`${tt('Edit', 'Sunting')} ${s.code}`}><StudyForm key={s.id} study={editing} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
         {s.status !== 'archived' && <Invited study={s} />}
       </li>
@@ -337,8 +352,8 @@ export default function Studies() {
       <ReactionsCard onOpen={openTicket} />
       <Reminders />
       <OwnForms />
-      <section>
-        <div className="mb-3 flex items-center justify-between gap-2"><h2 className="font-semibold">{tt('Studies', 'Kajian')}</h2>
+      <section className="sect">
+        <div className="sect-head flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">{tt('Studies', 'Kajian')}</h2>
           {editing !== 'new' && <button type="button" className="btn !py-2" onClick={() => openForm('new')}><Plus className="h-4 w-4" aria-hidden />{tt('New study', 'Kajian baharu')}</button>}</div>
         {editing === 'new' && <div className="mb-3"><FormFrame title={tt('New study', 'Kajian baharu')}><StudyForm key="new" study={null} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
         {!studies && !err && <Spinner label={tt('Loading studies', 'Memuatkan kajian')} />}
@@ -364,12 +379,12 @@ export default function Studies() {
       </section>
 
       {current && (
-        <section>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <h2 className="mr-auto w-full font-semibold sm:w-auto">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({rows?.length ?? 0})</h2>
-            <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search ticket, name, phone', 'Cari tiket, nama, telefon')} aria-label={tt('Search patients', 'Cari pesakit')} value={q} onChange={e => setQ(e.target.value)} />
-            <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">{tt('Every status', 'Semua status')}</option>{ENROL_STATUSES.map(s => <option key={s} value={s}>{stName(s)}</option>)}</select>
-            <select className="field !w-auto !py-2" aria-label={tt('Optional permissions', 'Kebenaran pilihan')} value={perm} onChange={e => setPerm(e.target.value as typeof perm)} data-testid="perm-filter">
+        <section className="sect" data-testid="study-patients">
+          <h2 className="sect-head break-words">{tt('Patients who joined', 'Pesakit yang menyertai')}: {current.title} ({rows?.length ?? 0})</h2>
+          <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(16rem,1fr)_auto_auto_auto] [&>*]:min-w-0">
+            <input className="field !py-2" placeholder={tt('Search ticket, name, phone', 'Cari tiket, nama, telefon')} aria-label={tt('Search patients', 'Cari pesakit')} value={q} onChange={e => setQ(e.target.value)} />
+            <select className="field !py-2" aria-label={tt('Status', 'Status')} value={st} onChange={e => setSt(e.target.value as typeof st)}><option value="all">{tt('Every status', 'Semua status')}</option>{ENROL_STATUSES.map(s => <option key={s} value={s}>{stName(s)}</option>)}</select>
+            <select className="field !py-2" aria-label={tt('Optional permissions', 'Kebenaran pilihan')} value={perm} onChange={e => setPerm(e.target.value as typeof perm)} data-testid="perm-filter">
               <option value="all">{tt('Every permission', 'Semua kebenaran')}</option><option value="testimonial">{tt('Testimonial: yes', 'Testimoni: ya')}</option><option value="publish">{tt('Photos without name: yes', 'Gambar tanpa nama: ya')}</option><option value="media">{tt('Content shooting: yes', 'Penggambaran kandungan: ya')}</option>
               <option value="both">{tt('All three: yes', 'Ketiga-tiganya: ya')}</option><option value="none">{tt('None', 'Tiada')}</option></select>
             <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={() => { csv(shown, current.code); void noteView(shown.map(x => x.id), 'csv'); }}><Download className="h-4 w-4" aria-hidden />CSV</button>

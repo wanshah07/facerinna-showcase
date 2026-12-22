@@ -1517,4 +1517,16 @@ export const ZH_STAFF: Record<string, string> = {
   'entry': '记录',
   'Group': '类别',
   'report': '报告',
+  /* ── neat parts, the next visit, and the clinic's reminder of reactions ── */
+  'Basics': '基本资料',
+  'One visit only: participants will not see a next visit. Choose a template such as Day 0, 14, 28 to add more.': '只有一次回访：参与者不会看到下一次回访。请选择模板（例如第 0、14、28 天）以增加回访。',
+  'Status and staff note': '状态与职员备注',
+  'one visit only, so no next visit is shown': '只有一次回访，因此不显示下一次回访',
+  'The join form': '参与表格',
+  'The script answers, but it cannot open its folder. In the script, open Project Settings, Script properties, and check FOLDER_ID: only the part of the folder\'s link after /folders/, with nothing after a question mark. The Google account that deployed the script must be able to open that folder. No new deployment is needed.': '脚本有响应，但无法打开其文件夹。请在脚本中打开 Project Settings、Script properties，检查 FOLDER_ID：只填文件夹链接中 /folders/ 之后的部分，不含问号及其后的内容。部署脚本的 Google 账户必须能打开该文件夹。无需重新部署。',
+  'The script has no folder yet. In the script, open Project Settings, Script properties, and add FOLDER_ID.': '脚本尚未设置文件夹。请在脚本中打开 Project Settings、Script properties，添加 FOLDER_ID。',
+  'The folder is shared by link. In Google Drive, set it to Restricted.': '该文件夹已通过链接共享。请在 Google Drive 中将其设为 Restricted。',
+  'The script did not answer as expected.': '脚本的响应与预期不符。',
+  'Check the photo folder': '检查照片文件夹',
+  'The photo folder works.': '照片文件夹可以使用。',
 };

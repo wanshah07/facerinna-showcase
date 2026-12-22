@@ -13,7 +13,7 @@ export async function ticketExtra(id: string): Promise<TicketExtra | null> {
 }
 
 /** The answers, as they were asked and chosen. With `answers` they are drawn as given; without, they are read. */
-export default function TicketAnswers({ enrolmentId, answers, className = 'mt-4 border-t border-line pt-3' }: { enrolmentId: string; answers?: Answer[]; className?: string }) {
+export default function TicketAnswers({ enrolmentId, answers, className = 'seg' }: { enrolmentId: string; answers?: Answer[]; className?: string }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const [got, setGot] = useState<Answer[]>(answers ?? []);
   useEffect(() => { let live = true; if (answers) setGot(answers); else void ticketExtra(enrolmentId).then(x => { if (live) setGot(x?.answers ?? []); }); return () => { live = false; }; }, [enrolmentId, answers]);
   if (!got.length) return null;

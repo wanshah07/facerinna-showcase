@@ -118,7 +118,7 @@ export function TicketClinic({ enrolmentId, studyId, canChange, staff }: { enrol
     setEdit(null); forgetDoctors(); void load();
   }
   return (
-    <div className="mt-4 border-t border-line pt-4" data-testid="ticket-clinic">
+    <div className="seg" data-testid="ticket-clinic">
       <h3 className="mb-1 font-semibold">{staff ? (ms ? 'Klinik dan doktor pesakit' : z('The patient\'s clinic and doctor')) : (ms ? 'Klinik dan doktor anda' : z('Your clinic and doctor'))}</h3>
       {!edit && (link ? (
         <div className="grid gap-2">

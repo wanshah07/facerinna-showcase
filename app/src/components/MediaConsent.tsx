@@ -28,9 +28,9 @@ function NameChoice({ named, onChange, ms, group }: { named: boolean; onChange: 
   return (
     <fieldset className="mt-2" data-testid="consent-named">
       <legend className="mb-1 text-sm font-semibold">{ms ? 'Dengan nama saya?' : z('With my name?')}</legend>
-      <div className="flex flex-wrap gap-2">
+      <div className="picks">
         {([[false, ms ? 'Tanpa nama saya' : z('Without my name')], [true, ms ? 'Dengan nama saya' : z('With my name')]] as const).map(([v, l]) => (
-          <label key={String(v)} className={`flex min-h-[2.75rem] cursor-pointer items-center rounded-full border px-4 py-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-brand/40 ${named === v ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'}`}>
+          <label key={String(v)} className="pick">
             <input type="radio" name={group} className="sr-only" checked={named === v} onChange={() => onChange(v)} />{l}</label>))}
       </div>
     </fieldset>
