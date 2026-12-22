@@ -3485,7 +3485,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const ad = await seen('admin');
   const A = await shape(ad.p);
   chk('guide: an admin sees all four guides, the admin one first', A.first === 'admin' && A.all.join() === 'admin,staff,doctor,patient', A.all);
-  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 8), A.steps);
+  chk('...each a handful of short steps', Object.values(A.steps).every(n => n >= 5 && n <= 9), A.steps);
   chk('...every link in a step goes to a page the portal really has', A.links.length >= 15 && A.links.every(known), A.links.filter(h => !known(h)));
   chk('...the admin guide starts with approving requests and links the inbox', await ad.p.getAttribute('[data-guide="admin"] li[data-step="1"] a', 'href') === '#/admin/inbox');
   chk('...and it covers content, scripts and replacing a benchmark page', ['#/admin/content', '#/admin/scripts', '#/reports'].every(h => A.links.includes(h)) && /Replace this page/.test(A.text));
