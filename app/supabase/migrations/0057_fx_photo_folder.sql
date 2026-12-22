@@ -23,7 +23,7 @@ do $t$
 declare r text[] := '{}'; pa uuid := gen_random_uuid(); pb uuid := gen_random_uuid(); sf uuid := gen_random_uuid(); s0 uuid := gen_random_uuid(); d1 uuid := gen_random_uuid(); d2 uuid := gen_random_uuid();
   st uuid; ca uuid; cb uuid; ea uuid; eb uuid; v jsonb; w text; u uuid;
 begin
-  foreach u in array array[pa, pb, sf, s0, d1, d2] loop insert into auth.users (id, email) values (u, u || '@test.invalid'); end loop;
+  foreach u in array array[pa, pb, sf, s0, d1, d2] loop insert into auth.users (id, email, email_confirmed_at) values (u, u || '@test.invalid', now()); end loop;
   insert into public.fx_profiles (id, email, full_name, role, areas) select x.i, x.i || '@test.invalid', 'Test Pf', x.ro, x.ar::text[]
     from (values (pa, 'public', '{}'), (pb, 'public', '{}'), (sf, 'staff', '{case_studies}'), (s0, 'staff', '{}'), (d1, 'public', '{}'), (d2, 'public', '{}')) as x(i, ro, ar)
     on conflict (id) do update set role = excluded.role, areas = excluded.areas;
