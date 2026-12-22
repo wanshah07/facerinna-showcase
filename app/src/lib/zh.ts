@@ -681,4 +681,18 @@ export const ZH: Record<string, string> = {
   'These accounts may belong to the same person:': '以下账户可能属于同一人：', 'same inbox': '同一收件箱', 'same phone number': '同一电话号码',
   'Only an admin can change a category.': '只有管理员可以更改类别。', 'Choose a category.': '请选择类别。', 'That person has no account.': '此人没有账户。',
   'Ask another admin to change your own category.': '请由另一位管理员更改您自己的类别。',
+  /* ── a grade written by a doctor or assessor (0054) ── */
+  'My grades': '我的评分', 'Add a grade or form of your own when the ones in a case study are not enough. A FACERINNA admin checks it first; then it can be used in a study, and you fill it in on your patient\'s record at each visit.': '当个案研究中的评分表不够用时，可添加您自己的评分或表格。FACERINNA 管理员会先审核；之后即可用于研究，并由您在每次回访时于病人记录中填写。',
+  'Sent. A FACERINNA admin will check it.': '已发送。FACERINNA 管理员将会审核。', 'Send for approval': '提交审批',
+  'For which case study? (optional)': '用于哪项个案研究？（选填）', 'Not for one in particular': '不指定研究',
+  'You can correct it and send it again.': '您可以修改后重新提交。', 'Remove this grade?': '要移除此评分吗？',
+  'You already have 10 grades waiting. Please wait for an answer.': '您已有 10 项评分在等待审批。请等待回复。', 'That case study does not run at your clinic.': '该个案研究不在您的诊所进行。',
+  'Only an admin can decide this.': '只有管理员可以作此决定。', 'That case study is closed or archived. Approve the grade without adding it.': '该个案研究已关闭或归档。请批准此评分，但不要添加到该研究。',
+  'from a doctor, waiting': '来自医生，等待中', 'Decide': '决定', 'Grades from doctors': '医生提交的评分', 'sent': '发送于', 'No grade is waiting.': '没有等待审批的评分。',
+  'Grades a doctor or assessor wrote. No study can use one until you approve it. Do not approve a copy of a licensed questionnaire.': '由医生或评估员编写的评分。在您批准之前，任何研究都不能使用。请勿批准受许可保护的问卷的副本。',
+  'yes or no': '是或否', 'to': '至', 'Also add it to': '同时添加到',
+  'It then applies to everyone in that study, from every visit. Patients already past Day 0 will have no first result for it.': '之后它适用于该研究的所有人及每次回访。已过第 0 天的病人将没有此项的首次结果。',
+  'No staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.': '目前没有需要决定的职员申请、医生申请、提议诊所、医生提交的评分、评价、个案研究申请、检测报告申请或个人资料请求。',
+  'Add your own grade': '添加您自己的评分',
+  'On My patients, open "My grades" and press "Add a grade" when the forms of a study are not enough. A FACERINNA admin checks it first. Once it is approved and in the study, you fill it in on the patient\'s record at each visit.': '在“我的病人”中，当研究的表格不够用时，打开“我的评分”并按“添加评分”。FACERINNA 管理员会先审核。批准并加入研究后，您可在每次回访时于病人记录中填写。',
 };

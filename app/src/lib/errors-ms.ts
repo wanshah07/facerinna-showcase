@@ -92,4 +92,8 @@ export const ERRORS_MS: Record<string, string> = {
   'Choose a category.': 'Pilih kategori.',
   'That person has no account.': 'Orang itu tiada akaun.',
   'Ask another admin to change your own category.': 'Minta admin lain menukar kategori anda sendiri.',
+  'You already have 10 grades waiting. Please wait for an answer.': 'Anda sudah mempunyai 10 gred yang menunggu. Sila tunggu jawapan.',
+  'That case study does not run at your clinic.': 'Kajian kes itu tidak dijalankan di klinik anda.',
+  'Only an admin can decide this.': 'Hanya admin boleh memutuskan perkara ini.',
+  'That case study is closed or archived. Approve the grade without adding it.': 'Kajian kes itu ditutup atau diarkibkan. Luluskan gred ini tanpa menambahkannya.',
 };

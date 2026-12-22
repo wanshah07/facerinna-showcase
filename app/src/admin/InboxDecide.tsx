@@ -4,6 +4,8 @@ import { message, supabase } from '../lib/supabase';
 import { refreshInbox, type InboxRow } from '../lib/inbox';
 import { refreshPendingStaff } from '../lib/pending';
 import { forgetDoctors, getClinics, mmcRegisterUrl, type Clinic } from '../lib/doctor';
+import { loadForms } from '../lib/forms';
+import { two } from '../lib/i18n';
 import { Badge, Note } from '../components/ui';
 
 /* Approve or Decline on the row itself, so an admin can decide from a phone. Each press is the same write the page that
@@ -11,15 +13,16 @@ import { Badge, Note } from '../components/ui';
      staff    becomes staff with no areas open (areas are ticked on Members)
      doctor   approved for a listed clinic, which must be chosen; the credentials are verified separately, on Members
      clinic   fx_clinic_decide
+     form     fx_form_decide: lists the grade a doctor wrote and, when ticked, puts it in the study it was written for
      study    fx_grant_access, or the request removed
    Testimonials, report access and personal data requests are not decided here: they need their own page's checks. */
-export const DECIDES = ['staff', 'doctor', 'clinic', 'study'];
+export const DECIDES = ['staff', 'doctor', 'clinic', 'form', 'study'];
 type Tt = (en: string, my: string) => string;
 
 /** `stamp` changes when another row was decided: a clinic just approved can then be chosen for its doctor. */
 export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; stamp: number; onDone: () => void }) {
   const [clinics, setClinics] = useState<Clinic[]>([]); const [clinic, setClinic] = useState('');
-  const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [said, setSaid] = useState<boolean | null>(null);
+  const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [said, setSaid] = useState<boolean | null>(null); const [add, setAdd] = useState(true);
   useEffect(() => {
     if (r.kind !== 'doctor') return;
     let live = true;
@@ -32,12 +35,14 @@ export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; 
     const [study, user] = r.id.split(':');
     const { error } = r.kind === 'staff' ? await supabase.from('fx_profiles').update(ok ? { role: 'staff', areas: [] } : { wants_staff: false }).eq('id', r.id)
       : r.kind === 'doctor' ? await supabase.from('fx_doctors').update(ok ? { status: 'approved', clinic_id: clinic } : { status: 'declined' }).eq('id', r.id)
+      : r.kind === 'form' ? await supabase.rpc('fx_form_decide', { p_key: r.id, p_ok: ok, p_add: ok && Boolean(r.forStudy) && add })
       : r.kind === 'clinic' ? await supabase.rpc('fx_clinic_decide', { p_clinic: r.id, p_ok: ok })
       : ok ? await supabase.rpc('fx_grant_access', { p_study: study, p_user: user }) : await supabase.from('fx_study_requests').delete().eq('study_id', study).eq('user_id', user);
     setBusy(false);
     if (error) { setErr(message(error)); return; }
     setSaid(ok); setSure(false);
     if (r.kind === 'doctor' || r.kind === 'clinic') forgetDoctors();
+    if (r.kind === 'form') void loadForms(true);
     if (r.kind === 'staff') refreshPendingStaff(); else refreshInbox();
     onDone();
   }
@@ -49,6 +54,12 @@ export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; 
         <select className="field min-h-[2.75rem] min-w-0 !py-2 sm:max-w-sm" aria-label={tt('Clinic to approve them for', 'Klinik untuk kelulusan ini')} value={clinic} onChange={e => { setClinic(e.target.value); setErr(''); }}>
           <option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{clinics.map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}</select>
         {!r.assessor && r.mmc && <a className="inline-flex min-h-[2.75rem] items-center text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" href={mmcRegisterUrl(r.mmc)} target="_blank" rel="noopener noreferrer">{tt('Open the MMC register', 'Buka daftar MPM')} ({r.mmc})</a>}
+      </div>}
+      {r.kind === 'form' && r.form && <div className="grid gap-2 rounded-xl bg-page/60 p-3 text-sm" data-testid="grade-preview">
+        <p className="text-ink-soft">{r.form.rater === 'patient' ? tt('Filled in by the participant', 'Diisi oleh peserta') : tt('Filled in by the assessor', 'Diisi oleh penilai')}{r.form.about_en ? `. ${two([r.form.about_en, r.form.about_ms, r.form.about_zh])}` : ''}</p>
+        <ol className="grid list-decimal gap-1 pl-5">{r.form.items.map(i => <li key={i.k} className="break-words"><span className="font-semibold">{two(i.label)}</span>: {i.type === 'choice' ? i.options.map(o => `${o[0]} ${two([o[1], o[2], o[3]])}`).join(', ') : i.type === 'scale' ? `0 ${tt('to', 'hingga')} ${i.max}` : tt('yes or no', 'ya atau tidak')}</li>)}</ol>
+        {r.forStudy && <label className="flex min-h-[2.75rem] items-center gap-2 font-semibold"><input type="checkbox" className="h-4 w-4 shrink-0 accent-[#276AA5]" checked={add} onChange={e => setAdd(e.target.checked)} data-testid="grade-add" /><span className="min-w-0 break-words">{tt('Also add it to', 'Tambahkan juga pada')} {r.forStudy}</span></label>}
+        {r.forStudy && add && <p className="text-xs text-ink-mute">{tt('It then applies to everyone in that study, from every visit. Patients already past Day 0 will have no first result for it.', 'Ia kemudian terpakai kepada semua dalam kajian itu, pada setiap lawatan. Pesakit yang sudah melepasi Hari 0 tidak akan mempunyai keputusan pertama untuknya.')}</p>}
       </div>}
       {r.kind === 'staff' && <p className="text-xs text-ink-mute">{tt('Approving here opens no areas yet: tick them on Members.', 'Kelulusan di sini belum membuka sebarang bahagian: tandakannya di halaman Ahli.')}</p>}
       {r.kind === 'doctor' && <p className="text-xs text-ink-mute">{tt('Check who they are first. Their credentials are verified separately on Members, and patients see nothing until then.', 'Semak siapa mereka dahulu. Kelayakan mereka disahkan secara berasingan di halaman Ahli, dan pesakit tidak melihat apa-apa sehingga itu.')}</p>}

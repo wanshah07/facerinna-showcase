@@ -96,7 +96,8 @@ by this code. Migration `0048_fx_data_rights.sql`, the function `app/supabase/fu
 
 **Case study tools** (migration `0053_fx_study_tools.sql`). A study can be archived (`status = 'archived'`: out of every list, card and
 reminder, tickets still readable) or, by an admin and only while it has no ticket, removed with `fx_remove_study()`; a browser cannot
-delete one. An admin's own grades live in `fx_forms`, not in code: read forms with `useForms()` / `allForms()` (`app/src/lib/forms.ts`),
+delete one. A doctor or assessor may write a grade too (My patients > My grades, migration `0054_fx_doctor_grades.sql`): it is stored
+switched off and waits in Admin > Waiting for you, and no study can use it before an admin lists it. An admin's own grades live in `fx_forms`, not in code: read forms with `useForms()` / `allForms()` (`app/src/lib/forms.ts`),
 never `INSTRUMENTS` alone, or an own form goes missing. They are study-defined scales and every screen says so: never copy a licensed
 questionnaire into one. `fx_studies.focus` and `.join_form` decide the join form (`app/src/lib/joinForm.ts`); a null focus is the form as
 it always was. Answers are kept with the words that were asked and never change. A study with rows in `fx_study_clinics` offers only

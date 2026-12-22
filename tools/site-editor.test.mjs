@@ -3842,7 +3842,7 @@ console.log('\ncase study tools: edit in place, own grades, clinics, the join fo
       const req = route.request(), u = new URL(req.url()), m = req.method(); const t = u.pathname.replace(/^\/(rest\/v1|storage\/v1\/object)\//, ''); const one = /vnd\.pgrst\.object/.test(req.headers().accept || '');
       const send = (o, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(o) });
       if (m === 'OPTIONS') return route.fulfill({ status: 200, headers: cors });
-      const body = req.postData() ? JSON.parse(req.postData()) : null; const id = (u.searchParams.get('id') || u.searchParams.get('key') || '').replace('eq.', ''); if (m !== 'GET' && !/ticket_extra|doctor_studies|my_|cards|doctor_patients/.test(t)) S.sent.push([m, t, body, id || u.search]);
+      const body = req.postData() ? JSON.parse(req.postData()) : null; const id = (u.searchParams.get('id') || u.searchParams.get('key') || '').replace('eq.', ''); if (m !== 'GET' && m !== 'HEAD' && !/ticket_extra|doctor_studies|my_|cards|doctor_patients/.test(t)) S.sent.push([m, t, body, id || u.search]);
       if (!S.ready && /fx_forms|fx_study_clinics|ticket_extra|doctor_studies/.test(t)) return send({ code: '42P01', message: 'does not exist' }, 404);
       if (t === 'fx_studies') { if (m === 'PATCH') { studies = studies.map(s => s.id === id ? { ...s, ...body } : s); return send([]); } if (m === 'POST') { const n = { ...base, id: 's9', ...body, status: 'draft' }; studies = [n, ...studies]; return send(one ? { id: 's9' } : [], 201); }
         return send(S.ready ? studies : studies.filter(s => s.status !== 'archived').map(({ focus, join_form, ...s }) => ({ ...s, instruments: s.instruments.filter(i => !i.startsWith('x_')) }))); }
@@ -4266,6 +4266,67 @@ console.log('\ndoctors and assessors as a category of their own: shown, set by a
   const s = await open('/portal/#/signup'); await until(() => s.p.locator('#su-pass').count().then(n => n > 0));
   chk('sign up marks what must be filled in, the password included', /\*/.test(await star(s.p, 'su-email')) && /\*/.test(await star(s.p, 'su-pass')));
   await s.c.close(); asRole = 'admin';
+}
+
+console.log('\na doctor writes a grade, and an admin approves it');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel);
+  const IT = [{ k: 'a', type: 'choice', label: ['Test glow', 'Seri ujian', ''], options: [[0, 'None', 'Tiada', ''], [1, 'Bright', 'Cerah', '']] }];
+  const row = (key, over) => ({ key, title_en: 'Test ' + key, title_ms: '', title_zh: '', about_en: '', about_ms: '', about_zh: '', rater: 'assessor', items: IT, total: true, active: false, review: 'pending', wanted_for: null, created_by: UID, created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z', ...over });
+  let forms = [], ready = true; const sent = []; const keep = [docPatients, docClinic];
+  const mount = async (hash, role) => { asRole = role; docClinic = 'cl1'; docPatients = [];
+    const x = await open('/portal/#/', { signedIn: true });
+    await x.c.route(/\/rest\/v1\/fx_forms(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
+      const waiting = u.searchParams.get('review') === 'eq.pending'; if (!ready && waiting) return json(r, { code: '42703', message: 'column fx_forms.review does not exist' }, 400);
+      if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + forms.filter(f => f.review === 'pending').length } });
+      const b2 = JSON.parse(q.postData() || 'null');
+      if (m !== 'GET') sent.push([m, u.searchParams.get('key'), b2]);
+      if (m === 'POST') { forms.push(row('x_new', { ...b2 })); return json(r, [], 201); }
+      if (m === 'PATCH') { forms = forms.map(f => 'eq.' + f.key === u.searchParams.get('key') ? { ...f, ...b2, review: 'pending' } : f); return json(r, []); }
+      return json(r, waiting ? forms.filter(f => f.review === 'pending') : forms); });
+    await x.c.route(/\/rest\/v1\/rpc\/fx_doctor_form_studies(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : ready ? json(r, [{ id: 'st1', code: 'FXA', title: 'Barrier repair study' }]) : json(r, { code: 'PGRST202', message: 'not found' }, 404));
+    await x.c.route(/\/rest\/v1\/rpc\/fx_form_decide(\?|$)/, r => { if (r.request().method() === 'OPTIONS') return json(r, {}); const a = JSON.parse(r.request().postData() || '{}'); sent.push(['decide', a]); forms = forms.map(f => f.key === a.p_key ? { ...f, review: a.p_ok ? 'listed' : 'declined', active: a.p_ok } : f); return json(r, {}); });
+    await x.c.route(/\/rest\/v1\/fx_studies(\?|$)/, r => json(r, [{ id: 'st1', code: 'FXA', title: 'Barrier repair study' }]));
+    await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+
+  const d = await mount('#/doctor/patients', 'doctor'); const G = '[data-testid="doctor-grades"]';
+  await until(() => d.p.locator(G).count().then(n => n > 0));
+  chk('a doctor has "My grades" on My patients, saying an admin checks a grade first', /My grades \(0\)/.test(await txt(d.p, G)) && /admin checks it first/.test(await txt(d.p, G)));
+  await d.p.click(G + ' summary'); await d.p.click('[data-testid="doctor-add-grade"]');
+  chk('the editor offers the studies of their clinic, and sends for approval rather than adding', (await d.p.$$eval('#of-study option', l => l.map(o => o.value))).join() === ',st1' && /Send for approval/.test(await txt(d.p, '[data-testid="own-form-editor"]')) && !/Add the grade/.test(await txt(d.p, '[data-testid="own-form-editor"]')));
+  await d.p.fill('#of-title-en', 'Test firmness'); await d.p.fill('[data-testid="own-form-editor"] [data-item="a"] input[id$="-label-en"]', 'Firmness'); await d.p.selectOption('#of-study', 'st1');
+  await d.p.click('[data-testid="own-form-editor"] button.btn:has-text("Send for approval")'); await until(() => sent.length > 0);
+  const s1 = sent[0] || [];
+  chk('it is sent with its words and the study it is for, and no say in being switched on or approved', s1[0] === 'POST' && s1[2].title_en === 'Test firmness' && s1[2].wanted_for === 'st1' && !('active' in s1[2]) && !('review' in s1[2]) && !('created_by' in s1[2]), s1);
+  await until(() => d.p.locator('[data-grade="x_new"]').count().then(n => n > 0));
+  chk('...and then waits in their list, which they can still change', /waiting/.test(await txt(d.p, '[data-grade="x_new"]')) && /Change/.test(await txt(d.p, '[data-grade="x_new"]')) && /will check it/.test(await txt(d.p, G)));
+  forms = [row('x_new', { review: 'declined' }), row('x_ok', { review: 'listed', active: true }), row('x_other', { created_by: 'someone-else', review: 'listed', active: true })]; await d.p.reload(); await until(() => d.p.locator(G).count().then(n => n > 0));
+  await d.p.click(G + ' summary'); await until(() => d.p.locator('[data-grade]').count().then(n => n > 0));
+  chk('a declined one can be corrected and sent again; an approved one can no longer be changed; another person\'s is not listed as theirs', /declined/.test(await txt(d.p, '[data-grade="x_new"]')) && /send it again/.test(await txt(d.p, '[data-grade="x_new"]')) && /approved/.test(await txt(d.p, '[data-grade="x_ok"]')) && !/Change|Remove/.test(await txt(d.p, '[data-grade="x_ok"]')) && await d.p.locator('[data-grade="x_other"]').count() === 0);
+  await d.p.setViewportSize({ width: 390, height: 844 }); await d.p.click('[data-grade="x_new"] button:has-text("Change")'); await sleep(300);
+  chk('the editor fits a phone with no sideways scroll', await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
+  if (process.env.SHOTS) await d.p.screenshot({ path: process.env.SHOTS + 'grade-doctor-390.png', fullPage: true });
+  chk('no errors', d.errs.length === 0, d.errs[0]); await d.c.close();
+
+  forms = [row('x_new', { title_en: 'Test firmness', wanted_for: 'st1' }), row('x_two', { title_en: 'Test second' })]; sent.length = 0;
+  const a = await mount('#/admin/inbox', 'admin'); const R = '[data-inbox="form"] [data-row="x_new"]';
+  await until(() => a.p.locator(R).count().then(n => n > 0));
+  chk('Waiting for you lists the grade with its questions and points, so an admin can judge it there', /Test firmness/.test(await txt(a.p, R)) && /Test glow: 0 None, 1 Bright/.test(await txt(a.p, R)) && /Filled in by the assessor/.test(await txt(a.p, R)), await txt(a.p, R));
+  chk('...with a tick to add it to the study it was written for, and a word on patients already past Day 0', await a.p.isChecked(R + ' [data-testid="grade-add"]') && /FXA · Barrier repair study/.test(await txt(a.p, R)) && /past Day 0/.test(await txt(a.p, R)) && await a.p.locator('[data-row="x_two"] [data-testid="grade-add"]').count() === 0);
+  if (process.env.SHOTS) await a.p.screenshot({ path: process.env.SHOTS + 'grade-inbox.png', fullPage: true });
+  await a.p.click(R + ' [data-testid="approve"]'); await until(() => sent.length > 0);
+  chk('Approve asks the database, with the tick as it stands', sent[0][0] === 'decide' && sent[0][1].p_key === 'x_new' && sent[0][1].p_ok === true && sent[0][1].p_add === true, sent);
+  await a.p.click('[data-row="x_two"] [data-testid="decline"]'); await a.p.click('[data-row="x_two"] [data-testid="decline-yes"]'); await until(() => sent.length > 1);
+  chk('Decline asks once more, then sends only that', sent[1][1].p_key === 'x_two' && sent[1][1].p_ok === false && sent[1][1].p_add === false, sent);
+  chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
+
+  ready = false; const o = await mount('#/doctor/patients', 'doctor'); await until(() => o.p.locator('[data-testid="doctor-scope"]').count().then(n => n > 0)); await sleep(500);
+  chk('before the database has it, nothing about grades is shown', await o.p.locator(G).count() === 0 && o.errs.length === 0, o.errs[0]); await o.c.close();
+  const oi = await mount('#/admin/inbox', 'admin'); await until(() => oi.p.locator('[data-testid="inbox"]').count().then(n => n > 0));
+  chk('...and Waiting for you still opens', await oi.p.locator('[data-inbox="form"]').count() === 0 && oi.errs.length === 0, oi.errs[0]); await oi.c.close();
+  [docPatients, docClinic] = keep; asRole = 'admin';
 }
 
 await b.close(); srv.close();
