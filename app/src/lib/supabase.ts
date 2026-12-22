@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { ERRORS_MS } from './errors-ms';
 import { curLang, z } from './i18n';
+import { trackedFetch } from './idle';
 
 /* The portal's own Supabase project. The key below is the project's PUBLISHABLE key: it is meant to be
    in a web page, and on its own it can read only what the row-level security rules give to a visitor.
@@ -17,6 +18,7 @@ export const PORTAL_URL = `${location.origin}${import.meta.env.BASE_URL}`;
    for (or overwritten by) the session of any other app that uses Supabase on the same domain. */
 export const supabase = createClient(SUPABASE_URL, KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'fx.portal.auth' },
+  global: { fetch: trackedFetch },   // so a file on its way is never cut off by the idle log out
 });
 
 export function message(e: unknown): string {

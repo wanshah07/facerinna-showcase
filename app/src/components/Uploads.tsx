@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
+import { during } from '../lib/idle';
 import { useLang, type Key, z, zDay } from '../lib/i18n';
 import { getContent, type PhotoUse } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
@@ -35,7 +36,7 @@ function getDriveUrl() {
    plain-text body keeps this a simple request, which is the only kind an Apps Script web app answers. */
 async function drive(url: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const { data } = await supabase.auth.getSession();
-  const res = await fetch(url, { method: 'POST', body: JSON.stringify({ ...body, token: data.session?.access_token ?? '' }) });
+  const res = await during(fetch(url, { method: 'POST', body: JSON.stringify({ ...body, token: data.session?.access_token ?? '' }) }));
   const out = await res.json() as Record<string, unknown>;
   if (!out.ok) throw new Error(String(out.error || 'Something went wrong.'));
   return out;

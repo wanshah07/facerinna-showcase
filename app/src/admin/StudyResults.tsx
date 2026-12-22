@@ -5,6 +5,7 @@ import { visitName } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { dueReminders, sendReminders, type Due } from '../lib/reminders';
 import type { Enrolment, Study } from '../lib/types';
+import { changeCounts, changeKey, noteView } from '../lib/recordTrail';
 import { Note, Spinner } from '../components/ui';
 
 interface Row { enrolment_id: string; visit: number; instrument: string; rater: string; total: number | null; done_on: string }
@@ -70,16 +71,17 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
     const v = (rows ?? []).filter(r => r.instrument === form && r.visit === visit && typeof r.total === 'number').map(r => Number(r.total));
     return v.length ? { n: v.length, mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
   }, [rows]);
-  function download() {
+  async function download() {
+    const changed = await changeCounts(ids).catch(() => null);   // null before migration 0056: the file is then as it was
     const ticket = new Map(enrolments.map(e => [e.id, e.ticket]));
     const prod = new Map(enrolments.map(e => [e.id, `"${(e.products ?? []).join('; ').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`]));
     /* an own form's key means nothing to a reader: its name goes in the file (the built-in ones keep the key they always had) */
     const name = (k: string) => { const f = all.find(x => x.key === k); return f?.own ? `"${f.title[0].replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"` : k; };
-    const lines = [['ticket', 'visit_day', 'form', 'filled_in_by', 'total', 'date', 'products'].join(',')]
+    const lines = [['ticket', 'visit_day', 'form', 'filled_in_by', 'total', 'date', 'products', ...(changed ? ['times_changed'] : [])].join(',')]
       .concat((rows ?? []).slice().sort((a, b) => (ticket.get(a.enrolment_id) ?? '').localeCompare(ticket.get(b.enrolment_id) ?? '') || a.visit - b.visit || a.instrument.localeCompare(b.instrument))
-        .map(r => [ticket.get(r.enrolment_id) ?? '', r.visit, name(r.instrument), r.rater, r.total ?? '', r.done_on, prod.get(r.enrolment_id) ?? ''].join(',')));
+        .map(r => [ticket.get(r.enrolment_id) ?? '', r.visit, name(r.instrument), r.rater, r.total ?? '', r.done_on, prod.get(r.enrolment_id) ?? '', ...(changed ? [changed.get(changeKey(r)) ?? 0] : [])].join(',')));
     const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
-    const a = document.createElement('a'); a.href = url; a.download = `${study.code}-forms.csv`; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = url; a.download = `${study.code}-forms.csv`; a.click(); URL.revokeObjectURL(url); void noteView([...new Set((rows ?? []).map(r => r.enrolment_id))], 'csv');
   }
   /* which products the participants say they are testing, and how many of them each */
   const tested = [...enrolments.reduce((m, e) => { for (const p of e.products ?? []) m.set(p, (m.get(p) ?? 0) + 1); return m; }, new Map<string, number>())].sort((a, b) => b[1] - a[1]);

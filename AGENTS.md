@@ -111,6 +111,14 @@ mail (`fx-mail`, `safety.alert`, words in `_shared/safety-text.ts`) is OFF until
 number and a visit: never a name, a symptom or a note. The page never says a mail went, and never states an NPRA deadline. The advice to
 stop the product and call 999 stays on the form.
 
+**Record trail and login protection** (migration `0056_fx_record_trail.sql`). A trigger on `fx_assessments` keeps the values a form had
+before a real change in `fx_assessment_history`; send the reason as `change_reason` in the same write. Any page that shows, prints or
+downloads a participant's record calls `noteView()` (`app/src/lib/recordTrail.ts`): the log holds only what goes through the portal. With two-step login set up, `fx_is_admin`, `fx_is_staff`,
+`fx_can` and `fx_my_clinic` need a session at aal2: build new rules on these four, never on `fx_profiles.role` or `fx_doctors` directly.
+`security.idle_minutes` (0 = off) logs idle staff, doctors and admins out (`app/src/components/IdleGuard.tsx`); a new long upload that does
+not go through the Supabase client is wrapped in `during()` (`app/src/lib/idle.ts`). A lost phone: Supabase dashboard, Authentication,
+Users, the person, "Remove MFA factors".
+
 **The gift journey** (migration `0051_fx_journey.sql`, `app/src/lib/journey.ts`). A study may have a gift at chosen visits, a gift
 on completion and a content shooting after it (`fx_studies.journey`, empty until staff tick them). What happened is in
 `fx_journey_marks`, which nobody reads or writes directly: `fx_journey_mine / _clinic / _study` answer the steps and

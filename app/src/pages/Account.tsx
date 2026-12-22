@@ -16,7 +16,7 @@ import { StaffAccess } from '../components/StaffAccess';
 import DataRequests from '../components/DataRequests';
 
 export default function Account() {
-  const { profile, refresh, isAdmin } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms'; const { doctor, clinician } = useDoctor(); const hasStudy = useMyTicket(clinician);
+  const { profile, refresh } = useAuth(); const { t, lang } = useLang(); const ms = lang === 'ms'; const { doctor, clinician } = useDoctor(); const hasStudy = useMyTicket(clinician);
   const [name, setName] = useState(profile?.full_name ?? ''); const [phone, setPhone] = useState(profile?.phone ?? '');
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [avBusy, setAvBusy] = useState(false); const [avErr, setAvErr] = useState('');
@@ -59,7 +59,7 @@ export default function Account() {
         </form>
       </div>
       {profile.role === 'public' && !clinician && <div className={profile.wants_staff ? 'mt-5' : ''}><StaffAccess /></div>}
-      {isAdmin && <TwoStepCard />}
+      <TwoStepCard />
       <DoctorAccount />
       {hasStudy && <div className="card mt-5 max-w-lg p-5 text-sm" data-testid="earlier-ticket"><p className="text-ink-soft">{ms ? 'Anda pernah menyertai kajian kes sebelum menjadi doktor atau penilai. Tiket anda masih ada di sini.' : z('You joined a case study before you were a doctor or an assessor. Your ticket is still here.')}</p><Link to="/my" className="btn-ghost mt-3">{t('myTickets')}</Link></div>}
       <DataRequests scope="account" />
