@@ -83,6 +83,7 @@ console.log('\nthe workflows');
 const pagesYml = read('.github/workflows/pages.yml'), verifyYml = read('.github/workflows/verify.yml');
 const at = s => pagesYml.indexOf(s);
 chk('the publish workflow retires the address after the build and before the upload, then checks it', at('node tools/reports-moved.mjs --in-place') > at('npm run build') && at('node tools/reports-moved.mjs --check') > at('node tools/reports-moved.mjs --in-place') && at('upload-pages-artifact') > at('node tools/reports-moved.mjs --check'));
+chk('the publish workflow waits for the upload to be listed before it publishes, and tries once more if that fails', at('Wait until GitHub lists the upload') > at('uses: actions/upload-pages-artifact') && at('id: deployment') > at('Wait until GitHub lists the upload') && at('id: again') > at('id: deployment') && /actions: read/.test(pagesYml) && pagesYml.split('continue-on-error').length === 2);
 chk('the verify workflow tries the same step on every pull request', /reports-moved\.mjs --to/.test(verifyYml) && /reports-moved\.mjs --check/.test(verifyYml) && /reports-moved\.test\.mjs/.test(verifyYml));
 
 console.log('\nnothing still sends people to the old address');

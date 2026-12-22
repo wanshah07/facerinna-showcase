@@ -5,6 +5,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  # to see when the uploaded site is listed (the waiting step below)
+  actions: read
   pages: write
   id-token: write
 concurrency:
@@ -14,7 +16,7 @@ jobs:
   deploy:
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.again.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,5 +52,29 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      # GitHub sometimes lists the uploaded site a moment late. Publishing looks for it once, straight after the
+      # upload, and stops with "No artifacts named github-pages were found". So wait until it is listed (two
+      # minutes at most), then publish; if publishing still fails, pause and try once more.
+      - name: Wait until GitHub lists the upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(seq 1 40); do
+            found=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages" --jq '.total_count') || found=0
+            if [ "$found" -ge 1 ] 2>/dev/null; then
+              echo "Listed on look $n."
+              sleep 5
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::warning::The upload is still not listed after two minutes. Trying to publish anyway."
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - name: Pause before the second try
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: again
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
