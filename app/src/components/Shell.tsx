@@ -8,10 +8,10 @@ import { TwoStepGate } from './TwoStep';
 import { SEGMENTS } from '../lib/segments';
 import { supabase } from '../lib/supabase';
 import { ActionSearchBar, type Action } from '@/components/ui/action-search-bar';
-import { useLang, LANGS, type Key, z } from '../lib/i18n';
+import { useLang, LANGS, type Key, two, z } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
-import { useDoctor } from '../lib/doctor';
+import { CATEGORY_WORDS, kindOf, useDoctor } from '../lib/doctor';
 import { usePendingStaff } from '../lib/pending';
 import { useInboxCount } from '../lib/inbox';
 
@@ -46,16 +46,18 @@ function Count({ i }: { i: Item }) {
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
-  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor } = useDoctor();
+  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor, clinician, ready } = useDoctor();
   const pending = usePendingStaff(); const waiting = useInboxCount();
   /* only an admin has an Admin section: what staff are given to manage sits with their other work */
   const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
     { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
-    /* a case study is by invitation: someone not invited to one is not shown the section at all */
-    { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited },
+    /* a case study is by invitation: someone not invited to one is not shown the section at all. A doctor or an
+       assessor grades the participants, so neither joining nor a ticket is in their menu (a ticket from before they
+       were one is still reached from their Account page) */
+    { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited && ready && !clinician },
     /* staff work on the studies; a ticket of their own is not part of their menu */
-    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff },
+    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff && ready && !clinician },
     /* the doctor workspace: their own clinic's patients, once an admin has approved them; their credentials from the day they ask */
     { to: '/doctor/patients', label: ms ? 'Pesakit saya' : z('My patients'), icon: Stethoscope, group: 'study', show: isDoctor },
     { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : z('My credentials'), icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
@@ -166,9 +168,9 @@ function Workspace() {
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
   const who = profile?.full_name || profile?.email || '';
-  const { lang } = useLang(); const { isDoctor } = useDoctor();
+  const { lang } = useLang(); const { doctor, isDoctor } = useDoctor();
   const role = isAdmin ? 'Admin · full access' : profile?.role === 'staff' ? 'FACERINNA staff' : profile?.role === 'booth' ? 'Booth crew'
-    : isDoctor ? (lang === 'ms' ? 'Doktor' : z('Doctor'))
+    : isDoctor ? two(CATEGORY_WORDS[kindOf(doctor)])
     : profile?.wants_staff ? (lang === 'ms' ? 'Tetamu · menunggu kelulusan kakitangan' : z('Guest · staff access pending')) : lang === 'ms' ? 'Tetamu' : z('Guest');
   return (
     <div className="flex min-h-screen">

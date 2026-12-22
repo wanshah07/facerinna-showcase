@@ -17,7 +17,10 @@
 --                       skin_type            also the pairs (normal and dry, ...)
 --
 -- An approved doctor or assessor can no longer join a case study as a participant (fx_enrol).
--- The export and the erase of a person (0048) need no change: they copy and delete the whole ticket row.
+-- A person's own copy (fx_export_person, 0048) now also holds their gift journey (fx_export_journey, 0051). The answers and the
+-- typed clinic need nothing: the copy and the erase take the whole ticket row, and the journey marks go with it.
+-- Runs after 0051 and 0052, and changes nothing they made: archiving a study clears its access requests, so a Telegram
+-- message about one then answers "already dealt with"; removing one is possible only while there is no ticket, so no gift.
 -- The nightly backup lists every fx_ table by itself.
 
 -- ---------------------------------------------------------------------------------------------
@@ -567,6 +570,87 @@ revoke execute on function public.fx_enrol(uuid, jsonb, text, text, text) from p
 grant execute on function public.fx_enrol(uuid, jsonb, text, text, text) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------
+-- 7. A person's own copy: as in 0048, plus the gift journey
+-- ---------------------------------------------------------------------------------------------
+create or replace function public.fx_export_person(p_user uuid default null, p_email text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  person record; uid uuid; mail text; eids uuid[]; eid_text text[]; tks text[]; tids text[]; vids text[];
+  d jsonb; files jsonb; drive jsonb; counts jsonb; lid bigint; ref text;
+begin
+  if not public.fx_is_admin() then raise exception 'Not found'; end if;
+  select * into person from public.fx__person(p_user, p_email);
+  uid := person.uid; mail := person.mail;
+  ref := public.fx__ref(coalesce(uid::text, mail));
+
+  select coalesce(array_agg(e.id), '{}'), coalesce(array_agg(e.ticket), '{}'), coalesce(array_agg(e.id::text), '{}')
+    into eids, tks, eid_text from public.fx_enrolments e where uid is not null and e.user_id = uid;
+  select coalesce(array_agg(t.id::text), '{}') into tids from public.fx_testimonials t where uid is not null and t.user_id = uid;
+  select coalesce(array_agg(v.id::text), '{}') into vids from public.fx_vault_requests v where mail is not null and v.email = mail;
+
+  select coalesce(jsonb_agg(jsonb_build_object('bucket', f.b, 'path', f.p) order by f.b, f.p), '[]'::jsonb) into files from (
+    select o.bucket_id::text as b, o.name::text as p from storage.objects o
+     where o.name is not null
+       and ((o.bucket_id = 'fx-case' and split_part(o.name, '/', 1) = any (eid_text))
+         or (o.bucket_id in ('fx-avatars', 'fx-doctors') and uid is not null and split_part(o.name, '/', 1) = uid::text))
+    union
+    select 'fx-case', u.path from public.fx_uploads u where u.enrolment_id = any (eids) and u.path is not null
+  ) f;
+  select coalesce(jsonb_agg(u.drive_id order by u.drive_id), '[]'::jsonb) into drive from public.fx_uploads u where u.enrolment_id = any (eids) and u.drive_id is not null;
+
+  d := jsonb_build_object(
+    'exported_at', now(),
+    'subject', jsonb_build_object('user_id', uid, 'email', mail),
+    'account', (select to_jsonb(p) from public.fx_profiles p where p.id = uid),
+    'sign_in', (select jsonb_build_object('created_at', u.created_at, 'email_confirmed_at', u.email_confirmed_at, 'last_sign_in_at', u.last_sign_in_at,
+                   'sign_up_details', u.raw_user_meta_data, 'two_step_factors', (select count(*) from auth.mfa_factors f where f.user_id = u.id))
+                  from auth.users u where u.id = uid),
+    'tickets', coalesce((select jsonb_agg((to_jsonb(e) - 'updated_by') || jsonb_build_object('study_code', s.code, 'study_title', s.title,
+                   'clinic', (select jsonb_build_object('clinic_id', l.clinic_id, 'clinic_name', c.name, 'doctor_id', l.doctor_id, 'set_at', l.set_at)
+                                from public.fx_enrolment_clinic l join public.fx_clinics c on c.id = l.clinic_id where l.enrolment_id = e.id))
+                   order by e.consented_at)
+                from public.fx_enrolments e join public.fx_studies s on s.id = e.study_id where e.id = any (eids)), '[]'::jsonb),
+    'assessments', coalesce((select jsonb_agg(to_jsonb(a) - 'user_id' order by a.enrolment_id, a.visit, a.instrument, a.rater)
+                from public.fx_assessments a where a.enrolment_id = any (eids)), '[]'::jsonb),
+    'photos_and_results', coalesce((select jsonb_agg(to_jsonb(u) order by u.created_at) from public.fx_uploads u where u.enrolment_id = any (eids)), '[]'::jsonb),
+    'feedback', coalesce((select jsonb_agg(to_jsonb(f) order by f.created_at) from public.fx_feedback f where f.enrolment_id = any (eids)), '[]'::jsonb),
+    'reminders', coalesce((select jsonb_agg((to_jsonb(r) - 'sent_by') order by r.sent_at) from public.fx_reminders r where r.enrolment_id = any (eids)), '[]'::jsonb),
+    'journey', public.fx_export_journey(uid),
+    'study_requests', coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at) from public.fx_study_requests r where uid is not null and r.user_id = uid), '[]'::jsonb),
+    'study_invitations', coalesce((select jsonb_agg(jsonb_build_object('study_code', s.code, 'study_title', s.title, 'email', a.email, 'created_at', a.created_at) order by a.created_at)
+                from public.fx_study_access a join public.fx_studies s on s.id = a.study_id where mail is not null and a.email = mail), '[]'::jsonb),
+    'testimonials', coalesce((select jsonb_agg((to_jsonb(t) - 'decided_by') order by t.created_at) from public.fx_testimonials t where uid is not null and t.user_id = uid), '[]'::jsonb),
+    'doctor_record', (select to_jsonb(x) - 'verified_by' - 'decided_by' - 'mmc_checked_by' from public.fx_doctors x where x.id = uid),
+    'doctor_invitations', coalesce((select jsonb_agg((to_jsonb(i) - 'invited_by') order by i.created_at) from public.fx_doctor_invites i where mail is not null and i.email = mail), '[]'::jsonb),
+    'staff_invitations', coalesce((select jsonb_agg((to_jsonb(i) - 'invited_by') order by i.created_at) from public.fx_invites i where mail is not null and i.email = mail), '[]'::jsonb),
+    'newsletter', coalesce((select jsonb_agg((to_jsonb(s) - 'unsub') || jsonb_build_object('news_received',
+                   coalesce((select jsonb_agg(jsonb_build_object('subject', n.subject, 'sent_at', x.sent_at) order by x.sent_at)
+                               from public.fx_news_sent x join public.fx_news n on n.id = x.news_id where x.subscriber_id = s.id), '[]'::jsonb)))
+                from public.fx_subscribers s where mail is not null and s.email = mail), '[]'::jsonb),
+    'report_access_requests', coalesce((select jsonb_agg((to_jsonb(v) - 'decided_by') order by v.asked_at) from public.fx_vault_requests v where mail is not null and v.email = mail), '[]'::jsonb),
+    'contact_list', coalesce((select jsonb_agg((to_jsonb(p) - 'created_by' - 'source_key') order by p.created_at) from public.fx_people p where mail is not null and lower(btrim(p.contact)) = mail), '[]'::jsonb),
+    'data_requests', coalesce((select jsonb_agg((to_jsonb(r) - 'decided_by') order by r.created_at) from public.fx_data_requests r where uid is not null and r.user_id = uid), '[]'::jsonb),
+    -- the activity log rows that are about this person: their ticket numbers, their account, their testimonials, their report request
+    'activity', coalesce((select jsonb_agg(jsonb_build_object('at', a.at, 'action', a.action, 'target', a.target, 'detail', a.detail) order by a.at)
+                from public.fx_audit a
+               where (uid is not null and a.target = uid::text) or a.target = any (tks) or a.target = any (tids) or a.target = any (vids)), '[]'::jsonb),
+    'stored_files', files,
+    'drive_file_ids', drive
+  );
+
+  -- how many records each part holds: numbers only, for the log
+  select coalesce(jsonb_object_agg(k, case jsonb_typeof(v) when 'array' then jsonb_array_length(v) when 'null' then 0 else 1 end), '{}'::jsonb)
+    into counts from jsonb_each(d) as t(k, v) where k not in ('exported_at', 'subject');
+
+  insert into public.fx_data_log (admin_id, kind, ref, counts) values (auth.uid(), 'export', ref, counts) returning id into lid;
+  perform public.fx_log('data.export', ref, counts);
+  return d || jsonb_build_object('log_id', lid, 'counts', counts);
+end;
+$$;
+revoke execute on function public.fx_export_person(uuid, text) from public, anon;
+grant execute on function public.fx_export_person(uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
 -- Self-check. Run this block on its own in the SQL editor after the migration. It makes test accounts, clinics, two
 -- studies and a form, acts as each person, then raises its findings, which rolls every line of it back. Every item
 -- should start with "ok". Nothing here is a real person.
@@ -690,8 +774,22 @@ begin
   begin update public.fx_studies set instruments = array[k] where id = se; r := r || ('FAIL an archived form was taken by another study')::text;
   exception when others then r := r || ('ok an archived form cannot be taken by another study')::text; end;
 
+  -- a person's copy holds the answers and the gift journey; the marks and the archive
+  update public.fx_studies set journey = '{"gifts":[0]}' where id = st;
+  update public.fx_enrolments set status = 'accepted' where id = ea;
+  perform public.fx_journey_mark(ea, 'gift:0', 'given');
+  j := public.fx_export_person(pa);
+  r := r || (case when jsonb_array_length(j -> 'journey') = 1 and jsonb_array_length(j -> 'tickets' -> 0 -> 'answers') = 5 and j -> 'tickets' -> 0 ->> 'clinic_phone' = '03-000 0003' then 'ok a person''s copy holds the answers, the typed clinic and the gift journey' else 'FAIL export' end)::text;
+  reset role;
+  insert into public.fx_study_requests (study_id, user_id, email, full_name) values (st, pb, 'tools.pb@test.invalid', 'Test Person Bravo');
+  select count(*) into n from public.fx__telegram_waiting() w where w.target = st::text || ':' || pb::text; r := r || (case when n = 1 then 'ok a request waits for Telegram while the study is open' else 'FAIL telegram waiting ' || n end)::text;
+  perform set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated')::text, true); set local role authenticated;
+
   -- removing: not with a ticket, not with the wrong code; without one, it goes with its invitations
   update public.fx_studies set status = 'archived' where id = st;
+  reset role;
+  select count(*) into n from public.fx__telegram_waiting() w where w.target = st::text || ':' || pb::text; r := r || (case when n = 0 then 'ok ...and is cleared when the study is archived' else 'FAIL telegram still waiting' end)::text;
+  perform set_config('request.jwt.claims', json_build_object('sub', ad, 'role', 'authenticated')::text, true); set local role authenticated;
   begin perform public.fx_remove_study(st, 'ZQTA'); r := r || ('FAIL a study with a ticket was removed')::text;
   exception when others then r := r || (case when sqlerrm like 'This case study has 1 ticket%' then 'ok a study with a ticket cannot be removed' else 'FAIL remove: ' || sqlerrm end)::text; end;
   insert into public.fx_study_access (study_id, email) values (se, 'tools.pb@test.invalid');
@@ -718,5 +816,5 @@ begin
   raise exception 'RESULTS %', array_to_string(r, ' | ');
 end $t$;
 */
--- (Run once on a throwaway local Postgres 16 holding migrations 0001 to 0050 and a stand-in for Supabase's auth and
+-- (Run once on a throwaway local Postgres 16 holding migrations 0001 to 0053 and a stand-in for Supabase's auth and
 --  storage schemas: every item said ok. It has not been run on the live database.)

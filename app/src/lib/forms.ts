@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
 import { INSTRUMENTS, type Instrument, type Item, type L, type Scores } from './instruments';
 
-/* Assessment forms an admin wrote for FACERINNA's own studies (table fx_forms, migration 0050), beside the built-in
+/* Assessment forms an admin wrote for FACERINNA's own studies (table fx_forms, migration 0053), beside the built-in
    ones in lib/instruments.ts. Everywhere a form is offered, filled in, counted or printed, the two are one list.
    An own form is a study-defined scale: it is always shown as one, never as a validated instrument. */
 export type Words = [en: string, ms: string, zh: string];

@@ -1,7 +1,7 @@
 # Where personal data is held, and what erasing a person does
 
 This is the map behind the PDPA tools (Admin > Case studies > a ticket, Admin > Members, and Waiting for you). It was read
-from the migrations `0001` to `0046`, and `0050` and the stored-file buckets, not from the live database: if a table has been added
+from the migrations `0001` to `0046`, and `0053` and the stored-file buckets, not from the live database: if a table has been added
 since, add it here and to `fx_export_person` / `fx_erase_person` (migration `0048_fx_data_rights.sql`).
 
 Malaysia's PDPA 2010 gives a person the right to ask for access to their data, to ask for it to be corrected, and to

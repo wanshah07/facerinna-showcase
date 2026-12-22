@@ -4,7 +4,7 @@ import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { two } from '../lib/i18n';
 import { loadForms, OWN_NOTE, useForms, type FormItem, type FormRow } from '../lib/forms';
-import { Badge, Note } from '../components/ui';
+import { Badge, Note, RequiredHint } from '../components/ui';
 import { NO_WORDS, trimWords, useTt, Words3 } from './words';
 
 type Draft = Omit<FormRow, 'key' | 'active' | 'created_at'>;
@@ -29,7 +29,7 @@ function ItemEditor({ item, n, onChange, onRemove }: { item: FormItem; n: number
       </div>
       <Words3 id={`${id}-label`} label={tt('What is graded', 'Apa yang digred')} value={item.label} onChange={label => onChange({ ...item, label })} />
       {item.type === 'choice' && <div className="grid gap-2">
-        <span className="label !mb-0">{tt('Grades: the number, then its words', 'Gred: nombor, kemudian perkataannya')}</span>
+        <span className="text-sm font-semibold">{tt('Grades: the number, then its words', 'Gred: nombor, kemudian perkataannya')}</span>
         {item.options.map((o, i) => (
           <div key={i} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[4.5rem_repeat(3,minmax(0,1fr))_auto]" data-option={i}>
             <input className="field !py-2" type="number" min={0} max={100} required aria-label={tt(`Number of grade ${i + 1}`, `Nombor gred ${i + 1}`)} value={o[0]} onChange={e => onChange({ ...item, options: item.options.map((x, j) => j === i ? [Number(e.target.value), x[1], x[2], x[3]] : x) })} />
@@ -64,6 +64,7 @@ function Editor({ row, onDone }: { row: FormRow | null; onDone: () => void }) {
   }
   return (
     <form onSubmit={save} className="grid gap-4 rounded-xl border border-line bg-page/50 p-4" data-testid="own-form-editor">
+      <RequiredHint />
       <Words3 id="of-title" label={tt('Name of the grade or form', 'Nama gred atau borang')} max={120} value={[f.title_en, f.title_ms, f.title_zh]} onChange={w => setF(v => ({ ...v, title_en: w[0], title_ms: w[1], title_zh: w[2] }))} hint={tt('A language left empty shows the English words.', 'Bahasa yang dibiarkan kosong menunjukkan perkataan Inggeris.')} />
       <Words3 id="of-about" label={tt('How to grade it (optional)', 'Cara menggredkannya (pilihan)')} need={false} area max={600} value={[f.about_en, f.about_ms, f.about_zh]} onChange={w => setF(v => ({ ...v, about_en: w[0], about_ms: w[1], about_zh: w[2] }))} />
       <div className="max-w-xs"><label className="label" htmlFor="of-rater">{tt('Filled in by', 'Diisi oleh')}</label><select id="of-rater" className="field !py-2" value={f.rater} onChange={e => setF(v => ({ ...v, rater: e.target.value as Draft['rater'] }))}><option value="assessor">{tt('The assessor or doctor', 'Penilai atau doktor')}</option><option value="patient">{tt('The participant', 'Peserta')}</option></select></div>

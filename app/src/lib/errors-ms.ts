@@ -67,4 +67,9 @@ export const ERRORS_MS: Record<string, string> = {
   'Only an admin can remove a case study.': 'Hanya admin boleh membuang kajian kes.',
   'Close or archive this case study first.': 'Tutup atau arkibkan kajian kes ini dahulu.',
   'That case study is no longer there.': 'Kajian kes itu sudah tiada.',
+  'Enter the contact number of your clinic.': 'Masukkan nombor telefon klinik anda.',
+  'Only an admin can change a category.': 'Hanya admin boleh menukar kategori.',
+  'Choose a category.': 'Pilih kategori.',
+  'That person has no account.': 'Orang itu tiada akaun.',
+  'Ask another admin to change your own category.': 'Minta admin lain menukar kategori anda sendiri.',
 };

@@ -7,7 +7,7 @@ import { useSiteProducts } from '../lib/studyProducts';
 import { Download, Plus, X, Printer } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
-import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
@@ -35,7 +35,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
     ethics: study.ethics ?? '', sponsors: study.sponsors ?? '', assessors: study.assessors ?? '', products: study.products ?? '', visits: (study.visits ?? [0]).join(', ') } : blank);
   const [forms, setForms] = useState<string[]>(study?.instruments ?? []); const [files, setFiles] = useState<StudyFile[]>(study?.files ?? []);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt();
-  /* 0050: the join form by focus, and the clinics of the study. Offered, and sent, only once the database has them */
+  /* 0053: the join form by focus, and the clinics of the study. Offered, and sent, only once the database has them */
   const { forms: all, ready } = useForms(); const [join, setJoin] = useState(() => joinDraft(study));
   const [clinics, setClinics] = useState<string[] | null>(null); const [had, setHad] = useState<string[]>([]);
   const now = JSON.stringify([f, forms, files, join, [...(clinics ?? had)].sort()]); const [start, setStart] = useState(now);
@@ -57,6 +57,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
   }
   return (
     <form onSubmit={save} className="card grid gap-3 p-4 sm:grid-cols-[130px_1fr]">
+      <RequiredHint className="sm:col-span-2" />
       <div><label className="label" htmlFor="st-code">{tt('Ticket code', 'Kod tiket')}</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">{tt('2 to 6 letters. Tickets read', '2 hingga 6 huruf. Tiket berbunyi')} {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
       <div><label className="label" htmlFor="st-title">{tt('Title', 'Tajuk')}</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder={tt('e.g. Ceramide B5 Moisturiser, four-week use study', 'cth. Ceramide B5 Moisturiser, kajian penggunaan empat minggu')} value={f.title} onChange={set('title')} /></div>
       <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">{tt('One-line summary', 'Ringkasan satu baris')}</label><input id="st-sum" className="field" maxLength={300} placeholder={tt('e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels', 'cth. Gunakan pelembap dua kali sehari selama empat minggu dan beritahu kami keadaan kulit anda')} value={f.summary} onChange={set('summary')} /></div>

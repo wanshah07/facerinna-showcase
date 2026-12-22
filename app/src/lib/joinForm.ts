@@ -3,7 +3,7 @@ import type { Words } from './forms';
 
 /* The join form of a case study, by what the study is about. A study with no focus keeps the form as it always was;
    with one, an admin chooses the concerns offered, the groups of questions shown and up to ten questions of their own
-   (fx_studies.focus and .join_form, migration 0050; the database checks both, and checks the answers when joining). */
+   (fx_studies.focus and .join_form, migration 0053; the database checks both, and checks the answers when joining). */
 export type Focus = 'general' | 'dry' | 'melasma' | 'acne' | 'redness' | 'eczema' | 'ageing';
 export type Block = 'how_long' | 'areas' | 'treatment';
 export type QType = 'one' | 'many' | 'text' | 'yesno' | 'number';

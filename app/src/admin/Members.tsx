@@ -7,6 +7,8 @@ import { AREAS, BOOTH_AREAS, type Area, type Profile, type Role } from '../lib/t
 import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import { useLang, z } from '../lib/i18n';
 import DoctorsAdmin from './Doctors';
+import { CATEGORY_WORDS, categoryOf, forgetDoctors, isListed, type Category, type Clinic, type DoctorRow } from '../lib/doctor';
+import { refreshInbox } from '../lib/inbox';
 import AccessRequests from './AccessRequests';
 import DataRights, { DataLog, NoAccountLookup } from './DataRights';
 
@@ -36,12 +38,37 @@ function AreaTicks({ value, onChange, disabled, boothOnly }: { value: Area[]; on
   );
 }
 
-function Row({ p, me, onSaved, onErased }: { p: Profile; me: string; onSaved: () => void; onErased: () => void }) {
-  const [role, setRole] = useState<Role>(p.role); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true); const [products, setProducts] = useState(p.products === true);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { ms, tt } = useTt(); const [rights, setRights] = useState(false);
-  const dirty = role !== p.role || status !== p.status || vault !== (p.vault === true) || products !== (p.products === true) || areas.slice().sort().join() !== p.areas.slice().sort().join();
+/** The same person signed up twice? One address can hold only one account (the sign-in service refuses a second), so
+    what is looked for is two addresses that reach the same inbox (Gmail ignores dots and anything after a +), or one
+    phone number on two accounts. Named so an admin can look; nothing is merged or switched off by itself. */
+export function repeats(rows: Profile[]): { by: 'email' | 'phone'; who: string[] }[] {
+  const inbox = (e: string) => { const [u, d] = e.toLowerCase().split('@'); const g = d === 'gmail.com' || d === 'googlemail.com'; return `${g ? u.split('+')[0].replace(/\./g, '') : u.split('+')[0]}@${g ? 'gmail.com' : d}`; };
+  const phone = (x: string) => { const n = x.replace(/\D/g, '').replace(/^60/, '0'); return n.length >= 9 && !/^(\d)\1+$/.test(n) ? n : ''; };
+  const group = (by: 'email' | 'phone', key: (p: Profile) => string) => { const m = new Map<string, string[]>();
+    for (const p of rows) { const k = key(p); if (k) m.set(k, [...(m.get(k) ?? []), p.email ?? p.id]); }
+    return [...m.values()].filter(x => x.length > 1).map(who => ({ by, who })); };
+  return [...group('email', p => (p.email ? inbox(p.email) : '')), ...group('phone', p => phone(p.phone ?? ''))];
+}
+
+function Row({ p, d, clinics, me, onSaved, onErased }: { p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
+  /* the category is what an admin sees and sets; a doctor's or assessor's stored role stays "public" (lib/doctor.ts) */
+  const was = categoryOf(p.role, d); const [cat, setCat] = useState<Category>(was); const clinical = cat === 'doctor' || cat === 'assessor';
+  const role: Role = cat === 'doctor' || cat === 'assessor' ? 'public' : cat;
+  const wished = clinics.find(c => c.id === d?.clinic_wanted && isListed(c) && c.active)?.id ?? '';
+  const [clinic, setClinic] = useState(d?.clinic_id ?? wished); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true); const [products, setProducts] = useState(p.products === true);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt(); const [rights, setRights] = useState(false);
+  const dirty = cat !== was || (clinical && clinic !== (d?.clinic_id ?? '')) || role !== p.role || status !== p.status || vault !== (p.vault === true) || products !== (p.products === true) || areas.slice().sort().join() !== p.areas.slice().sort().join();
   async function save() {
+    if (clinical && !clinic) { setErr(tt('Choose the clinic first.', 'Pilih klinik dahulu.')); return; }
+    const moved = (was === 'doctor' || was === 'assessor') && clinical && cat !== was;
+    if (moved && !confirm(tt('Change between doctor and assessor? Their credentials will have to be verified again.', 'Tukar antara doktor dan penilai? Kelayakan mereka perlu disahkan semula.'))) return;
+    if ((was === 'doctor' || was === 'assessor') && !clinical && !confirm(tt('Close this person\'s doctor workspace? They no longer see their clinic\'s patients.', 'Tutup ruang kerja doktor orang ini? Mereka tidak lagi melihat pesakit klinik mereka.'))) return;
     setBusy(true); setErr('');
+    if (clinical ? cat !== was || clinic !== d?.clinic_id : was === 'doctor' || was === 'assessor') {
+      const { error } = await supabase.rpc('fx_set_category', clinical ? { p_user: p.id, p_category: cat, p_clinic: clinic } : { p_user: p.id, p_category: 'member', p_clinic: null });
+      if (error) { setBusy(false); setErr(message(error)); return; }
+      forgetDoctors(); refreshInbox();
+    }
     const { error } = await supabase.from('fx_profiles').update({ role, status, vault, products, areas: role === 'staff' ? areas : role === 'booth' ? areas.filter(a => BOOTH_AREAS.includes(a)) : [] }).eq('id', p.id);
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
@@ -54,13 +81,19 @@ function Row({ p, me, onSaved, onErased }: { p: Profile; me: string; onSaved: ()
           <div className="truncate text-sm text-ink-soft">{p.email}{p.phone ? ` · ${p.phone}` : ''} · {tt('joined', 'menyertai pada')} {fmtDate(p.created_at)}</div>
           {p.wants_staff && <div className="mt-1 text-sm"><Badge tone="amber">{tt('asks for staff access', 'minta akses kakitangan')}</Badge> <span className="text-ink-soft">{p.staff_note}</span></div>}
         </div>
-        <div className="flex gap-1.5"><Badge tone={STATUS_TONE[p.role]}>{ms ? ROLE_MS[p.role] ?? p.role : z(p.role)}</Badge>{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
+        <div className="flex gap-1.5"><Badge tone={STATUS_TONE[was]}><span data-testid="member-category">{tt(...CATEGORY_WORDS[was])}</span></Badge>{d?.status === 'pending' && <Badge tone="amber">{tt('asks for doctor access', 'minta akses doktor')}</Badge>}{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
       </div>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[190px_minmax(0,1fr)_150px_auto] sm:items-center [&>*]:min-w-0">
-        <select className="field !py-2" aria-label={tt(`Category of ${p.email}`, `Kategori ${p.email}`)} value={role} onChange={e => setRole(e.target.value as Role)}>
-          <option value="public">{tt('Public user', 'Pengguna awam')}</option><option value="booth">{tt('Booth crew', 'Kru booth')}</option><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')}</option><option value="admin">Admin</option>
+        <select className="field !py-2" aria-label={tt(`Category of ${p.email}`, `Kategori ${p.email}`)} value={cat} onChange={e => setCat(e.target.value as Category)}>
+          <option value="public">{tt('Public user', 'Pengguna awam')}</option>
+          {(p.id !== me || clinical) && <><option value="doctor">{tt('Doctor', 'Doktor')}</option><option value="assessor">{tt('Assessor', 'Penilai')}</option></>}
+          <option value="booth">{tt('Booth crew', 'Kru booth')}</option><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')}</option><option value="admin">Admin</option>
         </select>
-        <div>{role === 'staff' || role === 'booth' ? <><AreaTicks value={areas} onChange={setAreas} boothOnly={role === 'booth'} />{role === 'booth' && <span className="mt-1 block text-xs text-ink-mute">{tt('Booth only: no workspace, no admin, no main page editor.', 'Booth sahaja: tiada ruang kerja, tiada admin, tiada penyunting laman utama.')}</span>}</> : <span className="text-sm text-ink-mute">{role === 'admin' ? tt('Everything, including Members and the booth', 'Semua, termasuk Ahli dan booth') : tt('Own tickets only', 'Tiket sendiri sahaja')}</span>}
+        <div>{role === 'staff' || role === 'booth' ? <><AreaTicks value={areas} onChange={setAreas} boothOnly={role === 'booth'} />{role === 'booth' && <span className="mt-1 block text-xs text-ink-mute">{tt('Booth only: no workspace, no admin, no main page editor.', 'Booth sahaja: tiada ruang kerja, tiada admin, tiada penyunting laman utama.')}</span>}</> : clinical ? <div data-testid="member-clinic">
+            <select className="field !py-2" required aria-label={tt(`Clinic of ${p.email}`, `Klinik ${p.email}`)} value={clinic} onChange={e => setClinic(e.target.value)}>
+              <option value="">{tt('Choose the clinic', 'Pilih klinik')}</option>{clinics.filter(c => (isListed(c) && c.active) || c.id === d?.clinic_id).map(c => <option key={c.id} value={c.id}>{c.name}{c.state ? `, ${c.state}` : ''}</option>)}</select>
+            <span className="mt-1 block text-xs text-ink-mute">{clinics.some(c => isListed(c) && c.active) ? tt('Sees the case study patients of this clinic, and nothing of staff or admin. Verify their credentials above, under Doctors, assessors and clinics.', 'Melihat pesakit kajian kes klinik ini, dan tiada apa-apa daripada kakitangan atau admin. Sahkan kelayakan mereka di atas, di bawah Doktor, penilai dan klinik.') : tt('No clinic is listed yet. Add one above, under Doctors, assessors and clinics.', 'Belum ada klinik disenaraikan. Tambah satu di atas, di bawah Doktor, penilai dan klinik.')}</span></div>
+          : <span className="text-sm text-ink-mute">{role === 'admin' ? tt('Everything, including Members and the booth', 'Semua, termasuk Ahli dan booth') : tt('Own tickets only', 'Tiket sendiri sahaja')}</span>}
           {(role === 'public' || role === 'booth') && <label className="mt-2 flex items-center gap-2 text-sm" data-testid="vault-tick"><input type="checkbox" checked={vault} onChange={e => setVault(e.target.checked)} />{tt('May open Test reports and claims', 'Boleh buka Laporan ujian dan tuntutan')}</label>}
           {(role === 'public' || role === 'booth') && <label className="mt-1 flex items-center gap-2 text-sm" data-testid="products-tick"><input type="checkbox" checked={products} onChange={e => setProducts(e.target.checked)} />{tt('May open the Product list', 'Boleh buka Senarai produk')}</label>}
           {(role === 'staff' || role === 'admin') && <span className="mt-1 block text-xs text-ink-mute">{tt('Test reports and the Product list: always open to staff and admins.', 'Laporan ujian dan Senarai produk: sentiasa terbuka kepada kakitangan dan admin.')}</span>}</div>
@@ -112,16 +145,20 @@ function Waiting({ p, onDone }: { p: Profile; onDone: () => void }) {
 export default function Members() {
   const { profile } = useAuth(); const { ms, tt } = useTt();
   const [rows, setRows] = useState<Profile[] | null>(null); const [invites, setInvites] = useState<Invite[]>([]);
-  const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Role | 'asking'>('all');
+  const [docs, setDocs] = useState<Record<string, DoctorRow>>({}); const [clinics, setClinics] = useState<Clinic[]>([]); const [docKey, setDocKey] = useState(0);
+  const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Category | 'asking'>('all');
   const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: ['case_studies'] as Area[] }); const [invBusy, setInvBusy] = useState(false);
   const [copied, setCopied] = useState(false); const [stale, setStale] = useState(false); const [logKey, setLogKey] = useState(0);
   const signupLink = `${PORTAL_URL}#/signup`;
 
   const load = useCallback(async () => {
-    const [a, b] = await Promise.all([
+    const [a, b, d, c] = await Promise.all([
       supabase.from('fx_profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('fx_invites').select('*').order('created_at', { ascending: false }),
+      supabase.from('fx_doctors').select('*'), supabase.from('fx_clinics').select('*').order('name'),
     ]);
+    if (Array.isArray(d.data)) setDocs(Object.fromEntries((d.data as DoctorRow[]).map(x => [x.id, x])));
+    if (Array.isArray(c.data)) setClinics(c.data as Clinic[]);
     if (a.error) setErr(message(a.error)); else setRows(a.data as Profile[]);
     refreshPendingStaff();
     if (!b.error) setInvites(b.data as Invite[]);
@@ -139,9 +176,10 @@ export default function Members() {
   }
   async function uninvite(email: string) { const { error } = await supabase.from('fx_invites').delete().eq('email', email); if (error) setErr(message(error)); else load(); }
 
-  const shown = (rows ?? []).filter(p => (kind === 'all' || (kind === 'asking' ? p.wants_staff : p.role === kind))
+  const cat = (p: Profile) => categoryOf(p.role, docs[p.id]); const twice = repeats(rows ?? []);
+  const shown = (rows ?? []).filter(p => (kind === 'all' || (kind === 'asking' ? p.wants_staff : cat(p) === kind))
     && (!q.trim() || `${p.full_name} ${p.email} ${p.phone}`.toLowerCase().includes(q.trim().toLowerCase())));
-  const count = (k: Role) => (rows ?? []).filter(p => p.role === k).length;
+  const count = (k: Category) => (rows ?? []).filter(p => cat(p) === k).length;
   const waiting = (rows ?? []).filter(p => p.wants_staff && p.role === 'public' && p.status === 'active');
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
@@ -174,7 +212,7 @@ export default function Members() {
         </ul>}
       </section>
 
-      <DoctorsAdmin />
+      <DoctorsAdmin key={`doctors-${docKey}`} onChanged={load} />
 
       <AccessRequests />
 
@@ -187,13 +225,16 @@ export default function Members() {
           <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search name, e-mail or phone', 'Cari nama, e-mel atau telefon')} aria-label={tt('Search members', 'Cari ahli')} value={q} onChange={e => setQ(e.target.value)} />
           <select className="field !w-auto !py-2" aria-label={tt('Show', 'Tunjuk')} value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
             <option value="all">{tt('Everyone', 'Semua')} ({rows?.length ?? 0})</option><option value="admin">Admin ({count('admin')})</option><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')} ({count('staff')})</option>
-            <option value="booth">{tt('Booth crew', 'Kru booth')} ({count('booth')})</option><option value="public">{tt('Public users', 'Pengguna awam')} ({count('public')})</option><option value="asking">{tt('Asking for staff access', 'Minta akses kakitangan')} ({(rows ?? []).filter(p => p.wants_staff).length})</option>
+            <option value="doctor">{tt('Doctors', 'Doktor')} ({count('doctor')})</option><option value="assessor">{tt('Assessors', 'Penilai')} ({count('assessor')})</option><option value="booth">{tt('Booth crew', 'Kru booth')} ({count('booth')})</option><option value="public">{tt('Public users', 'Pengguna awam')} ({count('public')})</option><option value="asking">{tt('Asking for staff access', 'Minta akses kakitangan')} ({(rows ?? []).filter(p => p.wants_staff).length})</option>
           </select>
         </div>
+        {rows && <p className="mb-3 text-sm text-ink-soft" data-testid="members-repeats">{twice.length === 0
+          ? tt(`One account for each e-mail address: ${rows.length} accounts, none repeated.`, `Satu akaun bagi setiap alamat e-mel: ${rows.length} akaun, tiada yang berulang.`)
+          : <>{tt('These accounts may belong to the same person:', 'Akaun ini mungkin milik orang yang sama:')}{twice.map(x => <span key={x.by + x.who.join()} className="mt-1 block break-words font-semibold text-amber-800">{x.who.join(', ')} ({x.by === 'email' ? tt('same inbox', 'peti masuk sama') : tt('same phone number', 'nombor telefon sama')})</span>)}</>}</p>}
         {stale && <div className="mb-3" data-testid="members-stale"><Note>{tt('Someone\'s data was just erased. This list has not changed yet.', 'Data seseorang baru sahaja dipadam. Senarai ini belum berubah.')} <button type="button" className="font-semibold text-brand-deep underline" onClick={() => { setStale(false); void load(); }}>{tt('Refresh the list', 'Muat semula senarai')}</button></Note></div>}
         {!rows && !err && <Spinner label={tt('Loading members', 'Memuatkan ahli')} />}
         {rows && shown.length === 0 && <Empty>{tt('Nobody here yet.', 'Belum ada sesiapa di sini.')}</Empty>}
-        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} me={profile?.id ?? ''} onSaved={load} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>
+        <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{shown.map(p => <Row key={`${p.id}:${docs[p.id]?.status}:${docs[p.id]?.kind}:${docs[p.id]?.clinic_id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} d={docs[p.id]} clinics={clinics} me={profile?.id ?? ''} onSaved={() => { void load(); setDocKey(k => k + 1); }} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>
       </section>
     </div>
   );

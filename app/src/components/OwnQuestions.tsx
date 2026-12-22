@@ -28,7 +28,7 @@ export default function OwnQuestions({ questions, value, onChange }: { questions
         const isOn = (n: number) => (q.type === 'yesno' ? v === (n === 1) : picked.includes(n));
         return (
           <fieldset key={q.k} className="min-w-0" data-question={q.k}><legend className="label">{two(q.label)}{!q.required && opt}</legend>
-            <div className="flex flex-wrap gap-2">{options.map(([n, l]) => (
+            <div className="flex flex-wrap gap-2" data-required={q.required ? '' : undefined}>{options.map(([n, l]) => (
               <label key={n} data-value={n} className={chip(isOn(n))}>
                 <input type={q.type === 'many' ? 'checkbox' : 'radio'} name={id} className="sr-only" checked={isOn(n)} required={q.required && (q.type !== 'many' || !picked.length)}
                   onChange={() => put(q.k, q.type === 'yesno' ? n === 1 : q.type === 'one' ? [n] : isOn(n) ? picked.filter(x => x !== n) : [...picked, n].sort((a, b) => a - b))} />{l}</label>))}</div>

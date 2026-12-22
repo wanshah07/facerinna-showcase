@@ -80,12 +80,12 @@ export const GUIDES: Record<GuideKey, GuideDef> = {
           'Setelah diluluskan, Pesakit saya menunjukkan kajian kes yang dijalankan di klinik anda dan menyenaraikan hanya pesakit kajian kes yang memilihnya. Pesakit klinik lain tidak dapat dilihat. Cari mengikut tiket atau nama, atau tandakan "Hanya yang menamakan saya".'],
         to: '/doctor/patients', go: ['Open My patients', 'Buka Pesakit saya'] },
       { t: ['Open a patient', 'Buka rekod pesakit'],
-        d: ['Open a patient to read their details, fill in the assessor forms under "Visits and assessments", and read their feedback, photos and results.',
-          'Buka rekod pesakit untuk membaca butiran mereka, mengisi borang penilai di bawah "Lawatan dan penilaian", serta membaca maklum balas, gambar dan keputusan mereka.'],
+        d: ['Open a patient to read their details and the product they are testing, fill in the assessor forms under "Visits and assessments", and read their feedback, photos and results.',
+          'Buka rekod pesakit untuk membaca butiran mereka dan produk yang mereka uji, mengisi borang penilai di bawah "Lawatan dan penilaian", serta membaca maklum balas, gambar dan keputusan mereka.'],
         to: '/doctor/patients', go: ['Open My patients', 'Buka Pesakit saya'] },
       { t: ['Your clinic', 'Klinik anda'],
-        d: ['On My credentials, choose your clinic from the list. If it is not listed, propose it with its name, state, address and phone: it stays switched off until a FACERINNA admin approves it. The clinic your workspace opens for is set by an admin.',
-          'Di Kelayakan saya, pilih klinik anda daripada senarai. Jika tiada dalam senarai, cadangkan dengan nama, negeri, alamat dan telefonnya: klinik itu kekal dimatikan sehingga admin FACERINNA meluluskannya. Klinik yang dibuka untuk ruang kerja anda ditetapkan oleh admin.'],
+        d: ['On My credentials, choose your clinic from the list. If it is not listed, propose it with its name, state, address and contact number: it stays switched off until a FACERINNA admin approves it. The clinic your workspace opens for is set by an admin.',
+          'Di Kelayakan saya, pilih klinik anda daripada senarai. Jika tiada dalam senarai, cadangkan dengan nama, negeri, alamat dan nombor telefonnya: klinik itu kekal dimatikan sehingga admin FACERINNA meluluskannya. Klinik yang dibuka untuk ruang kerja anda ditetapkan oleh admin.'],
         to: '/doctor/profile', go: ['Open My credentials', 'Buka Kelayakan saya'] },
     ],
   },
@@ -130,8 +130,8 @@ export const GUIDES: Record<GuideKey, GuideDef> = {
           'Menunggu anda menyenaraikan setiap permintaan yang memerlukan keputusan anda: akses kakitangan, permohonan doktor dan penilai, klinik yang mereka cadangkan, testimoni untuk disemak, akses kajian kes dan permintaan tentang data peribadi. Nombor di sebelahnya dalam menu ialah bilangan yang menunggu. Setiap baris membawa ke halaman tempat keputusan dibuat.'],
         to: '/admin/inbox', go: ['Open Waiting for you', 'Buka Menunggu anda'] },
       { t: ['Members, doctors and clinics', 'Ahli, doktor dan klinik'],
-        d: ['On Members you approve or decline staff requests with the areas to open, invite someone by e-mail, and change a role or switch an account off. Doctors, assessors and clinics is on the same page: add clinics, approve, edit or decline a clinic a doctor proposed, invite a doctor by e-mail (Send again if it did not arrive), approve a doctor or assessor with a clinic, and tick their credentials as verified. Tick "May open Test reports and claims" to let a guest read the reports.',
-          'Di halaman Ahli, anda meluluskan atau menolak permintaan kakitangan bersama bahagian yang dibuka, menjemput seseorang melalui e-mel, dan mengubah peranan atau mematikan akaun. Doktor, penilai dan klinik berada di halaman yang sama: tambah klinik, luluskan, sunting atau tolak klinik yang dicadangkan oleh doktor, jemput doktor melalui e-mel (Hantar semula jika tidak sampai), luluskan doktor atau penilai bersama klinik, dan tandakan kelayakan mereka sebagai disahkan. Tandakan "Boleh buka Laporan ujian dan tuntutan" untuk membenarkan tetamu membaca laporan.'],
+        d: ['On Members you approve or decline staff requests with the areas to open, invite someone by e-mail, set a person\'s category (public user, doctor, assessor, booth crew, staff or admin) or switch an account off. Doctors, assessors and clinics is on the same page: add clinics, approve, edit or decline a clinic a doctor proposed, invite a doctor by e-mail (Send again if it did not arrive), approve a doctor or assessor with a clinic, and tick their credentials as verified. Tick "May open Test reports and claims" to let a guest read the reports.',
+          'Di halaman Ahli, anda meluluskan atau menolak permintaan kakitangan bersama bahagian yang dibuka, menjemput seseorang melalui e-mel, menetapkan kategori seseorang (pengguna awam, doktor, penilai, kru booth, kakitangan atau admin) atau mematikan akaun. Doktor, penilai dan klinik berada di halaman yang sama: tambah klinik, luluskan, sunting atau tolak klinik yang dicadangkan oleh doktor, jemput doktor melalui e-mel (Hantar semula jika tidak sampai), luluskan doktor atau penilai bersama klinik, dan tandakan kelayakan mereka sebagai disahkan. Tandakan "Boleh buka Laporan ujian dan tuntutan" untuk membenarkan tetamu membaca laporan.'],
         to: '/admin/members', go: ['Open Members', 'Buka Ahli'] },
       { t: ['Set up a case study', 'Sediakan kajian kes'],
         d: ['On Case studies, press "New study" or "Edit". Choose a visit template, tick the clinics that run the study, and say what the study is about: that sets the concerns and questions on the join form, and you can add up to ten questions of your own. Under "Your own grades and forms", "Add a grade" makes a grade the built-in forms do not have. "Archive" puts a study away and "Bring back" returns it. "Remove permanently" works only while nobody has joined.',
@@ -184,12 +184,8 @@ function Steps({ g, k }: { g: GuideDef; k: GuideKey }) {
 export default function Guide() {
   const { isAdmin, isStaff, profile } = useAuth(); const { doctor, isDoctor } = useDoctor();
   useLang();   // drawn again when the language changes
-  /* the reader's own guide first. An admin sees all four; staff see theirs; a doctor is also a member, so sees
-     both; a guest sees the member guide, and how to ask for doctor access (and staff access, once asked for). */
-  const order: GuideKey[] = isAdmin ? ['admin', 'staff', 'doctor', 'patient'] : isStaff ? ['staff']
-    : isDoctor || doctor?.status === 'pending' ? ['doctor', 'patient']
-    : profile?.wants_staff ? ['patient', 'staff', 'doctor'] : ['patient', 'doctor'];
-  const [first, ...rest] = order;
+  /* the reader's own guide and no other: admin, staff, doctor or assessor, or member. */
+  const first: GuideKey = isAdmin ? 'admin' : isStaff ? 'staff' : isDoctor || doctor?.status === 'pending' ? 'doctor' : 'patient';
   const head = (k: GuideKey) => { const g = GUIDES[k]; return <><g.icon className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden /><span className="min-w-0 break-words">{two(g.title)}</span></>; };
   return (
     <Page title={two(['Guide', 'Panduan'])} eyebrow="FACERINNA">
@@ -200,13 +196,7 @@ export default function Guide() {
           <p className="text-sm text-ink-soft">{two(GUIDES[first].intro)}</p>
           <Steps g={GUIDES[first]} k={first} />
         </section>
-        {rest.map(k => (
-          <details key={k} className="card p-4" data-guide={k}>
-            <summary className="flex min-h-[2.75rem] cursor-pointer items-center gap-2 font-semibold leading-snug">{head(k)}</summary>
-            <p className="mb-3 mt-2 text-sm text-ink-soft">{two(GUIDES[k].intro)}</p>
-            <Steps g={GUIDES[k]} k={k} />
-          </details>))}
-        {!isStaff && !profile?.wants_staff && <p className="text-sm text-ink-soft" data-testid="guide-staff-hint">{two(['FACERINNA staff? Ask for staff access on your Account page.', 'Kakitangan FACERINNA? Minta akses kakitangan di halaman Akaun anda.'])} <Link to="/account" className="font-semibold text-brand-deep underline-offset-2 hover:underline">{two(['Open Account', 'Buka Akaun'])}</Link></p>}
+        {first === 'patient' && !profile?.wants_staff && <p className="text-sm text-ink-soft" data-testid="guide-staff-hint">{two(['Doctor, assessor or FACERINNA staff? Ask for that access on your Account page.', 'Doktor, penilai atau kakitangan FACERINNA? Minta akses itu di halaman Akaun anda.'])} <Link to="/account" className="font-semibold text-brand-deep underline-offset-2 hover:underline">{two(['Open Account', 'Buka Akaun'])}</Link></p>}
       </div>
     </Page>
   );

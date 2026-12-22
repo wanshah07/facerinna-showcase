@@ -94,13 +94,20 @@ when a table or bucket that holds personal data is added, add it there and to `f
 change. Retention periods are the owner's decision: nothing deletes on a timer, and the consent and PDPA wordings are not changed
 by this code. Migration `0048_fx_data_rights.sql`, the function `app/supabase/functions/fx-erase/`.
 
-**Case study tools** (migration `0050_fx_study_tools.sql`). A study can be archived (`status = 'archived'`: out of every list, card and
+**Case study tools** (migration `0053_fx_study_tools.sql`). A study can be archived (`status = 'archived'`: out of every list, card and
 reminder, tickets still readable) or, by an admin and only while it has no ticket, removed with `fx_remove_study()`; a browser cannot
 delete one. An admin's own grades live in `fx_forms`, not in code: read forms with `useForms()` / `allForms()` (`app/src/lib/forms.ts`),
 never `INSTRUMENTS` alone, or an own form goes missing. They are study-defined scales and every screen says so: never copy a licensed
 questionnaire into one. `fx_studies.focus` and `.join_form` decide the join form (`app/src/lib/joinForm.ts`); a null focus is the form as
 it always was. Answers are kept with the words that were asked and never change. A study with rows in `fx_study_clinics` offers only
 those clinics. A clinic typed in by a participant is a note for the team and gives no doctor access.
+
+**Doctors and assessors are a category, not a role.** `fx_profiles.role` stays `public` for them on purpose, so every rule for
+staff, admins and booth crew keeps refusing them; what they are is their row in `fx_doctors`. Never print the stored role to a
+person: use `categoryOf()` and `CATEGORY_WORDS` (`app/src/lib/doctor.ts`). An admin sets the category on Members through
+`fx_set_category` (migration `0049_fx_doctor_category.sql`). A doctor's menu has no Case studies and no My tickets. The Guide page
+shows the reader's own guide only. A required field is marked with a star by CSS from its own `required` attribute
+(`index.css`, `.label:has`): never type a star into a label; a field the page checks itself carries `data-required`.
 
 ## Private content: in the database, never in this repository
 

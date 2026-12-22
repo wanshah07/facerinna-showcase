@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
 import { useAuth } from '../auth/AuthProvider';
+import type { Role } from './types';
 
 /* Doctors and medical practitioners. Whether someone is one is decided by the database (fx_doctors), never by
    this page: the menu only draws what the database will also answer. */
@@ -9,6 +10,16 @@ export type DoctorStatus = 'pending' | 'approved' | 'declined' | 'off';
     and training instead (migration 0046). A record from before then has no kind: it is a doctor. */
 export type DoctorKind = 'doctor' | 'assessor';
 export interface Credentials { kind?: DoctorKind; display_name: string; qualifications: string; specialty: string; mmc_no: string | null; apc_year: number | null; training?: string; bio: string; photo: string | null }
+/** The category shown to people and set by an admin under Members. A doctor's or assessor's stored role stays "public"
+    (so no staff or admin rule ever lets them in); what they are is their doctor record, and that is what is shown. */
+export type Category = Role | DoctorKind;
+export function categoryOf(role: Role, d: { status?: DoctorStatus; kind?: unknown } | null | undefined): Category {
+  return role === 'public' && d?.status === 'approved' ? kindOf(d) : role;
+}
+export const CATEGORY_WORDS: Record<Category, readonly [string, string]> = {
+  public: ['Public user', 'Pengguna awam'], doctor: ['Doctor', 'Doktor'], assessor: ['Assessor', 'Penilai'],
+  booth: ['Booth crew', 'Kru booth'], staff: ['FACERINNA staff', 'Kakitangan FACERINNA'], admin: ['Admin', 'Admin'],
+};
 export const kindOf = (d: { kind?: unknown } | null | undefined): DoctorKind => (d && d.kind === 'assessor' ? 'assessor' : 'doctor');
 /** What the MMC register said about the number a doctor entered, or what an admin saw there by hand. A note for
     the admin who decides; patients are never shown it. */
@@ -100,6 +111,8 @@ export function useDoctor() {
   const mine = snap.user === uid && uid ? snap.row : null;
   return {
     doctor: mine, ready: Boolean(uid) && snap.user === uid && snap.ready,
+    /** a doctor or assessor account, waiting or approved: joining a case study is not part of it */
+    clinician: mine?.status === 'approved' || mine?.status === 'pending',
     /** has the doctor workspace: approved by an admin, with a clinic */
     isDoctor: mine?.status === 'approved' && Boolean(mine.clinic_id),
     reload: () => load(uid, true),

@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { two, useLang, type Key, z } from '../lib/i18n';
 import { usePdpa, ZH_LEGAL_NOTE } from '../lib/content';
 import { STATES, type Study } from '../lib/types';
-import { Note, Page, Spinner } from '../components/ui';
+import { Note, Page, RequiredHint, Spinner } from '../components/ui';
 import { Steps, TicketCard, stepValid } from '../components/ui/steps';
 import { ClinicPicker } from '../components/Doctors';
 import { CLINIC_OTHER, saveCare, type Care } from '../lib/doctor';
@@ -110,6 +110,7 @@ export default function Join() {
       <form onSubmit={submit} noValidate className="grid gap-5">
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
         <Guide>{ms ? 'Kira-kira 3 minit, dalam tiga langkah pendek. Kebanyakan jawapan hanya perlu ditekan. Tiada jawapan yang salah, dan anda boleh menekan Kembali untuk mengubah jawapan sebelum menghantar.' : z('About 3 minutes, in three short steps. Most answers are a tap. There are no wrong answers, and you can press Back to change an answer before you send.')}</Guide>
+        <RequiredHint className="-mb-3" />
         <section ref={el => { parts.current[0] = el; }} data-step={0} className={step === 0 ? "card grid gap-4 p-5 sm:grid-cols-2" : "hidden"}>
           <h2 className="font-display text-lg font-semibold sm:col-span-2">{t('yourDetails')}</h2>
           <div><label className="label" htmlFor="j-name">{t('fullName')}</label><input id="j-name" className="field" placeholder={lang === 'ms' ? 'Nama penuh seperti dalam kad pengenalan' : z('Your full name, as on your IC')} required minLength={3} maxLength={120} autoComplete="name" value={f.full_name} onChange={set('full_name')} /></div>

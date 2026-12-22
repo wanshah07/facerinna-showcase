@@ -45,7 +45,7 @@ export function ClinicPicker({ value, onChange, id = 'care', only }: { value: Ca
   /** the clinics the study runs at; none, or not given: every listed one */
   only?: string[] | null }) {
   const dir = useDirectory(); const { lang } = useLang(); const ms = lang === 'ms';
-  const { ready } = useForms();   // the database takes a clinic that is not on the list (0050)
+  const { ready } = useForms();   // the database takes a clinic that is not on the list (0053)
   if (!dir || (dir.clinics.length === 0 && !ready)) return null;
   const list = only?.length ? dir.clinics.filter(c => only.includes(c.id) || c.id === value.clinic) : dir.clinics;
   const other = value.clinic === CLINIC_OTHER; const at = dir.clinics.find(c => c.id === value.clinic);
