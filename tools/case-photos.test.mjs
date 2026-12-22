@@ -9,17 +9,23 @@ let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PA
 const E1 = '11111111-1111-4111-8111-111111111111', E2 = '22222222-2222-4222-8222-222222222222';
 const tok = who => `${who}.x.y`;                     /* who is asking: subject1, subject2, staff, stranger */
 const OWNER = { [E1]: 'subject1', [E2]: 'subject2' }; const WITHDRAWN = new Set();
-let rows = [], seq = 0, files = {}, shared = false, props = { FOLDER_ID: 'ROOT' };
+let rows = [], seq = 0, files = {}, shared = false, busy = false, props = { FOLDER_ID: 'ROOT' };
 
-function folder(id, name, parent) { return { id, name, parent, kids: [],
-  getId: () => id, getName: () => name, getSharingAccess: () => (shared ? 'ANYONE_WITH_LINK' : 'PRIVATE'),
-  getParents: () => iter(parent ? [parent] : []), getFoldersByName: n => iter(folders.filter(f => f.parent && f.parent.id === id && f.name === n)),
-  createFolder: n => { const f = folder('F' + (++seq), n, folders.find(x => x.id === id)); folders.push(f); return f; },
-  createFile: blob => { const fid = 'file_' + String(++seq).padStart(24, '0'); const f = { id: fid, blob, trashed: false, parent: folders.find(x => x.id === id),
-    getId: () => fid, getParents() { return iter([this.parent]); }, getBlob: () => ({ getContentType: () => blob.mime, getBytes: () => blob.bytes }), setTrashed(v) { this.trashed = v; } }; files[fid] = f; return f; } }; }
 const iter = a => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
+function folder(id, name, parent) { return { id, name, parent, desc: null, trashed: false,
+  getId() { return this.id; }, getName() { return this.name; }, getSharingAccess: () => (shared ? 'ANYONE_WITH_LINK' : 'PRIVATE'),
+  getDescription() { return this.desc; }, setDescription(d) { this.desc = d; }, isTrashed() { return this.trashed; }, setTrashed(v) { this.trashed = v; }, moveTo(f) { this.parent = f; },
+  getParents() { return iter(this.parent ? [this.parent] : []); }, getFoldersByName(n) { return iter(folders.filter(f => f.parent === this && f.name === n)); }, getFolders() { return iter(folders.filter(f => f.parent === this)); },
+  getFiles() { return iter(Object.values(files).filter(f => f.parent === this)); },
+  createFolder(n) { const f = folder('F' + (++seq), n, this); folders.push(f); return f; },
+  createFile(blob) { const f = file('file_' + String(++seq).padStart(24, '0'), blob, this); files[f.id] = f; return f; } }; }
+function file(id, blob, parent) { return { id, blob, parent, trashed: false, getId() { return this.id; }, getParents() { return iter([this.parent]); }, isTrashed() { return this.trashed; }, setTrashed(v) { this.trashed = v; }, moveTo(f) { this.parent = f; },
+  getBlob() { return { getContentType: () => blob.mime, getBytes: () => blob.bytes }; } }; }
 const folders = [folder('ROOT', 'Case studies', null), folder('OTHER', 'Something else', null)];
-files['private_doc_0000000000000000'] = { id: 'private_doc_0000000000000000', trashed: false, getId() { return this.id; }, getParents: () => iter([folders[1]]), getBlob: () => ({ getContentType: () => 'application/pdf', getBytes: () => [1] }), setTrashed(v) { this.trashed = v; } };
+files['private_doc_0000000000000000'] = file('private_doc_0000000000000000', { mime: 'application/pdf', bytes: [1] }, folders[1]);
+const where = f => { const a = []; for (let x = f.parent; x; x = x.parent) a.unshift(x.name); return a.slice(1).join(' / '); };
+/* what the database says of a ticket; null is a database that does not know the question yet */
+const T1 = { study_id: 's1', study: 'FXA - Barrier/repair study', clinic_id: 'c1', clinic: 'Test Clinic A', ticket: 'FXA-26-0001', name: 'Test  Person\nOne' }; let place = null;
 
 const canRead = (who, r) => who === 'staff' || OWNER[r.enrolment_id] === who;
 const UrlFetchApp = { fetch(url, opt) {
@@ -27,17 +33,19 @@ const UrlFetchApp = { fetch(url, opt) {
   if (!['subject1', 'subject2', 'staff'].includes(who)) return reply(401, { message: 'bad token' });
   const u = new URL(url); const body = opt.payload ? JSON.parse(opt.payload) : null;
   if (u.pathname.endsWith('/rpc/fx_my_open_enrolment')) return reply(200, OWNER[body.p_enrolment] === who && !WITHDRAWN.has(body.p_enrolment));
+  if (u.pathname.endsWith('/rpc/fx_photo_folder')) return place === null ? reply(404, { code: 'PGRST202' }) : reply(200, who === 'staff' || OWNER[body.p_enrolment] === who ? place[body.p_enrolment] ?? null : null);
+  if (u.pathname.endsWith('/fx_uploads') && u.searchParams.get('enrolment_id')) return reply(200, rows.filter(r => 'eq.' + r.enrolment_id === u.searchParams.get('enrolment_id') && canRead(who, r)));
   if (u.pathname.endsWith('/fx_uploads')) { const id = (u.searchParams.get('id') || '').replace('eq.', '');
-    if (opt.method === 'post') { if (OWNER[body.enrolment_id] !== who || WITHDRAWN.has(body.enrolment_id)) return reply(403, { message: 'new row violates row-level security policy' }); const r = { id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`, ...body }; rows.push(r); return reply(201, [r]); }
+    if (opt.method === 'post') { if (OWNER[body.enrolment_id] !== who || WITHDRAWN.has(body.enrolment_id)) return reply(403, { message: 'new row violates row-level security policy' }); const r = { id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`, created_at: '2027-01-05T01:30:00Z', ...body }; rows.push(r); return reply(201, [r]); }
     if (opt.method === 'get') return reply(200, rows.filter(r => r.id === id && canRead(who, r)));
     if (opt.method === 'delete') { const hit = rows.filter(r => r.id === id && OWNER[r.enrolment_id] === who); rows = rows.filter(r => !hit.includes(r)); return reply(200, hit.map(r => ({ id: r.id }))); } }
   return reply(404, {}); } };
 const ctx = vm.createContext({ UrlFetchApp, console,
-  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
   DriveApp: { Access: { PRIVATE: 'PRIVATE' }, getFolderById: id => { const f = folders.find(x => x.id === id); if (!f) throw new Error('no'); return f; }, getFileById: id => { if (!files[id]) throw new Error('no'); return files[id]; } },
-  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => !busy, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
-  Utilities: { base64Decode: s => { if (/[^A-Za-z0-9+/=]/.test(s)) throw new Error('bad'); return [...Buffer.from(s, 'base64')]; }, base64Encode: b => Buffer.from(b).toString('base64'), newBlob: (bytes, mime, name) => ({ bytes, mime, name }), formatDate: () => '20260101-000000', getUuid: () => 'abcdef01-0000' } });
+  Utilities: { base64Decode: s => { if (/[^A-Za-z0-9+/=]/.test(s)) throw new Error('bad'); return [...Buffer.from(s, 'base64')]; }, base64Encode: b => Buffer.from(b).toString('base64'), newBlob: (bytes, mime, name) => ({ bytes, mime, name }), formatDate: (d, zone, f) => (f === 'yyyy-MM-dd' ? (zone === 'Asia/Kuala_Lumpur' ? new Date(d.getTime() + 8 * 3600e3) : d).toISOString().slice(0, 10) : '20260101-000000'), getUuid: () => 'abcdef01-0000' } });
 vm.runInContext(src, ctx);
 const post = b => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(b) } }).t);
 const PIC = Buffer.from('not a real picture').toString('base64');
@@ -78,4 +86,27 @@ chk('removing the forged entry does not bin the other ticket\'s file', rm('subje
 WITHDRAWN.add(E1); chk('after withdrawing nothing more is added', /not open for you/.test(add('subject1', E1).error));
 chk('but the subject still removes their own, and the file goes to the bin', rm('subject1', a.row.id).ok && files[a.row.drive_id].trashed && !rows.find(r => r.id === a.row.id));
 chk('anything unexpected is answered plainly, not with a stack trace', post({ action: 'nope', token: tok('subject1') }).error === 'unknown action');
+
+console.log('\nhow they are sorted');
+WITHDRAWN.clear(); const o1 = add('subject1', E1, { caption: 'Day 0' }), o2 = add('subject1', E1, { caption: 'Hari 14', kind: 'after' }), F = r => files[r.row.drive_id];
+chk('a database that cannot say where yet: a folder named by the ticket\'s id, as before', where(F(o1)) === E1 && where(F(o2)) === E1, [where(F(o1))]);
+place = { [E1]: T1, [E2]: { ...T1, clinic_id: null, clinic: null, ticket: 'FXA-26-0002', name: 'Test Person Two' } };
+busy = true; chk('opening one still works while another request holds the lock, and nothing is moved then', get('subject1', o1.row.id).ok && where(F(o1)) === E1); busy = false;
+chk('opened again, the old folder is sorted and every photograph still opens', get('staff', o1.row.id).ok && get('subject1', o2.row.id).ok);
+const HOME = 'FXA - Barrier repair study / Test Clinic A / FXA-26-0001 - Test Person One';
+chk('...study, clinic, ticket and name, then the day of the visit and the date here', where(F(o1)) === HOME + ' / Day 0 - 2027-01-05' && where(F(o2)) === HOME + ' / Day 14 - 2027-01-05', [where(F(o1)), where(F(o2))]);
+chk('...and the old folder, now empty, goes to the bin', folders.find(f => f.name === E1 && f.parent === folders[0]).trashed);
+const n1 = add('subject1', E1, { caption: 'Day 28', kind: 'after' }), n2 = add('subject1', E1, { caption: 'A test result', kind: 'result' });
+chk('a new one goes straight to its place; without a visit, only the date', /Test Person One \/ Day 28 - \d{4}-\d\d-\d\d$/.test(where(F(n1))) && /Test Person One \/ \d{4}-\d\d-\d\d$/.test(where(F(n2))), [where(F(n1)), where(F(n2))]);
+const live = n => folders.filter(f => !f.trashed && f.name === n).length; chk('nothing is made twice', live('Test Clinic A') === 1 && live('FXA-26-0001 - Test Person One') === 1 && live('FXA - Barrier repair study') === 1);
+const home = folders.find(f => f.name === 'FXA-26-0001 - Test Person One'); home.name = 'Renamed by hand'; const n3 = add('subject1', E1, { caption: 'Day 28', kind: 'after' });
+chk('renamed by hand, it is still found, opened and added to', where(F(n3)).includes('Renamed by hand') && get('subject1', o1.row.id).ok);
+for (const q of Object.keys(props)) if (q !== 'FOLDER_ID') delete props[q]; home.name = 'FXA-26-0001 - Test Person One'; add('subject1', E1, { caption: 'Day 28' }); chk('a new script project finds the folders by their mark', live('FXA-26-0001 - Test Person One') === 1 && live('Test Clinic A') === 1);
+place[E1] = { ...T1, clinic_id: 'c2', clinic: 'Test Clinic B' }; const n4 = add('subject1', E1, { caption: 'Day 28' }); chk('a change of clinic takes the whole ticket along', where(F(n4)).includes('Test Clinic B / FXA-26-0001') && where(F(o1)).includes('Test Clinic B') && get('subject1', o1.row.id).ok);
+const z = add('subject2', E2, { caption: 'Day 0' }); chk('a ticket with no clinic says so', where(F(z)) === 'FXA - Barrier repair study / No clinic / FXA-26-0002 - Test Person Two / Day 0 - ' + where(F(z)).slice(-10), where(F(z)));
+rows.push({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003', enrolment_id: E2, kind: 'after', drive_id: o1.row.drive_id }); chk('another person\'s photograph is still not served under your own ticket', get('subject2', 'bbbbbbbb-bbbb-4bbb-8bbb-000000000003').error === 'Not found.');
+/* a clinic typed as somebody else's ticket id does not turn into their folder */
+place[E2] = { ...place[E2], clinic: E1 }; const y = add('subject2', E2, { caption: 'Day 0' }); rows.push({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-000000000004', enrolment_id: E1, kind: 'after', drive_id: y.row.drive_id }); chk('nor through a clinic named like a ticket', get('subject1', 'bbbbbbbb-bbbb-4bbb-8bbb-000000000004').error === 'Not found.');
+for (const r of [z, y]) rm('subject2', r.row.id); chk('when the last photograph goes, the folder with the name in it goes too', folders.filter(f => !f.trashed && /Test Person Two/.test(f.name)).length === 0 && live('FXA - Barrier repair study') === 1);
+const again = add('subject2', E2, { caption: 'Day 0' }); chk('...and is made again when it is needed', again.ok && get('subject2', again.row.id).ok);
 console.log(bad ? '\n' + bad + ' FAILED' : '\nall passed'); process.exit(bad ? 1 : 0);
