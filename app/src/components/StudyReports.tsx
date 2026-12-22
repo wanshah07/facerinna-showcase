@@ -13,7 +13,7 @@ export default function StudyReports({ studies, quiet = false }: { studies: { id
   if (!rows || (quiet && !rows.length)) return null;
   return (
     <section className="sect mb-5" data-testid="study-reports"><h2 className="sect-head flex items-center gap-2"><ClipboardPenLine className="h-5 w-5 text-brand-deep" aria-hidden />{tt('Study reports', 'Laporan kajian')}</h2>
-      <p className="mb-3 text-sm text-ink-soft">{tt('A draft with the tables, charts and before and after photographs already in it. The doctor of the clinic completes and signs it.', 'Draf dengan jadual, carta serta gambar sebelum dan selepas yang sudah tersedia. Doktor klinik melengkapkan dan menandatanganinya.')}</p>
+      <p className="mb-3 text-sm text-ink-soft">{tt('A draft with the tables and charts already in it. A doctor or assessor of the clinic completes it with photographs of every visit, and signs it.', 'Draf dengan jadual dan carta yang sudah tersedia. Doktor atau penilai klinik melengkapkannya dengan gambar setiap lawatan, dan menandatanganinya.')}</p>
       {rows.length === 0 ? <Empty>{tt('No participant of this study has chosen a clinic yet.', 'Belum ada peserta kajian ini yang memilih klinik.')}</Empty> :
         <ul className="fill [--least:20rem]">{rows.map(({ s, c }) => { const own = lines.filter(l => l.study_id === s.id && l.clinic_id === c.id && !l.is_test), draft = own.find(l => l.status === 'draft'), final = own.filter(l => l.status === 'final').sort((a, b) => b.version - a.version)[0]; const to = `/study-report/${s.id}/${c.id}`;
           return <li key={s.id + c.id} className="grid min-w-0 content-between gap-3 rounded-xl border border-line bg-white p-3" data-report={`${s.id}:${c.id}`}>

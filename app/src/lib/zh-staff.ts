@@ -1557,5 +1557,14 @@ export const ZH_STAFF: Record<string, string> = {
   /* the ready sets of forms (admin/Studies.tsx) */
   'For a study report with charts and a self-assessment, start from a ready set, then take out what the clinic cannot measure.': '如需包含图表和自我评估的研究报告，可从现成的组合开始，再移除诊所无法测量的项目。',
   'Study reports, batches and test tickets': '研究报告、批号与测试记录',
-  'In a study, press "Moisturiser report" or "Acne and oil control report" above the assessment forms to tick the forms such a report needs, then take out what the clinic cannot measure. Each clinic then has a report under Reports: the figures, charts and self-assessment fill themselves in, you or the assessor can prepare the words, and a doctor of the clinic signs it. "Try it with the test tickets" makes one that is marked TEST. On a patient\'s record, write the batch and expiry of the pack they were given. "Batches given out" under Reactions then shows who has each batch and who reported a reaction. An admin can mark a ticket made to try the portal out as a test ticket on its record: it is left out of every count, and can be removed there with its photos.': '在研究的评估表格上方，按“保湿产品报告”或“痤疮与控油报告”，即可勾选该类报告所需的表格，再移除诊所无法测量的项目。之后每家诊所在“报告”下都有一份报告：数据、图表和自我评估会自动填入，您或评估员可以准备文字，由诊所医生签署。“用测试记录试用”会制作一份标有 TEST 的报告。在病人的记录上，填写发给他们的产品批号和有效期。之后，“反应”下的“已发放的批号”会显示谁拿到了每个批号，以及谁报告了反应。管理员可以在记录上将为试用门户而创建的参与记录标记为测试记录：它不会计入任何统计，并可在该处连同照片一并移除。',
+  'In a study, press what the product is for above the assessment forms, such as "Moisturising" or "Firming and fine lines", to tick the forms such a report needs, then take out what the clinic cannot measure. Each clinic then has a report under Reports: the figures, charts and self-assessment fill themselves in, you can prepare the words, and a doctor or assessor of the clinic signs it. For a reading the list does not have, add a grade of the kind "A figure read off a machine". "Try it with the test tickets" makes one that is marked TEST. On a patient\'s record, write the batch and expiry of the pack they were given. "Batches given out" under Reactions then shows who has each batch and who reported a reaction. An admin can mark a ticket made to try the portal out as a test ticket on its record: it is left out of every count, and can be removed there with its photos.': '在研究的评估表格上方，按产品的用途（例如“保湿”或“紧致与细纹”），即可勾选该类报告所需的表格，再移除诊所无法测量的项目。之后每家诊所在“报告”下都有一份报告：数据、图表和自我评估会自动填入，您可以准备文字，由诊所的医生或评估员签署。如需清单中没有的读数，请添加一个“从仪器读取的数值”类型的分级。“用测试记录试用”会制作一份标有 TEST 的报告。在病人的记录上，填写发给他们的产品批号和有效期。之后，“反应”下的“已发放的批号”会显示谁拿到了每个批号，以及谁报告了反应。管理员可以在记录上将为试用门户而创建的参与记录标记为测试记录：它不会计入任何统计，并可在该处连同照片一并移除。',
+  /* a figure as a question of an own form (admin/OwnForms.tsx) */
+  'A figure read off a machine': '从仪器读取的数值',
+  'What the figure is': '数值名称',
+  'Same unit as question #. The result is the mean of the figures.': '单位与问题 # 相同。结果为各数值的平均值。',
+  'Unit (optional)': '单位（选填）',
+  'Highest figure it can show': '可显示的最大数值',
+  'Decimals': '小数位数',
+  'Which way is better': '哪个方向更好',
+  'Neither': '都不是',
 };

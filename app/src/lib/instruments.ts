@@ -36,6 +36,8 @@ export interface Instrument {
   /** which way is an improvement; absent where the form does not say one */
   better?: 'lower' | 'higher';
   unit?: string; dp?: number; device?: string;
+  /** what the figure speaks for in a report; lesions: spots, whose share of people cleared or much better is worked out too */
+  claim?: import('./reportForms').Claim; lesions?: boolean;
   /** a form without a score, in a word or two */
   says?: (s: Scores) => ['green' | 'amber', L];
   /** written by an admin for our own studies, not one of the built-in ones; archived: no new study can take it */
@@ -51,7 +53,7 @@ const REGIONS: [string, L, number][] = [['f', ['Forehead', 'Dahi'], 0.3], ['rm',
 
 export const INSTRUMENTS: readonly Instrument[] = [
   {
-    key: 'itch_nrs', better: 'lower', rater: 'patient', title: ['Itch (0 to 10)', 'Gatal (0 hingga 10)'],
+    key: 'itch_nrs', better: 'lower', claim: 'red', rater: 'patient', title: ['Itch (0 to 10)', 'Gatal (0 hingga 10)'],
     about: ['How bad was your itch at its worst in the last 24 hours?', 'Seteruk mana gatal anda pada tahap paling teruk dalam 24 jam yang lalu?'],
     items: [{ k: 'itch', label: ['Worst itch in the last 24 hours', 'Gatal paling teruk dalam 24 jam yang lalu'], type: 'scale', min: 0, max: 10, lo: ['No itch', 'Tiada gatal'], hi: ['Worst itch imaginable', 'Gatal paling teruk yang boleh dibayangkan'] }],
     total: s => has(s, ['itch']) ? s.itch : null, max: 10,
@@ -66,7 +68,7 @@ export const INSTRUMENTS: readonly Instrument[] = [
     source: 'Numerical rating scale, 0 to 10. A study-defined question, not a validated instrument.',
   },
   {
-    key: 'mmasi', better: 'lower', rater: 'assessor', title: ['Melasma: mMASI', 'Melasma: mMASI'],
+    key: 'mmasi', better: 'lower', claim: 'marks', rater: 'assessor', title: ['Melasma: mMASI', 'Melasma: mMASI'],
     about: ['Modified Melasma Area and Severity Index. For each region, the area involved and the darkness of the melasma.', 'Indeks Luas dan Keterukan Melasma yang diubah suai. Bagi setiap kawasan, luas yang terlibat dan kegelapan melasma.'],
     items: REGIONS.flatMap(([r, name]) => [
       { k: r + '_a', label: [`${name[0]}: area`, `${name[1]}: luas`] as L, type: 'choice' as const, options: AREA },
@@ -76,7 +78,7 @@ export const INSTRUMENTS: readonly Instrument[] = [
     source: 'Pandya AG et al. Reliability assessment and validation of the Melasma Area and Severity Index (MASI) and a new modified MASI scoring method. J Am Acad Dermatol 2011;64:78-83. Score = 0.3 A(f) D(f) + 0.3 A(lm) D(lm) + 0.3 A(rm) D(rm) + 0.1 A(c) D(c), range 0 to 24. The darkness labels are as commonly reproduced in trial protocols.',
   },
   {
-    key: 'melasma_grade', better: 'lower', rater: 'assessor', title: ['Melasma: overall severity', 'Melasma: keterukan keseluruhan'],
+    key: 'melasma_grade', better: 'lower', claim: 'marks', rater: 'assessor', title: ['Melasma: overall severity', 'Melasma: keterukan keseluruhan'],
     about: ['The assessor\'s overall grade of the melasma against the surrounding normal skin.', 'Gred keseluruhan penilai bagi melasma berbanding kulit normal di sekelilingnya.'],
     items: [{ k: 'grade', label: ['Severity', 'Keterukan'], type: 'choice', options: [
       [0, ['0: clear. About the same as the surrounding normal skin, or minimal residual pigmentation', '0: bersih. Hampir sama dengan kulit normal sekeliling, atau sisa pigmentasi yang minimum']],
@@ -87,7 +89,7 @@ export const INSTRUMENTS: readonly Instrument[] = [
     source: 'Melasma Severity Scale (MSS), 0 to 3, as reproduced in melasma trial protocols.',
   },
   {
-    key: 'iga', better: 'lower', rater: 'assessor', title: ['Disease grade (overall, 0 to 4)', 'Gred penyakit (keseluruhan, 0 hingga 4)'],
+    key: 'iga', better: 'lower', claim: 'skin', rater: 'assessor', title: ['Disease grade (overall, 0 to 4)', 'Gred penyakit (keseluruhan, 0 hingga 4)'],
     about: ['The assessor\'s overall grade of the condition today, on a five-point scale.', 'Gred keseluruhan penilai bagi keadaan kulit hari ini, pada skala lima mata.'],
     items: [{ k: 'grade', label: ['Overall grade', 'Gred keseluruhan'], type: 'choice', options: [
       [0, ['0: clear', '0: bersih']], [1, ['1: almost clear', '1: hampir bersih']], [2, ['2: mild', '2: ringan']], [3, ['3: moderate', '3: sederhana']], [4, ['4: severe', '4: teruk']]] }],
@@ -95,7 +97,7 @@ export const INSTRUMENTS: readonly Instrument[] = [
     source: 'A generic five-point Investigator\'s Global Assessment (0 clear to 4 severe). The morphological descriptors of the validated vIGA-AD are licensed and are not reproduced here.',
   },
   {
-    key: 'dryness_ods', better: 'lower', rater: 'assessor', title: ['Dryness: overall dry skin score', 'Kekeringan: skor kulit kering keseluruhan'],
+    key: 'dryness_ods', better: 'lower', claim: 'moist', rater: 'assessor', title: ['Dryness: overall dry skin score', 'Kekeringan: skor kulit kering keseluruhan'],
     about: ['Overall Dry Skin score (ODS) for the test area.', 'Skor Kulit Kering Keseluruhan (ODS) bagi kawasan ujian.'],
     items: [{ k: 'grade', label: ['Dryness', 'Kekeringan'], type: 'choice', options: [
       [0, ['0: absent', '0: tiada']],
@@ -107,7 +109,7 @@ export const INSTRUMENTS: readonly Instrument[] = [
     source: 'Overall Dry Skin score, EEMCO guidance: Serup J. Skin Res Technol 1995;1:109-114.',
   },
   {
-    key: 'signs', better: 'lower', rater: 'assessor', title: ['Clinical signs (0 to 3 each)', 'Tanda klinikal (0 hingga 3 setiap satu)'],
+    key: 'signs', better: 'lower', claim: 'red', rater: 'assessor', title: ['Clinical signs (0 to 3 each)', 'Tanda klinikal (0 hingga 3 setiap satu)'],
     about: ['Redness, scaling, dryness and swelling of the test area, each graded none to severe.', 'Kemerahan, sisik, kekeringan dan bengkak pada kawasan ujian, setiap satu digred daripada tiada hingga teruk.'],
     items: [['erythema', ['Redness (erythema)', 'Kemerahan (eritema)']], ['scaling', ['Scaling', 'Sisik']], ['dryness', ['Dryness', 'Kekeringan']], ['oedema', ['Swelling (oedema)', 'Bengkak (edema)']]]
       .map(([k, label]) => ({ k: k as string, label: label as unknown as L, type: 'choice' as const, options: SIGN })),
