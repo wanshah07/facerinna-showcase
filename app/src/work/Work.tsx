@@ -177,16 +177,16 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
         </div>}
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[12.5rem] flex-1"><span className="sr-only">{tt('Search', 'Cari')}</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} /></label>
-          <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
-          {kind === 'project' && <select className="field !w-auto !py-2" aria-label={tt('Whose work', 'Kerja siapa')} value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
+          <select className="field !w-auto max-w-full !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
+          {kind === 'project' && <select className="field !w-auto max-w-full !py-2" aria-label={tt('Whose work', 'Kerja siapa')} value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
           {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !r.ends_on).length})</button>}
-          {cats.length > 0 && <select className="field !w-auto !py-2" aria-label={L(cfg.categoryLabel)} value={cat} onChange={e => setCat(e.target.value)}><option value="">{pickOf(`Every ${cfg.categoryLabel.toLowerCase()}`, `Semua ${L(cfg.categoryLabel).toLowerCase()}`, `所有${L(cfg.categoryLabel)}`)}</option>{cats.map(s => <option key={s} value={s}>{catName(s)}</option>)}</select>}
+          {cats.length > 0 && <select className="field !w-auto max-w-full !py-2" aria-label={L(cfg.categoryLabel)} value={cat} onChange={e => setCat(e.target.value)}><option value="">{pickOf(`Every ${cfg.categoryLabel.toLowerCase()}`, `Semua ${L(cfg.categoryLabel).toLowerCase()}`, `所有${L(cfg.categoryLabel)}`)}</option>{cats.map(s => <option key={s} value={s}>{catName(s)}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {all.length}</span>
-          <div className="ml-auto inline-flex rounded-xl border border-line bg-white p-0.5" role="group" aria-label={tt('Show as', 'Tunjukkan sebagai')} data-testid="view-toggle">
+          <div className="ml-auto inline-flex max-w-full rounded-xl border border-line bg-white p-0.5 max-sm:w-full" role="group" aria-label={tt('Show as', 'Tunjukkan sebagai')} data-testid="view-toggle">
             {([['cards', LayoutGrid, 'Cards'], ['table', Rows3, 'Table'], ...(cfg.dates !== 'none' ? [['timeline', GanttChart, 'Timeline'] as const] : []), ...(cfg.flow ? [['flow', Workflow, 'Flow'] as const] : [])] as const).map(([v, Icon, label]) => (
               <button key={v} type="button" onClick={() => setView(v)} aria-pressed={view === v} data-view={v}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-semibold transition ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}>
-                <Icon className="h-4 w-4" aria-hidden />{({ Cards: tt('Cards', 'Kad'), Table: tt('Table', 'Jadual'), Timeline: tt('Timeline', 'Garis masa'), Flow: tt('Flow', 'Aliran') } as Record<string, string>)[label] ?? label}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-semibold transition max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center max-sm:px-1 ${view === v ? 'bg-brand-soft text-brand-deep' : 'text-ink-soft hover:text-ink'}`}>
+                <Icon className="h-4 w-4 shrink-0 max-[400px]:hidden" aria-hidden />{({ Cards: tt('Cards', 'Kad'), Table: tt('Table', 'Jadual'), Timeline: tt('Timeline', 'Garis masa'), Flow: tt('Flow', 'Aliran') } as Record<string, string>)[label] ?? label}
               </button>
             ))}
           </div>
@@ -325,7 +325,7 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
         <div {...part(2)}>
         <div className="sm:col-span-2"><label className="label" htmlFor="w-sum">{tt('Details', 'Butiran')}</label><textarea id="w-sum" className="field" rows={5} maxLength={8000} placeholder={tt('What it is for, what is needed and what done looks like', 'Tujuannya, apa yang diperlukan dan bagaimana rupanya apabila siap')} value={f.summary} onChange={set('summary')} /></div>
         <fieldset className="grid gap-2 sm:col-span-2"><legend className="label">{tt('Links (Google Drive folders, slides, sheets)', 'Pautan (folder Google Drive, slaid, helaian)')}</legend>
-          {links.map((l, i) => <div key={i} className="grid grid-cols-[1fr_2fr_auto] gap-2">
+          {links.map((l, i) => <div key={i} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] gap-2">
             <input className="field !py-2" aria-label={tt('Link label', 'Label pautan')} placeholder={tt('Label', 'Label')} maxLength={200} value={l.label} onChange={e => setLinks(v => v.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} />
             <input className="field !py-2" aria-label={tt('Link address', 'Alamat pautan')} placeholder="https://" maxLength={1000} value={l.url} onChange={e => setLinks(v => v.map((x, j) => j === i ? { ...x, url: e.target.value } : x))} />
             <button type="button" className="rounded-lg p-2 text-rose-700 hover:bg-page" aria-label={tt('Remove link', 'Buang pautan')} onClick={() => setLinks(v => v.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></button></div>)}
@@ -381,7 +381,7 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
     const { error } = await supabase.from('fx_items').delete().eq('id', item.id); if (error) { setErr(message(error)); return; }
     if (paths.length) await supabase.storage.from('fx-work').remove(paths); onGone();
   }
-  const fact = (k: string, v: string) => v ? <div className="grid grid-cols-[8.125rem_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 whitespace-pre-line break-words">{v}</dd></div> : null;
+  const fact = (k: string, v: string) => v ? <div className="grid grid-cols-[8.125rem_minmax(0,1fr)] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 whitespace-pre-line break-words">{v}</dd></div> : null;
   return (
     <Shellbox label={item.title} onClose={onClose}>
       <div className="flex items-start justify-between gap-3">

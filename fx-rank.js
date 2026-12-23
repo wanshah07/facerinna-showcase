@@ -196,7 +196,7 @@
        screen (a phone on its side, a keyboard up) scrolls from the top instead of losing it; the
        padding keeps it off a notch. */
     '.fxr-mt{display:block;font-size:10px;font-weight:700;letter-spacing:.04em;opacity:.7;margin-top:1px}' +
-    '.fxr-gate{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;overflow-y:auto;' +
+    '.fxr-gate{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;' +
       'justify-content:flex-start;align-items:center;text-align:center;' +
       'padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));' +
       'background:linear-gradient(180deg,rgba(8,22,34,.82),rgba(8,22,34,.96));' +

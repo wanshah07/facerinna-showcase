@@ -11,7 +11,7 @@ export interface Kpi { key: string; label: string; value: string; note?: ReactNo
 /** The figures in one strip, parted by fine lines: they wrap into rows on a narrow screen and every row stays full. */
 export function KpiStrip({ items, testid }: { items: Kpi[]; testid?: string }) {
   return (
-    <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line [&>*:last-child:nth-child(odd)]:col-span-full sm:[&>*:last-child:nth-child(odd)]:col-span-1 ${items.length % 4 ? 'sm:grid-cols-5' : 'sm:grid-cols-4 2xl:grid-cols-8'}`} data-testid={testid}>
+    <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line [&>*:last-child:nth-child(odd)]:col-span-full sm:[&>*:last-child:nth-child(odd)]:col-span-1 ${items.length % 4 ? 'sm:grid-cols-5' : items.length === 8 ? 'sm:grid-cols-4 2xl:grid-cols-8' : 'sm:grid-cols-4'}`} data-testid={testid}>
       {items.map(k => { const good = k.delta && k.delta.n !== 0 ? (k.delta.n > 0) === (k.delta.good === 'up') : null; return (
         <div key={k.key} className={`min-w-0 bg-white px-3 py-2.5 ${k.to ? 'relative transition hover:bg-brand-soft/50' : ''}`} data-kpi={k.key}><dt className="text-xs font-semibold text-ink-soft">{k.to ? <Link to={k.to} className="after:absolute after:inset-0">{k.label}</Link> : k.label}</dt>
           <dd className={`mt-0.5 text-2xl font-bold leading-tight tabular-nums ${k.tone === 'red' ? 'text-rose-700' : k.tone === 'amber' ? 'text-amber-800' : 'text-ink'}`} data-value>{k.value}</dd>

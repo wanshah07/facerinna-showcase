@@ -45,7 +45,7 @@ interface Patient {
 }
 function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
   const { t, lang } = useLang(); const ms = lang === 'ms'; const root = useRef<HTMLDivElement>(null); const site = useSiteProducts(p.study_products);
-  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
+  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_minmax(0,1fr)] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   const open = p.status !== 'declined' && p.status !== 'withdrawn';
   return (
     <Window label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClose={onClose} testid="doctor-record">{close => <div ref={root}><NoteOpened id={p.id} />

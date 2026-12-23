@@ -41,7 +41,7 @@ export default function AccessRequests() {
       {msg && <div className="mb-3"><Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note></div>}
       <ul className="grid gap-2">{rows.map(r => (
         <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line px-3 py-2 text-sm" data-request={r.id} data-status={r.status}>
-          <div className="min-w-0 flex-1"><p className="flex flex-wrap items-center gap-2"><b className="break-words">{r.name}</b><Badge tone={TONE[r.status]}>{tt(STATUS[r.status][0], STATUS[r.status][1])}</Badge></p>
+          <div className="min-w-0 flex-1 basis-48"><p className="flex flex-wrap items-center gap-2"><b className="break-words">{r.name}</b><Badge tone={TONE[r.status]}>{tt(STATUS[r.status][0], STATUS[r.status][1])}</Badge></p>
             <p className="break-all text-ink-soft">{r.email}{r.organisation ? ` · ${r.organisation}` : ''}</p>
             <p className="text-xs text-ink-mute">{tt('Asked on', 'Diminta pada')} {fmtDate(r.asked_at)}{r.decided_at ? `, ${tt('decided on', 'diputuskan pada')} ${fmtDate(r.decided_at)}` : ''}{r.status === 'approved' && !r.told_at ? `, ${tt('mail not sent yet', 'e-mel belum dihantar')}` : ''}</p></div>
           <div className="flex gap-2">

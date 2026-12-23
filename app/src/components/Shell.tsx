@@ -24,16 +24,16 @@ export function LangToggle() {
     <div className="inline-flex rounded-full border border-line bg-white p-0.5 text-xs font-bold" role="group" aria-label={two(['Language', 'Bahasa'])} data-testid="lang-picker">
       {LANGS.map(l => (
         <button key={l.key} type="button" onClick={() => setLang(l.key)} aria-pressed={lang === l.key} lang={l.html} title={l.name} data-lang={l.key}
-          className={`whitespace-nowrap rounded-full px-2.5 py-1 ${lang === l.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:text-ink'}`}>{l.short}</button>
+          className={`whitespace-nowrap rounded-full px-2 py-1 min-[360px]:px-2.5 ${lang === l.key ? 'bg-brand-deep text-white' : 'text-ink-soft hover:text-ink'}`}>{l.short}</button>
       ))}
     </div>
   );
 }
-export function Wordmark({ compact }: { compact?: boolean }) {
+export function Wordmark({ compact }: { /** the mark alone where there is no room for its name: below 420 pixels, or only below 360 */ compact?: boolean | 'xs' }) {
   return (
     <span className="flex items-center gap-2">
       <img src="/icon-192.png" alt="" className="h-8 w-8 rounded-lg" />
-      <span className={`leading-none ${compact ? 'hidden min-[420px]:block' : ''}`}><span className="block text-[0.9375rem] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[0.625rem] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
+      <span className={`leading-none ${compact === 'xs' ? 'hidden min-[360px]:block' : compact ? 'hidden min-[420px]:block' : ''}`}><span className="block text-[0.9375rem] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[0.625rem] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
     </span>
   );
 }
@@ -200,12 +200,12 @@ function Workspace() {
           <span className="lg:hidden"><Wordmark compact /></span>
           <HoverNav />
           {wide && <PortalSearch />}
-          <div className="ml-auto flex min-w-0 items-center gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
             <OnlineNow />
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
-            <NavLink to="/account" className="hidden min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
+            <NavLink to="/account" className="hidden min-w-0 shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <Avatar name={who} avatar={profile?.avatar} size={32} online={isStaff} />
-              <span className="min-w-0 leading-tight"><span className="block max-w-[11.25rem] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
+              <span className="min-w-0 leading-tight lg:hidden xl:block"><span className="block max-w-[11.25rem] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
             </NavLink>
             <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">{t('logout')}</span><span className="sr-only lg:hidden">{t('logout')}</span></button>
           </div>
@@ -222,7 +222,7 @@ function OnlineNow() {
   if (!isStaff) return null;
   const others = [...online].filter(id => id !== session?.user.id && people[id]).map(id => ({ ...people[id], online: true }));
   if (!others.length) return null;
-  return <span className="hidden items-center gap-1.5 md:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[0.6875rem] font-semibold text-ink-mute">{two(['online', 'dalam talian'])}</span></span>;
+  return <span className="hidden items-center gap-1.5 md:inline-flex lg:hidden xl:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[0.6875rem] font-semibold text-ink-mute">{two(['online', 'dalam talian'])}</span></span>;
 }
 
 /** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */
