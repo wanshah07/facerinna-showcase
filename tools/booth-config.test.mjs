@@ -421,8 +421,8 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
 {
   const c=await ctx(); const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   S.settings.page_mode='open'; S.segments=[]; S.sectionRows.forEach(x=>{ x.mode='show'; x.passcode=''; });
-  /* The header carries no symbols: the admin icon became Log in (the booth controls are in the portal's admin)
-     and full screen moved to the footer. Log in must sit on top of nothing and stay on the screen. */
+  /* The header has two icons, full screen and the language; the admin icon became Log in (the booth controls are
+     in the portal). Log in must sit on top of nothing and stay on the screen. */
   const login = p => p.evaluate(()=>{
     const a=document.getElementById('portalLink'); if(!a) return null;
     const r=a.getBoundingClientRect(); const hits=[];
@@ -434,8 +434,8 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
     });
     return { href:a.getAttribute('href'), shown:getComputedStyle(a).display!=='none' && r.width>0,
              onScreen:r.left>=-1 && r.right<=innerWidth+1, hits,
-             symbols:!!document.querySelector('header #adminBtn, header #tvBtn, header .nav-admin'),
-             footerTv:!!document.querySelector('footer #tvBtn') };
+             symbols:!!document.querySelector('header #adminBtn, header .nav-admin'),
+             headerTv:!!document.querySelector('header #tvBtn') && !document.querySelector('footer #tvBtn') };
   });
   let g;
   for(const w of [1460, 1560, 1800]){
@@ -445,7 +445,7 @@ const veil = p => p.evaluate(()=>{ const v=document.getElementById('boothVeil');
     chk(`${w}: Log in in the header goes to the portal's log in`, g && g.href==='portal/#/login' && g.shown, g);
     chk(`${w}: it is on top of nothing else in the header`, g.hits.length===0, g.hits);
     chk(`${w}: and stays on the screen`, g.onScreen, g);
-    chk(`${w}: no admin icon and no full-screen symbol in the header; full screen is in the footer`, !g.symbols && g.footerTv, g);
+    chk(`${w}: no admin icon in the header; full screen is an icon there, not a line in the footer`, !g.symbols && g.headerTv, g);
   }
   for(const w of [390, 1280]){
     await p.setViewportSize({width:w,height:844});

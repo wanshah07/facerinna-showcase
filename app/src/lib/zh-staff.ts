@@ -422,7 +422,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Edit the test reports': '编辑检测报告',
   'Back to the reports': '返回报告',
   'Changes go straight into the reports workbook and show on the reports page at once. Each one is noted with your address in the workbook\'s "Vault edits" tab. Confidential: do not copy these rows anywhere public.': '更改会直接写入报告工作簿，并立即显示在报告页面。每项更改都会连同您的地址记录在工作簿的“Vault edits”标签页。机密：请勿将这些内容复制到任何公开的地方。',
-  'Search': '搜索',
   'Reading the reports': '正在读取报告',
   'The reports could not be read just now.': '目前无法读取报告。',
   'Nothing matches.': '没有符合的结果。',
@@ -567,7 +566,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Table': '表格',
   'None yet.': '尚无内容。',
   'Title': '标题',
-  'Actions': '操作',
   'Editing': '正在编辑',
   '(up to #)': '（最多 # 项）',
 
@@ -655,7 +653,6 @@ export const ZH_STAFF: Record<string, string> = {
   'No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.': '尚无个案研究。添加一项：它最初是草稿。开放后，只有您邀请的病人才能看到。',
   'Patients who joined': '已加入的病人',
   'Search ticket, name, phone': '搜索参与编号、姓名、电话',
-  'Every status': '所有状态',
   'Every permission': '所有许可',
   'Testimonial: yes': '评价：是',
   'Photos without name: yes': '不显示姓名的照片：是',
@@ -729,7 +726,7 @@ export const ZH_STAFF: Record<string, string> = {
   '#% along': '进度 #%',
 
   /* components/ui/tracker.tsx */
-  'Tracking': '进度追踪',
+
 
   /* lib/dataRights.ts */
   'Case study tickets, with everything the person declared on them': '个案研究参与编号，以及对方在其中申报的全部内容',
@@ -1626,7 +1623,8 @@ export const ZH_STAFF: Record<string, string> = {
   'Counted from the tickets, forms, photographs and reactions in the portal. A form counts as due once its visit day has come.': '根据门户中的参与编号、表格、照片和反应计算。回访日到来后，表格即视为应填。',
   'Filters': '筛选',
   'Eight figures in one strip: open, past the due date, due soon, without a person or a date, on hold and done.': '一行八个数字：进行中、逾期、即将到期、无负责人或无日期、暂停及完成。',
-  'A card for each area: how much there is, and how much of it is open, done and stopped.': '每个范畴一张卡：总数，以及其中进行中、完成和停止的数量。',
+  'A folder for each area: how much there is, and how much of it is open, late and done. Press one to open its page.': '每个范畴一个文件夹：总数，以及其中进行中、逾期和完成的数量。点按即可打开其页面。',
+  'item': '项', 'study': '项研究', 'studies': '项研究', 'ticket': '个参与编号', 'tickets': '个参与编号', 'open to patients': '项对病人开放',
   'Columns for twelve months: what is open and what is done, by the month it is due.': '十二个月的柱状图：按到期月份显示进行中与已完成的工作。',
   'Due in 30 days': '30 天内到期',
   'Items': '项目数',

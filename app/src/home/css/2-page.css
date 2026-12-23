@@ -82,10 +82,8 @@ body.slides .slide-fit .wrap{max-width:calc(var(--maxw) / min(1, var(--k,1)))}
    measures the group alone and is not thrown off by their width. */
 .nav-in{display:flex;align-items:center;justify-content:center;gap:14px;height:64px;
   max-width:min(1560px,100vw)}
-.nav-in .tv-btn,.nav-in .burger{position:absolute;right:24px;margin:0}
-.nav-in .tv-btn{top:13px}
+.nav-in .burger{position:absolute;right:24px;margin:0}
 .nav-in .burger{top:9px}
-@media(max-width:1459px){.nav-in .tv-btn{right:70px}}
 /* The gear rides with the links rather than being pinned to the corner: the
    corner is taken at every width -- by the Play & Win badge and the
    full-screen button on a desk, by the partner lockup on a phone -- and an
@@ -96,7 +94,7 @@ body.slides .slide-fit .wrap{max-width:calc(var(--maxw) / min(1, var(--k,1)))}
    it -- it already did, before the gear was added. Reserving the corner
    pushes the centred group clear of it. Only where the links are in the bar:
    below 1060 they are behind the burger. */
-@media(min-width:1460px){ .nav-in{padding-right:70px} }
+@media(min-width:1460px){ .nav-in{padding-right:88px} }
 /* 22px, not the 15px it started at. The other items in this bar are words at
    13.76px, and a gear glyph at that scale reads far smaller than a letter
    does -- it sat in the row looking like a stray mark rather than one of the
@@ -258,7 +256,7 @@ body.space-theme .nav-trust-logo{background:rgba(255,255,255,.94);border-radius:
 @media(max-width:1400px){.nav-links{gap:2px}.nav-links a{padding:8px 10px;font-size:.82rem}}
 @media(max-width:1240px){.nav-links a{padding:7px 7px;font-size:.75rem}
   .nav-cta{padding:8px 13px !important}.logo-img{height:27px}
-  .brand{padding-right:12px}.nav-in{gap:10px}.tv-btn{margin-left:6px}
+  .brand{padding-right:12px}.nav-in{gap:10px}
   .nav-trust{padding-left:9px}.nav-lockup{gap:9px}.nav-trust-logo{height:16px}
   .nav-trust-note{font-size:.48rem;letter-spacing:.12em}}
 /* Centring the lockup measures it alone, so as the screen narrows it walks
@@ -286,9 +284,6 @@ body.space-theme .nav-trust-logo{background:rgba(255,255,255,.94);border-radius:
   .nav-trust{padding-left:5px}
   .nav-trust-logo{max-width:64px}
 }
-.tv-btn{margin-left:10px;width:38px;height:38px;flex:0 0 auto;border-radius:10px;border:1px solid var(--line);
-  background:var(--surface);color:var(--brand-deep);font-size:1.05rem;line-height:1;cursor:pointer;transition:.2s}
-.tv-btn:hover{background:var(--brand-soft);transform:scale(1.06)}
 /* TV / kiosk mode drops the BROWSER's chrome only — the page keeps its full
    header, nav and chat exactly as they are, so the booth screen shows the
    whole showcase and nothing of the browser. The badges are forced back on
@@ -2187,11 +2182,6 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
   .game-glow,.game-icon-ring,.game-icon-ring::after,.game-icon,.game-start .btn-primary::after{animation:none}
 }
 
-/* The full-screen switch lives in the footer's Explore list now, looking like the links around it. */
-.footer-tv{display:block;background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;opacity:.85}
-.footer-tv:hover{opacity:1;text-decoration:underline}
-.footer-tv[hidden]{display:none}
-
 /* ── Editable main page (src/home/site.ts, islands.tsx) ───────────────────────────────────────────── */
 /* the orbit hero fills the hero's stage, over the slideshow it replaces */
 .hero-orbit{position:absolute;inset:0;z-index:2}
@@ -2316,19 +2306,20 @@ body.slides .tm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pz.sp .pz-bar .sp-say{width:auto;min-width:104px;padding:0 6px;font-size:13px}
 
 /* ── The visitor's language (src/home/lang.ts) ─────────────────────────────────────────────────────── */
-/* In the header: one small control in the corner the bar already keeps clear (beside the burger while the
-   links are behind it). It names the language in use; the footer writes all three out. */
-.nav-in .nav-lang{position:absolute;top:17px;right:12px;margin:0;height:30px;max-width:58px;padding:0 6px;
-  border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);
-  font:700 .72rem/1 'Inter','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',system-ui,sans-serif;
-  text-align:center;text-align-last:center;cursor:pointer;-webkit-appearance:none;appearance:none}
-.nav-in .nav-lang:hover{color:var(--brand-deep);border-color:var(--brand)}
-@media(max-width:1459px){.nav-in .nav-lang{right:66px}}
-@media(max-width:380px){.nav-in .nav-lang{right:60px;max-width:46px;padding:0 3px;font-size:.66rem}}
-.footer-lang{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}
-.footer-lang button{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;cursor:pointer;opacity:.85}
-.footer-lang button:hover{opacity:1;text-decoration:underline}
-.footer-lang button[aria-pressed="true"]{opacity:1;font-weight:700;text-decoration:underline}
+/* Two icons in the corner the bar keeps clear (beside the burger while the links are behind it): full screen for a booth TV, and the
+   language. The list of languages is the browser's own, laid unseen over the globe, so it opens and reads as any list does. */
+.nav-in .nav-tools{position:absolute;top:14px;right:10px;display:flex;gap:4px}
+.nav-tool{position:relative;display:grid;place-items:center;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:10px;background:none;color:var(--ink-2);cursor:pointer}
+.nav-tool[hidden]{display:none}
+.nav-tool svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nav-tool:hover,.nav-tool.on{color:var(--brand-deep);background:var(--brand-soft)}
+.nav-tool:focus-within,.nav-tool:focus-visible{outline:2px solid var(--brand-deep);outline-offset:1px}
+.nav-tool .nav-lang{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;cursor:pointer;-webkit-appearance:none;appearance:none}
+.nav-tool .nav-lang option{color:#16324F;background:#fff}
+@media(max-width:1459px){.nav-in .nav-tools{right:66px}}
+/* a phone has no use for the TV icon and no room for it */
+@media(max-width:600px){.nav-in #tvBtn{display:none}}
+@media(max-width:380px){.nav-in .nav-tools{right:63px}.nav-in .nav-tools .nav-tool{width:32px}html:lang(ms) .nav-trust-note{font-size:.42rem;letter-spacing:.02em}}
 /* Chinese is drawn with the reader's own system font: no web font is fetched for it. Latin letters and figures
    keep the page's own faces, which are named first. */
 html:lang(zh) body{font-family:'Inter','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC','Source Han Sans SC',system-ui,-apple-system,sans-serif}

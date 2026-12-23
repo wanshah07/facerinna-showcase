@@ -69,15 +69,11 @@ function choose(l: Lang) {
   location.reload();
 }
 
-/** Marks the choice in the header and the footer, and, in a language other than English, swaps the words. */
+/** Marks the choice in the header and, in a language other than English, swaps the words. */
 export default function run() {
   document.documentElement.lang = HTML[now];
   const sel = document.getElementById('navLang') as HTMLSelectElement | null;
   if (sel) { sel.value = now; sel.addEventListener('change', () => choose(sel.value === 'ms' || sel.value === 'zh' ? sel.value : 'en')); }
-  document.querySelectorAll<HTMLButtonElement>('[data-set-lang]').forEach(b => {
-    const l = b.dataset.setLang as Lang; b.setAttribute('aria-pressed', String(l === now));
-    b.addEventListener('click', () => choose(l));
-  });
   if (now === 'en') return;
   sweep(document.body);
   new MutationObserver(list => {

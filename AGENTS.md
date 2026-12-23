@@ -151,6 +151,14 @@ The workspace overview (`admin/Overview.tsx`) is laid out the same way and keeps
 A question answered with a number is a row of circles, always in one line, with its meanings under it (`Rating` in `Assessments.tsx`), never a
 drop-down. In a form of several questions an answered one folds into a line (`data-fold`) and the next opens; `fx.forms.all` = 1 shows them all, and the suite runs that way.
 
+**Forms save by themselves** (`Form` in `components/Assessments.tsx`, migration `0063_fx_form_drafts.sql`). There is no Save and no Cancel. Until every
+question is answered, what there is goes to `fx_assessment_drafts`: the writer's own, read by nobody else, never counted anywhere. Once complete it goes
+to `fx_assessments` three seconds after the last touch (ten while something is being typed), with Done, or when the form or page is left; a trigger takes
+the draft away. A changed grade of an assessor waits for its reason. Never write a half-filled form to `fx_assessments`: reports and figures read it.
+A list of people is a `DataTable` (`components/ui/table-2.tsx`, TanStack Table 9, pinned). `CaseTracking.tsx` is where one ticket stands; a visit whose
+day has passed without all its forms is marked "!", not ticked. The common questions are in `pages/Faq.tsx`, open without an account: like the guides,
+an answer changes with the page it describes. On the main page, full screen and the language are the two icons of `.nav-tools` in the header.
+
 **Clinical data sheets** (section `sheets` of the main page editor, `siteSheets` in `home/site.ts`, migration `0062_fx_lab_reports.sql`). `CLIN` and
 `INCI` in `home/main.ts` are the page's own; once an admin saves the section and shows it, the saved list replaces both. Every figure comes from a
 laboratory's report. Its PDF goes to the private bucket `fx-lab-reports` under a random name; a PDF for visitors is a second upload, on purpose.

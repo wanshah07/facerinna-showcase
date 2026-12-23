@@ -2,13 +2,12 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useSearchParams } from 'react-router-dom';
 import { jobPost } from '../lib/jobs';
 import { supabase, message } from '../lib/supabase';
-import { useLang, type Key, z } from '../lib/i18n';
+import { useLang, z } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
-import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Empty, Note, Page, Spinner } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
-import { TicketCard } from '../components/ui/steps';
 import { TicketClinic } from '../components/Doctors';
 import TicketAnswers from '../components/TicketExtra';
 import TicketConsents from '../components/MediaConsent';
@@ -19,6 +18,7 @@ import { useSiteProducts } from '../lib/studyProducts';
 import { MyJourney } from '../components/Journey';
 import { MyReactions } from '../components/Reactions';
 import NextVisit from '../components/NextVisit';
+import CaseTracking from '../components/CaseTracking';
 import ProductBatches from '../components/Batches';
 import JumpNav from '../components/ui/jump';
 import DataRequests from '../components/DataRequests';
@@ -111,12 +111,10 @@ export default function MyTickets() {
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {rows?.map(r => (
           <Ticket key={r.id} className="card p-4 sm:p-5">
-            <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0"><div>
-            <TicketCard className="!mx-0 !max-w-none" ticket={r.ticket} study={r.study_title} status={<Badge tone={STATUS_TONE[r.status]}>{t(`s_${r.status}` as Key)}</Badge>}
-              lines={[[t('joinedOn'), fmtDate(r.consented_at)], [t('noticeVersion'), r.consent_version]]} />
-            </div>
-            <NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} enrolmentId={r.id} /></div>
-            <MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} />
+            <></>
+            <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+              <CaseTracking foot={`${t('noticeVersion')}: ${r.consent_version}`} who="participant" of={{ id: r.id, ticket: r.ticket, study: r.study_title, status: r.status, visits: r.visits ?? [0], instruments: r.instruments ?? [], consentedAt: r.consented_at, startedOn: r.started_on, products: r.products ?? [] }} />
+              <div className="grid content-start gap-0"><NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} enrolmentId={r.id} /><MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} /></div></div>
             <MyJourney ticket={r} />
             <TicketClinic enrolmentId={r.id} studyId={r.study_id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
             <TicketAnswers enrolmentId={r.id} />

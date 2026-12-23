@@ -6,7 +6,7 @@ import { two } from '@/lib/i18n';
 /* Where a piece of work stands, step by step. Adapted from the pasted order-tracking card: the rail that
    fills to the current step, ticks on the steps behind it and a pulse on the current one. Only what is
    known is shown: the steps are the segment's own statuses and the dates are the record's own. */
-export type TrackStep = { label: string; note?: string; when?: string };
+export type TrackStep = { label: string; note?: string; when?: string; /** behind, but not all of it was done */ short?: boolean };
 
 const ROW = 44;
 export function Tracker({ steps, current, stopped, className }: { steps: TrackStep[]; current: number; stopped?: string; className?: string }) {
@@ -26,14 +26,15 @@ export function Tracker({ steps, current, stopped, className }: { steps: TrackSt
             <li key={s.label} style={{ height: ROW }} aria-current={now ? 'step' : undefined} className="relative flex items-center gap-3">
               <span className="relative grid h-5 w-5 shrink-0 place-items-center">
                 {now && !stopped && <motion.span className="absolute inset-0 rounded-full bg-brand/40" animate={{ scale: [1, 1.9], opacity: [0.7, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }} />}
-                <span className={cn('relative grid h-5 w-5 place-items-center rounded-full border-2 transition-colors', past ? 'border-emerald-500 bg-emerald-500' : now ? 'border-brand bg-white' : 'border-line bg-white')}>
-                  {past && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.5} />}
+                <span className={cn('relative grid h-5 w-5 place-items-center rounded-full border-2 transition-colors', past ? (s.short ? 'border-amber-500 bg-white' : 'border-emerald-500 bg-emerald-500') : now ? 'border-brand bg-white' : 'border-line bg-white')}>
+                  {past && s.short && <span className="text-[0.6875rem] font-bold leading-none text-amber-700">!</span>}
+                  {past && !s.short && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.5} />}
                   {now && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}
                 </span>
               </span>
               <div className="min-w-0 flex-1">
                 <p className={cn('truncate text-[0.8125rem] font-semibold leading-tight', past || now ? 'text-ink' : 'text-ink-mute')}>{s.label}</p>
-                {s.note && (past || now) && <p className="truncate text-[0.6875rem] leading-tight text-ink-mute">{s.note}</p>}
+                {s.note && (past || now) && <p className={'truncate text-[0.6875rem] leading-tight ' + (past && s.short ? 'font-semibold text-amber-800' : 'text-ink-mute')}>{s.note}</p>}
               </div>
               {s.when && <span className="shrink-0 text-right text-[0.6875rem] tabular-nums text-ink-soft">{s.when}</span>}
             </li>
