@@ -113,6 +113,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', look); window.removeEventListener('focus', look); };
   }, [waiting, session, load]);
 
+  /* whether the main page, in this browser, offers a way into its own editor (home/main.ts, mayEdit): a shortcut, never a right */
+  useEffect(() => { if (loading || finding) return; const may = Boolean(session && profile?.status === 'active' && (profile.role === 'admin' || (profile.role === 'staff' && profile.areas.includes('content')))); try { if (may) localStorage.setItem('fx.can.content', '1'); else localStorage.removeItem('fx.can.content'); } catch { /* private window */ } }, [loading, finding, session, profile]);
+
   const value = useMemo<AuthState>(() => {
     const active = profile?.status === 'active';
     const isAdmin = Boolean(active && profile?.role === 'admin');

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 
 /* The pieces a dashboard is made of: a joined strip of figures, a column chart, a ranking, underlined tabs, a panel.
@@ -6,13 +7,13 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
    The two colours of a chart hold in light and dark and for colour-blind readers; a figure is never told by colour alone. */
 export const C1 = '#2F7DBB', C2 = '#C8662B';
 
-export interface Kpi { key: string; label: string; value: string; note?: ReactNode; /** against the month before: which way is good */ delta?: { n: number; good: 'up' | 'down'; says: string }; tone?: 'red' | 'amber' }
+export interface Kpi { key: string; label: string; value: string; note?: ReactNode; /** against the month before: which way is good */ delta?: { n: number; good: 'up' | 'down'; says: string }; tone?: 'red' | 'amber'; /** where the figure leads */ to?: string }
 /** The figures in one strip, parted by fine lines: they wrap into rows on a narrow screen and every row stays full. */
 export function KpiStrip({ items, testid }: { items: Kpi[]; testid?: string }) {
   return (
     <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line [&>*:last-child:nth-child(odd)]:col-span-full sm:[&>*:last-child:nth-child(odd)]:col-span-1 ${items.length % 4 ? 'sm:grid-cols-5' : 'sm:grid-cols-4 2xl:grid-cols-8'}`} data-testid={testid}>
       {items.map(k => { const good = k.delta && k.delta.n !== 0 ? (k.delta.n > 0) === (k.delta.good === 'up') : null; return (
-        <div key={k.key} className="min-w-0 bg-white px-3 py-2.5" data-kpi={k.key}><dt className="text-xs font-semibold text-ink-soft">{k.label}</dt>
+        <div key={k.key} className={`min-w-0 bg-white px-3 py-2.5 ${k.to ? 'relative transition hover:bg-brand-soft/50' : ''}`} data-kpi={k.key}><dt className="text-xs font-semibold text-ink-soft">{k.to ? <Link to={k.to} className="after:absolute after:inset-0">{k.label}</Link> : k.label}</dt>
           <dd className={`mt-0.5 text-2xl font-bold leading-tight tabular-nums ${k.tone === 'red' ? 'text-rose-700' : k.tone === 'amber' ? 'text-amber-800' : 'text-ink'}`} data-value>{k.value}</dd>
           {k.delta && <dd className={`flex items-center gap-1 text-xs font-semibold ${good === null ? 'text-ink-mute' : good ? 'text-emerald-700' : 'text-rose-700'}`}>{k.delta.n > 0 ? <ArrowUp className="h-3 w-3" aria-hidden /> : k.delta.n < 0 ? <ArrowDown className="h-3 w-3" aria-hidden /> : null}{k.delta.says}</dd>}
           {k.note && <dd className="text-xs text-ink-mute">{k.note}</dd>}</div>); })}
@@ -20,7 +21,7 @@ export function KpiStrip({ items, testid }: { items: Kpi[]; testid?: string }) {
 }
 
 export function Panel({ title, side, children, testid, foot }: { title: ReactNode; side?: ReactNode; children: ReactNode; testid?: string; foot?: ReactNode }) {
-  return <section className="flex min-w-0 flex-col rounded-xl border border-line bg-white" data-testid={testid}><header className="flex min-h-[2.75rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-3 py-2"><h3 className="text-sm font-semibold">{title}</h3>{side}</header><div className="min-w-0 flex-1 p-3">{children}</div>{foot && <p className="border-t border-line px-3 py-2 text-xs text-ink-mute">{foot}</p>}</section>;
+  return <section className="flex h-full min-w-0 flex-col rounded-xl border border-line bg-white" data-testid={testid}><header className="flex min-h-[2.75rem] flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-3 py-2"><h3 className="text-sm font-semibold">{title}</h3>{side}</header><div className="min-w-0 flex-1 p-3">{children}</div>{foot && <p className="border-t border-line px-3 py-2 text-xs text-ink-mute">{foot}</p>}</section>;
 }
 export const Legend = ({ of }: { of: [string, string][] }) => <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-soft">{of.map(([c, l]) => <span key={l} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: c }} aria-hidden />{l}</span>)}</span>;
 
@@ -51,7 +52,7 @@ export function Columns({ cols, names, colors = [C1, C2], picked, onPick, captio
   return (
     <div ref={box} className="relative w-full" onMouseLeave={() => setOn(null)}>
       <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block max-w-full text-ink-soft" role="group" aria-label={caption}>
-        {Array.from({ length: Math.round(hi / step) + 1 }, (_, i) => i * step).map(t => <g key={t}><line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke="rgb(var(--line))" /><text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize="0.6875rem" fill="currentColor">{t}</text></g>)}
+        {Array.from({ length: Math.round(hi / step) + 1 }, (_, i) => i * step).map(t => <g key={t}><line x1={L} x2={W} y1={y(t)} y2={y(t)} stroke="rgb(var(--line) / 0.45)" /><text x={L - 6} y={y(t) + 4} textAnchor="end" fontSize="0.6875rem" fill="currentColor">{t}</text></g>)}
         {cols.map((c, i) => { const x0 = L + band * i + (band - n * w - (n - 1) * 2) / 2; const says = `${c.label}: ${c.values.map((v, j) => `${names[j]} ${v}`).join(', ')}`; return (
           <g key={c.key} role={onPick ? 'button' : 'img'} tabIndex={0} aria-label={says} aria-pressed={onPick ? picked === c.key : undefined} onMouseEnter={() => setOn(i)} onFocus={() => setOn(i)} onBlur={() => setOn(null)} onClick={() => onPick?.(c.key)} onKeyDown={e => { if (onPick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPick(c.key); } }} className={onPick ? 'cursor-pointer' : ''} data-col={c.key}>
             <rect x={L + band * i} y={T - 8} width={band} height={H - T - B + 8} fill={picked === c.key ? 'rgb(var(--brand-soft))' : on === i ? 'rgb(var(--page))' : 'transparent'} rx={6} />

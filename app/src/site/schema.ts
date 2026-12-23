@@ -10,12 +10,14 @@ export type Opt = readonly [value: string, label: string, ms?: string];
 /** `ms` and `hintMs`: the label and hint in Bahasa Malaysia, shown in the editor when the portal is in BM */
 type Base = { k: string; label: string; ms?: string; hint?: string; hintMs?: string };
 export type Field =
-  | (Base & { type: 'text' | 'textarea'; max?: number; site?: boolean })
+  | (Base & { type: 'text' | 'textarea'; max?: number; site?: boolean; /** offer the names of the products of the range */ suggest?: 'products' })
   | (Base & { type: 'image' | 'file' | 'url' | 'color' })
   | (Base & { type: 'bool' })
+  /** a laboratory's report as a PDF, kept in the private bucket fx-lab-reports: the value is its random name there */
+  | (Base & { type: 'doc' })
   | (Base & { type: 'number'; min?: number; max?: number })
   | (Base & { type: 'select'; options: readonly Opt[] })
-  | (Base & { type: 'tags'; max?: number })
+  | (Base & { type: 'tags'; max?: number; /** longest line, 120 unless it says otherwise */ len?: number })
   /** several pictures in order, e.g. the frames of a product turning once round */
   | (Base & { type: 'images'; min?: number; max?: number })
   | (Base & { type: 'list'; item: Field[]; title: string; max?: number });
@@ -44,6 +46,9 @@ export const AFTER: readonly Opt[] = [
   ['evidence', 'After the clinical study', 'Selepas kajian klinikal'], ['gallery', 'After the gallery', 'Selepas galeri'], ['clinic', 'After clinic activation', 'Selepas aktivasi klinik'],
   ['contact', 'Just before the footer', 'Sejurus sebelum kaki halaman'],
 ];
+
+/** what a study was: the page draws a mark for each */
+export const STUDY_KINDS: readonly Opt[] = [['efficacy', 'Efficacy study', 'Kajian keberkesanan'], ['patch', 'Patch test', 'Ujian tampalan'], ['spf', 'Sun protection (SPF)', 'Perlindungan matahari (SPF)'], ['invitro', 'Laboratory test (in vitro)', 'Ujian makmal (in vitro)'], ['visia', 'Skin imaging', 'Pengimejan kulit'], ['doc', 'Other document', 'Dokumen lain']];
 
 export const SECTIONS: Section[] = [
   {
@@ -120,14 +125,44 @@ export const SECTIONS: Section[] = [
   },
   {
     key: 'evidence', label: 'Clinical study', ms: 'Kajian klinikal', anchor: 'evidence', hideable: true,
-    about: 'The clinical and dermatological evidence: the heading and the four headline figures. Each product\'s own study data stays with the product.',
-    aboutMs: 'Bukti klinikal dan dermatologi: tajuk dan empat angka utama. Data kajian setiap produk kekal bersama produk itu.',
+    about: 'The clinical and dermatological evidence: the heading and the four headline figures. The studies of each product are under Clinical data sheets.',
+    aboutMs: 'Bukti klinikal dan dermatologi: tajuk dan empat angka utama. Kajian setiap produk ada di bawah Helaian data klinikal.',
     fields: [
       T('eyebrow', 'Small heading', 80, 'Tajuk kecil'), T('title', 'Heading', 120, 'Tajuk'), P('intro', 'Paragraph', 700, 'Perenggan'),
       { k: 'metrics', label: 'Headline figures (only figures from a study report)', ms: 'Angka utama (hanya angka daripada laporan kajian)', type: 'list', title: 'lbl', max: 6, item: [
         { k: 'big', label: 'Figure', ms: 'Angka', type: 'text', max: 16 },
         { k: 'lbl', label: 'What it measures', ms: 'Apa yang diukur', type: 'text', max: 60 },
         { k: 'sub', label: 'Study, product and method', ms: 'Kajian, produk dan kaedah', type: 'text', max: 140 },
+      ] },
+    ],
+  },
+  {
+    key: 'sheets', label: 'Clinical data sheets', ms: 'Helaian data klinikal', anchor: 'range', hideable: false,
+    about: 'What opens when a visitor presses a product: its ingredients and its studies. Add, change, hide or remove a study, and keep the laboratory\'s report with it.',
+    aboutMs: 'Apa yang dibuka apabila pelawat menekan satu produk: ramuannya dan kajiannya. Tambah, ubah, sembunyikan atau buang kajian, dan simpan laporan makmal bersamanya.',
+    fields: [
+      { k: 'sheets', label: 'Products', ms: 'Produk', type: 'list', title: 'name', max: 60, item: [
+        { k: 'name', label: 'Product name (exactly as in the range)', ms: 'Nama produk (tepat seperti dalam rangkaian)', type: 'text', max: 120, suggest: 'products' },
+        { k: 'studies', label: 'Studies', ms: 'Kajian', type: 'list', title: 'title', max: 12, item: [
+          { k: 'title', label: 'Name of the study', ms: 'Nama kajian', type: 'text', max: 120 },
+          { k: 'kind', label: 'Kind', ms: 'Jenis', type: 'select', options: STUDY_KINDS },
+          { k: 'sub', label: 'Subjects, length and method', ms: 'Subjek, tempoh dan kaedah', type: 'text', max: 240 },
+          { k: 'metrics', label: 'Results in percent (bars)', ms: 'Keputusan dalam peratus (bar)', type: 'list', title: 'name', max: 14, item: [
+            { k: 'name', label: 'What was measured', ms: 'Apa yang diukur', type: 'text', max: 60 }, { k: 'value', label: 'Change in % (minus for a fall)', ms: 'Perubahan dalam % (tolak untuk penurunan)', type: 'number', min: -1000, max: 1000 }] },
+          { k: 'stats', label: 'Figures in boxes', ms: 'Angka dalam kotak', type: 'list', title: 'label', max: 6, item: [
+            { k: 'big', label: 'Figure', ms: 'Angka', type: 'text', max: 80 }, { k: 'label', label: 'What it says', ms: 'Maksudnya', type: 'text', max: 120 }] },
+          { k: 'target', label: 'SPF on the label (sun protection only)', ms: 'SPF pada label (perlindungan matahari sahaja)', type: 'number', min: 0, max: 100 },
+          { k: 'achieved', label: 'SPF measured (sun protection only)', ms: 'SPF yang diukur (perlindungan matahari sahaja)', type: 'number', min: 0, max: 200 },
+          { k: 'tps', label: 'Time points', ms: 'Titik masa', type: 'tags', max: 6 }, { k: 'tpLabel', label: 'Result at every time point', ms: 'Keputusan pada setiap titik masa', type: 'text', max: 60 },
+          { k: 'notes', label: 'Notes', ms: 'Nota', type: 'tags', max: 8, len: 400 }, { k: 'selfEval', label: 'What the subjects said', ms: 'Apa kata subjek', type: 'tags', max: 8, len: 400 },
+          { k: 'report', label: 'Report number', ms: 'Nombor laporan', type: 'text', max: 60 }, { k: 'lab', label: 'Laboratory', ms: 'Makmal', type: 'text', max: 120 }, { k: 'date', label: 'Date of the report', ms: 'Tarikh laporan', type: 'text', max: 40 },
+          { k: 'doc', label: 'Test report (PDF), for staff only', ms: 'Laporan ujian (PDF), untuk kakitangan sahaja', type: 'doc',
+            hint: 'Kept privately: visitors cannot open it. Every figure above has to come from this report.', hintMs: 'Disimpan secara peribadi: pelawat tidak boleh membukanya. Setiap angka di atas mesti datang daripada laporan ini.' },
+          { k: 'pdf', label: 'A PDF that visitors may open (public, optional)', ms: 'PDF yang boleh dibuka oleh pelawat (awam, pilihan)', type: 'file' },
+        ] },
+        { k: 'not', label: 'NPRA notification number', ms: 'Nombor notifikasi NPRA', type: 'text', max: 30 },
+        { k: 'actives', label: 'Key actives, with ; between them', ms: 'Bahan aktif utama, dengan ; di antaranya', type: 'text', max: 300 },
+        { k: 'inci', label: 'Full ingredients (INCI)', ms: 'Ramuan penuh (INCI)', type: 'textarea', max: 4000 },
       ] },
     ],
   },
@@ -218,16 +253,19 @@ export function safeUrl(v: unknown): string {
   return '';
 }
 
+/** the name a private report has in its bucket */
+export const DOC = /^[0-9a-f]{8}-[0-9a-f-]{27}\.pdf$/;
 function cleanField(f: Field, v: unknown): unknown {
   switch (f.type) {
     case 'text': case 'textarea': return str(v, f.max ?? 2000);
     case 'image': case 'file': case 'url': return safeUrl(v);
     case 'color': { const s = str(v, 9); return /^#[0-9a-f]{3,8}$/i.test(s) ? s : ''; }
     case 'bool': return v === true;
-    case 'number': { const n = Number(v); if (!Number.isFinite(n)) return undefined; return Math.min(f.max ?? 1e6, Math.max(f.min ?? -1e6, n)); }
+    case 'doc': { const s = str(v, 60); return DOC.test(s) ? s : ''; }
+    case 'number': { if (v === '' || v === null || v === undefined) return undefined; const n = Number(v); if (!Number.isFinite(n)) return undefined; return Math.min(f.max ?? 1e6, Math.max(f.min ?? -1e6, n)); }
     case 'select': return f.options.some(o => o[0] === v) ? v : f.options[0][0];
     case 'images': return (Array.isArray(v) ? v : []).map(safeUrl).filter(Boolean).slice(0, f.max ?? 72);
-    case 'tags': return (Array.isArray(v) ? v : []).map(x => str(x, 120)).filter(Boolean).slice(0, f.max ?? 12);
+    case 'tags': return (Array.isArray(v) ? v : []).map(x => str(x, f.len ?? 120)).filter(Boolean).slice(0, f.max ?? 12);
     case 'list': return (Array.isArray(v) ? v : []).slice(0, f.max ?? 50).map(row => {
       const o: Record<string, unknown> = {};
       // a row can be hidden from the page without being removed

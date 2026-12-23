@@ -27,6 +27,16 @@ function arrayOf(src: string, name: string): unknown[] {
   throw new Error(`site defaults: ${name} does not close`);
 }
 
+/* the clinical data sheets and the ingredients are objects by product name, and use two small helpers of main.ts */
+function sheetsOf(src: string): Row[] {
+  const a = src.indexOf("const SGS='"), b = src.indexOf('const INCI = {'); let depth = 0, end = -1; if (a < 0 || b < a) throw new Error('site defaults: the clinical data is no longer in main.ts');
+  for (let k = src.indexOf('{', b); k < src.length; k++) { if (src[k] === '{') depth++; else if (src[k] === '}' && --depth === 0) { end = k + 1; break; } } if (end < 0) throw new Error('site defaults: INCI does not close');
+  const { CLIN, INCI } = new Function(`${src.slice(a, end)};\nreturn { CLIN, INCI };`)() as { CLIN: Record<string, { studies: Row[] }>; INCI: Record<string, Row> };
+  const pairs = (v: unknown, x: string, y: string) => (Array.isArray(v) ? v : []).map(p => ({ [x]: typeof p[0] === 'string' ? decode(p[0]) : p[0], [y]: typeof p[1] === 'string' ? decode(p[1]) : p[1] }));
+  return [...new Set([...Object.keys(CLIN), ...Object.keys(INCI)])].map(name => ({ name, studies: (CLIN[name]?.studies ?? []).map(s => ({ title: s.title, kind: s.kind, sub: s.sub ?? '', metrics: pairs(s.metrics, 'name', 'value'), stats: pairs(s.stats, 'big', 'label'), ...(typeof s.target === 'number' ? { target: s.target, achieved: s.achieved } : {}),
+    tps: s.tps ?? [], tpLabel: s.tpLabel ?? '', notes: s.notes ?? [], selfEval: s.selfEval ?? [], report: s.report ?? '', lab: s.lab ?? '', date: s.date ?? '', doc: '', pdf: '' })), not: INCI[name]?.not ?? '', actives: INCI[name]?.actives ?? '', inci: INCI[name]?.inci ?? '' }));
+}
+
 type Row = Record<string, unknown>;
 const strip = (o: Row) => { const r: Row = {}; for (const [k, v] of Object.entries(o)) r[k] = typeof v === 'string' ? decode(v) : v; return r; };
 
@@ -53,6 +63,7 @@ export function readDefaults(): Record<string, Row> {
   put('range', 'series', (arrayOf(js, 'SERIES') as Row[]).map(s => strip({ key: s.key, desc: s.desc, accent: s.accent })));
   put('range', 'products', (arrayOf(js, 'PRODUCTS') as Row[]).map(p => strip({ name: p.name, cat: p.cat, active: p.active, img: p.img, best: p.best === true })));
   put('heroes', 'products', (arrayOf(js, 'HEROES') as Row[]).map(h => strip({ rank: h.rank, name: h.name, tag: h.tag, img: h.img, blurb: h.blurb, chips: h.chips, benefits: h.benefits, kmsg: h.kmsg })));
+  put('sheets', 'sheets', sheetsOf(js));
   put('gallery', 'docs', (arrayOf(js, 'GALLERY_DOCS') as Row[]).map(d => strip({ name: d.name, meta: d.meta, url: d.url, cover: '' })));
   return out;
 }

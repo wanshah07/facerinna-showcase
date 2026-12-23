@@ -9,7 +9,7 @@ export default function JumpNav({ root, inWindow = false }: { root: RefObject<HT
   useEffect(() => {
     const el = root.current; if (!el) return; let wait = 0;
     const scan = () => { const n = parts().map(p => p.dataset.jump!); setNames(o => (o.join('|') === n.join('|') ? o : n)); };
-    const look = () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(() => { const p = parts().filter(x => x.getBoundingClientRect().top < 200); setAt(p[p.length - 1]?.dataset.jump ?? ''); }); };
+    const look = () => { cancelAnimationFrame(wait); wait = requestAnimationFrame(() => { /* the lowest part that has begun; of two that stand side by side, the first */ let top = -Infinity, name = ''; for (const x of parts()) { const t = x.getBoundingClientRect().top; if (t < 200 && t > top + 8) { top = t; name = x.dataset.jump ?? ''; } } setAt(name); }); };
     scan(); const m = new MutationObserver(() => { scan(); look(); }); m.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-jump'] });
     document.addEventListener('scroll', look, { capture: true, passive: true });
     return () => { m.disconnect(); cancelAnimationFrame(wait); document.removeEventListener('scroll', look, { capture: true }); };

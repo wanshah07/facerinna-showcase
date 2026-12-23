@@ -3,7 +3,7 @@
    Vite + TypeScript build. Behaviour is unchanged; types are added file by file from here. */
 // @ts-nocheck
 /* Sections an editor switched on in the portal (src/home/site.ts): the lists below are swapped for theirs. */
-import { site, siteList } from './site';
+import { site, siteList, siteSheets } from './site';
 import { zoomImage } from './zoom';
 import { openSpin, spinFrames } from './spin';
 import { loadChunk } from './chunks';
@@ -2585,6 +2585,7 @@ const INCI = {
   "Physical Defense Barrier Serum Sunscreen SPF50":{not:"NOT260600667K", actives:"UV filters 18% total (100% mineral)",
    inci:"AQUA, DIMETHICONE, ZINC OXIDE, BUTYLOCTYL SALICYLATE, TITANIUM DIOXIDE, BUTYLENE GLYCOL, ISODODECANE, PEG-10 DIMETHICONE, PROPYLENE GLYCOL, POLYMETHYLSILSESQUIOXANE, SILICA, TRIMETHYLSILOXYSILICATE, CETYL PEG/PPG-10/1 DIMETHICONE, ACRYLATES COPOLYMER, PANTHENOL, QUATERNIUM-18 BENTONITE, POLYGLYCERYL-2 ISOSTEARATE, POLYHYDROXYSTEARIC ACID, HYDROGEN DIMETHICONE, STYRENE/ACRYLATES COPOLYMER, DIMETHICONE/VINYL DIMETHICONE CROSSPOLYMER, DISTEARDIMONIUM HECTORITE, LACTOBACILLUS/SOYMILK FERMENT FILTRATE, PROPYLENE CARBONATE, XANTHAN GUM, DISODIUM EDTA, PENTYLENE GLYCOL, TRIETHOXYCAPRYLYLSILANE, HYDROXYACETOPHENONE, PEG-8 LAURATE, PHENOXYETHANOL"},
 };
+siteSheets(CLIN, INCI);
 
 /* ============================================================
    CLINICAL DATA MODAL
@@ -2594,7 +2595,7 @@ const ICON_BG={patch:'var(--teal)',efficacy:'var(--brand)',spf:'var(--gold)',vis
 function studyHTML(s){
   let body='';
   if(s.stats) body+=`<div class="stat-grid">${s.stats.map(x=>`<div class="stat-box"><div class="v">${x[0]}</div><div class="l">${x[1]}</div></div>`).join('')}</div>`;
-  if(s.kind==='spf') body+=`<div class="spf-compare">
+  if(s.kind==='spf' && s.target>0 && s.achieved>0) body+=`<div class="spf-compare">
       <div class="spf-row"><span>SPF ${s.target} target</span><div class="strack"><div class="sfill" style="background:var(--surface-2);border:1px solid var(--line);width:${s.target/80*100}%"></div></div><b style="text-align:right">${s.target}</b></div>
       <div class="spf-row"><span><b>FACERINNA result</b></span><div class="strack"><div class="sfill mfill-anim" style="background:linear-gradient(90deg,var(--gold),#E8A13B);width:0" data-w="${s.achieved/80*100}"></div></div><b style="text-align:right;color:var(--brand-deep)">${s.achieved}</b></div>
     </div>`;
@@ -2610,11 +2611,15 @@ function studyHTML(s){
   if(s.notes) body+=`<div style="font-size:.8rem;color:var(--ink-2);margin-top:10px">${s.notes.map(n=>'• '+n).join('<br>')}</div>`;
   const rep=[s.report?('Report: '+s.report):null,s.lab||null,s.date||null].filter(Boolean).join(' · ');
   if(rep) body+=`<div class="rep">${rep}</div>`;
+  if(s.pdf) body+=`<a class="rep-pdf" href="${s.pdf}" target="_blank" rel="noopener">Open the report (PDF)</a>`;
   return `<div class="study">
     <div class="st-head"><div class="st-ic" style="background:${ICON_BG[s.kind]}">${ICONS[s.kind]}</div>
       <div><h4>${s.title}</h4><div class="st-sub">${s.sub||''}</div></div></div>
     ${body}</div>`;
 }
+/* whoever may edit the main page, and is logged in to the portal in this browser, gets a way there from the sheet. It is a
+   shortcut only: the portal and its database decide what they may change. */
+function mayEdit(){ try{ return localStorage.getItem('fx.can.content')==='1' && !!document.querySelector('[data-signed-in]'); }catch(e){ return false; } }
 function openClin(name){
   const p=PRODUCTS.find(x=>x.name===name)||HEROES.find(x=>x.name===name);
   if(!p) return;
@@ -2629,8 +2634,8 @@ function openClin(name){
   // chip per filter), then the full INCI list and the notification it belongs to.
   const ingHTML=ing?`<div class="ingr">
       <div class="eyebrow" style="margin-bottom:8px">Ingredients</div>
-      <div class="se-row" style="margin-top:0">${ing.actives.split('; ').map(a=>`<span class="se">${a.startsWith('UV filters')?'☀️ ':''}${a}</span>`).join('')}</div>
-      <div class="ingr-lbl">Full ingredients (INCI) · NPRA ${ing.not}</div>
+      <div class="se-row" style="margin-top:0">${ing.actives.split(/;\s*/).filter(Boolean).map(a=>`<span class="se">${a.startsWith('UV filters')?'☀️ ':''}${a}</span>`).join('')}</div>
+      <div class="ingr-lbl">Full ingredients (INCI)${ing.not?' · NPRA '+ing.not:''}</div>
       <p class="ingr-list">${ing.inci}</p>
     </div>`:'';
   const studies=data?data.studies.map(studyHTML).join(''):
@@ -2638,6 +2643,7 @@ function openClin(name){
       <div><h4>Clinical dossier</h4><div class="st-sub">Available at the FACERINNA booth on request</div></div></div></div>`;
   document.getElementById('cpanel').innerHTML=`
     <button class="cclose" id="cmClose" aria-label="Close">✕</button>
+    ${mayEdit()?`<a class="cedit" href="portal/#/admin/site?section=sheets&product=${encodeURIComponent(name)}">Edit</a>`:''}
     <div class="chead">
       <div class="cimg"><button type="button" class="cimg-zoom" aria-label="Look closer at ${name}"><img src="${img}" alt="${name}"></button>${spin.length?'<button type="button" class="cimg-spin" aria-label="Turn '+name+' round: 360 view">360° view</button>':''}</div>
       <div><div class="cat">${cat}</div><h3>${name}</h3><div class="active">${active}</div></div>
