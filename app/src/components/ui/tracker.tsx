@@ -6,7 +6,7 @@ import { two } from '@/lib/i18n';
 /* Where a piece of work stands, step by step. Adapted from the pasted order-tracking card: the rail that
    fills to the current step, ticks on the steps behind it and a pulse on the current one. Only what is
    known is shown: the steps are the segment's own statuses and the dates are the record's own. */
-export type TrackStep = { label: string; note?: string; when?: string; /** behind, but not all of it was done */ short?: boolean };
+export type TrackStep = { label: string; note?: string; when?: string; /** behind, but not all of it was done */ short?: boolean; /** where it ended early: not a step that was reached, so never ticked */ stop?: boolean };
 
 const ROW = 44;
 export function Tracker({ steps, current, stopped, className }: { steps: TrackStep[]; current: number; stopped?: string; className?: string }) {
@@ -26,9 +26,10 @@ export function Tracker({ steps, current, stopped, className }: { steps: TrackSt
             <li key={s.label} style={{ height: ROW }} aria-current={now ? 'step' : undefined} className="relative flex items-center gap-3">
               <span className="relative grid h-5 w-5 shrink-0 place-items-center">
                 {now && !stopped && <motion.span className="absolute inset-0 rounded-full bg-brand/40" animate={{ scale: [1, 1.9], opacity: [0.7, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }} />}
-                <span className={cn('relative grid h-5 w-5 place-items-center rounded-full border-2 transition-colors', past ? (s.short ? 'border-amber-500 bg-white' : 'border-emerald-500 bg-emerald-500') : now ? 'border-brand bg-white' : 'border-line bg-white')}>
+                <span className={cn('relative grid h-5 w-5 place-items-center rounded-full border-2 transition-colors', past ? (s.stop ? 'border-slate-400 bg-white' : s.short ? 'border-amber-500 bg-white' : 'border-emerald-500 bg-emerald-500') : now ? 'border-brand bg-white' : 'border-line bg-white')}>
                   {past && s.short && <span className="text-[0.6875rem] font-bold leading-none text-amber-700">!</span>}
-                  {past && !s.short && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.5} />}
+                  {past && s.stop && <span className="h-1.5 w-1.5 rounded-[2px] bg-slate-500" />}
+                  {past && !s.short && !s.stop && <Check className="h-2.5 w-2.5 text-white" strokeWidth={3.5} />}
                   {now && <span className="h-1.5 w-1.5 rounded-full bg-brand" />}
                 </span>
               </span>

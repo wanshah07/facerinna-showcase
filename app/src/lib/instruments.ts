@@ -38,6 +38,8 @@ export interface Instrument {
   unit?: string; dp?: number; device?: string;
   /** what the figure speaks for in a report; lesions: spots, whose share of people cleared or much better is worked out too */
   claim?: import('./reportForms').Claim; lesions?: boolean;
+  /** what the note is asked for once these answers are given (which other product it was): the note opens and is waited for */
+  tell?: (s: Scores) => L | null;
   /** a form without a score, in a word or two */
   says?: (s: Scores) => ['green' | 'amber', L];
   /** written by an admin for our own studies, not one of the built-in ones; archived: no new study can take it */

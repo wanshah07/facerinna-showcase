@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { jobPost } from '../lib/jobs';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
@@ -16,7 +16,7 @@ import ProductPicker, { ProductChips } from '../components/ui/product-picker';
 import { Chips, asText, type Choice } from '../components/ui/choices';
 import { useSiteProducts } from '../lib/studyProducts';
 import { MyJourney } from '../components/Journey';
-import { MyReactions } from '../components/Reactions';
+import { Advice, MyReactions, openReport } from '../components/Reactions';
 import NextVisit from '../components/NextVisit';
 import CaseTracking from '../components/CaseTracking';
 import ProductBatches from '../components/Batches';
@@ -107,30 +107,33 @@ export default function MyTickets() {
     <Page title={t('myTickets')}>
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
-      {rows && rows.length === 0 && <Empty><p>{t('noTickets')}</p></Empty>}
+      {rows && rows.length === 0 && <Empty><p>{t('noTickets')}</p><Link to="/case-studies" className="btn mt-4" data-testid="my-empty-go">{lang === 'ms' ? 'Lihat kajian kes' : z('See the case studies')}</Link></Empty>}
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
         {rows?.map(r => (
           <Ticket key={r.id} className="card p-4 sm:p-5">
             <></>
+            {r.status === 'declined' && <div className="mt-4" data-testid="not-selected"><Note>{lang === 'ms' ? 'Kali ini pasukan kajian tidak memilih anda untuk kajian ini. Tiada apa-apa yang perlu anda lakukan. Anda masih boleh meminta salinan data anda, atau meminta kami memadamkannya, di bahagian bawah halaman ini.' : z('This time the study team has not selected you for this study. There is nothing you need to do. You can still ask for a copy of your data, or ask us to delete it, at the bottom of this page.')}</Note></div>}
             <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-              <CaseTracking foot={`${t('noticeVersion')}: ${r.consent_version}`} who="participant" of={{ id: r.id, ticket: r.ticket, study: r.study_title, status: r.status, visits: r.visits ?? [0], instruments: r.instruments ?? [], consentedAt: r.consented_at, startedOn: r.started_on, products: r.products ?? [] }} />
-              <div className="grid content-start gap-0"><NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} enrolmentId={r.id} /><MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} /></div></div>
+              <CaseTracking foot={`${t('noticeVersion')}: ${r.consent_version}`} who="participant" of={{ id: r.id, ticket: r.ticket, study: r.study_title, status: r.status, visits: r.visits ?? [0], instruments: r.instruments ?? [], consentedAt: r.consented_at, startedOn: r.started_on, products: r.products ?? [], endedAt: r.withdrawn_at }} />
+              <div className="grid content-start gap-0"><NextVisit visits={r.visits} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} status={r.status} who="participant" jump={`visits-${r.id}`} enrolmentId={r.id} instruments={r.instruments ?? []} /><MyReactions enrolmentId={r.id} canReport={r.status !== 'withdrawn' && r.status !== 'declined'} /></div></div>
             <MyJourney ticket={r} />
             <TicketClinic enrolmentId={r.id} studyId={r.study_id} canChange={r.status !== 'withdrawn' && r.status !== 'declined'} />
             <TicketAnswers enrolmentId={r.id} />
-            <div className="seg">
+            {/* somebody who was not selected tests nothing and has no visits */}
+            {r.status !== 'declined' && <div className="seg">
               <h3 className="mb-2 font-semibold">{lang === 'ms' ? 'Produk yang anda uji' : z('The product you are testing')}</h3>
               <TicketProducts key={(r.products ?? []).join('|')} ticket={r} canWrite={open(r)} onChanged={load} />
               <ProductBatches enrolmentId={r.id} products={r.products ?? []} canWrite={false} />
-            </div>
-            <div className="seg" data-jump={lang === 'ms' ? 'Lawatan' : z('Visits')} id={`visits-${r.id}`} data-testid="my-visits">
+            </div>}
+            {r.status !== 'declined' && <div className="seg" data-jump={lang === 'ms' ? 'Lawatan' : z('Visits')} id={`visits-${r.id}`} data-testid="my-visits">
               <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Lawatan dan borang anda' : z('Your visits and forms')}</h3>
               <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? 'Isi borang bagi setiap lawatan apabila tarikhnya tiba. Borang penilai diisi oleh pasukan kajian.' : z('Fill in the forms for each visit when its day comes. The assessor forms are filled in by the study team.')}</p>
               <Assessments enrolmentId={r.id} visits={r.visits ?? [0]} instruments={r.instruments ?? []} startedOn={r.started_on ?? r.consented_at.slice(0, 10)} rater="patient" canWrite={open(r)} start={go?.id === r.id ? start : undefined} />
-            </div>
+            </div>}
             <div className="seg">
               <h3 className="mb-1 font-semibold">{lang === 'ms' ? 'Maklum balas anda' : z('Your feedback')}</h3>
-              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? (r.status !== 'withdrawn' && r.status !== 'declined' ? 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda boleh mengubah atau membuangnya.' : 'Hanya anda dan pasukan kajian FACERINNA boleh melihatnya. Anda masih boleh membuangnya.') : z(r.status !== 'withdrawn' && r.status !== 'declined' ? 'Only you and the FACERINNA study team can see this. You can change or remove it.' : 'Only you and the FACERINNA study team can see this. You can still remove it.')}</p>
+              <p className="mb-2 text-sm text-ink-soft">{lang === 'ms' ? `Anda, pasukan kajian FACERINNA dan, jika tiket anda mempunyai klinik, doktor dan penilainya yang diluluskan boleh melihatnya. ${r.status !== 'withdrawn' && r.status !== 'declined' ? 'Anda boleh mengubah atau membuangnya.' : 'Anda masih boleh membuangnya.'}`
+                : <>{z('You, the FACERINNA study team and, if your ticket has a clinic, its approved doctors and assessors can see this.')} {z(r.status !== 'withdrawn' && r.status !== 'declined' ? 'You can change or remove it.' : 'You can still remove it.')}</>}</p>
               <Feedback enrolmentId={r.id} canWrite={r.status !== 'withdrawn' && r.status !== 'declined'} canRemove />
             </div>
             <div className="seg" data-jump={lang === 'ms' ? 'Gambar' : z('Photos')}>
@@ -154,6 +157,8 @@ export default function MyTickets() {
                 <div className="mt-3 grid gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3" data-testid="stop-form">
                   <p className="text-sm text-amber-900">{lang === 'ms' ? 'Tiket anda tidak berubah. Pasukan kami akan menghubungi anda.' : z('Your ticket does not change. Our team will get in touch with you.')}</p>
                   <Chips ms={lang === 'ms'} legend={lang === 'ms' ? 'Apakah sebab utamanya? (pilihan)' : z('What is the main reason? (optional)')} options={STOP_WHY} value={why} onChange={setWhy} />
+                  {/* a reaction is not only a reason to stop: what to do about it comes first, and the team hears of it as a reaction */}
+                  {why.includes('reaction') && <div className="grid gap-2" data-testid="stop-reaction"><Advice strong={false} /><button type="button" className="btn min-h-[2.75rem] justify-self-start !bg-rose-700 !py-2 !text-white hover:!bg-rose-800" onClick={() => openReport(r.id)} data-testid="stop-report">{lang === 'ms' ? 'Laporkan tindak balas' : z('Report a reaction')}</button></div>}
                   {why.includes('other') && <input className="field" maxLength={300} aria-label={lang === 'ms' ? 'Sebab lain' : z('Other reason')} placeholder={lang === 'ms' ? 'cth. Saya akan ke luar negara bulan ini' : z('e.g. I am abroad this month')} value={whyOther} onChange={e => setWhyOther(e.target.value)} />}
                   <div className="flex flex-wrap gap-2"><button type="button" className="btn min-h-[2.75rem] !py-2" disabled={busy === r.id} onClick={() => stopIntent(r, true, asText(STOP_WHY, why, whyOther))} data-testid="stop-send">{lang === 'ms' ? 'Beritahu pasukan' : z('Tell the team')}</button>
                     <button type="button" className="btn-ghost min-h-[2.75rem] !py-2" onClick={() => setStopFor('')}>{t('cancel')}</button></div>

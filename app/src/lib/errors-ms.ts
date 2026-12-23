@@ -2,6 +2,15 @@
    The database words these in English; a message not listed here is shown as it came. */
 export const ERRORS_MS: Record<string, string> = {
   'No connection. Check your internet and try again.': 'Tiada sambungan. Semak internet anda dan cuba lagi.',
+  /* the sign-in service, in the words of lib/supabase.ts */
+  'Wrong e-mail or password.': 'E-mel atau kata laluan salah.', 'Please wait # seconds, then try again.': 'Sila tunggu # saat, kemudian cuba lagi.',
+  'Too many e-mails were asked for. Please try again later.': 'Terlalu banyak e-mel telah diminta. Sila cuba lagi kemudian.', 'Too many tries. Please wait a few minutes, then try again.': 'Terlalu banyak percubaan. Sila tunggu beberapa minit, kemudian cuba lagi.',
+  'This e-mail address already has an account. Log in, or use "Forgot password?".': 'Alamat e-mel ini sudah mempunyai akaun. Log masuk, atau gunakan "Lupa kata laluan?".',
+  'Choose a password that is different from the old one.': 'Pilih kata laluan yang berbeza daripada yang lama.', 'This password is easy to guess. Please choose another one.': 'Kata laluan ini mudah diteka. Sila pilih yang lain.',
+  'The password needs at least 8 characters, with a letter, a number and a special character.': 'Kata laluan perlu sekurang-kurangnya 8 aksara, dengan huruf, nombor dan aksara khas.', 'Please check the e-mail address.': 'Sila semak alamat e-mel.',
+  'The check did not go through. Please do it again.': 'Semakan itu tidak berjaya. Sila buat sekali lagi.', 'Sign up is closed at the moment.': 'Pendaftaran ditutup buat masa ini.',
+  'You have been logged out. Please log in again.': 'Anda telah dilog keluar. Sila log masuk semula.',
+  'The e-mail could not be sent. Please try again later.': 'E-mel tidak dapat dihantar. Sila cuba lagi kemudian.', 'Something went wrong on our side. Please try again later.': 'Ada masalah di pihak kami. Sila cuba lagi kemudian.',
   'Choose the state you live in.': 'Pilih negeri tempat tinggal anda.',
   'Confirm your e-mail address first.': 'Sahkan alamat e-mel anda dahulu.',
   'Enter a phone number we can reach you on.': 'Masukkan nombor telefon yang boleh kami hubungi.',

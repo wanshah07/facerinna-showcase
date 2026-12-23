@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
+import { useAskLeaving } from '../lib/leaving';
 import { Note, Spinner, fmtDate } from './ui';
 import { Chips, Guide, type Choice } from './ui/choices';
 
@@ -33,6 +34,7 @@ export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }
   /* what is ticked, then what is typed; a note with only typed words is kept exactly as typed */
   const body = [skin.length ? `${ms ? 'Kulit saya' : z('My skin')}: ${said(SKIN, skin, ms)}` : '', used.length ? `${ms ? 'Saya guna produk' : z('I used the product')}: ${said(USED, used, ms)}` : '',
     feel.length ? `${ms ? 'Rasa pada kulit' : z('How it feels')}: ${said(FEEL, feel, ms)}` : '', text.trim()].filter(Boolean).join('\n').slice(0, 4000);
+  useAskLeaving(!busy && (Boolean(body) || (edit !== null && rows?.find(r => r.id === edit.id)?.body !== edit.body)), ms ? 'Maklum balas anda belum ditambah. Keluar tanpa menyimpannya?' : z('Your feedback has not been added yet. Leave without it?'));
   async function save() {
     if (!edit || !edit.body.trim()) return; setBusy(true); setErr('');
     const { error } = await supabase.from('fx_feedback').update({ body: edit.body.trim() }).eq('id', edit.id);

@@ -124,6 +124,8 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       <p className="text-[0.6875rem] font-bold uppercase tracking-[0.22em] text-ink-soft">FACERINNA Portal</p>
     </div>
   );
+  /* the common questions are open without an account, and the ones about signing up are asked here */
+  const help = <Link to="/faq" className="link text-sm text-ink-soft" data-testid="auth-help">{lang === 'ms' ? 'Bantuan' : z('Help')}</Link>;
   const signIn = (
     <form onSubmit={login} className="space-y-3" aria-labelledby="li-title">
       {brand}
@@ -137,7 +139,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         {again && <Note tone={again.ok ? 'ok' : 'error'}>{again.text}</Note>}
       </div>}
       <button className="btn w-full !rounded-full" disabled={liBusy}>{t('login')}</button>
-      <Link to="/forgot" className="block text-sm font-semibold text-brand-deep hover:underline">{t('forgot')}</Link>
+      <div className="flex flex-wrap items-center justify-between gap-x-4"><Link to="/forgot" className="link text-sm text-brand-deep">{t('forgot')}</Link>{help}</div>
     </form>
   );
   const signUp = sent ? (
@@ -158,6 +160,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setStep(0); setAgain(null); }}>{t('mailWrong')}</button>
         <button type="button" className="btn-ghost w-full" onClick={() => { setSent(false); setAgain(null); switchTo('in'); }}>{t('login')}</button>
       </div>
+      <div className="text-center">{help}</div>
     </div>
   ) : (
     <form onSubmit={signup} noValidate className="space-y-2.5" aria-labelledby="su-title">
@@ -201,11 +204,11 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
       {!guest && <p className="text-sm text-ink-soft">{lang === 'ms' ? 'Semak butiran anda, kemudian daftar. Admin akan mengesahkan akses kakitangan anda.' : z('Check your details, then sign up. An admin will confirm your staff access.')}</p>}
       {guest && (
         <fieldset className="grid gap-1 rounded-xl border border-line px-2.5 py-1.5" data-testid="legal">
-          <legend className="px-1 text-[0.6875rem] font-semibold text-ink-soft">{t('legalTitle')}</legend>
+          <legend className="px-1 text-xs font-semibold text-ink-soft">{t('legalTitle')}</legend>
           {([['pdpa', 'legalPdpa', 'privacy.html'], ['cookies', 'legalCookies', 'cookies.html'], ['terms', 'legalTerms', 'terms.html']] as const).map(([k, label, page]) => (
-            <label key={k} className="flex items-start gap-1.5 text-[0.7188rem] leading-snug">
-              <input type="checkbox" name={`agree-${k}`} required checked={legal[k]} onChange={e => setLegal(v => ({ ...v, [k]: e.target.checked }))} className="mt-px h-3.5 w-3.5 shrink-0 accent-[#276AA5]" />
-              <span>{t(label)} <a href={SITE + page} target="_blank" rel="noopener" className="font-semibold text-brand-deep underline">{t('legalRead')}</a></span>
+            <label key={k} className="flex items-start gap-2 py-1 text-sm leading-snug">
+              <input type="checkbox" name={`agree-${k}`} required checked={legal[k]} onChange={e => setLegal(v => ({ ...v, [k]: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 accent-[#276AA5]" />
+              <span className="min-w-0 flex-1">{t(label)} <a href={SITE + page} target="_blank" rel="noopener" className="-my-1.5 inline-flex min-h-[2.75rem] items-center px-2 font-semibold text-brand-deep underline">{t('legalRead')}</a></span>
             </label>
           ))}
         </fieldset>
@@ -219,6 +222,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         {step < 2 ? <button key="next" type="button" className="btn min-h-[2.75rem] flex-1 shrink-0 !rounded-full" onClick={nextStep}>{lang === 'ms' ? 'Seterusnya' : z('Next')}</button>
           : <button key="send" className="btn min-h-[2.75rem] flex-1 shrink-0 !rounded-full" disabled={busy || !legalOk}>{t('signup')}</button>}
       </div>
+      <div className="text-center">{help}</div>
     </form>
   );
   const ms = lang === 'ms';

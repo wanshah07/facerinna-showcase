@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { CalendarClock, CheckCircle2 } from 'lucide-react';
 import { message } from '../lib/supabase';
-import { useLang, z } from '../lib/i18n';
-import { visitName } from '../lib/instruments';
+import { two, useLang, z } from '../lib/i18n';
+import { formAt, visitName } from '../lib/instruments';
+import { useForms } from '../lib/forms';
+import { useMarks } from '../lib/formMarks';
 import { nextVisit, todayHere, visitOn } from '../lib/visits';
 import { apptTime, fromField, setAppointment, toField, useAppointments, type Appointment } from '../lib/clinicDay';
 import { Note, fmtDate } from './ui';
@@ -14,14 +16,20 @@ export function inDays(n: number, ms: boolean): string {
   return ms ? `${n} hari lagi` : z(`in ${n} days`);
 }
 
+/** the mark of a visit with a form missing, as on the tracking card */
+export const Missing = () => <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 border-amber-500 text-[0.625rem] font-bold leading-none text-amber-700" role="img" aria-label={two(['a form is missing', 'ada borang yang belum diisi'])}>!</span>;
+
 /** The next visit of one ticket, where it cannot be missed: the day, the date, how far away it is, and every visit in
     order. It works itself out from the days of the study and Day 0 of the ticket, so nobody has to add it; a time the clinic or
     the team agreed with the participant takes the place of the worked-out date. When a study has a single visit there is no
-    next one, and the team is told how to add more. With `enrolmentId` the times are read; `canSet` lets the clinic and the team set one. */
-export default function NextVisit({ visits, startedOn, status, who, jump, enrolmentId, canSet = false }: { visits: number[] | null | undefined; startedOn: string; status: string; who: 'participant' | 'clinic' | 'team'; jump?: string; enrolmentId?: string; canSet?: boolean }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const times = useAppointments(enrolmentId, Boolean(enrolmentId)); const [edit, setEdit] = useState(false);
+    next one, and the team is told how to add more. With `enrolmentId` the times are read; `canSet` lets the clinic and the team set one.
+    With `instruments` a visit behind is ticked when its forms are in (a participant: their own) and marked when one is missing; without them
+    nothing is claimed about it. */
+export default function NextVisit({ visits, startedOn, status, who, jump, enrolmentId, instruments, canSet = false }: { /** the forms of the study */ instruments?: string[]; visits: number[] | null | undefined; startedOn: string; status: string; who: 'participant' | 'clinic' | 'team'; jump?: string; enrolmentId?: string; canSet?: boolean }) {
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const times = useAppointments(enrolmentId, Boolean(enrolmentId)); const [edit, setEdit] = useState(false); const { forms } = useForms(); const marks = useMarks(instruments ? enrolmentId : undefined);
   if (status === 'withdrawn' || status === 'declined' || status === 'completed') return null;
   const days = [...new Set(visits?.length ? visits : [0])].sort((a, b) => a - b); const today = todayHere(); const nv = nextVisit(days, startedOn, today, times); const last = days[days.length - 1];
+  const allIn = (d: number): boolean | null => (instruments && marks ? forms.filter(f => instruments.includes(f.key) && formAt(f, d, days) && (who !== 'participant' || f.rater === 'patient')).every(f => marks.some(m => m.visit === d && m.instrument === f.key && m.rater === f.rater)) : null);
   return (
     <section className={`min-w-0 rounded-2xl border-2 p-4 ${nv ? 'border-brand bg-brand-soft' : 'border-line bg-page'}`} data-testid="next-visit" data-day={nv ? nv.day : ''} data-at={nv?.at ?? ''} aria-label={tt('Next visit', 'Lawatan seterusnya')}>
       <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-brand-deep"><CalendarClock className="h-5 w-5 shrink-0" aria-hidden />{nv?.at ? tt('Appointment', 'Temu janji') : tt('Next visit', 'Lawatan seterusnya')}</p>
@@ -34,8 +42,8 @@ export default function NextVisit({ visits, startedOn, status, who, jump, enrolm
         ? tt('This study has one visit only, so there is no next one.', 'Kajian ini mempunyai satu lawatan sahaja, jadi tiada lawatan seterusnya.')
         : `${tt('The last visit day has passed', 'Hari lawatan terakhir telah berlalu')}: ${visitName(last, ms)}, ${fmtDate(visitOn(startedOn, last, times) ?? startedOn)}.`}</p>}
       {days.length === 1 && who === 'team' && <p className="mt-1 text-sm text-ink-soft" data-testid="one-visit-help">{tt('To have one, press Edit on the case study and choose a visit template such as Day 0, 14, 28.', 'Untuk menambahnya, tekan Sunting pada kajian kes dan pilih templat lawatan seperti Hari 0, 14, 28.')}</p>}
-      {days.length > 1 && <ol className="mt-3 flex flex-wrap gap-1.5 text-sm" aria-label={tt('Visits', 'Lawatan')}>{days.map(d => { const on = visitOn(startedOn, d, times); const past = Boolean(on && on < today), now = d === nv?.day; return (
-        <li key={d} aria-current={now ? 'step' : undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${now ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'}`}>{past && <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-label={tt('day passed', 'hari telah berlalu')} />}{visitName(d, ms)}</li>); })}</ol>}
+      {days.length > 1 && <ol className="mt-3 flex flex-wrap gap-1.5 text-sm" aria-label={tt('Visits', 'Lawatan')}>{days.map(d => { const on = visitOn(startedOn, d, times); const past = Boolean(on && on < today), now = d === nv?.day, full = past ? allIn(d) : null; return (
+        <li key={d} aria-current={now ? 'step' : undefined} data-full={full ?? undefined} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${now ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft'}`}>{full === true && <CheckCircle2 className="h-4 w-4 text-emerald-700" aria-label={tt('every form is in', 'semua borang telah diisi')} />}{full === false && <Missing />}{visitName(d, ms)}</li>); })}</ol>}
       <div className="flex flex-wrap gap-x-5">
         {jump && <button type="button" className="mt-2 min-h-[2.75rem] font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => document.getElementById(jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{tt('Go to the visits and forms', 'Pergi ke lawatan dan borang')}</button>}
         {canSet && enrolmentId && !edit && <button type="button" className="mt-2 min-h-[2.75rem] font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setEdit(true)} data-testid="appt-edit">{nv?.at ? tt('Change the time', 'Ubah masa') : tt('Set a time', 'Tetapkan masa')}</button>}
