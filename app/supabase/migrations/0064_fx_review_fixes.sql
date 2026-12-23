@@ -5,7 +5,8 @@
 --   4  fx_can_open_study, fx_my_open_enrolment              nothing for an account that was switched off
 --   5  fx_guard_assessment       the date of a form is the database's: the day it was first filled in, not what a page sends
 --   6  fx_reaction_from_form     one form answered yes, no, yes ... is not mailed without end
---   7  leftover table rights     fx_sync_keys, fx_people, counters; and nothing new starts open to visitors
+--   7  fx_digest_counts          the daily mail also counts new participants to accept, and requests about personal data
+--   8  leftover table rights     fx_sync_keys, fx_people, counters; and nothing new starts open to visitors
 
 -- 1. Who signs
 create or replace function public.fx_report_final(p_id uuid, p_rev int, p_sign text default null) returns jsonb
@@ -175,7 +176,26 @@ begin
 end;
 $$;
 
--- 7. Rights nobody uses. Row rules already kept these shut; now there is nothing behind them either
+-- 7. What waits, counted for the daily mail the way Admin > Waiting for you lists it
+create or replace function public.fx_digest_counts() returns jsonb
+language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'reaction',    (select count(*) from public.fx_reactions r join public.fx_enrolments e on e.id = r.enrolment_id where r.status = 'open' and not e.is_test),
+    'ticket',      (select count(*) from public.fx_enrolments where status = 'submitted' and not is_test),
+    'data',        (select count(*) from public.fx_data_requests where status = 'open'),
+    'staff',       (select count(*) from public.fx_profiles where wants_staff and role = 'public' and status = 'active'),
+    'doctor',      (select count(*) from public.fx_doctors where status = 'pending') + (select count(*) from public.fx_forms where review = 'pending'),
+    'clinic',      (select count(*) from public.fx_clinics where review = 'pending'),
+    'testimonial', (select count(*) from public.fx_testimonials where status = 'pending'),
+    'study',       (select count(*) from public.fx_study_requests),
+    'report',      (select count(*) from public.fx_vault_requests where status = 'pending'),
+    'failures',    (select count(*) from public.fx_job_failures where at > now() - interval '24 hours'),
+    -- whole hours since the newest completed backup; null when none has ever reported
+    'backup_hours', (select floor(extract(epoch from (now() - max(at))) / 3600) from public.fx_backup_log where action = 'report' and ok is true)
+  );
+$$;
+
+-- 8. Rights nobody uses. Row rules already kept these shut; now there is nothing behind them either
 revoke all on public.fx_sync_keys from anon, authenticated;
 revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
 revoke all on all sequences in schema public from anon;
@@ -238,7 +258,9 @@ begin
   -- switched off
   perform set_config('request.jwt.claims', '{}', true); update public.fx_profiles set status = 'disabled' where id = pa; perform set_config('request.jwt.claims', json_build_object('sub', pa, 'role', 'authenticated')::text, true); set local role authenticated; r := r || (case when not public.fx_can_open_study(st) and not public.fx_my_open_enrolment(ea) then 'ok an account that was switched off reaches nothing' else 'FAIL off' end)::text;
   reset role; perform set_config('request.jwt.claims', '{}', true); update public.fx_profiles set status = 'active' where id = pa; perform set_config('request.jwt.claims', json_build_object('sub', pa, 'role', 'authenticated')::text, true); set local role authenticated; r := r || (case when public.fx_can_open_study(st) and public.fx_my_open_enrolment(ea) then 'ok ...and an active one does' else 'FAIL on' end)::text;
-  reset role; select count(*) into n from information_schema.role_table_grants g where g.table_schema = 'public' and (g.grantee = 'anon' and g.table_name <> 'fx_content' or g.grantee = 'authenticated' and (g.table_name = 'fx_sync_keys' or g.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER')));
+  reset role; update public.fx_enrolments set status = 'submitted' where id = ea; insert into public.fx_data_requests (user_id, kind) values (pa, 'export'); j := public.fx_digest_counts();
+  r := r || (case when (j ->> 'ticket')::int >= 1 and (j ->> 'data')::int >= 1 and not has_function_privilege('authenticated', 'public.fx_digest_counts()', 'execute') then 'ok a new participant and a request about personal data are in the daily mail' else 'FAIL digest ' || j::text end)::text;
+  select count(*) into n from information_schema.role_table_grants g where g.table_schema = 'public' and (g.grantee = 'anon' and g.table_name <> 'fx_content' or g.grantee = 'authenticated' and (g.table_name = 'fx_sync_keys' or g.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER')));
   r := r || (case when n = 0 then 'ok no leftover rights' else 'FAIL rights ' || n end)::text;
   create table public.fx_zq_later (a int); create function public.fx_zq_later() returns int language sql as 'select 1'; r := r || (case when not has_table_privilege('anon', 'public.fx_zq_later', 'select') then 'ok a later table starts closed to visitors' else 'FAIL later' end)::text;
   raise exception 'RESULTS %', array_to_string(r, ' | ');

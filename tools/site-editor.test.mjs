@@ -93,7 +93,7 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-20b';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-22b', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-23', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
@@ -190,7 +190,8 @@ async function db(route) {
   if (p === '/rest/v1/fx_doctors') { if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').replace('eq.', ''), b = JSON.parse(req.postData() || '{}');
       /* a check is filed the way the database files it: stamped with the time and the admin's name */
       if ('mmc_check' in b) { writes.push(['doctor-mmc', id, b]); docList = docList.map(x => x.id === id ? { ...x, mmc_check: b.mmc_check && { ...b.mmc_check, by: 'Test Editor' }, mmc_checked_at: b.mmc_check ? '2026-12-10T12:00:00Z' : null } : x); return send([]); }
-      writes.push(['doctor', id, b]); return send([]); } return send(docList); }
+      if (u.searchParams.get('updated_at') && docList.some(x => x.id === id && 'eq.' + x.updated_at !== u.searchParams.get('updated_at'))) return send([]);   // changed since it was read: no row answers
+      writes.push(['doctor', id, b]); return send([{ id }]); } return send(docList); }
   if (p === '/rest/v1/fx_doctor_invites') { if (m === 'POST') { writes.push(['doc-invite', JSON.parse(req.postData() || '{}')]); return send([], 201); } return send([]); }
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('activation.sheet_url')) return send([{ key: 'activation.sheet_url', value: sheetUrl }, { key: 'events.sheet_id', value: bookId }, { key: 'training.sheet_id', value: '' }]);
   if (p === '/rest/v1/fx_content' && (u.searchParams.get('key') || '').includes('dashboard.widgets')) {
@@ -231,7 +232,7 @@ async function db(route) {
   if (p === '/rest/v1/fx_testimonials') {
     const id = (u.searchParams.get('id') || '').replace('eq.', '');
     if (m === 'POST') { const b = JSON.parse(req.postData() || '{}'); testi.unshift({ id: 't' + (testi.length + 1), user_id: UID, status: 'pending', mod_note: '', decided_at: null, display_name: b.show_as === 'anon' ? '' : b.show_as === 'full' ? 'Test Editor' : 'Test E.', created_at: '2026-12-10T00:00:00Z', updated_at: '2026-12-10T00:00:00Z', ...b }); writes.push(['testi-add', b]); return send([], 201); }
-    if (m === 'PATCH') { const b = JSON.parse(req.postData() || '{}'); Object.assign(testi.find(x => x.id === id) || {}, b); writes.push(['testi-change', id, b]); return send([]); }
+    if (m === 'PATCH') { const b = JSON.parse(req.postData() || '{}'), at = u.searchParams.get('updated_at'), row = testi.find(x => x.id === id); if (at && row && at !== 'eq.' + row.updated_at) return send([]); Object.assign(row || {}, b); writes.push(['testi-change', id, b]); return send([{ id }]); }
     if (m === 'DELETE') { testi = testi.filter(x => x.id !== id); writes.push(['testi-remove', id]); return send([]); }
     return send(u.searchParams.get('user_id') ? testi.filter(x => x.user_id === UID) : testi);
   }
@@ -1825,7 +1826,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-22b'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-23'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
@@ -3019,7 +3020,7 @@ console.log('\ndoctors and assessors: their own profile and clinic, a proposed c
     await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
     await c.route(/\/rest\/v1\/rpc\/fx_doctor_sync(\?|$)/, r => r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, admin ? null : me));
     await c.route(/\/rest\/v1\/fx_doctors(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
-      if (m === 'PATCH') { const patch = JSON.parse(q.postData() || '{}'); seen.push(['doctor', idOf(u), patch]); if (me && idOf(u) === me.id) Object.assign(me, patch); return json(r, []); }
+      if (m === 'PATCH') { const patch = JSON.parse(q.postData() || '{}'); seen.push(['doctor', idOf(u), patch]); if (me && idOf(u) === me.id) Object.assign(me, patch); return json(r, [{ id: idOf(u) }]); }
       if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + doctors.filter(x => x.status === 'pending').length } });
       return json(r, admin ? doctors : me ? [me] : []); });
     await c.route(/\/rest\/v1\/fx_clinics(\?|$)/, r => { const q = r.request(), u = new URL(q.url()), m = q.method(); if (m === 'OPTIONS') return json(r, {});
@@ -4938,6 +4939,7 @@ console.log('\nthe clinic\'s day: appointments, the doctor\'s list, batches, the
 
 console.log('\nstudy reports: the new forms, the draft beside its figures, the signature, and the printed page');
 {
+  let docWas = {};   // what differs in the doctor's own row for one check
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
   const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel); const there = (x, sel) => until(() => x.p.locator(sel).count().then(n => n > 0));
@@ -4962,7 +4964,7 @@ console.log('\nstudy reports: the new forms, the draft beside its figures, the s
     await x.c.route(/\/storage\/v1\/object\/(list\/)?(\w+\/)?fx-reports/, r => { const q = r.request(), m = q.method(), u = decodeURIComponent(new URL(q.url()).pathname); if (m === 'OPTIONS') return json(r, {});
       if (u.includes('/list/')) return json(r, Object.keys(kept).map(k => ({ name: k.split('/')[1] }))); if (m === 'DELETE') { for (const k of JSON.parse(q.postData()).prefixes) delete kept[k]; return json(r, []); }
       const k = u.split('/fx-reports/')[1]; if (m === 'POST') { kept[k] = q.postDataBuffer(); return json(r, { Key: k, Id: 'x' }); } return kept[k] ? r.fulfill({ status: 200, contentType: 'image/png', headers: cors, body: PNG1 }) : json(r, { message: 'none' }, 404); });
-    await x.c.route(/\/rest\/v1\/rpc\/fx_doctor_sync/, r => (r.request().method() === 'OPTIONS' ? json(r, {}) : role !== 'doctor' ? r.fallback() : json(r, { ...DOC_ME, clinic_id: 'cl1', ...(kind === 'doctor' ? {} : { kind, display_name: 'Test Assessor', mmc_no: '', qualifications: 'Dip. Nursing', training: '' }) })));
+    await x.c.route(/\/rest\/v1\/rpc\/fx_doctor_sync/, r => (r.request().method() === 'OPTIONS' ? json(r, {}) : role !== 'doctor' ? r.fallback() : json(r, { ...DOC_ME, clinic_id: 'cl1', ...(kind === 'doctor' ? {} : { kind, display_name: 'Test Assessor', mmc_no: '', qualifications: 'Dip. Nursing', training: '', published: { ...DOC_ME.published, kind, display_name: 'Test Assessor', mmc_no: '', qualifications: 'Dip. Nursing', training: '' } }), ...docWas })));
     await x.c.route(/\/rest\/v1\/fx_uploads\?.*id=in/, r => json(r, ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7'].map(id => ({ id, kind: 'before', path: null, drive_id: 'D', caption: '', created_at: '2026-12-01T00:00:00Z', visit: null }))));
     await x.c.route(/\/rest\/v1\/fx_content\?.*uploads\.drive_url/, r => json(r, [{ key: 'uploads.drive_url', value: 'https://script.google.com/macros/s/AKfycbREPREPREPREPREPREPREP/exec' }]));
     await x.c.route(/\/rest\/v1\/fx_content\?.*pdpa\.controller/, r => json(r, [{ key: 'pdpa.controller', value: { name: 'Test Company Sdn Bhd', address: '1 Test Street', contact: 'x' } }]));
@@ -5038,7 +5040,12 @@ console.log('\nstudy reports: the new forms, the draft beside its figures, the s
 
   /* an assessor of the clinic signs like the doctor, with a qualification in the place of the MMC number */
   const was = rows; rows = [{ ...was[0], id: 'rep5', status: 'draft', version: 1, rev: 3, snapshot: null, signer: null, final_at: null }]; kept = {}; kind = 'assessor'; const g = await mount('#/study-report/st1/cl1', 'doctor'); await there(g, '[data-testid="report-form"]'); await until(() => g.p.locator('[data-testid="report-sign"]').isEnabled().catch(() => false)); await until(() => g.p.locator('[data-person] img').count().then(n => n === 4));
-  await g.p.click('[data-testid="report-sign"]'); await there(g, '[data-testid="sign-now"]'); chk('without a drawing it cannot be signed by accident', await g.p.locator('[data-testid="sign-confirm"]').isDisabled()); await g.p.check('[data-testid="sign-without"]'); await g.p.click('[data-testid="sign-confirm"]'); await there(g, '[data-testid="study-report"][data-state="final"]'); const G = g.p.frameLocator('[data-testid="report-preview"]'); await until(() => G.locator('body').innerText().then(x => /by Test Assessor/.test(x), () => false)); const gt = await G.locator('body').innerText(); chk('an assessor signs it too, under their own name and qualification', /Electronically signed\s+Test Assessor\s+Dip\. Nursing\s+Assessor/.test(gt) && !/MMC No/.test(gt) && Object.keys(kept).length === 4, (gt.match(/Signed by[\s\S]{0,120}/) || [''])[0]); chk('no errors', g.errs.length === 0, g.errs[0]); await g.c.close(); rows = was; kind = 'doctor';
+  await g.p.click('[data-testid="report-sign"]'); await there(g, '[data-testid="sign-now"]'); chk('without a drawing it cannot be signed by accident', await g.p.locator('[data-testid="sign-confirm"]').isDisabled()); await g.p.check('[data-testid="sign-without"]'); await g.p.click('[data-testid="sign-confirm"]'); await there(g, '[data-testid="study-report"][data-state="final"]'); const G = g.p.frameLocator('[data-testid="report-preview"]'); await until(() => G.locator('body').innerText().then(x => /by Test Assessor/.test(x), () => false)); const gt = await G.locator('body').innerText(); chk('an assessor signs it too, under their own name and qualification', /Electronically signed\s+Test Assessor\s+Dip\. Nursing\s+Assessor/.test(gt) && !/MMC No/.test(gt) && Object.keys(kept).length === 4, (gt.match(/Signed by[\s\S]{0,120}/) || [''])[0]); chk('no errors', g.errs.length === 0, g.errs[0]); await g.c.close(); kind = 'doctor';
+  /* who signs is who an admin verified: not yet verified waits, and credentials changed since are not what is printed */
+  const DRAFT = () => { rows = [{ ...was[0], id: 'rep6', status: 'draft', version: 1, rev: 3, snapshot: null, signer: null, final_at: null }]; kept = {}; }; DRAFT(); docWas = { verified: false, verified_at: null, published: null };
+  const v = await mount('#/study-report/st1/cl1', 'doctor'); await there(v, '[data-testid="report-unverified"]'); chk('somebody not verified yet can prepare the report, and is told why they cannot sign it', /not verified your credentials yet/.test(await txt(v.p, '[data-testid="report-unverified"]')) && await v.p.locator('[data-testid="report-sign"]').isDisabled()); await v.c.close();
+  DRAFT(); docWas = { display_name: 'Prof Somebody Else', mmc_no: '99999' }; const w = await mount('#/study-report/st1/cl1', 'doctor'); await there(w, '[data-testid="report-older-credentials"]'); const Wf = w.p.frameLocator('[data-testid="report-preview"]'); await until(() => Wf.locator('body').innerText().then(x => /Dr\. Test Alpha/.test(x), () => false)); const wt = await Wf.locator('body').innerText();
+  chk('a name typed after the check is not the name on the report', /Dr\. Test Alpha/.test(wt) && !/Somebody Else|99999/.test(wt), wt.match(/.{40}Somebody.{20}/)?.[0]); await w.c.close(); docWas = {}; rows = was;
 
   /* the team, a trial with test tickets, and who is kept out */
   const a = await mount('#/admin/case-studies?tab=reports', 'admin'); await there(a, C); chk('the team finds the report by clinic, with where it stands', /Test Clinic A/.test(await txt(a.p, C)) && /final/.test(await txt(a.p, C)), await txt(a.p, C));
@@ -5193,6 +5200,33 @@ console.log('\nforms that save by themselves, the patients as a table, the track
   const q = await open('/portal/#/faq'); await there(q, '[data-testid="faq"] li'); chk('a visitor reads the common questions without an account, by topic', await q.p.locator('[data-topic]').count() === 4 && await q.p.locator('[data-testid="faq"] li').count() === 5); await q.p.click('[data-testid="faq"] li button'); await until(() => txt(q.p, '[data-testid="faq"] li').then(x => /open the link we send/.test(x))); chk('...a press opens an answer', await q.p.locator('[data-testid="faq"] button[aria-expanded="true"]').count() === 1); await sleep(400); await shot(q, 'faq');
   await q.p.fill('[data-testid="faq"] input', '999'); await until(() => q.p.locator('[data-testid="faq"] li').count().then(n => n === 1)); chk('...and searching looks through every topic', /reacts to the product/.test(await txt(q.p, '[data-testid="faq"] li'))); await q.p.click('[data-lang="zh"]'); await q.p.fill('[data-testid="faq"] input', ''); await until(() => txt(q.p, 'main h1').then(x => /常见问题/.test(x))); chk('...in Chinese too', !/[A-Za-z]{4,}/.test((await txt(q.p, '[data-testid="faq"]')).replace(/FACERINNA/g, '')), await txt(q.p, '[data-testid="faq"]')); chk('no errors there', q.errs.length === 0, q.errs[0]); await q.c.close();
   [docPatients, docClinic, joinOn, asRole, marks, ups] = keep; drafts = []; asRole = 'admin';
+}
+
+console.log('\nthe review: what is approved is what was seen, logging out, and a name that is not a script');
+{
+  const keep = [asRole, docList, docClinics, testi, joinOn]; const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel); asRole = 'admin'; joinOn = false; writes.length = 0;
+  /* a testimonial changed after the list was read: nothing is decided, the new words are shown, and then they can be */
+  testi = [{ id: 't8', user_id: 'u8', rating: 5, product: 'Test Cream', body: 'TEST ONLY made-up words.', show_as: 'initial', display_name: 'Fake P.', status: 'pending', mod_note: '', decided_at: null, created_at: '2026-12-05T00:00:00Z', updated_at: '2026-12-05T00:00:00Z' }];
+  const a = await open('/portal/#/admin/testimonials', { signedIn: true }); await until(() => a.p.locator('[data-row="t8"]').count().then(n => n === 1));
+  Object.assign(testi[0], { body: 'TEST ONLY changed words.', updated_at: '2026-12-06T00:00:00Z' }); await a.p.click('[data-row="t8"] [data-act="approve"]'); await until(() => txt(a.p, '[data-testid="testimonials-admin"]').then(x => /changed this testimonial/.test(x)));
+  chk('words changed since the list was read are not approved unseen: they are shown first', !writes.some(w => w[0] === 'testi-change') && testi[0].status === 'pending' && /TEST ONLY changed words/.test(await txt(a.p, '[data-row="t8"]')));
+  await a.p.click('[data-row="t8"] [data-act="approve"]'); await until(() => writes.some(w => w[0] === 'testi-change')); chk('...and then they can be', testi[0].status === 'approved');
+  /* credentials the same */
+  docClinics = [{ id: 'cl1', name: 'Test Clinic A', address: '', state: 'Selangor', phone: '', active: true }]; docList = [{ ...DOC_ME, id: '99999999-9999-4999-8999-999999999999', verified: false, verified_at: null, published: null, display_name: 'Dr. Test Beta', mmc_no: '00002', updated_at: '2026-12-05T00:00:00Z' }];
+  await a.p.goto(BASE + '/portal/#/admin/members', { waitUntil: 'load' }); const D = '[data-testid="doctor-list"] li'; await until(() => a.p.locator(D).count().then(n => n > 0));
+  docList = [{ ...docList[0], display_name: 'Dr. Test Gamma', mmc_no: '77777', updated_at: '2026-12-06T00:00:00Z' }]; await a.p.check(D + ' [data-testid="doctor-verify-tick"] input'); await a.p.click(D + ' button.btn:has-text("Save")'); await until(() => txt(a.p, D).then(x => /Dr\. Test Gamma/.test(x)));
+  chk('credentials changed since the list was read are not verified unseen', !writes.some(w => w[0] === 'doctor') && /77777/.test(await txt(a.p, D)), writes);
+  /* logging out by hand leaves nothing of a report, nor the reports session */
+  await a.p.evaluate(() => { localStorage.setItem('fx.report.st1.cl1', '{"rev":1,"body":{}}'); sessionStorage.setItem('fx.vault.token', 'pv-x'); sessionStorage.setItem('fx.vault.at', '1|x'); });
+  await a.p.click('button:has-text("Log out")'); await until(() => a.p.evaluate(() => localStorage.getItem('fx.report.st1.cl1') === null));
+  chk('logging out takes the unsaved report and the test reports session with it', await a.p.evaluate(() => localStorage.getItem('fx.report.st1.cl1') === null && sessionStorage.getItem('fx.vault.token') === null && sessionStorage.getItem('fx.vault.at') === null)); await a.c.close();
+  /* the chat helper's product button: a saved product name built to run as a script is only a name */
+  const name = "Test Zeta&#39;);window.__ran=1;//", o = await b.newContext({ serviceWorkers: 'block' }), p = await o.newPage(); const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+  await o.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => (r.request().url().includes('/rest/v1/fx_site') ? r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ key: 'range', data: { products: [{ name, cat: 'Sunscreen', active: 'x', img: 'icon-192.png', best: true }] } }]) }) : r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.abort()));
+  await p.goto(BASE + '/index.html?site=1', { waitUntil: 'domcontentloaded' }); await until(() => p.evaluate(() => (window.PRODUCTS || []).some(x => /Test Zeta/.test(x.name)))); await p.evaluate(() => document.getElementById('chatFab').click()); await sleep(700);
+  await p.evaluate(() => { document.getElementById('chatIn').value = 'test zeta'; document.getElementById('chatSend').click(); }); await until(() => p.locator('.cprod button').count().then(n => n > 0)); await p.evaluate(() => document.querySelector('.cprod button').click()); await sleep(300);
+  chk('a product name cannot run as a script from the chat helper', await p.evaluate(() => window.__ran === undefined && !document.querySelector('.cprod [onclick]') && document.querySelector('.cprod button').dataset.clin.includes('Test Zeta')));
+  await o.close(); [asRole, docList, docClinics, testi, joinOn] = keep; asRole = 'admin'; writes.length = 0;
 }
 
 console.log('\nphotographs the clinic takes: by equipment and view, visit by visit');

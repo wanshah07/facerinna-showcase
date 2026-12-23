@@ -46,7 +46,7 @@ and reading the invite row as them; and, by every function that sends mail, to n
 
 `fx-mail` action `digest` (code in `_shared/digest.ts`, words in `_shared/digest-text.ts`) counts, with the service role and
 through `fx_digest_counts()` (migration 0047), what waits in Admin > Waiting for you (staff access, doctor and assessor requests,
-proposed clinics, testimonials, case study access, test report access, and from migration 0055 the reactions nobody has started on) and sends ONE plain-text mail, English then Bahasa
+proposed clinics, testimonials, case study access, test report access, from migration 0055 the reactions nobody has started on, and from 0064 new participants to accept and requests about personal data) and sends ONE plain-text mail, English then Bahasa
 Malaysia, counts only, to `MAIL_NOTIFY_TO` (one address or several separated by commas) or, when that is unset, to every
 active admin, with the link to the inbox. The same mail carries two alerts when they apply: three or more mails that could
 not be sent in 24 hours (`fx_job_failures`, filled by `sendMail` in `_shared/mail.ts` with the reason stripped of any address),

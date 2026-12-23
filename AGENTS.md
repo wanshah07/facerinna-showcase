@@ -181,7 +181,14 @@ Chinese table is fetched only for a reader of Chinese (`main.tsx`). Do not impor
 **Record trail and login protection** (migration `0056_fx_record_trail.sql`). A trigger on `fx_assessments` keeps the values a form had
 before a real change in `fx_assessment_history`; send the reason as `change_reason` in the same write. Any page that shows, prints or
 downloads a participant's record calls `noteView()` (`app/src/lib/recordTrail.ts`): the log holds only what goes through the portal. With two-step login set up, `fx_is_admin`, `fx_is_staff`,
-`fx_can` and `fx_my_clinic` need a session at aal2: build new rules on these four, never on `fx_profiles.role` or `fx_doctors` directly.
+`fx_can` and `fx_my_clinic` need a session at aal2: build new rules on these four, never on `fx_profiles.role` or `fx_doctors` directly. Since 0064 `fx_can_vault`,
+`fx_can_products` and `fx_booth_pass` (what `tools/booth-admin.gs` asks) do too. A script or function outside the database asks one of these with the person's own sign-in, and never reads the profile row.
+
+The review of 23 December 2026 (migration `0064_fx_review_fixes.sql`): a study report is signed with `fx_doctors.published`, the copy an admin verified, never with what the
+credentials say at that moment, and nobody unverified signs. A form is dated by the database (`fx_guard_assessment`): `done_on` is the day it was first filled in, and a correction is in the history with its own time.
+`pdpa.*` and `consent.*` cannot be deleted. A decision on somebody's words (testimonial, credentials) is sent with the `updated_at` that was on the screen; no row back means they changed it: show the new words, decide nothing.
+A name from saved words is never put inside an inline handler: `data-…` and a listener. A public request that writes a row or sends a mail needs its own limit first. New tables and functions start closed to visitors:
+the migration that adds one says who may use it.
 `security.idle_minutes` (0 = off) logs idle staff, doctors and admins out (`app/src/components/IdleGuard.tsx`); a new long upload that does
 not go through the Supabase client is wrapped in `during()` (`app/src/lib/idle.ts`). A lost phone: Supabase dashboard, Authentication,
 Users, the person, "Remove MFA factors".
