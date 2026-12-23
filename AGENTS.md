@@ -139,7 +139,15 @@ everybody who does not allow it today.
 The answers offered beside its fields are in `lib/reportSuggest.ts`: usual wordings, or made from the study's own figures; a statement of fact
 (ethics, equipment, design) is never taken by the Tab key (`tab={false}`). A signature drawn on the screen goes in with `fx_report_final`
 (migration `0061`), is kept in `signer.sign`, and never in the draft. The logo in the report is `app/src/assets/facerinna-logo.webp`.
+A report has two templates (`body.template`, `TEMPLATES`): `clinical` and `lab`; content is written once and only the front and the look differ,
+and a signed one may be read in either. Its words are those of a laboratory: "subject", short, no comment on the report itself. Text sizes are in
+em from one line in `LOOK`; a chart is drawn at the size it is shown (`columns`, `shares`), and `fitReport` fits the page to the screen.
 The report is an English document. Never put a laboratory's logo, a real report's figures or a real reading in the template or a test.
+
+**Dashboards** (`components/ui/dash.tsx`, `admin/StudyDashboard.tsx`, `components/ClinicToDo.tsx`). The team's is the first part of Case studies:
+one set of filters for every figure, test tickets only when asked for, reads by the thousand (`every`). The doctor's is five figures and four short
+lists. Use the pieces of `dash.tsx` for a new one; one axis to a chart, never two. An improvement there is a running figure, and says so.
+A question answered with a number is a row of circles with its meanings under it (`Rating` in `Assessments.tsx`), never a drop-down.
 
 **Photographs a clinic takes** (migration `0060_fx_clinic_photos.sql`, `components/ClinicPhotos.tsx`). An approved doctor or assessor adds
 pictures of a patient of their clinic, each with a visit, what it was taken with and a view. `fx_uploads.source` is decided by the database from

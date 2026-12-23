@@ -101,7 +101,7 @@ function HoverNav() {
     .map(([g, label]) => ({ g, label: t(label), list: items.filter(i => i.group === g) })).filter(x => x.list.length > 1);
   if (!groups.length) return null;
   return (
-    <nav aria-label={two(['Quick menu', 'Menu pantas'])} className="hidden items-center gap-1 md:flex" data-testid="hover-nav">
+    <nav aria-label={two(['Quick menu', 'Menu pantas'])} className="hidden items-center gap-1 lg:flex" data-testid="hover-nav">
       {groups.map(({ g, label, list }) => (
         <div key={g} className="group relative">
           <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-ink-soft transition hover:bg-page hover:text-brand-deep group-focus-within:bg-page group-focus-within:text-brand-deep">

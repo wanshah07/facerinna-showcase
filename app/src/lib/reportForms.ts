@@ -10,7 +10,9 @@ const mean = (s: Scores, keys: string[], dp: number) => { const v = keys.filter(
 
 /* ── the participant's own assessment: 1 to 5, strongly disagree to strongly agree ── */
 const NO: L = ['Strongly disagree', 'Sangat tidak setuju'], YES: L = ['Strongly agree', 'Sangat setuju'];
-const AGREE: L = ['How far do you agree? 5 strongly agree, 4 agree, 3 neither, 2 disagree, 1 strongly disagree.', 'Sejauh mana anda bersetuju? 5 sangat setuju, 4 setuju, 3 tidak pasti, 2 tidak setuju, 1 sangat tidak setuju.'];
+/** What each number of a self-assessment stands for. */
+export const AGREE_STEPS: readonly [number, L][] = [[1, ['Strongly disagree', 'Sangat tidak setuju']], [2, ['Disagree', 'Tidak setuju']], [3, ['Neither agree nor disagree', 'Tidak pasti']], [4, ['Agree', 'Setuju']], [5, ['Strongly agree', 'Sangat setuju']]];
+const AGREE: L = ['How far do you agree with each sentence?', 'Sejauh mana anda bersetuju dengan setiap ayat?'];
 const agree = (rows: [string, string, string][]): Item[] => rows.map(([k, en, ms]) => ({ k, label: [en, ms] as L, type: 'scale' as const, min: 1, max: 5, lo: NO, hi: YES }));
 const FEEL: [string, string, string][] = [
   ['texture', 'The texture is light and it absorbs easily', 'Teksturnya ringan dan mudah meresap'],

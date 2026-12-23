@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, CheckCircle2, CircleDashed, Pencil } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { curLang, useLang, z, two } from '../lib/i18n';
-import { complete as isComplete, formAt, visitName, type Instrument, type L, type Scores } from '../lib/instruments';
+import { complete as isComplete, formAt, visitName, type Instrument, type Item, type L, type Scores } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
+import { AGREE_STEPS } from '../lib/reportForms';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 import { Guide } from './ui/choices';
 import { formSaved } from '../lib/reactions';
@@ -135,6 +136,32 @@ function Figure({ id, value, dp, required, onChange }: { id: string; value?: num
     onBlur={() => { if (value !== undefined) setT(String(value)); }} />;
 }
 
+/** What each number of a rating stands for, as a note under the circles: the answers of the question itself, or the ranges the
+    form names (0 none, 1 to 2 mild). A scale also says what its two ends are. */
+type Step = { from: number; to: number; says: string };
+function stepsOf(f: Instrument, i: Item, tx: (l: L) => string): Step[] {
+  if (i.type === 'choice') return [...i.options].sort((a, b) => a[0] - b[0]).map(o => ({ from: o[0], to: o[0], says: tx(o[1]).replace(/^\d+\s*[:：]\s*/, '') }));
+  if (i.type !== 'scale') return [];
+  if (f.kind === 'agree') return AGREE_STEPS.map(([n, l]) => ({ from: n, to: n, says: tx(l) }));
+  const ends = [i.lo[0] && { from: i.min, to: i.min, says: tx(i.lo) }, i.hi[0] && { from: i.max, to: i.max, says: tx(i.hi) }].filter((x): x is Step => Boolean(x)); if (!f.band || f.items.length > 1) return ends;
+  const out: Step[] = []; for (let n = i.min; n <= i.max; n++) { const b = f.band(n); if (!b) return ends; const says = tx(b), last = out[out.length - 1]; if (last?.says === says) last.to = n; else out.push({ from: n, to: n, says }); } return out;
+}
+/** A question answered with a number: a row of circles, and under it what the numbers mean. Pressing the words picks their number too. */
+function Rating({ id, f, i, value, tx, onPick }: { id: string; f: Instrument; i: Item; value?: number; tx: (l: L) => string; onPick: (n: number) => void }) {
+  const steps = stepsOf(f, i, tx); const all = i.type === 'choice' ? steps.map(x => x.from) : i.type === 'scale' ? Array.from({ length: i.max - i.min + 1 }, (_, n) => n + i.min) : []; const at = (n: number) => steps.find(x => n >= x.from && n <= x.to); const ends = i.type === 'scale' && f.kind !== 'agree'; const long = steps.some(x => x.says.length > 26);
+  return (
+    <div>
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tx(i.label)} aria-describedby={!ends || steps.length > 2 ? `${id}-n` : undefined} id={id}>
+        {all.map(n => <button key={n} type="button" role="radio" aria-checked={value === n} aria-label={at(n) ? `${n}: ${at(n)!.says}` : String(n)} onClick={() => onPick(n)} data-value={n}
+          className={`grid h-11 w-11 place-items-center rounded-full border text-sm font-bold tabular-nums transition ${value === n ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{n}</button>)}
+      </div>
+      {ends && <p className="mt-1 flex max-w-[34rem] justify-between gap-3 text-xs text-ink-mute"><span>{i.min}{i.lo[0] && `: ${tx(i.lo)}`}</span><span className="text-right">{i.max}{i.hi[0] && `: ${tx(i.hi)}`}</span></p>}
+      {(!ends || steps.length > 2) && <ul id={`${id}-n`} className={`mt-1.5 text-xs leading-snug text-ink-soft ${long ? 'grid gap-0.5' : 'flex flex-wrap gap-x-3 gap-y-0.5'}`} data-note>
+        {steps.map(x => { const on = value !== undefined && value >= x.from && value <= x.to; return <li key={x.from} className={`flex gap-1.5 rounded px-1 py-0.5 ${on ? 'bg-brand-soft font-semibold text-ink' : ''} ${x.from === x.to ? 'cursor-pointer hover:bg-brand-soft' : ''}`} onClick={x.from === x.to ? () => onPick(x.from) : undefined} data-on={on || undefined}><b className="shrink-0 tabular-nums">{x.from === x.to ? x.from : `${x.from}-${x.to}`}</b><span>{x.says}</span></li>; })}
+      </ul>}
+    </div>);
+}
+
 function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row?: Row; tx: (l: L) => string; ms: boolean; askWhy: boolean; onSave: (s: Scores, total: number | null, note: string, why: string) => Promise<string>; onCancel: () => void }) {
   const [s, setS] = useState<Scores>(row?.scores ?? {}); const [note, setNote] = useState(row?.note ?? ''); const mine = f.rater === 'patient';
   const [noteOpen, setNoteOpen] = useState(!mine || Boolean(row?.note)); const left = f.items.filter(i => typeof s[i.k] !== 'number' && !(i.type === 'number' && i.optional)).length; const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
@@ -153,17 +180,10 @@ function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row
       {f.about[0] && <p className="text-sm text-ink-soft">{tx(f.about)}</p>}
       <div className={f.items.length > 2 ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
         {f.items.map(i => (
-          <div key={i.k}>
-            <label className="label" htmlFor={`as-${f.key}-${i.k}`}>{tx(i.label)}</label>
-            {i.type === 'scale' ? (
-              <div>
-                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
-                  {Array.from({ length: i.max - i.min + 1 }, (_, n) => n + i.min).map(n => (
-                    <button key={n} type="button" role="radio" aria-checked={s[i.k] === n} onClick={() => setS(v => ({ ...v, [i.k]: n }))} data-value={n}
-                      className={`grid h-11 w-11 place-items-center rounded-full border text-sm font-bold transition ${s[i.k] === n ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{n}</button>))}
-                </div>
-                <p className="mt-1 flex justify-between text-xs text-ink-mute"><span>{i.min}{i.lo[0] && `: ${tx(i.lo)}`}</span><span>{i.max}{i.hi[0] && `: ${tx(i.hi)}`}</span></p>
-              </div>
+          <div key={i.k} className="min-w-0" data-item={i.k}>
+            {i.type === 'number' ? <label className="label" htmlFor={`as-${f.key}-${i.k}`}>{tx(i.label)}</label> : <p className="label">{tx(i.label)}</p>}
+            {i.type === 'scale' || i.type === 'choice' ? (
+              <Rating id={`as-${f.key}-${i.k}`} f={f} i={i} value={s[i.k]} tx={tx} onPick={n => setS(v => ({ ...v, [i.k]: n }))} />
             ) : i.type === 'number' ? (
               <div className="flex items-center gap-2"><Figure id={`as-${f.key}-${i.k}`} value={s[i.k]} dp={i.dp} required={!i.optional} onChange={n => setS(v => { const x = { ...v }; if (n === undefined) delete x[i.k]; else x[i.k] = n; return x; })} />
                 <span className="text-sm text-ink-soft">{i.unit}{i.optional ? `${i.unit ? ' ' : ''}(${ms ? 'pilihan' : z('optional')})` : ''}</span></div>
@@ -173,18 +193,7 @@ function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row
                   <button key={v} type="button" role="radio" aria-checked={s[i.k] === v} onClick={() => setS(x => ({ ...x, [i.k]: v }))} data-value={v}
                     className={`min-h-[2.75rem] min-w-[4.5rem] rounded-full border px-4 py-1.5 text-sm font-semibold ${s[i.k] === v ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white'}`}>{l}</button>))}
               </div>
-            ) : mine ? (
-              /* a participant sees every answer at once and taps one, instead of opening a list */
-              <div className="grid gap-1.5" role="radiogroup" aria-label={tx(i.label)} id={`as-${f.key}-${i.k}`}>
-                {i.options.map(o => (
-                  <button key={o[0]} type="button" role="radio" aria-checked={s[i.k] === o[0]} onClick={() => setS(v => ({ ...v, [i.k]: o[0] }))} data-value={o[0]}
-                    className={`min-h-[2.75rem] rounded-xl border px-3 py-2 text-left text-[0.9375rem] font-semibold transition ${s[i.k] === o[0] ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink hover:border-brand'}`}>{tx(o[1])}</button>))}
-              </div>
-            ) : (
-              <select id={`as-${f.key}-${i.k}`} className="field !py-2" value={typeof s[i.k] === 'number' ? String(s[i.k]) : ''} onChange={e => setS(v => { const n = { ...v }; if (e.target.value === '') delete n[i.k]; else n[i.k] = Number(e.target.value); return n; })}>
-                <option value="">{ms ? 'Pilih' : z('Choose')}</option>{i.options.map(o => <option key={o[0]} value={o[0]}>{tx(o[1])}</option>)}
-              </select>
-            )}
+            ) : null}
           </div>))}
       </div>
       {f.items.length > 1 && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{f.kind === 'measure' && f.key !== 'acne_count' ? (ms ? 'Min' : z('Mean')) : (ms ? 'Skor' : z('Score'))}: </span><b className="tabular-nums">{total}</b>{f.unit ? ` ${f.unit}` : ''}{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
