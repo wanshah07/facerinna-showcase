@@ -211,4 +211,6 @@ export const ERRORS_MS: Record<string, string> = {
   'Say what the photograph was taken with.': 'Nyatakan peralatan yang digunakan untuk mengambil gambar.',
   'Choose a visit of this study.': 'Pilih satu lawatan kajian ini.',
   'The clinic adds photographs here.': 'Klinik menambah gambar di sini.',
+  'Write the name of the sample first.': 'Tulis nama sampel dahulu.',
+  'The signature could not be read. Draw it again.': 'Tandatangan tidak dapat dibaca. Lukis semula.',
 };

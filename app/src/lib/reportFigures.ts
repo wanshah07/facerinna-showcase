@@ -25,10 +25,13 @@ export interface Shot { visit: number; id: string; cover: Cover }
 export interface Person { no: number; shots: Shot[] }
 export interface Tool { name: string; detail: string }
 export interface Body {
-  title: string; objective: string; appearance: string; size: string; batch: string; area: string; use: string; others: string; inclusion: string; exclusion: string; ethics: string;
+  title: string; objective: string; /** the name of the sample, the design of the study and the expiry date, where the study or the records do not say them or say them otherwise */ sample: string; design: string; expiry: string; /** more about the sample: what, and its value */ more: Tool[];
+  appearance: string; size: string; batch: string; area: string; use: string; others: string; inclusion: string; exclusion: string; ethics: string;
   withdrawal: string; rules: string; steps: string; deviations: string; refs: string; equipment: Tool[]; camera: string;
-  devices: Record<string, string>; notes: Record<string, string>; left: string[]; people: Person[]; related: Record<string, number>; discussion: string; limits: string; conclusion: string; prepared: string; checked: string;
+  devices: Record<string, string>; notes: Record<string, string>; left: string[]; people: Person[]; related: Record<string, number>; discussion: string; limits: string; conclusion: string; prepared: string; checked: string; /** prepared or checked by the person who signs */ preparedSame: boolean; checkedSame: boolean;
 }
+/** The figures with what the writer says of the study itself put in: the name of the sample and the design. */
+export const asWritten = (d: ReportData, b: Pick<Body, 'sample' | 'design'>): ReportData => ({ ...d, study: { ...d.study, products: b.sample.trim() || d.study.products, methodology: b.design.trim() || d.study.methodology } });
 /** The first visit is the baseline, the others D14, D28, as the laboratories write them. */
 export const day = (v: number, first = 0) => (v === first ? 'Baseline' : `D${v}`);
 export const vno = (n: number) => `V${String(n).padStart(2, '0')}`;
@@ -139,13 +142,15 @@ export function limitsOf(d: ReportData, fig: Figures): string[] {
   return out;
 }
 
-export interface Gap { must: boolean; part: 'about' | 'people' | 'tools' | 'method' | 'results' | 'photos' | 'safety' | 'words'; text: string; ms: string }
+export interface Gap { must: boolean; part: 'about' | 'sample' | 'people' | 'tools' | 'method' | 'results' | 'photos' | 'safety' | 'words'; text: string; ms: string }
 /** What is still missing. `must`: the report cannot be signed without it (the database asks for the same). */
 export function gaps(d: ReportData, b: Body, fig: Figures, all: Instrument[]): Gap[] {
   const out: Gap[] = []; const add = (must: boolean, part: Gap['part'], text: string, ms: string) => { out.push({ must, part, text, ms }); };
   if (!d.subjects.length) add(true, 'people', 'Nobody takes part at this clinic yet', 'Belum ada sesiapa menyertai di klinik ini');
   if (b.objective.trim().length < 10) add(true, 'about', 'The objective', 'Objektif');
-  if (!d.batches.length && !b.batch.trim()) add(true, 'about', 'The batch of the product', 'Kelompok produk');
+  if (!d.study.products.trim() && !b.sample.trim()) add(true, 'sample', 'The name of the sample', 'Nama sampel');
+  if (!d.batches.length && !b.batch.trim()) add(true, 'sample', 'The batch of the product', 'Kelompok produk');
+  if (!d.study.methodology.trim() && !b.design.trim()) add(false, 'about', 'The design of the study', 'Reka bentuk kajian');
   if (!b.ethics.trim()) add(false, 'people', 'The ethics approval, or why none was needed', 'Kelulusan etika, atau sebab ia tidak diperlukan');
   if (!b.inclusion.trim()) add(false, 'people', 'Who could take part', 'Siapa yang boleh menyertai');
   if (!b.area.trim()) add(false, 'method', 'The test area', 'Kawasan ujian');

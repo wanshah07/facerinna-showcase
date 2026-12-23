@@ -393,7 +393,7 @@ begin
   insert into public.fx_clinics (name, state, active) values ('Test Clinic Dr A', 'Selangor', true) returning id into ca; insert into public.fx_clinics (name, state, active) values ('Test Clinic Dr B', 'Selangor', true) returning id into cb;
   insert into public.fx_doctors (id, status, clinic_id, display_name, mmc_no, kind) values (dr, 'approved', ca, 'Dr Test One', '', 'doctor'), (ax, 'approved', ca, 'Test Assessor', '', 'assessor'), (dx, 'approved', cb, 'Dr Test Other', '99999', 'doctor');
   update public.fx_content set value = '{"name":"Test","address":"Test","contact":"Test"}' where key = 'pdpa.controller'; delete from public.fx_content where key = 'pdpa.keeps_reports';
-  insert into public.fx_studies (code, title, status, visits, instruments) values ('ZQDR', 'Test report study', 'open', '{0,14}', '{reaction,usage,self_moist,screening,m_hydration,visit_check,m_ita,wrinkle}') returning id into st;
+  insert into public.fx_studies (code, title, status, visits, instruments) values ('ZQDR', 'Test report study', 'open', '{0,14}', '{reaction,usage,self_moist,screening,m_hydration,visit_check,m_ita,wrinkle}') returning id into st; update public.fx_studies set products = 'Test Cream' where id = st;
   insert into public.fx_study_access (study_id, email) select st, x || '@test.invalid' from unnest(pp) x;
   r := r || 'ok a study takes the new forms'::text;
   begin update public.fx_studies set instruments = '{m_nothing}' where id = st; r := r || 'FAIL an unknown form was taken'::text; exception when others then r := r || 'ok an unknown form is refused'::text; end;
