@@ -1952,7 +1952,7 @@ addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passi
     const on=!!fsEl();
     document.body.classList.toggle('tv-mode', on);
     syncDeck(on);
-    btn.textContent=on?'Exit full screen (Esc)':'Full screen (TV mode)';
+    btn.classList.toggle('on', on);
     btn.setAttribute('aria-label', on?'Exit full screen':'Full screen TV mode');
     btn.title=on?'Exit full screen (Esc)':'Full screen (TV mode)';
     dispatchEvent(new Event('facerinna:tvchange'));

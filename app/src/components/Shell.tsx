@@ -1,7 +1,7 @@
 import { lazy, useEffect, useState, type ReactNode } from 'react';
 import { Wait } from '../lib/later';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen, CircleHelp } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
@@ -89,6 +89,7 @@ function useItems(): Item[] {
     { to: '/admin/scripts', label: ms ? 'Skrip' : z('Scripts'), icon: Server, group: 'admin', show: isAdmin },
     { to: '/testimonials', label: ms ? 'Testimoni' : z('Testimonials'), icon: Star, group: 'account', show: true },
     { to: '/guide', label: ms ? 'Panduan' : z('Guide'), icon: BookOpen, group: 'account', show: true },
+    { to: '/faq', label: ms ? 'Soalan lazim' : z('FAQ'), icon: CircleHelp, group: 'account', show: true },
     { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
   ].filter(i => i.show) as Item[];
 }
@@ -233,7 +234,7 @@ function Front({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex w-full 2xl:px-10 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
           <NavLink to="/" aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink>
-          <nav className="flex flex-1 gap-1" aria-label={two(['Portal', 'Portal'])}><NavLink to="/" end className={link}>{t('home')}</NavLink></nav>
+          <nav className="flex flex-1 gap-1" aria-label={two(['Portal', 'Portal'])}><NavLink to="/" end className={link}>{t('home')}</NavLink><NavLink to="/faq" className={link}>{lang === 'ms' ? 'Soalan lazim' : z('FAQ')}</NavLink></nav>
           <div className="ml-auto flex items-center gap-2"><LangToggle /><ModeSwitch /><NavLink to="/login" className="btn !px-3 !py-1.5 text-sm">{t('login')}</NavLink></div>
         </div>
       </header>

@@ -27,6 +27,7 @@ const Account = later(() => import('./pages/Account'));
 const Testimonials = later(() => import('./pages/Testimonials'));
 const Inbox = later(() => import('./admin/Inbox'));
 const Guide = later(() => import('./pages/Guide'));
+const Faq = later(() => import('./pages/Faq'));
 const ReportsEdit = later(() => import('./admin/ReportsEdit'));
 const Scripts = later(() => import('./admin/Scripts'));
 const Members = later(() => import('./admin/Members'));
@@ -109,6 +110,8 @@ function Routed() {
         <Route path="my" element={<Private><MyTickets /></Private>} />
         <Route path="account" element={<Private><Account /></Private>} />
         <Route path="testimonials" element={<Private><Testimonials /></Private>} />
+        {/* open to a visitor too: how to sign up is asked before there is an account */}
+        <Route path="faq" element={<Faq />} />
         <Route path="guide" element={<Private><Guide /></Private>} />
         <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />

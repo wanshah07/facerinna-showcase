@@ -136,8 +136,8 @@ for (const w of [1460,1520,1920]) {
   const r=await p.evaluate(()=>{const g=id=>document.getElementById(id).getBoundingClientRect();
     const cta=document.querySelector('#navLinks a.nav-cta-contact').getBoundingClientRect();
     const login=g('portalLink');
-    return {login:login.width>0&&login.right<=innerWidth,noSymbols:!document.querySelector('header #adminBtn, header #tvBtn'),shown:cta.width>0&&cta.right<=innerWidth,burger:getComputedStyle(document.getElementById('burger')).display};});
-  chk(w+': full bar, Contact and Log in shown, no admin or TV symbol in the header', r.shown&&r.login&&r.noSymbols&&r.burger==='none', r);
+    return {login:login.width>0&&login.right<=innerWidth,noSymbols:!document.querySelector('header #adminBtn')&&[...document.querySelectorAll('header .nav-tools .nav-tool')].every(t=>t.getBoundingClientRect().left>=cta.right),shown:cta.width>0&&cta.right<=innerWidth,burger:getComputedStyle(document.getElementById('burger')).display};});
+  chk(w+': full bar, Contact and Log in shown, no admin symbol, and the two icons clear of them', r.shown&&r.login&&r.noSymbols&&r.burger==='none', r);
   await c.close();
 }
 {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, RotateCcw, Settings2, SlidersHorizontal } from 'lucide-react';
+import { CalendarDays, ClipboardList, Download, FolderKanban, GraduationCap, Megaphone, Package, RotateCcw, Settings2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { FolderCard } from '@/components/ui/folder-card';
 import { message } from '../lib/supabase';
 import { curLang, dateLocale, pick, two, useLang, z } from '../lib/i18n';
 import { SEGMENTS, catName } from '../lib/segments';
@@ -16,12 +17,12 @@ import { Badge, Note, Spinner, STATUS_TONE, fmtDate, fmtWhen } from '../componen
 import { C1, C2, Columns, KpiStrip, Legend, Panel, Pick, Ranking, type Kpi } from '../components/ui/dash';
 import { todayHere } from '../lib/visits';
 
-/* Laid out as the case study dashboard is: filters, a card for each area, one strip of figures, then the charts side by side.
+/* Laid out as the case study dashboard is: filters, a folder for each area (opens its page), one strip of figures, then the charts side by side.
    The widgets of this page. Admins choose which ones staff see (kept in Content as dashboard.widgets). */
 const WIDGETS = [
   ['attention', ['What needs attention', 'Perkara yang perlu perhatian'], ['Notes about staff requests, new tickets and missing set-up.', 'Nota tentang permintaan kakitangan, tiket baharu dan tetapan yang belum lengkap.']],
   ['work', ['Work figures', 'Angka kerja'], ['Eight figures in one strip: open, past the due date, due soon, without a person or a date, on hold and done.', 'Lapan angka dalam satu jalur: terbuka, lewat, hampir tarikh akhir, tanpa orang atau tarikh, ditangguh dan selesai.']],
-  ['chart', ['Work by area', 'Kerja mengikut bahagian'], ['A card for each area: how much there is, and how much of it is open, done and stopped.', 'Satu kad bagi setiap bahagian: berapa banyak, dan berapa yang terbuka, selesai dan dihentikan.']],
+  ['chart', ['Work by area', 'Kerja mengikut bahagian'], ['A folder for each area: how much there is, and how much of it is open, late and done. Press one to open its page.', 'Satu folder bagi setiap bahagian: berapa banyak, dan berapa yang terbuka, lewat dan selesai. Tekan untuk membuka halamannya.']],
   ['status', ['Status', 'Status'], ['A ring: how much of the work is open, late, stopped and done.', 'Satu gelang: berapa banyak kerja yang terbuka, lewat, dihentikan dan selesai.']],
   ['heat', ['Due dates calendar', 'Kalendar tarikh akhir'], ['A heatmap of the next sixteen weeks: the darker the day, the more is due.', 'Peta haba enam belas minggu akan datang: lebih gelap harinya, lebih banyak yang perlu disiapkan.']],
   ['months', ['Due by month', 'Tarikh akhir mengikut bulan'], ['Columns for twelve months: what is open and what is done, by the month it is due.', 'Lajur bagi dua belas bulan: apa yang terbuka dan apa yang selesai, mengikut bulan tarikh akhirnya.']],
@@ -138,7 +139,7 @@ export default function Overview() {
   const isLate = (x: WorkRow) => stateOf(x) === 'open' && Boolean(x.ends_on) && x.ends_on! < day, isSoon = (x: WorkRow) => stateOf(x) === 'open' && Boolean(x.ends_on) && x.ends_on! >= day && x.ends_on! <= soon;
   const STATES: [string, string][] = [['open', OPEN()], ['late', tt('Past the due date', 'Lewat tarikh akhir')], ['soon', tt('Due in 30 days', 'Perlu disiapkan dalam 30 hari')], ['nobody', tt('Nobody on it', 'Tiada orang')], ['stopped', tt('On hold or stopped', 'Ditangguh atau dihentikan')], ['done', tt('Done', 'Selesai')]];
   const inState = (x: WorkRow, k: string) => (k === 'late' ? isLate(x) : k === 'soon' ? isSoon(x) : k === 'nobody' ? stateOf(x) === 'open' && !(x.assignees ?? []).length : stateOf(x) === k);
-  /* one set of filters for every figure and chart of the work below. A card, a column or a name sets one too. */
+  /* one set of filters for every figure and chart of the work below. A column or a name sets one too. */
   const all = c.work ?? []; const segOf = (x: WorkRow) => (x.kind === 'activation' ? SEGMENTS.find(sg => sg.cats.includes(x.category))?.key ?? '' : '');
   const pass = (x: WorkRow, skip = '') => (skip === 'kind' || !f.kind || x.kind === f.kind) && (!f.seg || segOf(x) === f.seg) && (!f.person || (x.assignees ?? []).includes(f.person)) && (!f.state || inState(x, f.state)) && (skip === 'month' || !f.month || x.ends_on?.slice(0, 7) === f.month);
   const work = all.filter(x => pass(x)); const n = (g: (x: WorkRow) => boolean) => work.filter(g).length; const open = n(x => stateOf(x) === 'open'), done = n(x => stateOf(x) === 'done'), stopped = n(x => stateOf(x) === 'stopped'), late = n(isLate);
@@ -165,6 +166,11 @@ export default function Overview() {
     const q = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`; const out = [['area', 'title', 'status', 'category', 'due', 'people'].join(',')].concat(work.map(x => [KINDS.find(k => k[0] === x.kind)?.[1] ?? x.kind, x.title, x.status, x.category, x.ends_on ?? '', (x.assignees ?? []).map(who).join('; ')].map(q).join(',')));
     const url = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `workspace-${day}.csv`; a.click(); URL.revokeObjectURL(url);
   }
+  /* a folder for each area; pressing one opens its page. The figures follow the filters */
+  const ICONS: Record<string, LucideIcon> = { project: FolderKanban, event: CalendarDays, training: GraduationCap, activation: Megaphone, product: Package };
+  const folders = [...per.map(p => ({ key: p.kind, to: p.to, title: p.label, icon: ICONS[p.kind], color: p.color, count: p.total, countLabel: tt(p.total === 1 ? 'item' : 'items', 'perkara'), meta: `${p.done} ${tt('done', 'selesai')}`,
+    subtitle: <>{p.open} {OPEN().toLowerCase()}{p.late > 0 && <span className="font-semibold text-rose-700"> · {p.late} {tt('late', 'lewat')}</span>}</>, label: `${p.label}: ${tt(`${p.open} open, ${p.done} done, ${p.stopped} stopped`, `${p.open} terbuka, ${p.done} selesai, ${p.stopped} dihentikan`)}` })),
+    ...(c.studies && c.tickets ? [{ key: 'studies', to: '/admin/case-studies', title: tt('Case studies', 'Kajian kes'), icon: ClipboardList, color: '#1F6F78', count: sum(c.studies), countLabel: tt(sum(c.studies) === 1 ? 'study' : 'studies', 'kajian'), meta: `${sum(c.tickets)} ${tt(sum(c.tickets) === 1 ? 'ticket' : 'tickets', 'tiket')}`, subtitle: `${c.studies.open ?? 0} ${tt('open to patients', 'dibuka kepada pesakit')}`, label: `${tt('Case studies', 'Kajian kes')}: ${sum(c.studies)}, ${sum(c.tickets)} ${tt(sum(c.tickets) === 1 ? 'ticket' : 'tickets', 'tiket')}` }] : [])];
   const parts = (p: { total: number; open: number; done: number; stopped: number }, of: number) => <span className="flex h-2 gap-px overflow-hidden rounded-full bg-page" aria-hidden><span style={{ width: `${p.open / of * 100}%`, background: C1 }} /><span style={{ width: `${p.done / of * 100}%`, background: '#0F8A62' }} /><span style={{ width: `${p.stopped / of * 100}%`, background: '#94A3B8' }} /></span>;
   const legend = <Legend of={[[C1, OPEN()], ['#0F8A62', tt('Done', 'Selesai')], ['#94A3B8', tt('On hold or stopped', 'Ditangguh atau dihentikan')]]} />;
   async function saveCfg() {
@@ -205,10 +211,8 @@ export default function Overview() {
       </>}
 
 
-      {on('chart') && <section data-widget="chart" aria-label={tt('Work by area', 'Kerja mengikut bahagian')}><ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">{per.map(p => (
-        <li key={p.kind}><button type="button" aria-pressed={f.kind === p.kind} onClick={() => set('kind')(p.kind)} data-area={p.kind} aria-label={`${p.label}: ${tt(`${p.open} open, ${p.done} done, ${p.stopped} stopped`, `${p.open} terbuka, ${p.done} selesai, ${p.stopped} dihentikan`)}`}
-          className={`grid h-full w-full content-between gap-1.5 rounded-xl border border-t-4 bg-white p-3 text-left transition hover:border-brand ${f.kind === p.kind ? 'border-brand ring-2 ring-brand/30' : 'border-line'}`} style={{ borderTopColor: p.color }}>
-          <span className="truncate text-sm font-semibold">{p.label}</span><span className="flex flex-wrap items-baseline gap-x-2"><b className="text-2xl tabular-nums">{p.total}</b><span className="text-xs text-ink-soft">{p.open} {OPEN().toLowerCase()}</span>{p.late > 0 && <span className="text-xs font-semibold text-rose-700">{p.late} {tt('late', 'lewat')}</span>}</span>{parts(p, Math.max(1, p.total))}</button></li>))}</ul><div className="mt-2">{legend}</div></section>}
+      {on('chart') && <section data-widget="chart" aria-label={tt('Work by area', 'Kerja mengikut bahagian')}><ul className={`grid grid-cols-2 gap-3 [&>*]:min-w-0 ${folders.length === 5 ? 'max-lg:[&>*:last-child]:col-span-2 lg:grid-cols-5 max-lg:[&>*:last-child]:mx-auto max-lg:[&>*:last-child]:w-[calc(50%-0.375rem)]' : 'md:grid-cols-3 min-[1700px]:grid-cols-6'}`}>{folders.map(p => (
+        <li key={p.key}><FolderCard {...p} data-area={p.key} /></li>))}</ul></section>}
 
       {on('work') && <section data-widget="work" aria-label={tt('Work', 'Kerja')}><KpiStrip items={kpis} testid="work-kpis" /></section>}
 

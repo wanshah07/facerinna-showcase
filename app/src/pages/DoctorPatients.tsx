@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Eye, Phone, X } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, type Key, z } from '../lib/i18n';
 import { useDoctor, useDirectory } from '../lib/doctor';
@@ -20,6 +20,7 @@ import { useClinicReactions } from '../lib/reactions';
 import Window from '../components/ui/window';
 import JumpNav from '../components/ui/jump';
 import NextVisit, { inDays } from '../components/NextVisit';
+import CaseTracking from '../components/CaseTracking';
 import { nextVisit } from '../lib/visits';
 import DoctorGrades from '../components/DoctorGrades';
 import StudyReports from '../components/StudyReports';
@@ -27,7 +28,8 @@ import ProductBatches from '../components/Batches';
 import ClinicToDo from '../components/ClinicToDo';
 import SummaryButton from '../components/SummaryButton';
 import { apptTime, useAppointments } from '../lib/clinicDay';
-import { Tabs } from '../components/ui/dash';
+import { Pick, Tabs } from '../components/ui/dash';
+import { DataTable, type Col } from '../components/ui/table-2';
 import { ProductChips } from '../components/ui/product-picker';
 import { NoteOpened } from '../lib/recordTrail';
 import { useSiteProducts } from '../lib/studyProducts';
@@ -52,9 +54,12 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
           <button type="button" onClick={close} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
         <p className="mt-2 text-xs text-ink-mute">{ms ? 'Butiran pesakit di sini untuk dibaca sahaja. Bagi pesakit klinik anda, anda boleh mengisi borang penilai, menambah gambar, menetapkan masa lawatan dan menulis kelompok produk.' : z('The patient\'s details are read-only. For your clinic\'s patients you can fill in the assessor forms, add photographs, set the time of a visit and write the batch of the product.')}</p>
-        <div className="mt-3"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" enrolmentId={p.id} canSet={open} /></div>
         <JumpNav root={root} inWindow />
-        <PatientReactions enrolmentId={p.id} canReport={open} />
+        {/* what comes next and any reaction beside where the study stands */}
+        <div className="mt-3 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+          <div className="grid content-start gap-0"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" enrolmentId={p.id} canSet={open} />
+            <PatientReactions enrolmentId={p.id} canReport={open} /></div>
+          <CaseTracking who="clinic" person={{ name: p.full_name, role: ms ? 'Peserta' : z('Participant'), phone: p.phone || undefined }} of={{ id: p.id, ticket: p.ticket, study: p.study_title, status: p.status, visits: p.visits ?? [0], instruments: p.instruments ?? [], consentedAt: p.consented_at, startedOn: p.started_on, products: p.products ?? [] }} /></div>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
         {/* the work of the clinic beside what it is about; on a phone the work comes first */}
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">
@@ -106,7 +111,7 @@ type Part = 'patients' | 'study' | 'reports';
 export default function DoctorPatients() {
   const { doctor, ready, isDoctor } = useDoctor(); const { t, lang } = useLang(); const ms = lang === 'ms'; const dir = useDirectory();
   const [rows, setRows] = useState<Patient[] | null>(null); const [err, setErr] = useState(''); const [openId, setOpenId] = useState('');
-  const [q, setQ] = useState(''); const [mineOnly, setMineOnly] = useState(false);
+  const [q, setQ] = useState(''); const [mineOnly, setMineOnly] = useState(false); const [study, setStudy] = useState(''); const [state, setState] = useState('');
   const reactions = useClinicReactions(isDoctor); const times = useAppointments(null, isDoctor); const [closed, setClosed] = useState(0);
   /* a line of the list, here or on Home, names the patient in the address: opened once, and taken out of it again */
   const [params, setParams] = useSearchParams(); const wanted = params.get('open');
@@ -116,8 +121,25 @@ export default function DoctorPatients() {
     if (error) setErr(message(error)); else setRows(Array.isArray(data) ? data as Patient[] : []);
   }, []);
   useEffect(() => { if (isDoctor) void load(); }, [isDoctor, load]);
-  const shown = useMemo(() => (rows ?? []).filter(p => (!mineOnly || p.doctor_id === doctor?.id) && (!q.trim() || `${p.ticket} ${p.full_name}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, mineOnly, doctor?.id]);
-  const studies = useMemo(() => [...new Map(shown.map(p => [p.study_id, p.study_title])).entries()], [shown]);
+  const shown = useMemo(() => (rows ?? []).filter(p => (!mineOnly || p.doctor_id === doctor?.id) && (!study || p.study_id === study) && (!state || p.status === state) && (!q.trim() || `${p.ticket} ${p.full_name}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, mineOnly, study, state, doctor?.id]);
+  const titles = useMemo(() => [...new Map((rows ?? []).map(p => [p.study_id, p.study_title])).entries()], [rows]);
+  const nextOf = (p: Patient) => (['declined', 'withdrawn', 'completed'].includes(p.status) ? null : nextVisit(p.visits, p.started_on ?? p.consented_at.slice(0, 10), undefined, times.filter(x => x.enrolment_id === p.id)));
+  const nextText = (p: Patient) => { const nv = nextOf(p); return ['declined', 'withdrawn', 'completed'].includes(p.status) ? '-' : nv ? <>{visitName(nv.day, ms)}, {fmtDate(nv.on)}{nv.at ? `, ${apptTime(nv.at)}` : ''} <span className="text-ink-mute">({inDays(nv.days, ms)})</span></> : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed')); };
+  const status = (p: Patient) => <span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge><ReactionBadge rows={reactions} id={p.id} /></span>;
+  const cols: Col<Patient>[] = [
+    { id: 'name', head: ms ? 'Pesakit' : z('Patient'), by: p => p.full_name.toLowerCase(), cell: p => <div className="flex min-w-0 items-center gap-2.5">
+      <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-bold text-brand-deep sm:grid" aria-hidden>{p.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
+      <div className="min-w-0"><button type="button" className="block max-w-full break-words text-left font-semibold text-ink underline-offset-2 hover:underline" onClick={() => setOpenId(p.id)}>{p.full_name}</button>
+        <span className="block text-xs text-ink-soft"><span className="font-semibold tracking-wide text-brand-deep">{p.ticket}</span>{p.doctor_id === doctor?.id && <span className="ml-1.5 text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}</span>
+        <span className="mt-0.5 block text-xs text-ink-soft md:hidden">{nextText(p)}</span></div></div> },
+    ...(titles.length > 1 ? [{ id: 'study', head: ms ? 'Kajian' : z('Study'), by: (p: Patient) => p.study_title.toLowerCase(), hide: 'lg' as const, cell: (p: Patient) => p.study_title }] : []),
+    { id: 'product', head: ms ? 'Produk' : z('Product'), hide: 'lg', cell: p => <span data-products>{(p.products ?? []).join(', ') || '-'}</span> },
+    { id: 'next', head: ms ? 'Lawatan seterusnya' : z('Next visit'), hide: 'md', by: p => nextOf(p)?.on ?? '9999', cell: p => <span data-next>{nextText(p)}</span> },
+    { id: 'status', head: ms ? 'Status' : z('Status'), by: p => t(`s_${p.status}` as Key), cell: status },
+    { id: 'go', head: ms ? 'Tindakan' : z('Actions'), quiet: true, className: 'w-px whitespace-nowrap', hide: 'sm', cell: p => <span className="flex justify-end gap-1">
+      {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} className="grid h-10 w-10 place-items-center rounded-lg border border-line text-ink-soft hover:border-brand hover:text-brand-deep" aria-label={`${ms ? 'Telefon' : z('Call')} ${p.full_name}`} title={ms ? 'Telefon' : z('Call')}><Phone className="h-4 w-4" aria-hidden /></a>}
+      <button type="button" className="grid h-10 w-10 place-items-center rounded-lg border border-line text-ink-soft hover:border-brand hover:text-brand-deep" aria-label={`${ms ? 'Buka rekod' : z('Open the record')}: ${p.full_name}`} title={ms ? 'Buka rekod' : z('Open the record')} onClick={() => setOpenId(p.id)}><Eye className="h-4 w-4" aria-hidden /></button></span> },
+  ];
   /* three parts, one at a time; which one is in the address, so Back and a link lead to it */
   const asked = params.get('part'), part: Part = asked === 'study' || asked === 'reports' ? asked : 'patients'; const go = (p: Part) => setParams(p === 'patients' ? {} : { part: p });
   const none = <Empty>{ms ? 'Laporan boleh ditulis sebaik sahaja seorang pesakit menyertai kajian di klinik anda.' : z('A report can be written once a patient takes part in a study at your clinic.')}</Empty>;
@@ -137,24 +159,17 @@ export default function DoctorPatients() {
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}
-      {rows && rows.length > 0 && <div className="mb-3 flex flex-wrap items-center gap-3">
-        <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={ms ? 'Cari tiket atau nama' : z('Search ticket or name')} aria-label={ms ? 'Cari pesakit' : z('Search patients')} value={q} onChange={e => setQ(e.target.value)} />
-        <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} />{ms ? 'Hanya yang menamakan saya' : z('Only those who named me')}</label>
-      </div>}
-      <div className="grid gap-5" data-testid="doctor-patients">
-        {studies.map(([sid, title]) => (
-          <section key={sid} data-study={sid}>
-            <h2 className="mb-2 font-display text-lg font-semibold">{title}</h2>
-            <ul className="fill [--least:18rem] [&>*]:min-w-0">
-              {shown.filter(p => p.study_id === sid).map(p => { const nv = nextVisit(p.visits, p.started_on ?? p.consented_at.slice(0, 10), undefined, times.filter(x => x.enrolment_id === p.id)); return (
-                <li key={p.id}><button type="button" onClick={() => setOpenId(p.id)} data-patient={p.ticket} className="card grid h-full w-full content-start gap-1 p-3 text-left text-sm transition hover:border-brand">
-                  <span className="flex flex-wrap items-center justify-between gap-1.5"><span className="font-display font-semibold tracking-wide text-brand-deep">{p.ticket}</span><span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge><ReactionBadge rows={reactions} id={p.id} /></span></span>
-                  <span className="min-w-0 break-words text-[0.9375rem] font-semibold">{p.full_name}{p.doctor_id === doctor?.id && <span className="ml-2 text-xs font-normal text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}</span>{(p.products ?? []).length > 0 && <span className="text-xs text-ink-soft" data-products>{p.products!.join(', ')}</span>}
-                  <span className="text-xs text-ink-soft" data-next>{['declined', 'withdrawn', 'completed'].includes(p.status) ? '' : nv ? `${ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(nv.day, ms)}, ${fmtDate(nv.on)}${nv.at ? `, ${apptTime(nv.at)}` : ''} (${inDays(nv.days, ms)})` : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed'))}</span>
-                </button></li>); })}
-            </ul>
-          </section>))}
-      </div></>}
+      {rows && rows.length > 0 && <div data-testid="doctor-patients">
+        {titles.length === 1 && <h2 className="mb-2 font-display text-lg font-semibold" data-study={titles[0][0]}>{titles[0][1]}</h2>}
+        <div className="mb-3 flex flex-wrap items-end gap-3">
+          <label className="min-w-0 flex-[3] basis-full sm:basis-56"><span className="mb-0.5 block text-xs font-semibold text-ink-soft">{ms ? 'Cari' : z('Search')}</span><input type="search" className="field !py-1.5 text-sm" placeholder={ms ? 'Cari tiket atau nama' : z('Search ticket or name')} aria-label={ms ? 'Cari pesakit' : z('Search patients')} value={q} onChange={e => setQ(e.target.value)} /></label>
+          {titles.length > 1 && <div className="min-w-0 flex-1 basis-36 sm:max-w-56"><Pick label={ms ? 'Kajian' : z('Study')} value={study} onChange={setStudy} of={[['', ms ? 'Semua kajian' : z('Every study')], ...titles]} /></div>}
+          <div className="min-w-0 flex-1 basis-32 sm:max-w-40"><Pick label={ms ? 'Status' : z('Status')} value={state} onChange={setState} of={[['', ms ? 'Semua status' : z('Every status')], ...[...new Set(rows.map(p => p.status))].map((k): [string, string] => [k, t(`s_${k}` as Key)])]} /></div>
+          <label className="inline-flex min-h-[2.5rem] items-center gap-2 text-sm"><input type="checkbox" checked={mineOnly} onChange={e => setMineOnly(e.target.checked)} />{ms ? 'Hanya yang menamakan saya' : z('Only those who named me')}</label>
+        </div>
+        <DataTable rows={shown} cols={cols} rowId={p => p.id} start={{ id: 'next', desc: false }} onOpen={p => setOpenId(p.id)} rowProps={p => ({ 'data-patient': p.ticket })} testid="patient-table"
+          label={ms ? 'Pesakit saya' : z('My patients')} none={ms ? 'Tiada pesakit yang sepadan.' : z('No patient matches.')} noun={n => (ms ? `${n} pesakit` : z(`${n} ${n === 1 ? 'patient' : 'patients'}`))} />
+      </div>}</>}
       {part === 'study' && <><ClinicStudies /><DoctorGrades /></>}
       {part === 'reports' && (rows && rows.length > 0 ? <StudyReports quiet none={none} studies={[...new Map(rows.map(p => [p.study_id, { id: p.study_id, title: p.study_title }])).values()]} /> : rows && none)}
       {current && <Record p={current} onClose={() => { setOpenId(''); setClosed(n => n + 1); }} />}

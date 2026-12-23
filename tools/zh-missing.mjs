@@ -29,7 +29,7 @@ const NOT_SHOWN = [/^use\w+ must be used inside/, /^Turnstile did not load$/, /^
 const LEAVE = [/^admin\/patientSheet\.ts$/, /^lib\/(studyReport|reportSuggest)\.ts$/, /^lib\/(zh|zh-staff)\.ts$/, /^home\//, /^components\/ui\/(orbit-slider|runway-lookbook|not-found-glitch)/];
 /* Who needs the staff part (auth/AuthProvider.tsx waits for it): staff, admins, booth crew, and members an admin let
    into the test reports or the product list. Everything else is read by members, patients and doctors too. */
-const STAFF = [/^admin\//, /^work\//, /^pages\/(Products|Team|Reports\w*|guideStaff)\.tsx?$/, /^site\//, /^components\/ui\/(project-timeline|flowchart|tracker|toast-save)\.tsx$/,
+const STAFF = [/^admin\//, /^work\//, /^pages\/(Products|Team|Reports\w*|guideStaff)\.tsx?$/, /^site\//, /^components\/ui\/(project-timeline|flowchart|toast-save)\.tsx$/,
   /^lib\/(types|workSheet|peopleSheet|peopleImport|segments|reportGlossary|reportRead|reportsView|reportLinks|registryChecks|products|reminders|jobs|digest|backups|scripts|telegram|dataRights|vault|doctorInvite)\.ts$/];
 
 /* ── the table ── */
