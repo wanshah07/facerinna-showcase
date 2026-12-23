@@ -1,7 +1,7 @@
 import { lazy, useEffect, useState, type ReactNode } from 'react';
 import { Wait } from '../lib/later';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen, CircleHelp } from 'lucide-react';
+import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen, CircleHelp, CalendarHeart } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
@@ -17,6 +17,11 @@ import { useMyStudy } from '../lib/mystudy';
 import { CATEGORY_WORDS, kindOf, useDoctor } from '../lib/doctor';
 import { usePendingStaff } from '../lib/pending';
 import { useInboxCount, useOpenReactions } from '../lib/inbox';
+import { later } from '../lib/later';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+
+const DayReminder = later(() => import('./DayReminder'));
+const PortalTour = later(() => import('./PortalTour'));
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -43,7 +48,7 @@ interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; gro
   /** how many things are waiting behind this item (people asking for staff access, on Members) */
   count?: number; countLabel?: string }
 function Count({ i }: { i: Item }) {
-  return i.count ? <span data-testid="menu-count" className="ml-auto inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-amber-500 px-1.5 text-[0.6875rem] font-bold leading-none text-white"><span aria-hidden>{i.count}</span><span className="sr-only">{i.countLabel}</span></span> : null;
+  return i.count ? <span data-testid="menu-count" className="ml-auto inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-amber-500 px-1.5 text-[0.6875rem] font-bold leading-none text-slate-950"><span aria-hidden>{i.count}</span><span className="sr-only">{i.countLabel}</span></span> : null;
 }
 
 /** Everything the signed-in person may open, and nothing else: an item they have no access to is not
@@ -64,6 +69,8 @@ function useItems(): Item[] {
     /* the doctor workspace: their own clinic's patients, once an admin has approved them; their credentials from the day they ask */
     { to: '/doctor/patients', label: ms ? 'Pesakit saya' : z('My patients'), icon: Stethoscope, group: 'study', show: isDoctor, count: toLook, countLabel: ms ? `, ${toLook} tindak balas untuk dilihat` : z(`, ${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`) },
     { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : z('My credentials'), icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
+    /* everybody's own: their dates and their notes */
+    { to: '/calendar', label: ms ? 'Kalendar' : z('Calendar'), icon: CalendarHeart, group: 'study', show: true },
     /* the test reports: staff and admins, and anyone an admin has allowed */
     { to: '/reports', label: ms ? 'Laporan ujian' : z('Test reports'), icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
     { to: '/work/projects', label: ms ? 'Projek' : z('Projects'), icon: FolderKanban, group: 'work', show: isStaff, img: '../docs/slide-4.webp' },
@@ -148,7 +155,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink></div>
-      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label={two(['Portal', 'Portal'])}>
+      <nav data-tour="menu" className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label={two(['Portal', 'Portal'])}>
         {groups.map(([g, label]) => { const list = items.filter(i => i.group === g); if (!list.length) return null; return (
           <div key={g}>
             <p className="mb-1 px-3 text-[0.6562rem] font-semibold uppercase tracking-[.08em] text-ink-mute">{t(label)}</p>
@@ -196,13 +203,13 @@ function Workspace() {
       )}
       <div className="min-w-0 flex-1">
         <header className="glass sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line px-3 sm:px-5">
-          <button type="button" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
+          <button type="button" data-tour="menu" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark compact /></span>
           <HoverNav />
           {wide && <PortalSearch />}
           <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
             <OnlineNow />
-            <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><AppearancePanel />
+            <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><span data-tour="look" className="inline-flex"><AppearancePanel /></span>
             <NavLink to="/account" className="hidden min-w-0 shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <Avatar name={who} avatar={profile?.avatar} size={32} online={isStaff} />
               <span className="min-w-0 leading-tight lg:hidden xl:block"><span className="block max-w-[11.25rem] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
@@ -210,9 +217,29 @@ function Workspace() {
             <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">{t('logout')}</span><span className="sr-only lg:hidden">{t('logout')}</span></button>
           </div>
         </header>
-        <main><Wait><Outlet /></Wait></main>
+        <main><Crumbs /><Wait><Outlet /></Wait></main>
       </div>
+      <Wait quiet><DayReminder /></Wait><Wait quiet><PortalTour /></Wait>
     </div>
+  );
+}
+
+/* pages that are reached from another page and are not in the menu: what they are called, and the page they belong to */
+const UNDER: [RegExp, readonly [string, string], (team: boolean) => string][] = [
+  [/^\/case-studies\/[^/]+\/join$/, ['Join', 'Sertai'], () => '/case-studies'], [/^\/work\/projects\/list$/, ['Project list', 'Senarai projek'], () => '/work/projects'],
+  [/^\/reports\/edit$/, ['Edit the test reports', 'Sunting laporan ujian'], () => '/reports'], [/^\/study-report\//, ['Study report', 'Laporan kajian'], team => (team ? '/admin/case-studies?tab=reports' : '/doctor/patients?part=reports')],
+];
+/** Where this page sits: Home, the part of the menu it is in, the page, and what was opened from it. Home itself has none. */
+function Crumbs() {
+  const loc = useLocation(); const items = useItems(); const { t } = useLang(); const { can } = useAuth(); if (loc.pathname === '/') return null;
+  const sub = UNDER.find(u => u[0].test(loc.pathname)), from = sub?.[2](can('case_studies')), path = (from ?? loc.pathname).split('?')[0], at = items.find(i => i.to === path) ?? (path.startsWith('/work/seg/') ? items.find(i => i.to === '/work/activation') : undefined); if (!at && !sub) return null;
+  const group: Record<Item['group'], Key> = { study: 'grpStudy', work: 'grpWork', admin: 'grpAdmin', account: 'grpAccount' };
+  return (
+    <Breadcrumb aria-label={two(['Where you are', 'Anda di sini'])} className="-mb-4 px-4 pt-2 sm:-mb-5 sm:px-6 sm:pt-3 2xl:px-10 print:hidden" data-testid="crumbs"><BreadcrumbList>
+      <BreadcrumbItem><BreadcrumbLink to="/">{t('home')}</BreadcrumbLink></BreadcrumbItem>
+      {at && <><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem className="hidden sm:inline-flex">{t(group[at.group])}</BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem>{sub && from ? <BreadcrumbLink to={from}>{at.label}</BreadcrumbLink> : <BreadcrumbPage>{at.label}</BreadcrumbPage>}</BreadcrumbItem></>}
+      {sub && <><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{two(sub[1])}</BreadcrumbPage></BreadcrumbItem></>}
+    </BreadcrumbList></Breadcrumb>
   );
 }
 

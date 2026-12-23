@@ -19,6 +19,7 @@ import { PresenceProvider } from './lib/people';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
+import { Toasts } from './lib/toast';
 
 /* A participant's phone downloads what a participant opens. Every page of the team, of an admin and of a doctor is a file of its
    own, fetched when it is first opened, so nothing here may be imported at the top of this file or by a page above. */
@@ -27,6 +28,7 @@ const Account = later(() => import('./pages/Account'));
 const Testimonials = later(() => import('./pages/Testimonials'));
 const Inbox = later(() => import('./admin/Inbox'));
 const Guide = later(() => import('./pages/Guide'));
+const Calendar = later(() => import('./pages/Calendar'));
 const Faq = later(() => import('./pages/Faq'));
 const ReportsEdit = later(() => import('./admin/ReportsEdit'));
 const Scripts = later(() => import('./admin/Scripts'));
@@ -112,6 +114,7 @@ function Routed() {
         <Route path="testimonials" element={<Private><Testimonials /></Private>} />
         {/* open to a visitor too: how to sign up is asked before there is an account */}
         <Route path="faq" element={<Faq />} />
+        <Route path="calendar" element={<Private><Calendar /></Private>} />
         <Route path="guide" element={<Private><Guide /></Private>} />
         <Route path="reports" element={<Private><Reports /></Private>} />
         <Route path="reports/edit" element={<Private><ReportsEdit /></Private>} />
@@ -148,5 +151,5 @@ function Routed() {
   );
 }
 export default function App() {
-  return <LangProvider><AuthProvider><PrefsProvider><PresenceProvider><AppBg /><Welcome /><HashRouter><Routed /></HashRouter></PresenceProvider></PrefsProvider></AuthProvider></LangProvider>;
+  return <LangProvider><AuthProvider><PrefsProvider><PresenceProvider><AppBg /><Welcome /><Toasts /><HashRouter><Routed /></HashRouter></PresenceProvider></PrefsProvider></AuthProvider></LangProvider>;
 }

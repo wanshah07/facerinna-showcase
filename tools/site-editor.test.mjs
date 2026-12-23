@@ -297,6 +297,10 @@ async function db(route) {
     if (req.method() === 'PATCH') { writes.push(['member', JSON.parse(req.postData() || '{}')]); return send([]); }
     return send(one ? me : withGuest && !u.searchParams.get('id') ? [me, { id: '99999999-9999-4999-8999-999999999999', email: 'guest@test.invalid', full_name: 'Gina Guest', phone: '0', role: 'public', status: 'active', areas: [], wants_staff: false, created_at: '2026-02-01T00:00:00Z', vault: false }] : [me]); }
   if (process.env.DEBUG) console.log('db', m, p, u.search);
+  /* a person's own notes and tasks: kept the way the database keeps them, one note a day */
+  if (p === '/rest/v1/fx_day_notes') { const day = (u.searchParams.get('day') || '').replace('eq.', ''); if (m === 'POST') { const r = JSON.parse(req.postData() || '{}'); writes.push(['note', r]); if (myDayDown) return send({ message: 'no' }, 500); dayNotes = [...dayNotes.filter(x => x.day !== r.day), r]; return send([], 201); } if (m === 'DELETE') { writes.push(['note-off', day]); dayNotes = dayNotes.filter(x => x.day !== day); return send([]); } return send(dayNotes); }
+  if (p === '/rest/v1/fx_todos') { const id = (u.searchParams.get('id') || '').replace('eq.', ''); if (m === 'POST') { const r = { id: 'td' + (todos.length + 1), done_at: null, ...JSON.parse(req.postData() || '{}') }; writes.push(['todo', r]); if (myDayDown) return send({ message: 'no' }, 500); todos = [...todos, r]; return send(one ? r : [r], 201); }
+    if (m === 'PATCH') { const b = JSON.parse(req.postData() || '{}'); writes.push(['todo-change', id, b]); if (myDayDown) return send({ message: 'no' }, 500); todos = todos.map(x => (x.id === id ? { ...x, ...b } : x)); return send([]); } if (m === 'DELETE') { writes.push(['todo-off', id]); todos = todos.filter(x => x.id !== id); return send([]); } return send([...todos].sort((a, b) => a.place - b.place)); }
   if (p === '/rest/v1/fx_site') {
     const anon = !(req.headers()['authorization'] || '').includes(JWT);
     if (m === 'GET') {
@@ -316,6 +320,8 @@ async function db(route) {
 
 const b = await chromium.launch();
 const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
+/* the day's reminder comes up once a day, over the corner of the page: here it has been, except where it is what is looked at */
+const REMINDED = () => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('fx.reminded.') ? new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) : get.call(this, k); }; };
 /* What runs off the side: of the screen, of an open window, of its own box. Asked in the page. A strip that is meant to be swiped says so
    with overflow-x-auto (or overflow-auto, for a wide table), a name that is cut with an ellipsis says so with truncate: those are left out. */
 function spillOf() {
@@ -338,7 +344,8 @@ function spillOf() {
   for (const [e, w] of bad) if (!bad.some(([k]) => k !== e && e.contains(k))) out.push(`${w} ${name(e)}`);
   return [...new Set(out)].slice(0, 12);
 }
-async function open(url, { signedIn = false, init } = {}) {
+let dayNotes = [], todos = [], myDayDown = false;
+async function open(url, { signedIn = false, init, remind = false } = {}) {
   drafts = []; draftsDown = false;   // no test starts with a form another one left half filled in
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
   /* The stub's dates are fixed (a study started 1 Dec 2026, a visit due on the 15th...), so every page's clock starts
@@ -347,6 +354,7 @@ async function open(url, { signedIn = false, init } = {}) {
   if (signedIn) await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   /* Case studies shows one part at a time; the suite reads it with all of them on one page, which is one of its own choices */
   await c.addInitScript(ALLPARTS);
+  if (!remind) await c.addInitScript(REMINDED);
   if (init) await c.addInitScript(init);
   const errs = [];
   c.on('page', pg => pg.on('pageerror', e => errs.push(e.message)));
@@ -507,9 +515,9 @@ console.log('\nthe log in page, on a desk (its sliding frame once collapsed to n
   await btn.click(); await sleep(200);
   chk('Next waits for the account boxes', await l.p.locator('#su-email').isVisible());
   await l.p.fill('#su-name', 'Test Guest'); await l.p.fill('#su-phone', '0123456789'); await l.p.fill('#su-email', 'guest@test.invalid');
-  for (const weak of ['abcdefgh', 'abcd1234', 'abc!@#$%', 'Ab1!']) {
+  for (const weak of ['abcdefgh', 'abcd1234', 'abc!@#$%', 'Ab1!', 'abcdef1!', 'ABCDEF1!']) {
     await l.p.fill('#su-pass', weak); await btn.click(); await sleep(200);
-    chk(`a weak password is refused before anything is sent: ${weak}`, /letter, a number and a special/.test(await l.p.textContent('form[aria-labelledby="su-title"]')) && await l.p.locator('#su-pass').isVisible() && !writes.some(w => w[0] === 'signup'));
+    chk(`a weak password is refused before anything is sent: ${weak}`, /a capital letter, a number and a symbol/.test(await l.p.textContent('form[aria-labelledby="su-title"]')) && await l.p.locator('#su-pass').isVisible() && !writes.some(w => w[0] === 'signup'));
   }
   await l.p.fill('#su-pass', 'Abcd123!'); await btn.click(); await sleep(250);
   chk('then the profile: avatar and who is signing up', await l.p.locator('[data-testid="avatar-picker"]').isVisible() && !(await l.p.locator('#su-email').isVisible()));
@@ -941,8 +949,8 @@ console.log('\nwhat is waiting, results so far, visit reminders');
 {
   joinOn = true; formsDue = 2;
   const h = await open('/portal/#/', { signedIn: true });
-  await until(() => h.p.locator('[data-testid="home-tiles"] a[href="#/my"]').count().then(n => n >= 2));
-  const tiles = await h.p.textContent('[data-testid="home-tiles"]');
+  await until(() => h.p.locator('[data-testid="today-links"] a[href="#/my"]').count().then(n => n >= 1));
+  const tiles = await h.p.textContent('[data-testid="today-links"]');
   chk('Home says how many of your forms are waiting', /2 forms are waiting for you/.test(tiles), tiles);
   chk('...and has shortcuts to the test reports and to projects', await h.p.locator('[data-testid="home-tiles"] a[href="#/reports"]').count() === 1 && await h.p.locator('[data-testid="home-tiles"] a[href="#/work/projects"]').count() === 1);
   await h.c.close(); formsDue = 0;
@@ -2363,7 +2371,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
       const b2 = JSON.parse(q.postData() || '{}'); asked.push(b2); mine = { ...mine, wants_staff: b2.p_ask === true, staff_note: b2.p_ask ? b2.p_note : mine.staff_note };
       return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(mine) }); });
   };
-  const wc = await b.newContext({ viewport: { width: 390, height: 844 } }); await wc.addInitScript(ALLPARTS);
+  const wc = await b.newContext({ viewport: { width: 390, height: 844 } }); await wc.addInitScript(ALLPARTS); await wc.addInitScript(REMINDED);
   await wc.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   await wc.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await wc.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db); await asMe(wc);
   const wp = await wc.newPage(); const werrs = []; wp.on('pageerror', e => werrs.push(e.message));
@@ -2401,7 +2409,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   const A = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role: 'admin', status: 'active', areas: [], prefs: {}, wants_staff: false, staff_note: null, created_at: '2026-01-01T00:00:00Z' };
   const mk = (n, name, note) => ({ id: `7777777${n}-7777-4777-8777-777777777777`, email: `asker${n}@test.invalid`, full_name: name, phone: '0', role: 'public', status: 'active', areas: [], wants_staff: true, staff_note: note, created_at: '2026-12-1' + n + 'T00:00:00Z', vault: false, products: false });
   let people2 = [A, mk(1, 'Asker One', 'Marketing team'), mk(2, 'Asker Two', 'Medical affairs')]; const patches = []; let invites = []; const invited = [];
-  const ac = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ac.addInitScript(ALLPARTS);
+  const ac = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ac.addInitScript(ALLPARTS); await ac.addInitScript(REMINDED);
   await ac.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   await ac.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await ac.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await ac.route('**/rest/v1/fx_profiles**', r => { const q = r.request(), u = new URL(q.url()), m = q.method();
@@ -2420,9 +2428,9 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
     return r.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(invites) }); });
   const ap = await ac.newPage(); const aerrs = []; ap.on('pageerror', e => aerrs.push(e.message));
   await ap.goto(BASE + '/portal/#/', { waitUntil: 'load' });
-  await until(() => ap.locator('[data-testid="home-tiles"] a[href="#/admin/members"]').count().then(n => n >= 1));
-  await until(() => ap.textContent('[data-testid="home-tiles"]').then(t => /2 people are waiting for staff approval/.test(t)), 6000);
-  chk('an admin\'s Home says how many people are waiting for staff approval', /2 people are waiting for staff approval/.test(await ap.textContent('[data-testid="home-tiles"]')));
+  await until(() => ap.locator('[data-testid="today-links"] a[href="#/admin/members"]').count().then(n => n >= 1));
+  await until(() => ap.textContent('[data-testid="today-links"]').then(t => /2 people are waiting for staff approval/.test(t)), 6000);
+  chk('an admin\'s Home says how many people are waiting for staff approval', /2 people are waiting for staff approval/.test(await ap.textContent('[data-testid="today-links"]')));
   chk('...the menu counts them on Members', (await ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').first().textContent()).startsWith('2'));
   chk('...and the overview note leads to Members', /2 people are waiting for you to approve/.test(await ap.textContent('[data-testid="asking-note"]')));
   await ap.goto(BASE + '/portal/#/admin/members');
@@ -3014,7 +3022,7 @@ console.log('\ndoctors and assessors: their own profile and clinic, a proposed c
   const LISTED = [{ id: 'cl1', name: 'Test Clinic A', address: '1 Test Road', state: 'Selangor', phone: '0300000001', active: true, review: 'listed', proposed_by: null }];
   const mk = async (url, { admin = false } = {}) => {
     asRole = admin ? 'admin' : 'public';
-    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS);
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS); await c.addInitScript(REMINDED);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     await c.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
@@ -3409,7 +3417,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
   const head = (r, n) => r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/' + n } });
   const mk = async () => {
-    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS);
+    const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS); await c.addInitScript(REMINDED);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
@@ -3613,7 +3621,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     kept: { consent_stubs: 1, request_rows: 1, activity_log_rows: 3 }, files: [{ bucket: 'fx-case', path: 'en1/one.jpg' }], drive_files: 0,
     auth_user: a.p_mode === 'account' ? PERSON.id : null, email: a.p_email || 'patient@test.invalid', tickets: ['FX-TEST-0001'], log_id: null });
   const mk = async (lang, width = 1280) => {
-    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true }); await c.addInitScript(ALLPARTS);
+    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true }); await c.addInitScript(ALLPARTS); await c.addInitScript(REMINDED);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     if (lang) await c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang);
@@ -4083,7 +4091,7 @@ console.log('\ngifts and content shooting, approving from a phone, Telegram');
   let st = S();
   const mk = async ({ lang, width = 1280, role = 'admin' } = {}) => {
     asRole = role;
-    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true }); await c.addInitScript(ALLPARTS);
+    const c = await b.newContext({ viewport: { width, height: 900 }, acceptDownloads: true }); await c.addInitScript(ALLPARTS); await c.addInitScript(REMINDED);
     await c.addInitScript(at => { const D = Date, off = at - D.now(); class F extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + off); } static now() { return D.now() + off; } } window.Date = F; }, Date.parse('2026-12-10T04:00:00Z'));
     await c.addInitScript(x => { try { localStorage.setItem('fx.portal.auth', x); } catch (e) {} }, JSON.stringify(SESSION));
     if (lang) await c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang);
@@ -4243,7 +4251,7 @@ console.log('\ndoctors and assessors as a category of their own: shown, set by a
   const docOf = (n, over) => ({ ...DOC_ME, id: `aaaaaaa${n}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, status: 'approved', kind: 'doctor', clinic_id: 'cq1', clinic_wanted: null, display_name: 'Dr. Test ' + n, ...over });
   let people = [person(1), person(2), person(3), person(4, { role: 'staff', areas: ['content'] })], docs = [docOf(2), docOf(3, { kind: 'assessor' })]; const asked = [];
   asRole = 'admin'; docRow = null; docCards = [];
-  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS);
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 } }); await c.addInitScript(ALLPARTS); await c.addInitScript(REMINDED);
   await c.addInitScript(s => { try { localStorage.setItem('fx.portal.auth', s); } catch (e) {} }, JSON.stringify(SESSION));
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort()); await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(/\/rest\/v1\/fx_doctors(\?|$)/, r => r.request().method() === 'HEAD' ? r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/0' } }) : json(r, docs));
@@ -4748,7 +4756,7 @@ console.log('\nparts that can be told apart, the next visit, the clinic\'s remin
   await d.p.click(L + ' [data-todo="true"] button'); await until(() => d.p.locator('[data-testid="doctor-record"] [data-testid="patient-reactions"] [data-reaction]').count().then(n => n > 0));
   chk('one press opens the patient, the next visit and the reactions first', await d.p.evaluate(() => { const y = s => document.querySelector('[data-testid="doctor-record"] ' + s).getBoundingClientRect().top; return y('[data-testid="next-visit"]') < y('[data-testid="patient-reactions"]') && y('[data-testid="patient-reactions"]') < y('[data-testid="doctor-products"]'); }));
   chk('nothing runs off the side on a phone', await wide(d) <= 1); chk('no errors', d.errs.length === 0, d.errs[0]);
-  await d.p.goto(BASE + '/portal/#/'); await until(() => d.p.locator('[data-testid="home-tiles"]').textContent().then(x => /to look at/.test(x))); chk('Home reminds them', /reactions to look at/.test(await txt(d.p, '[data-testid="home-tiles"]'))); await d.c.close();
+  await d.p.goto(BASE + '/portal/#/'); await until(() => txt(d.p, '[data-testid="today-links"]').then(x => /to look at/.test(x))); chk('Home reminds them', /reactions to look at/.test(await txt(d.p, '[data-testid="today-links"]'))); await d.c.close();
   list = [RX('r3', { severity: 'mild' })]; const e = await mount('#/doctor/patients', 'doctor'); await until(() => e.p.locator(L).count().then(n => n > 0));
   chk('once looked at, it stays listed until the team closes it, and nothing is counted', await e.p.getAttribute(L, 'data-todo') === '0' && /None of these waits for you now/.test(await txt(e.p, L)) && !/look at/.test(await txt(e.p, 'aside a[href="#/doctor/patients"]'))); await e.c.close();
   list = []; const q = await mount('#/doctor/patients', 'doctor'); await until(() => q.p.locator('[data-patient]').count().then(n => n > 0)); await sleep(300); chk('with none, nothing is shown', await q.p.locator(L).count() === 0); await q.c.close();
@@ -4965,7 +4973,7 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
     const x = await open('/portal/#/login', { init: `localStorage.setItem('fx.portal.lang','${l}')` }); await x.p.setViewportSize({ width: 390, height: 844 }); await x.c.route(/\/auth\/v1\/token/, r => (r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400))); await x.c.route(/\/auth\/v1\/recover/, r => (r.request().method() === 'OPTIONS' ? json(r, {}) : json(r, { code: 429, error_code: 'over_email_send_rate_limit', msg: 'For security purposes, you can only request this after 42 seconds.' }, 429)));
     await there(x, '#li-email'); await x.p.fill('#li-email', 'a@test.invalid'); await x.p.fill('#li-pass', 'nope'); await x.p.keyboard.press('Enter'); await says(x, '.asw-in [role="alert"]', wrong); chk(`${l}: a wrong password is said in that language`, wrong.test(await txt(x.p, '.asw-in [role="alert"]')), await txt(x.p, '.asw-in [role="alert"]'));
     chk(`${l}: ...with help on the page`, await x.p.locator('.asw-in [data-testid="auth-help"]').isVisible() && await x.p.locator('.asw-up [data-testid="auth-help"]').count() === 1); await x.p.goto(BASE + '/portal/#/forgot'); await there(x, '#fg-email'); await x.p.fill('#fg-email', 'a@test.invalid'); await x.p.keyboard.press('Enter'); await says(x, '.card [role="alert"]', wait); chk(`${l}: asked again too soon, too`, wait.test(await txt(x.p, '.card [role="alert"]')), await txt(x.p, '.card [role="alert"]'));
-    if (l === 'en') { await x.p.goto(BASE + '/portal/#/signup'); await there(x, '#su-name'); await x.p.fill('#su-name', 'Test Person'); await x.p.fill('#su-phone', '0100000000'); await x.p.fill('#su-email', 'b@test.invalid'); await x.p.fill('#su-pass', 'abcdef1!'); const nx = '[data-testid="signup-buttons"] button:last-child'; await x.p.click(nx); await until(() => x.p.locator('[data-testid="signup-as"]').isVisible()); await x.p.click(nx); await until(() => x.p.locator('[data-testid="legal"]').isVisible());
+    if (l === 'en') { await x.p.goto(BASE + '/portal/#/signup'); await there(x, '#su-name'); await x.p.fill('#su-name', 'Test Person'); await x.p.fill('#su-phone', '0100000000'); await x.p.fill('#su-email', 'b@test.invalid'); await x.p.fill('#su-pass', 'Abcdef1!'); const nx = '[data-testid="signup-buttons"] button:last-child'; await x.p.click(nx); await until(() => x.p.locator('[data-testid="signup-as"]').isVisible()); await x.p.click(nx); await until(() => x.p.locator('[data-testid="legal"]').isVisible());
       const leg = await x.p.$$eval('[data-testid="legal"] label', l2 => l2.map(e => [parseFloat(getComputedStyle(e).fontSize), Math.round(e.querySelector('a').getBoundingClientRect().height)])); chk('what is agreed to can be read, and its link pressed', leg.every(([f, h]) => f >= 14 && h >= 40), leg); for (const i of await x.p.$$('[data-testid="legal"] input')) await i.check(); await x.p.click(nx); await there(x, '[data-testid="check-mail"]'); await shot(x, 'rv-mail');
       await x.p.click('[data-testid="check-mail"] [data-testid="auth-help"]'); await there(x, '[data-testid="faq"]'); chk('"Check your e-mail" leads to the question about it', /confirmation e-mail has not arrived/.test(await txt(x.p, '[data-testid="faq"]'))); }
     await x.c.close(); }
@@ -5334,6 +5342,60 @@ console.log('\nthe review: what is approved is what was seen, logging out, and a
   await p.evaluate(() => { document.getElementById('chatIn').value = 'test zeta'; document.getElementById('chatSend').click(); }); await until(() => p.locator('.cprod button').count().then(n => n > 0)); await p.evaluate(() => document.querySelector('.cprod button').click()); await sleep(300);
   chk('a product name cannot run as a script from the chat helper', await p.evaluate(() => window.__ran === undefined && !document.querySelector('.cprod [onclick]') && document.querySelector('.cprod button').dataset.clin.includes('Test Zeta')));
   await o.close(); [asRole, docList, docClinics, testi, joinOn] = keep; asRole = 'admin'; writes.length = 0;
+}
+
+console.log('\nthe calendar, tasks for today, the reminder, the checklist, the tour, where you are, and what was just saved');
+{
+  const keep = [docPatients, docClinic, joinOn, asRole, marks, ups]; const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel), there = (x, sel) => until(() => x.p.locator(sel).count().then(n => n > 0));
+  const PT = (n, over) => ({ id: 'en' + n, ticket: 'FX-TEST-000' + n, study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14, 28], instruments: ['itch'], full_name: 'Test Person ' + n, phone: '0100000000', birth_year: 1990, gender: 'female', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-11-26T00:00:00Z', started_on: '2026-11-26', stop_intent_at: null, consent_version: 'v1', products: [], ...over });
+  docPatients = [PT(1), PT(2, { started_on: '2026-12-01' }), PT(3, { status: 'withdrawn', started_on: '2026-12-10' })]; docClinic = 'cl1'; marks = []; dayNotes = []; todos = []; writes.length = 0;
+  const go = async (hash, role, o = {}) => { asRole = role; joinOn = role === 'public'; const x = await open('/portal/#/', { signedIn: true, ...o }); x.asks = []; x.yes = true; x.p.on('dialog', d => { x.asks.push(d.message()); return x.yes ? d.accept() : d.dismiss(); }); if (o.lang) await x.p.evaluate(l => localStorage.setItem('fx.portal.lang', l), o.lang); if (o.w) await x.p.setViewportSize({ width: o.w, height: 844 }); await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
+  const day = (x, d) => x.p.locator(`[data-testid="calendar"] [data-toc-day="${d}"]:not([disabled])`), toastSays = (x, re) => until(() => txt(x.p, '[data-testid="toasts"]').then(t => re.test(t)));
+
+  /* the calendar of a doctor: their clinic's visits as dots, and a note of their own */
+  let x = await go('#/calendar', 'doctor'); await there(x, '[data-testid="calendar"]');
+  chk('the calendar opens on today, with the visits of the clinic\'s patients on it', /December 2026/.test(await txt(x.p, '[data-testid="calendar"]')) && /Day 14 · Test Person 1/.test(await txt(x.p, '[data-testid="day-list"]')) && await x.p.locator('[data-testid="calendar"] [data-cell="2026-12-15"] .toc-marks > span').count() >= 1);
+  chk('...nobody who withdrew is on it', !/Test Person 3/.test(await txt(x.p, 'main')));
+  chk('...a day says what is on it to a screen reader', /Tuesday,? 15 December.*Day 14 · Test Person 2/.test(await day(x, '2026-12-15').first().getAttribute('aria-label')), await day(x, '2026-12-15').first().getAttribute('aria-label'));
+  await day(x, '2026-12-15').click(); await until(() => txt(x.p, '[data-testid="day-list"]').then(t => /15 December 2026/.test(t))); chk('a day that is pressed opens, and its list is under the calendar', /Day 14 · Test Person 2/.test(await txt(x.p, '[data-testid="day-list"]')));
+  await sleep(900); await x.p.locator('.toc-bar button.toc-primary').first().click(); await until(() => x.p.locator('.toc-sticky textarea:not([readonly])').count().then(n => n > 0)); await sleep(700); await x.p.fill('.toc-sticky textarea:not([readonly])', 'Test note'); await x.p.locator('.toc-bar button.toc-primary').first().click();
+  await until(() => writes.some(w => w[0] === 'note')); const nw = writes.find(w => w[0] === 'note'); chk('a note is pinned to that day: the words, the colour, the day, and no name of whose it is', nw && nw[1].day === '2026-12-15' && nw[1].body === 'Test note' && nw[1].color === 'yellow' && Object.keys(nw[1]).length === 3, nw); await toastSays(x, /Note pinned/); chk('...and the corner says so', /Note pinned/.test(await txt(x.p, '[data-testid="toasts"]')));
+  await sleep(1000); await x.p.click('[data-testid="calendar"] button[aria-label="Tear off this month"]'); await until(() => x.p.locator('[data-testid="calendar"] h3').first().textContent().then(t => /January 2027/.test(t))); await until(() => txt(x.p, '[data-testid="day-list"]').then(t => /1 January 2027/.test(t))); chk('a month is torn off, and the list goes with it', true);
+  await sleep(900); await x.p.click('[data-testid="calendar"] button[aria-label="Put the last sheet back"]'); await until(() => x.p.locator('[data-testid="calendar"] h3').first().textContent().then(t => /December 2026/.test(t))); chk('...and put back', /December 2026/.test(await x.p.locator('[data-testid="calendar"] h3').first().textContent()));
+  myDayDown = true; await sleep(600); await day(x, '2026-12-22').click(); await sleep(900); await x.p.locator('.toc-bar button.toc-primary').first().click(); await until(() => x.p.locator('.toc-sticky textarea:not([readonly])').count().then(n => n > 0)); await sleep(700); await x.p.fill('.toc-sticky textarea:not([readonly])', 'Lost'); await x.p.locator('.toc-bar button.toc-primary').first().click(); await toastSays(x, /was not saved/); await sleep(900);
+  chk('a note the database did not take is not shown as pinned', /was not saved/.test(await txt(x.p, '[data-testid="toasts"]')) && await x.p.locator('[data-testid="calendar"] [data-cell="2026-12-22"][data-note="true"]').count() === 0); myDayDown = false;
+  chk('nothing is fetched from Google for the handwriting', await x.p.evaluate(() => !document.querySelector('link[href*="googleapis"]')));
+  /* where you are */
+  chk('the way back stands above the page', /^HomePortalCalendar$/.test((await txt(x.p, '[data-testid="crumbs"]')).trim()) && await x.p.locator('[data-testid="crumbs"] [aria-current="page"]').textContent() === 'Calendar', await txt(x.p, '[data-testid="crumbs"]')); await x.p.click('[data-testid="crumbs"] a'); await there(x, '[data-testid="today-tasks"]'); chk('...and leads there; Home itself has none', await x.p.locator('[data-testid="crumbs"]').count() === 0);
+
+  /* tasks for today */
+  const T = '[data-testid="today-tasks"]'; chk('today\'s visits are in the list, each a link to the record', await x.p.locator(T + ' [data-link="v:en1:14"]').getAttribute('href') === '#/doctor/patients?open=en1' && await x.p.locator(T + ' [data-link^="v:"]').count() === 1); writes.length = 0;
+  await x.p.click(T + ' [data-testid="today-add"]'); await x.p.fill(T + ' [data-testid="today-add-form"] input', 'Order the gauze'); await x.p.keyboard.press('Enter'); await until(() => x.p.locator(T + ' [data-task]').count().then(n => n === 1)); chk('a task of one\'s own is added', writes.some(w => w[0] === 'todo' && w[1].label === 'Order the gauze' && !('user_id' in w[1])), writes);
+  await x.p.keyboard.press('Escape'); await x.p.click(T + ' [data-task] [role="checkbox"]'); await until(() => writes.some(w => w[0] === 'todo-change' && w[2].done_at)); chk('...ticked', await x.p.locator(T + ' [data-task][data-done="true"]').count() === 1); await x.p.click(T + ' button[aria-pressed]'); await until(() => x.p.locator(T + ' [data-task]').count().then(n => n === 0)); chk('...and what is finished can be put out of sight', true); await x.p.click(T + ' button[aria-pressed]'); await there(x, T + ' [data-task]');
+  await x.p.hover(T + ' [data-task]'); await x.p.click(T + ' [data-task] button[aria-label^="Remove"]'); await there(x, T + ' [data-testid="today-undo"]'); await x.p.click(T + ' [data-testid="today-undo"]'); await until(() => x.p.locator(T + ' [data-task]').count().then(n => n === 1)); chk('removed by mistake, it comes back', todos.length === 1 && todos[0].label === 'Order the gauze', todos);
+  myDayDown = true; await x.p.click(T + ' [data-task] [role="checkbox"]'); await toastSays(x, /Not saved/); chk('a tick that was not saved is taken back', await x.p.locator(T + ' [data-task][data-done="true"]').count() === 1); myDayDown = false;
+  /* the checklist and the tour */
+  const G = '[data-testid="get-started"]'; await there(x, G); chk('a doctor is shown what is left to set up, done only where the record says so', await x.p.locator(G + ' [data-step="credentials"][data-done="true"]').count() === 1 && await x.p.locator(G + ' [data-step="verified"][data-done="true"]').count() === 1 && await x.p.locator(G + ' [data-step="tour"][data-done="false"]').count() === 1 && await x.p.locator(G + ' [data-step="join"], ' + G + ' [data-step="second-admin"]').count() === 0);
+  await x.p.click(G + ' [data-step="tour"] button:has-text("Start the tour")'); await there(x, '[data-testid="tour"]'); await x.p.keyboard.press('ArrowRight'); await sleep(500); chk('the tour lights the menu first', await x.p.locator('[data-testid="tour-spot"]').count() === 1 && /The menu/.test(await txt(x.p, '[data-testid="tour"]')));
+  await x.p.locator('[data-testid="tour"] button:has-text("Back")').focus(); await x.p.keyboard.press('Enter'); await sleep(300); chk('Enter on Back goes back, not on', await x.p.locator('[data-testid="tour"]').getAttribute('data-step') === '1'); for (let i = 0; i < 12 && await x.p.locator('[data-testid="tour"]').count(); i++) { await x.p.click('[data-testid="tour"] [data-tour-primary]'); await sleep(420); }
+  await until(() => x.p.locator(G + ' [data-step="tour"][data-done="true"]').count().then(n => n === 1)); chk('gone through to the end, its line is ticked', await x.p.locator('[data-testid="tour"]').count() === 0); x.yes = false; await x.p.click('[data-testid="get-started-hide"]'); chk('putting the list away asks first', x.asks.some(a => /does not come back/.test(a)) && await x.p.locator(G).count() === 1); x.yes = true; await x.p.click('[data-testid="get-started-hide"]'); await until(() => x.p.locator(G).count().then(n => n === 0)); await until(() => writes.some(w => w[0] === 'member' || w[0] === 'prefs') || x.p.evaluate(() => /setup/.test(localStorage.getItem('fx.portal.prefs') || ''))); chk('...and it stays away', await x.p.evaluate(() => /"setup"/.test(localStorage.getItem('fx.portal.prefs') || '')));
+  const solid = await x.p.evaluate(() => { const h = document.documentElement, was = h.className; h.classList.add('dark'); const e = document.createElement('i'); document.body.append(e); const c = k => { e.className = k; return getComputedStyle(e).backgroundColor; };
+    const r = ['bg-rose-500', 'bg-amber-500'].map(c).concat(['bg-rose-50', 'bg-amber-50'].map(c)); e.remove(); h.className = was; return r; });
+  chk('in the dark a full-colour dot keeps its colour, and only the pale fills are toned down', solid.slice(0, 2).every(c => /^rgb\(/.test(c)) && solid.slice(2).every(c => /0\.16\)$/.test(c)), solid);
+  await x.c.setOffline(true); await toastSays(x, /No internet connection/); await x.c.setOffline(false); await toastSays(x, /Connected again/); await until(() => txt(x.p, '[data-testid="toasts"]').then(t => !/No internet/.test(t)), 3000); { const t = await txt(x.p, '[data-testid="toasts"]'); chk('a lost connection is said, and its return takes that message\'s place', /Connected again/.test(t) && !/No internet connection/.test(t), t); } chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+
+  /* the reminder: once a day, and red only for what cannot wait */
+  x = await go('#/account', 'doctor', { remind: true }); await there(x, '[data-testid="day-reminder"]'); chk('a doctor is reminded of today\'s visits, on whatever page they open', /1 visit today/.test(await txt(x.p, '[data-testid="day-reminder"]')) && /Day 14 · Test Person 1/.test(await txt(x.p, '[data-testid="day-reminder"]')));
+  await x.p.click('[data-testid="day-reminder"] button:has-text("Open the patients")'); await until(() => x.p.evaluate(() => location.hash.startsWith('#/doctor/patients'))); await x.p.reload({ waitUntil: 'load' }); await sleep(2600); chk('...its button leads there, and it does not come up again that day', await x.p.locator('[data-testid="day-reminder"]').count() === 0); await x.c.close();
+
+  /* a participant on a phone, and an admin with a second admin still to be made */
+  dayNotes = []; x = await go('#/', 'public', { w: 390 }); await there(x, T); chk('a participant has the list too, and nothing of anybody else', !/Test Person/.test(await txt(x.p, T))); chk('the page fits a phone', await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); const small = await x.p.$$eval(T + ' button, ' + G + ' button, ' + G + ' a', l => l.filter(e => e.offsetHeight > 0 && e.offsetHeight < 44).map(e => e.outerHTML.slice(0, 90))); chk('everything pressed is at least 44 high', small.length === 0, small);
+  await x.p.goto(BASE + '/portal/#/calendar', { waitUntil: 'load' }); await there(x, '[data-testid="calendar"]'); await sleep(400); chk('the calendar fits a phone', await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+
+  /* the password a sign-up needs is what the log in service asks for */
+  const s = await open('/portal/#/signup'); await there(s, '#su-pass'); const met = () => s.p.$$eval('[data-testid="password-strength"] [data-met="true"]', l => l.map(e => e.dataset.rule).join()); await s.p.fill('#su-pass', 'testkey9!'); await until(() => met().then(m => m.length > 0)); chk('a password without a capital letter is not enough, and that is shown', await met() === 'length,lower,digit,symbol' && await s.p.getAttribute('#su-pass', 'aria-invalid') === 'true', await met());
+  await s.p.fill('#su-pass', 'Rumah-hijau7'); await until(() => met().then(m => m.split(',').length === 5)); chk('with every one of them it is strong', await s.p.getAttribute('[data-testid="password-strength"] [role="meter"]', 'aria-valuetext') === 'Strong'); await s.p.fill('#su-pass', 'Password1!'); await until(() => txt(s.p, '[data-testid="password-strength"]').then(t => /Easy to guess/.test(t))); chk('one that is guessed first is called weak, whatever it holds', await s.p.getAttribute('[data-testid="password-strength"] [role="meter"]', 'aria-valuetext') === 'Weak'); await s.c.close();
+  [docPatients, docClinic, joinOn, asRole, marks, ups] = keep; asRole = 'admin'; dayNotes = []; todos = []; writes.length = 0;
 }
 
 console.log('\nphotographs the clinic takes: by equipment and view, visit by visit');

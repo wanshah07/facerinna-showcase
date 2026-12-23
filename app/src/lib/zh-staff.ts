@@ -417,7 +417,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Added as No. #.': '已添加为第 # 号。',
   'Removed.': '已移除。',
   'Remove No. #: {}{}? It leaves the workbook and the reports page.': '要移除第 # 号：{}{} 吗？它将从工作簿和报告页面中消失。',
-  'Edit the test reports': '编辑检测报告',
   'Back to the reports': '返回报告',
   'Changes go straight into the reports workbook and show on the reports page at once. Each one is noted with your address in the workbook\'s "Vault edits" tab. Confidential: do not copy these rows anywhere public.': '更改会直接写入报告工作簿，并立即显示在报告页面。每项更改都会连同您的地址记录在工作簿的“Vault edits”标签页。机密：请勿将这些内容复制到任何公开的地方。',
   'Reading the reports': '正在读取报告',
@@ -1332,14 +1331,11 @@ export const ZH_STAFF: Record<string, string> = {
   'What happens': '处理结果',
   'Changed': '已更改',
   'Added as': '添加为',
-  'and # more': '以及另外 # 项',
   'Nothing to save': '没有可保存的内容',
   'Save: # new, # changed': '保存：# 项新增，# 项更改',
 
   /* work/ProjectFlows.tsx */
   'Projects by flow': '按流程查看项目',
-  'Project list': '项目列表',
-
   /* work/SheetUpload.tsx */
   'The file has nothing on its first sheet.': '文件的第一个工作表没有内容。',
   'No "Title" column was found in the first row. Use the template and keep its headings.': '第一行没有找到“Title”列。请使用模板并保留其标题。',
@@ -1407,7 +1403,6 @@ export const ZH_STAFF: Record<string, string> = {
   'e.g. Shelf talkers for clinic counters': '例如：诊所柜台的货架插卡',
   'Type, or choose one used before': '输入，或选择以前用过的',
   'Date (or first day)': '日期（或第一天）',
-  'Due date': '截止日期',
   'Last day (if more than one)': '最后一天（如超过一天）',
   'Time or note on the date': '时间或日期备注',
   'e.g. 9am to 4pm, or TBC': '例如：上午 9 点至下午 4 点，或待定',
@@ -1442,7 +1437,6 @@ export const ZH_STAFF: Record<string, string> = {
 
   /* words used in more than one place, and why an invitation did not go */
   'On': '开启',
-  'Overdue': '逾期',
   'In progress or not yet started': '进行中或尚未开始',
   'Waiting on something': '等待其他事项',
   'Completed projects': '已完成的项目',

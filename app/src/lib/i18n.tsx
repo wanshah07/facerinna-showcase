@@ -92,8 +92,7 @@ export const dateLocale = () => (CUR === 'ms' ? 'ms-MY' : CUR === 'zh' ? 'zh-CN'
 const D = {
   login: ['Log in', 'Log masuk'], signup: ['Sign up', 'Daftar'], logout: ['Log out', 'Log keluar'],
   email: ['E-mail', 'E-mel'], password: ['Password', 'Kata laluan'], fullName: ['Full name', 'Nama penuh'], phone: ['Phone number', 'Nombor telefon'],
-  passwordHint: ['At least 8 characters, with a letter, a number and a special character (such as ! @ # ?)', 'Sekurang-kurangnya 8 aksara, dengan huruf, nombor dan aksara khas (contohnya ! @ # ?)'],
-  passwordWeak: ['The password needs at least 8 characters, with a letter, a number and a special character.', 'Kata laluan perlu sekurang-kurangnya 8 aksara, dengan huruf, nombor dan aksara khas.'],
+  passwordWeak: ['The password needs 8 characters or more, with a small letter, a capital letter, a number and a symbol. The list under it shows what is missing.', 'Kata laluan perlu 8 aksara atau lebih, dengan satu huruf kecil, satu huruf besar, satu nombor dan satu simbol. Senarai di bawahnya menunjukkan apa yang belum ada.'],
   legalTitle: ['Before you sign up', 'Sebelum anda mendaftar'],
   legalPdpa: ['I have read the Privacy notice and agree to FACERINNA processing my personal data as it describes (PDPA 2010).', 'Saya telah membaca Notis privasi dan bersetuju FACERINNA memproses data peribadi saya seperti yang diterangkan (PDPA 2010).'],
   legalCookies: ['I have read the Cookie notice.', 'Saya telah membaca Notis kuki.'],

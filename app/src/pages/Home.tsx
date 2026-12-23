@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound, UserRoundCheck, HeartPulse } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { getContent } from '../lib/content';
@@ -21,9 +21,13 @@ import InstallHint from '../components/InstallHint';
 import type { MyTicket } from '../lib/types';
 import { StaffAccess } from '../components/StaffAccess';
 import { usePendingStaff } from '../lib/pending';
+import { useInboxCount, useOpenReactions } from '../lib/inbox';
+import type { ReminderLink } from '@/components/ui/reminders-task-card';
 
 const ClinicToDo = later(() => import('../components/ClinicToDo'));
 const Overview = later(() => import('../admin/Overview'));
+const Today = later(() => import('../components/Today'));
+const GetStarted = later(() => import('../components/GetStarted'));
 
 function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title: string; note: string }) {
   return (
@@ -52,6 +56,13 @@ export default function Home() {
   }, [uid, invited, studies]);
   const ms = lang === 'ms';
   const next = useMemo(() => mine.map(r => nextVisit(r.visits, r.started_on ?? r.consented_at?.slice(0, 10), undefined, times.filter(x => x.enrolment_id === r.id))).filter((x): x is NextUp => x !== null).sort((a, b) => (a.at ?? a.on).localeCompare(b.at ?? b.on))[0] ?? null, [mine, times]);
+  /* what the portal knows is waiting, gathered in one list at the top; each line leaves it by being done where it leads */
+  const waiting = useInboxCount(), reactions = useOpenReactions().n ?? 0; const links: ReminderLink[] = [];
+  if (reactions > 0 && studies) links.push({ id: 'reactions', urgent: true, to: '/admin/case-studies?tab=reactions', label: ms ? `${reactions} tindak balas untuk disusuli` : z(`${reactions} ${reactions === 1 ? 'reaction' : 'reactions'} to follow up`), note: ms ? 'Hubungi peserta dahulu.' : z('Call the participant first.') });
+  if (toLook > 0) links.push({ id: 'to-look', urgent: true, to: '/doctor/patients', label: ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`), note: ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.') });
+  if (due > 0) links.push({ id: 'forms', to: '/my', label: ms ? `${due} borang menunggu anda` : z(`${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`), note: ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : z('Your visit day has come. Fill them in under your ticket.') });
+  if (stopping > 0) links.push({ id: 'stopping', to: '/admin/case-studies?tab=followup', label: ms ? `${stopping} peserta mungkin berhenti` : z(`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`), note: ms ? 'Mereka memberitahu kami melalui portal. Buka rekod mereka dan hubungi mereka.' : z('They have told us so in the portal. Open their record and get in touch.') });
+  if (isAdmin && waiting > 0) links.push({ id: 'inbox', to: '/admin/inbox', label: ms ? `${waiting} perkara menunggu keputusan anda` : z(`${waiting} ${waiting === 1 ? 'thing is' : 'things are'} waiting for your decision`), note: pending > 0 ? (ms ? `${pending} orang menunggu kelulusan kakitangan.` : z(`${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval.`)) : undefined });
   useEffect(() => { getContent(['portal.welcome']).then(c => setWelcome(String(c['portal.welcome'] ?? ''))).catch(() => undefined); }, []);
   return (
     <div className="w-full px-4 py-6 sm:px-6 sm:py-8 2xl:px-10">
@@ -62,14 +73,11 @@ export default function Home() {
       <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
       {invited && mine.length > 0 && <DoNow tickets={mine} />}
+      {session && <div className="mt-6 grid items-start gap-4 empty:hidden xl:grid-cols-2 [&>*]:min-w-0 [&>*:only-child]:xl:col-span-2"><Wait quiet><Today links={links} /></Wait><Wait quiet><GetStarted /></Wait></div>}
       {session && <InstallHint />}
       {isDoctor && <div className="mt-6"><Wait><ClinicToDo /></Wait></div>}
       <div className="fill mt-6" data-testid="home-tiles">
-        {isAdmin && pending > 0 && <Tile to="/admin/members" icon={<UserRoundCheck className="h-5 w-5" aria-hidden />} title={ms ? `${pending} orang menunggu kelulusan kakitangan` : z(`${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval`)} note={ms ? 'Mereka mendaftar sebagai kakitangan. Luluskan atau tolak di bawah Ahli.' : z('They signed up as staff. Approve or decline them under Members.')} />}
-        {toLook > 0 && <Tile to="/doctor/patients" icon={<HeartPulse className="h-5 w-5" aria-hidden />} title={ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`)} note={ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.')} />}
         {next && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${next.at ? (ms ? 'Temu janji' : z('Appointment')) : ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(next.day, ms)}`} note={`${fmtDate(next.on)}${next.at ? `, ${apptTime(next.at)}` : ''} · ${inDays(next.days, ms)}`} />}
-        {due > 0 && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${due} borang menunggu anda` : z(`${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`)} note={ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : z('Your visit day has come. Fill them in under your ticket.')} />}
-        {stopping > 0 && <Tile to="/admin/case-studies" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={ms ? `${stopping} peserta mungkin berhenti` : z(`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`)} note={ms ? 'Mereka memberitahu kami melalui portal. Buka rekod mereka dan hubungi mereka.' : z('They have told us so in the portal. Open their record and get in touch.')} />}
         {session && invited && !isStaff && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
         {session
           ? invited && !isStaff && <Tile to="/my" icon={<Ticket className="h-5 w-5" aria-hidden />} title={t('myTickets')} note={lang === 'ms' ? 'Tiket dan status anda' : z('Your tickets and where they stand')} />

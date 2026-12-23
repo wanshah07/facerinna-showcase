@@ -19,6 +19,7 @@ import { Advice } from './Reactions';
 import { todayHere, visitOn } from '../lib/visits';
 import { Missing } from './NextVisit';
 import { useAppointments } from '../lib/clinicDay';
+import { saidSaved } from '../lib/toast';
 
 /** what has been answered of a form that is not in yet: its writer's own, never part of the study (migration 0063) */
 interface Draft { visit: number; instrument: string; scores: Scores; note: string; updated_at: string }
@@ -100,7 +101,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
     setRows(l => [...(l ?? []).filter(r => !(r.visit === v && r.instrument === f.key && r.rater === f.rater)), { id: was?.id ?? `new:${f.key}`, visit: v, instrument: f.key, rater: f.rater, scores, total, note, done_on: was?.done_on ?? today, updated_at: new Date().toISOString() }]);
     setDrafts(l => l.filter(x => !(x.visit === v && x.instrument === f.key))); if (here) setEdit(e => (e === f.key ? null : e));
     const flagged = f.flag?.(scores) === true, advise = flagged && rater === 'patient'; setTold(t => (advise ? id : t === id ? null : t));
-    formSaved(enrolmentId, flagged, Boolean(was && f.flag?.(was.scores))); formsSaved(enrolmentId);
+    formSaved(enrolmentId, flagged, Boolean(was && f.flag?.(was.scores))); formsSaved(enrolmentId); if (!advise) saidSaved(`${two(f.title)}, ${visitName(v, ms)}`);
     const fresh = await load();
     if (inside) setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) box.current?.querySelector<HTMLElement>(`[data-form="${f.key}"] button`)?.focus({ preventScroll: true }); }, 60);
     /* all of this person's forms for the visit are in: on to the next visit, or, after the last one, say it is complete. Someone who has

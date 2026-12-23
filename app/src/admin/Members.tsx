@@ -15,6 +15,7 @@ import DataRights, { DataLog, NoAccountLookup } from './DataRights';
 import { useUnsaved } from './unsaved';
 import { CopyText } from './words';
 import { memberInviteText } from '../lib/doctorInvite';
+import { saidSaved } from '../lib/toast';
 
 /* Roles and areas stay stored in English; only their names are shown in the reader's language. */
 const ROLE: Record<Invite['role'], readonly [string, string]> = { admin: ['admin', 'admin'], staff: ['staff', 'kakitangan'], booth: ['booth', 'kru booth'] };
@@ -71,7 +72,7 @@ function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> |
     }
     const { error } = await supabase.from('fx_profiles').update({ role, status, vault, products, areas: role === 'staff' ? areas : role === 'booth' ? areas.filter(a => BOOTH_AREAS.includes(a)) : [] }).eq('id', p.id);
     setBusy(false);
-    if (error) setErr(message(error)); else onSaved();
+    if (error) setErr(message(error)); else { saidSaved(who); onSaved(); }
   }
   return (
     <li className="card p-4" data-member={p.email ?? ''}>
