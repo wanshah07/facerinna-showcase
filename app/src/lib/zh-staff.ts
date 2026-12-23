@@ -1638,7 +1638,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Every area': '所有范畴',
   'Segment': '分部',
   'Every segment': '所有分部',
-  'Every state': '所有状态',
   'Due in': '到期月份',
   'past the due date': '已逾期',
   '# item': '# 项',

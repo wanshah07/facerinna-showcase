@@ -193,7 +193,7 @@ export default function Overview() {
         <Pick label={tt('Area', 'Bahagian')} value={f.kind} onChange={pickOne('kind')} of={[['', tt('Every area', 'Semua bahagian')], ...KINDS.map((k): [string, string] => [k[0], kindName(k[0])])]} />
         <Pick label={tt('Segment', 'Segmen')} value={f.seg} onChange={pickOne('seg')} of={[['', tt('Every segment', 'Semua segmen')], ...SEGMENTS.map((g): [string, string] => [g.key, tt(g.label, g.ms)])]} />
         <Pick label={tt('Person', 'Orang')} value={f.person} onChange={pickOne('person')} of={[['', tt('Everyone', 'Semua orang')], ...folk]} />
-        <Pick label={tt('State', 'Keadaan')} value={f.state} onChange={pickOne('state')} of={[['', tt('Every state', 'Semua keadaan')], ...STATES]} />
+        <Pick label={tt('Status', 'Status')} value={f.state} onChange={pickOne('state')} of={[['', tt('Every status', 'Semua status')], ...STATES]} />
         <Pick label={tt('Due in', 'Tarikh akhir pada')} value={f.month} onChange={pickOne('month')} of={[['', tt('Any month', 'Mana-mana bulan')], ...dues.map((m): [string, string] => [m, monthName(m, true)])]} />
       </div>
       <p className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite" data-testid="work-chosen"><b className="min-w-0 break-words">{chosen}</b><span className="text-ink-soft">{tt(`${work.length} ${work.length === 1 ? 'item' : 'items'}`, `${work.length} perkara`)}</span>{late > 0 && <Badge tone="red">{late} {tt('past the due date', 'lewat tarikh akhir')}</Badge>}</p>

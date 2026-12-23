@@ -218,7 +218,7 @@ function Form({ f, row, tx, ms, askWhy, onSave, onCancel }: { f: Instrument; row
       <p className="text-[0.6875rem] leading-snug text-ink-mute">{f.own ? tx(OWN_NOTE) : f.source}</p>
       {asks && <ReasonField id={`as-${f.key}-why`} value={why} onChange={setWhy} />}
       {err && <Note tone="error">{err}</Note>}
-      <div className={many ? 'sticky bottom-0 z-10 -mx-3 -mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-b-xl border-t border-line bg-white px-3 py-2' : 'flex flex-wrap items-center gap-x-4 gap-y-1'}>
+      <div className={many ? 'sticky bottom-0 z-10 [.fx-win_&]:-bottom-4 sm:[.fx-win_&]:-bottom-5 -mx-3 -mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-b-xl border-t border-line bg-white px-3 py-2' : 'flex flex-wrap items-center gap-x-4 gap-y-1'}>
         {many && total !== null && <p className="text-sm" data-testid="form-total"><span className="text-ink-soft">{f.kind === 'measure' && f.key !== 'acne_count' ? (ms ? 'Min' : z('Mean')) : (ms ? 'Skor' : z('Score'))}: </span><b className="tabular-nums">{total}</b>{f.unit ? ` ${f.unit}` : ''}{f.max ? <span className="text-ink-mute"> / {f.max}</span> : null}{band ? ` · ${tx(band)}` : ''}</p>}
         {left > 0 && many && <p className="text-sm text-ink-soft" aria-live="polite" data-testid="form-left">{ms ? `${left} soalan lagi.` : z(`${left} ${left === 1 ? 'question' : 'questions'} left.`)}</p>}
         {!noteOpen && <button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setNoteOpen(true)} data-testid="note-open">{ms ? 'Tambah catatan (pilihan)' : z('Add a note (optional)')}</button>}
