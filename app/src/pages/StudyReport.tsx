@@ -28,7 +28,7 @@ import { Badge, Note, Page, Spinner, fmtDate, fmtWhen } from '../components/ui';
    as the printed one. What is typed is saved by itself a moment later; the figures are never typed. */
 /* the mark travels inside the report: the tab it is printed from fetches nothing */
 let mark: Promise<string> | null = null;
-const markData = () => (mark ??= fetch(logoFile).then(r => (r.ok ? r.blob() : Promise.reject(new Error('no mark')))).then(b => new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(b); })).catch(() => { mark = null; return ''; }));
+const markData = () => (mark ??= fetch(logoFile).then(r => (r.ok ? r.blob() : Promise.reject(r))).then(b => new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(b); })).catch(() => { mark = null; return ''; }));
 const EYES: Cover = [0.34, 0.11];
 type Said = { tone: 'ok' | 'error'; text: string } | null;
 
