@@ -3328,8 +3328,10 @@ function launchConfetti(){
     var p=PRODUCTS.find(function(x){return x.name===name;});
     if(!p)return '';
     return '<div class="cprod"><img src="'+p.img+'" alt=""><div><div class="n">'+esc(p.name)+'</div>'+
-      '<button onclick="openClin(\''+name.replace(/'/g,"\\'")+'\')">📋 View clinical data</button></div></div>';
+      '<button type="button" data-clin="'+esc(p.name)+'">📋 View clinical data</button></div></div>';
   }
+  /* the name travels as data and is read back from it: a name from the site's saved words is never part of a script */
+  msgs.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-clin]'); if(b) openClin(b.getAttribute('data-clin')); });
   function setChips(list){
     chips.innerHTML=list.map(function(c){return '<button class="cchip">'+esc(c)+'</button>';}).join('');
     chips.querySelectorAll('.cchip').forEach(function(b){

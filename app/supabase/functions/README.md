@@ -10,7 +10,7 @@ scripts (`tools/*.gs`) are untouched and keep working meanwhile.
 | `fx-mail` | the three mails the booth script sent for the portal: visit reminders (`study.remind`), news to subscribers (`news.send`), the notice when a participant may stop (`study.stop`); plus `test`, and `doctor.invite` (the invitation to the doctor workspace, sent when an admin presses Invite or Send again under Doctors and clinics) | a signed-in person; the database decides what each one gets, as before (`fx_due_reminders`, `fx_news_due`, `fx_my_enrolments`); `test` and `doctor.invite` are admin only. `digest` (the daily "waiting for you" mail, see below) is called with the secret header `x-digest-key` by `tools/digest-trigger.gs`, or by an admin's own sign-in for Send a digest now. `safety.alert` (a reaction was reported, see below): anyone signed in, and it answers nothing about what it found; `safety.test`: admin |
 | `fx-mmc-check` | `mmc.check` in the reports script: a doctor's number against the MMC register | admin |
 | `fx-reader` | `ai.config` and `ai.read` in the reports script: the AI reader for uploaded test reports | admin |
-| `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports, the notice to the team, the approval mail; decided under Members > Access requests | `request` and `status`: anyone; `list`, `approve`, `decline`: admin |
+| `fx-vault-access` | the "Vault requests" sheet of the reports script: requests to read the test reports and the approval mail; decided under Members > Access requests. Asking from outside (`request`, `status`) was taken out on 23 Dec 2026: no page used it and it had no limit | admin only |
 | `fx-erase` | (new, no script before it) erasing a person: deletes their stored files and, for an account erase, the sign-in account, after `fx_erase_person` has erased their records (migration `0048_fx_data_rights.sql`, `docs/data-map.md`); `erase` and `retry` | admin only, and the portal's typed confirmation is checked again here |
 | `fx-telegram` | (new) requests that wait, decided from an admin's own Telegram chat (`docs/telegram.md`, migration `0052_fx_telegram.sql`) | Telegram itself, with the secret header `X-Telegram-Bot-Api-Secret-Token`; `notify`: anyone signed in (it answers nothing about what waits); `status`, `webhook`, `test`: admin |
 
@@ -115,8 +115,8 @@ consumer Gmail account sends a few hundred mails a day at most; the functions ca
    `fx-vault-access` has no switch: the portal's Access requests panel (Members) always speaks to the function,
    and appears once the table holds a request; the admin inbox (Waiting for you) lists the waiting ones and counts
    them on the menu. The sheet's request tab is not read by the portal at all. The portal has no form of its own
-   yet for a visitor to ask: `request` and `status` are ready for one (the same body the script's form sends), and
-   until then a request reaches the function only from a page that posts to it directly. The reports script stopped answering `request` and `status` on 20 Dec 2026 (version 2026-12-20b), so the function is the only place they go.
+   for a visitor to ask, and since 23 Dec 2026 the function does not take requests from outside either (its header says
+   what a form has to bring before it does again).
 
 ## Local check
 

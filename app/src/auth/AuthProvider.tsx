@@ -7,9 +7,9 @@ import { staffWords } from '../lib/i18n';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
 
 /* Logging out leaves nothing of this person in the tab: the booth session the booth
-   pages keep for the tab (so the next person to log in here does not inherit it). */
+   pages keep for the tab, and the test reports session (so the next person to log in here does not inherit them). */
 function leaveNothing() {
-  try { sessionStorage.removeItem('fx.admin.token'); } catch { /* nothing kept */ }
+  try { sessionStorage.removeItem('fx.admin.token'); sessionStorage.removeItem('fx.vault.token'); sessionStorage.removeItem('fx.vault.at'); } catch { /* nothing kept */ }
   /* a tab open since before the workbooks went may still hold a copy of one: that goes too */
   try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith('fx.sheet.')) sessionStorage.removeItem(k); } } catch { /* nothing kept */ }
 }
@@ -17,6 +17,10 @@ function leaveNothing() {
 /* Does this person have pages whose Chinese is in the staff part of the table (lib/zh-staff.ts)? Their profile is
    handed out once those words are here, so that no such page is first drawn in English. */
 const words = async (p: Profile | null) => { if (p && p.status === 'active' && (p.role !== 'public' || p.vault || p.products)) await staffWords(); };
+
+/* Pressing Log out also takes what a report could not save: it is kept on the device for the same person's next visit, and
+   somebody who logs out by hand may be leaving a computer that others use. A sign-in that merely ran out keeps it. */
+function leaveNoReport() { try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('fx.report.')) localStorage.removeItem(k); } } catch { /* nothing kept */ } }
 
 interface AuthState {
   loading: boolean;
@@ -131,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await words(data as Profile | null); setProfile(data as Profile); return null;
       },
       refresh: () => load(session),
-      signOut: async () => { leaveNothing(); await supabase.auth.signOut(); setProfile(null); },
+      signOut: async () => { leaveNothing(); leaveNoReport(); await supabase.auth.signOut(); setProfile(null); },
       doneRecovering: () => setRecovering(false),
     };
   }, [loading, session, profile, recovering, profileError, finding, load]);

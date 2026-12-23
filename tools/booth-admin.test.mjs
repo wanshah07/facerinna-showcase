@@ -98,7 +98,7 @@ const UrlFetchApp = { fetch(url, opt) {
   if (/rpc\/fx_due_reminders$/.test(url)) return u.due ? reply(200, u.due()) : reply(400, { message: 'Not found' });
   if (/rpc\/fx_mark_reminded$/.test(url)) { (u.marked = u.marked || []).push(JSON.parse(opt.payload)); return reply(200, true); }
   if (/rpc\/fx_my_enrolments$/.test(url)) return reply(200, typeof u.enrol === 'function' ? u.enrol() : []);
-  if (/fx_profiles/.test(url)) return reply(200, url.includes(u.id) ? [{ role: u.role, status: u.status, areas: u.areas }] : []);
+  if (/rpc\/fx_booth_pass$/.test(url)) return reply(200, u.status === 'active' && u.role !== 'public' && !u.halfway ? { role: u.role, areas: u.areas || [] } : null);
   return reply(404, {});
 } };
 
@@ -535,6 +535,9 @@ console.log('\nsigning in from the portal');
   check('booth crew hold their booth areas only: a main page area ticked for them opens nothing here',
     crew.ok===true && crew.access.slice().sort().join()==='claims,games,gift,stock', crew);
   check('a portal account that is not active is refused', call({action:'portal', sb:'tok.off.x'}).reason==='noaccess');
+  PORTAL['tok.admin.x'].halfway = true;
+  check('an admin who has given the password and not yet the code is refused', call({action:'portal', sb:'tok.admin.x'}).reason==='noaccess');
+  delete PORTAL['tok.admin.x'].halfway;
   check('a public portal user is refused', call({action:'portal', sb:'tok.public.x'}).reason==='noaccess');
   check('a made-up portal sign-in is refused', call({action:'portal', sb:'tok.nobody.x'}).ok===false);
   check('something that is not a sign-in at all is refused before anything is asked', call({action:'portal', sb:'<script>'}).ok===false);

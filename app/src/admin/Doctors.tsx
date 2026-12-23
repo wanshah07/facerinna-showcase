@@ -148,8 +148,10 @@ function DoctorRowCard({ d, who, clinics, onSaved }: { d: DoctorRow; who?: Who; 
   const changed = d.verified && draftChanged(d);
   async function send(patch: Record<string, unknown>) {
     setBusy(true); setErr('');
-    const { error } = await supabase.from('fx_doctors').update(patch).eq('id', d.id);
+    /* what is verified is what is on this screen: the person may have changed it since the list was read */
+    const ask = supabase.from('fx_doctors').update(patch).eq('id', d.id); const { data, error } = await (d.updated_at ? ask.eq('updated_at', d.updated_at) : ask).select('id');
     setBusy(false);
+    if (!error && !data?.length) { setErr(tt('This person changed their credentials while you had them open. The new ones are shown now: check them, then decide again.', 'Orang ini mengubah kelayakannya semasa anda membukanya. Yang baharu dipaparkan sekarang: semak, kemudian buat keputusan semula.')); onSaved(); return; }
     if (error) setErr(message(error)); else { forgetDoctors(); refreshInbox(); onSaved(); }
   }
   const save = () => {

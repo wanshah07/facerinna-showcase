@@ -199,6 +199,8 @@ export const ERRORS_MS: Record<string, string> = {
   'A final report is kept. Make a new version instead.': 'Laporan muktamad disimpan. Buat versi baharu sebagai ganti.',
   'This study has a signed report. Archive the study instead.': 'Kajian ini mempunyai laporan yang ditandatangani. Arkibkan kajian ini sebagai ganti.',
   'Only a doctor or assessor of this clinic can sign the report.': 'Hanya doktor atau penilai klinik ini boleh menandatangani laporan.',
+  'Your credentials are not verified yet. An admin does that under Members, then you can sign.': 'Kelayakan anda belum disahkan. Admin mengesahkannya di halaman Ahli, kemudian anda boleh menandatangani.',
+  'The privacy notice and the permissions cannot be removed. Change the wording instead.': 'Notis privasi dan kebenaran tidak boleh dibuang. Ubah kata-katanya sahaja.',
   'Add your qualification under My credentials first. It is printed on the report.': 'Isi kelayakan anda di Kelayakan saya dahulu. Ia dicetak pada laporan.',
   'Choose at least one volunteer, with a photograph at every visit.': 'Pilih sekurang-kurangnya seorang sukarelawan, dengan gambar pada setiap lawatan.',
   'A chosen volunteer has a visit without a photograph, or a photograph is no longer there. Look at the photographs again.': 'Sukarelawan yang dipilih mempunyai lawatan tanpa gambar, atau satu gambar sudah tiada. Semak gambar semula.',

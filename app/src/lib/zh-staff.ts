@@ -1680,4 +1680,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Key actives, with ; between them': '主要活性成分，用 ; 分隔',
   'Full ingredients (INCI)': '完整成分（INCI）',
   'Edit clinical data sheets': '编辑临床数据表',
+  'The member changed this testimonial while you had it open. The new words are shown now: read them, then decide again.': '您打开期间，会员更改了这条感言。现在显示的是新内容：请阅读后再作决定。',
+  'This person changed their credentials while you had them open. The new ones are shown now: check them, then decide again.': '您打开期间，此人更改了资历。现在显示的是新资历：请核对后再作决定。',
 };

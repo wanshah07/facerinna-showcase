@@ -109,7 +109,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 if (error) return message(error);
                 const inside = box.current?.querySelector(`[data-form="${f.key}"]`)?.contains(document.activeElement);
                 /* what was just saved is shown at once, not after it has been read back */
-                setRows(l => [...(l ?? []).filter(r => !(r.visit === visit && r.instrument === f.key && r.rater === f.rater)), { id: row?.id ?? `new:${f.key}`, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today, updated_at: new Date().toISOString() }]);
+                setRows(l => [...(l ?? []).filter(r => !(r.visit === visit && r.instrument === f.key && r.rater === f.rater)), { id: row?.id ?? `new:${f.key}`, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: row?.done_on ?? today, updated_at: new Date().toISOString() }]);
                 setDrafts(l => l.filter(x => !(x.visit === visit && x.instrument === f.key))); setEdit(e => (e === f.key ? null : e));
                 formSaved(enrolmentId, f.flag?.(scores) === true, Boolean(row && f.flag?.(row.scores)));
                 const fresh = await load();

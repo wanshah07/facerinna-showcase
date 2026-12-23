@@ -30,7 +30,7 @@ export interface MmcCheck {
 }
 export interface DoctorRow extends Credentials {
   id: string; status: DoctorStatus; clinic_id: string | null; clinic_note: string; mmc_no: string;
-  verified: boolean; verified_at: string | null; published: Credentials | null; requested_at: string;
+  verified: boolean; verified_at: string | null; published: Credentials | null; requested_at: string; updated_at?: string;
   mmc_check?: MmcCheck | null; mmc_checked_at?: string | null;
   /** the clinic the person chose on My credentials, or proposed: a wish, never access */
   clinic_wanted?: string | null;
