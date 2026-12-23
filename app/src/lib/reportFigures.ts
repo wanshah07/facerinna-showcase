@@ -20,11 +20,13 @@ export interface ReportData {
 }
 /** A black bar over the eyes: how far down it starts and how high it is, as parts of the picture. */
 export type Cover = readonly [top: number, height: number] | null;
-/** One volunteer's photographs: one for every visit of the study, none left out. A volunteer may be in more than one set. */
+/** One subject's photographs: one for every visit of the study, none left out. A subject may be in more than one set. */
 export interface Shot { visit: number; id: string; cover: Cover }
 export interface Person { no: number; shots: Shot[] }
 export interface Tool { name: string; detail: string }
+export type Template = 'clinical' | 'lab';
 export interface Body {
+  /** how the report looks; its content is the same in each */ template: Template;
   title: string; objective: string; /** the name of the sample, the design of the study and the expiry date, where the study or the records do not say them or say them otherwise */ sample: string; design: string; expiry: string; /** more about the sample: what, and its value */ more: Tool[];
   appearance: string; size: string; batch: string; area: string; use: string; others: string; inclusion: string; exclusion: string; ethics: string;
   withdrawal: string; rules: string; steps: string; deviations: string; refs: string; equipment: Tool[]; camera: string;
@@ -86,16 +88,14 @@ export const lastPair = (s: Series) => [...s.points].reverse().find(p => p.pairs
 export type Way = 'better' | 'worse' | 'same' | 'changed' | 'few';
 /** What may be said of a change: better, worse or changed only when the test finds it. */
 export const wayOf = (f: Instrument, p: Point): Way => (p.p === null || p.p === undefined ? 'few' : p.p >= 0.05 || !p.diff ? 'same' : !f.better ? 'changed' : (p.diff < 0) === (f.better === 'lower') ? 'better' : 'worse');
-const DOING: Record<Way, string> = { better: 'an improvement', worse: 'a change for the worse', changed: 'a change', same: 'no change', few: '' };
 /** What one row of a table says, visit by visit, in the manner of the laboratories: the direction, the rate, the test. */
 export function sentence(c: Compared, s: Series, fig: Pick<Figures, 'first'>): string {
-  const pts = s.points.filter(p => p.pairs !== undefined); if (!pts.length) return 'No volunteer has been seen at two visits yet, so nothing can be compared.'; const name = c.f.title[0]; const u = c.f.unit ? ` ${c.f.unit}` : '';
-  const one = (p: Point) => { const w = wayOf(c.f, p), test = p.test === 't' ? 'paired t-test' : 'Wilcoxon signed-rank test', moved = !p.diff ? 'did not move' : p.diff > 0 ? 'was higher' : 'was lower';
-    const rate = p.rate === null || p.rate === undefined || !p.diff ? '' : c.f.better ? `, an improvement rate of ${p.rate.toFixed(2)}%` : `, a change of ${signed(p.rate)}%`;
-    return `At ${day(p.visit, fig.first)} it ${moved}${p.diff ? ` than the baseline by ${Math.abs(p.diff).toFixed(c.dp)}${u}` : ''}${rate}. ${w === 'few' ? ((p.pairs ?? 0) < MIN_PAIRS ? `With fewer than ${MIN_PAIRS} volunteers seen at both visits, no test was done.` : 'Every volunteer changed by the same amount, so no test was done.')
-      : w === 'same' ? `The difference was not significant (${test}, P = ${pText(p.p!)}).` : `The difference was ${p.p! < 0.01 ? 'highly significant' : 'significant'} (${test}, P ${/^</.test(pText(p.p!)) ? pText(p.p!) : '= ' + pText(p.p!)})${w === 'worse' ? ', and for the worse' : ''}.`}`; };
-  const last = pts[pts.length - 1], w = wayOf(c.f, last); const end = w === 'few' ? '' : w === 'same' ? ` No change in this figure can be claimed after ${last.visit} days of use.${c.f.lesions ? ' There was no significant increase in spots.' : ''}` : ` After ${last.visit} days of use the figure therefore shows ${DOING[w]}.`;
-  return `${name}: ${pts.map(one).join(' ')}${end}`;
+  const pts = s.points.filter(p => p.pairs !== undefined); if (!pts.length) return 'No subject has been seen at two visits, so there is no comparison.'; const name = c.f.title[0]; const u = c.f.unit ? ` ${c.f.unit}` : '';
+  const one = (p: Point) => { const w = wayOf(c.f, p), test = p.test === 't' ? 'paired t-test' : 'Wilcoxon signed-rank test', moved = !p.diff || (w === 'same' && !Number(Math.abs(p.diff).toFixed(c.dp))) ? 'did not change' : `was ${p.diff > 0 ? 'higher' : 'lower'} than the baseline by ${Math.abs(p.diff).toFixed(c.dp)}${u}`;
+    const rate = p.rate === null || p.rate === undefined || !p.diff ? '' : c.f.better ? ` (improvement rate ${p.rate.toFixed(2)}%)` : ` (change ${signed(p.rate)}%)`;
+    return `At ${day(p.visit, fig.first)} it ${moved}${rate}; ${w === 'few' ? ((p.pairs ?? 0) < MIN_PAIRS ? `fewer than ${MIN_PAIRS} subjects were seen at both visits, so no test was done.` : 'every subject changed by the same amount, so no test was done.')
+      : w === 'same' ? `no significant difference (${test}, P = ${pText(p.p!)}).` : `${p.p! < 0.01 ? 'highly significant' : 'significant'}${w === 'worse' ? ', for the worse' : ''} (${test}, P ${/^</.test(pText(p.p!)) ? pText(p.p!) : '= ' + pText(p.p!)}).`}`; };
+  const w = wayOf(c.f, pts[pts.length - 1]); return `${name}: ${pts.map(one).join(' ')}${w === 'same' && c.f.lesions ? ' No significant increase in spots.' : ''}`;
 }
 
 const list = (v: string[]) => (v.length < 2 ? v.join('') : `${v.slice(0, -1).join(', ')} and ${v[v.length - 1]}`);
@@ -105,14 +105,14 @@ export const low = (f: Instrument) => { const t = f.title[0]; return /^[A-Z][a-z
 export function suggest(d: ReportData, fig: Figures, use: string): string {
   const n = d.subjects.length, last = fig.visits[fig.visits.length - 1]; const got: Record<Way, string[]> = { better: [], worse: [], same: [], changed: [], few: [] };
   for (const c of fig.compared) { const p = lastPair(c.series[0]); if (p) { const w = wayOf(c.f, p); got[w].push(`${low(c.f)}${typeof p.rate === 'number' && w !== 'few' ? ` (${c.f.better ? `improvement rate ${p.rate.toFixed(2)}%` : `${signed(p.rate)}%`} at ${day(p.visit, fig.first)})` : ''}`); } }
-  const lines = [`In this group of ${n} ${n === 1 ? 'volunteer' : 'volunteers'}, ${d.study.products || 'the product'} was used${use ? ` ${use.trim().replace(/\.$/, '').replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase())}` : ''} for up to ${last} days.`];
+  const lines = [`${d.study.products || 'The product'} was used by ${n} ${n === 1 ? 'subject' : 'subjects'}${use ? ` ${use.trim().replace(/\.$/, '').replace(/^[A-Z](?=[a-z])/, x => x.toLowerCase())}` : ''} for up to ${last} days.`];
   if (got.better.length) lines.push(`Compared with the baseline, a significant improvement was found in ${list(got.better)}.`);
   if (got.same.length) lines.push(`No significant difference was found in ${list(got.same)}.`);
   if (got.worse.length) lines.push(`A significant change for the worse was found in ${list(got.worse)}.`);
   if (got.changed.length) lines.push(`A significant change was found in ${list(got.changed)}.`);
-  if (got.few.length) lines.push(`Too few volunteers were seen at both visits to test ${list(got.few)}.`);
-  for (const a of fig.agreed) { const at = a.at.length - 1, all = a.rows.map(r => r.at[at]?.pct ?? 0), o = a.rows.find(r => /satisfied/.test(r.q))?.at[at]; lines.push(`In the self-assessment at ${day(a.at[at].visit, fig.first)}, between ${Math.min(...all).toFixed(0)}% and ${Math.max(...all).toFixed(0)}% of the volunteers agreed with each statement${o ? `, and ${o.k} of ${o.n} (${o.pct.toFixed(0)}%) were satisfied overall` : ''}.`); }
-  const people = new Set(d.reactions.map(r => r.no)).size; lines.push(d.reactions.length ? `${d.reactions.length} ${d.reactions.length === 1 ? 'reaction was' : 'reactions were'} reported, by ${people} of ${n} volunteers.` : 'No adverse event was reported.');
+  if (got.few.length) lines.push(`Too few subjects were seen at both visits to test ${list(got.few)}.`);
+  for (const a of fig.agreed) { const at = a.at.length - 1, all = a.rows.map(r => r.at[at]?.pct ?? 0), o = a.rows.find(r => /satisfied/.test(r.q))?.at[at]; lines.push(`In the self-assessment at ${day(a.at[at].visit, fig.first)}, between ${Math.min(...all).toFixed(0)}% and ${Math.max(...all).toFixed(0)}% of the subjects agreed with each statement${o ? `, and ${o.k} of ${o.n} (${o.pct.toFixed(0)}%) were satisfied overall` : ''}.`); }
+  const people = new Set(d.reactions.map(r => r.no)).size; lines.push(d.reactions.length ? `${d.reactions.length} ${d.reactions.length === 1 ? 'reaction was' : 'reactions were'} reported, by ${people} of ${n} subjects.` : 'No adverse event was reported.');
   const yes = fig.judged.filter(j => j.verdict === 'shown').map(j => j.name.toLowerCase()); if (yes.length) lines.push(`Under the conditions of this study, the figures support the product for: ${list(yes)}.`);
   return lines.join(' ');
 }
@@ -124,21 +124,21 @@ export function onTime(d: ReportData, fig: Figures): { ok: number; n: number } {
 }
 /** The photograph of a visit: the newest filed under it, else for the first visit the "before" one. */
 export const photoAt = (d: ReportData, no: number, visit: number) => d.photos.filter(p => p.no === no && p.day === visit).sort((a, b) => b.on.localeCompare(a.on))[0];
-/** The photographs a new set of this volunteer starts with: like with like where such a set is whole and not in the report yet,
+/** The photographs a new set of this subject starts with: like with like where such a set is whole and not in the report yet,
     else the newest of each visit. */
 export function shotsFor(d: ReportData, no: number, visits: number[], used: Set<string>): { visit: number; id: string }[] {
   const own = d.photos.filter(p => p.no === no && !used.has(p.id)).sort((a, b) => b.on.localeCompare(a.on)); const whole = photoSetsOf(own, visits, p => p.day).find(s => s.at.size === visits.length);
   return visits.flatMap(visit => { const p = whole ? whole.at.get(visit)![0] : own.find(x => x.day === visit); return p ? [{ visit, id: p.id }] : []; });
 }
-/** The volunteers who have a photograph at every visit, and for the others the visits without one. */
+/** The subjects who have a photograph at every visit, and for the others the visits without one. */
 export function photoSets(d: ReportData, visits: number[]): { no: number; missing: number[] }[] { return d.subjects.map(s => ({ no: s.no, missing: visits.filter(v => !photoAt(d, s.no, v)) })).filter(x => x.missing.length < visits.length); }
 
 /** What the report rests on that is one group without a comparison: said in every report, whatever the doctor adds. */
 export function limitsOf(d: ReportData, fig: Figures): string[] {
-  const out = [fig.compared.some(c => c.series.length > 1) ? 'Except for skin oil, there was no control area or group: a change may have causes other than the product.' : 'There was no control group: a change may have causes other than the product.'];
-  if (d.subjects.length < 30) out.push(`The group was small (${d.subjects.length}), so the figures may not hold for other people.`);
-  if (fig.compared.length > 1) out.push('Several measurements were tested, without a correction for testing many at once.');
-  if (fig.agreed.length || fig.counted.length) out.push('The volunteers knew which product they used, which can influence what they say about it.');
+  const out = [fig.compared.some(c => c.series.length > 1) ? 'Except for skin oil, there was no control area or group, so a change may have causes other than the product.' : 'There was no control group, so a change may have causes other than the product.'];
+  if (d.subjects.length < 30) out.push(`The group was small (${d.subjects.length}), so the results may not apply to other people.`);
+  if (fig.compared.length > 1) out.push('Several measurements were tested without a correction for multiple testing.');
+  if (fig.agreed.length || fig.counted.length) out.push('The subjects knew which product they used, which can influence their self-assessment.');
   return out;
 }
 

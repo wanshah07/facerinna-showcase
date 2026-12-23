@@ -11,11 +11,11 @@ import { leavingNow } from '../lib/leaving';
 import { noteView } from '../lib/recordTrail';
 import { OUTCOME, SEVERITY, whatText, word } from '../lib/reactions';
 import { asWritten, day, figures, gaps, photoSets, shotsFor, suggest, vno, type Body, type Cover, type Gap, type Person, type Photo, type ReportData, type Shot as Picked } from '../lib/reportFigures';
-import { drawReport, firstBody, RELATED, type ReportOf, type Signer } from '../lib/studyReport';
+import { drawReport, firstBody, fitReport, RELATED, type ReportOf, type Signer, type Template } from '../lib/studyReport';
 import { EXCLUDE_EN } from '../lib/reportForms';
 import { CAMERAS, EQUIPMENT } from '../lib/reportEquipment';
 import { MORE_SAMPLE, offers, remarks } from '../lib/reportSuggest';
-import { Large, Line, SignPad, Who } from '../components/ReportFields';
+import { Large, Line, PickTemplate, SignNow, SignPad, Who } from '../components/ReportFields';
 import logoFile from '../assets/facerinna-logo.webp';
 import { VIEWS } from '../lib/photoSets';
 import { getReport, keepSpare, loadCopies, loadPhotos, removeReport, reportData, reportLines, saveReport, signReport, storeCopies, takeSpare, withCover, type ReportLine, type ReportRow } from '../lib/reports';
@@ -49,13 +49,13 @@ export default function StudyReport() {
   const { study = '', clinic = '' } = useParams(); const [q, setQ] = useSearchParams(); const tests = q.get('tests') === '1'; const asked = q.get('v');
   const { can, profile } = useAuth(); const { doctor, isDoctor, ready } = useDoctor(); const { tt, lang } = useTt(); const { forms, asked: formsIn } = useForms(); const team = can('case_studies');
   const [data, setData] = useState<ReportData | null>(null); const [lines, setLines] = useState<ReportLine[]>([]); const [body, setBody] = useState<Body | null>(null); const [row, setRow] = useState<ReportRow | null>(null);
-  const [err, setErr] = useState(''); const [said, setSaid] = useState<Said>(null); const [busy, setBusy] = useState(false); const [saving, setSaving] = useState<'' | 'wait' | 'busy' | 'stuck'>(''); const [pics, setPics] = useState(new Map<string, string>()); const [tool, setTool] = useState(''); const [extra, setExtra] = useState(''); const [penned, setPenned] = useState<string | null>(null); const [large, setLarge] = useState<ReportOf | null>(null); const [back_, setBack] = useState(false); const [company, setCompany] = useState({ name: 'My Virtue Rinna Sdn Bhd', address: '' });
+  const [err, setErr] = useState(''); const [said, setSaid] = useState<Said>(null); const [busy, setBusy] = useState(false); const [saving, setSaving] = useState<'' | 'wait' | 'busy' | 'stuck'>(''); const [pics, setPics] = useState(new Map<string, string>()); const [tool, setTool] = useState(''); const [extra, setExtra] = useState(''); const [penned, setPenned] = useState<string | null>(null); const [large, setLarge] = useState<ReportOf | null>(null); const [back_, setBack] = useState(false); const [signing, setSigning] = useState(false); const [seen, setSeen] = useState<Template | null>(null); const [company, setCompany] = useState({ name: 'My Virtue Rinna Sdn Bhd', address: '' });
   const frame = useRef<HTMLIFrameElement>(null); const rev = useRef(0); const kept = useRef(''); const now = useRef<Body | null>(null); const flight = useRef<Promise<boolean> | null>(null); const allowed = team || (isDoctor && doctor?.clinic_id === clinic);
   const final = row?.status === 'final'; now.current = final ? null : body;
 
   const mine = (l: ReportLine[] | null) => (l ?? []).filter(x => x.clinic_id === clinic && x.is_test === tests).sort((a, b) => b.version - a.version);
   const load = useCallback(async (open: string | null) => {
-    setErr(''); setSaid(null); setRow(null); setBody(null); setSaving(''); setPenned(null); setBack(false);
+    setErr(''); setSaid(null); setRow(null); setBody(null); setSaving(''); setPenned(null); setBack(false); setSeen(null); setSigning(false);
     try {
       const [d, l] = await Promise.all([reportData(study, clinic, tests), reportLines(study)]); const own = mine(l); setLines(own); setData(d);
       const pick = own.find(x => x.id === open) ?? own.find(x => x.status === 'draft') ?? (own.length ? own[0] : null); const r = pick ? await getReport(pick.id) : null;
@@ -95,13 +95,18 @@ export default function StudyReport() {
 
   const fig = useMemo(() => (shown && body && formsIn ? figures(shown, body, forms) : null), [shown, body, forms, formsIn]);
   const left = useMemo(() => (data && body && fig && !final ? gaps(data, body, fig, forms) : []), [data, body, fig, forms, final]);
-  const signer: Signer | null = final ? row?.signer ?? null : isDoctor && doctor && doctor.clinic_id === clinic ? { name: doctor.display_name, kind: kindOf(doctor), qualifications: doctor.qualifications || doctor.training, specialty: doctor.specialty, mmc_no: doctor.mmc_no } : null;
+  const signer: Signer | null = final ? row?.signer ?? null : isDoctor && doctor && doctor.clinic_id === clinic ? { name: doctor.display_name, kind: kindOf(doctor), qualifications: doctor.qualifications || doctor.training, specialty: doctor.specialty, mmc_no: doctor.mmc_no, sign: penned } : null;
   const may = useMemo(() => new Set(final ? row?.now ?? [] : (data?.photos ?? []).filter(p => p.show).map(p => p.id)), [final, row, data]);
   const make = useCallback(async (outside: boolean): Promise<ReportOf | null> => {
     if (!shown || !body) return null; const p = new Map<string, string>(); for (const x of body.people) for (const s of x.shots) { const src = pics.get(s.id); if (src) p.set(s.id, final ? src : await withCover(s.id, src, s.cover)); }
-    return { data: shown, body, forms, number: row?.number ?? `${tests ? 'TEST-' : ''}${shown.study.code} (no number yet)`, version: row?.version ?? 1, final, finalAt: row?.final_at ?? null, signer, company, logo: await markData(), pics: p, outside, may };
-  }, [shown, body, forms, row, final, pics, company, may, tests, signer?.name]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { let live = true; const t = setTimeout(() => void make(false).then(r => { const w = frame.current?.contentWindow, d = frame.current?.contentDocument; if (!live || !r || !w || !d) return; const y = w.scrollY; drawReport(d, r); w.scrollTo(0, y); }).catch(() => undefined), 350); return () => { live = false; clearTimeout(t); }; }, [make]);
+    return { data: shown, body, forms, number: row?.number ?? `${tests ? 'TEST-' : ''}${shown.study.code} (no number yet)`, version: row?.version ?? 1, final, finalAt: row?.final_at ?? null, signer, company, logo: await markData(), pics: p, outside, may, template: (final && seen) || body.template };
+  }, [shown, body, forms, row, final, pics, company, may, tests, signer?.name, penned, seen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { let live = true; const t = setTimeout(() => void make(false).then(r => { const w = frame.current?.contentWindow, d = frame.current?.contentDocument; if (!live || !r || !w || !d) return; const y = w.scrollY; drawReport(d, r); fitReport(d); w.scrollTo(0, y); }).catch(() => undefined), 350); return () => { live = false; clearTimeout(t); }; }, [make]);
+
+  /* the width the report is read in changed: turned phone, wider window; it is fitted again, and drawn again where one column begins or ends */
+  useEffect(() => {
+    const box = frame.current; if (!box) return; let small = box.clientWidth <= 560, wide = box.clientWidth; const ro = new ResizeObserver(() => { const d = box.contentDocument, w = box.contentWindow; if (!d || !w || !box.clientWidth || box.clientWidth === wide) return; wide = box.clientWidth; const now_ = wide <= 560; if (now_ !== small) { small = now_; void make(false).then(r => { if (r && box.isConnected) { drawReport(d, r); fitReport(d); } }); } else fitReport(d); }); ro.observe(box); return () => ro.disconnect();
+  }, [make]);
 
   if (!ready && !team) return <Spinner label={tt('Loading', 'Memuatkan')} />; if (!allowed) return <Navigate to="/" replace />;
   const back = team ? '/admin/case-studies?tab=reports' : '/doctor/patients'; const title = tt('Study report', 'Laporan kajian');
@@ -117,14 +122,13 @@ export default function StudyReport() {
   const addPeople = (list: Person[]) => { const by = new Map(shown.photos.map(p => [p.id, p.device ?? ''])); const with_ = [...new Set(list.flatMap(p => p.shots.map(s => by.get(s.id) ?? '')).filter(Boolean))]; setSaving(s => (s === 'stuck' ? '' : s)); setBody(b => (b ? { ...b, people: [...b.people, ...list], camera: b.camera.trim() ? b.camera : with_.join('; ') } : b)); };
   async function print(outside: boolean) {
     const win = window.open('', '_blank'); if (!win) { setSaid({ tone: 'error', text: message(new Error('The browser blocked the new tab. Allow pop-ups for this site and try again.')) }); return; }
-    const r = await make(outside); if (!r) { win.close(); return; } drawReport(win.document, r); const d = win.document, bar = d.createElement('div'), b = d.createElement('button'); bar.className = 'bar'; b.textContent = 'Print or save as PDF'; b.addEventListener('click', () => win.print()); bar.append(b); d.body.prepend(bar); /* the mark and the photographs are in the page by then */
+    const r = await make(outside); if (!r) { win.close(); return; } drawReport(win.document, r); fitReport(win.document); const d = win.document, bar = d.createElement('div'), b = d.createElement('button'); bar.className = 'bar'; b.textContent = 'Print or save as PDF'; b.addEventListener('click', () => win.print()); bar.append(b); d.body.prepend(bar); /* the mark and the photographs are in the page by then */
     void Promise.all([...d.images].map(x => x.decode().catch(() => undefined))).then(() => setTimeout(() => win.print(), 300));
     void noteView((data?.subjects ?? []).map(s => s.id).filter((x): x is string => Boolean(x)), 'printed');
   }
   async function sign() {
-    if (!confirm(tt('Sign this report as final? Its words and figures can no longer be changed; a correction is a new version.', 'Tandatangani laporan ini sebagai muktamad? Perkataan dan angkanya tidak lagi boleh diubah; pembetulan dibuat sebagai versi baharu.'))) return;
-    setBusy(true); setSaid(null); if (!await save() || !row) { setBusy(false); return; }
-    try { await storeCopies(row.id, now.current?.people ?? [], pics); const r = await signReport(row.id, rev.current, penned); setPenned(null); kept.current = JSON.stringify(r.body); setRow(r); setBody(r.body); setLines(mine(await reportLines(study))); setSaid({ tone: 'ok', text: tt('Signed. This version is final.', 'Ditandatangani. Versi ini muktamad.') }); scrollTo({ top: 0 }); } catch (e) { setSaid({ tone: 'error', text: message(e) }); } setBusy(false);
+    setBusy(true); setSaid(null); if (!await save() || !row) { setSigning(false); setBusy(false); return; }
+    try { await storeCopies(row.id, now.current?.people ?? [], pics); const r = await signReport(row.id, rev.current, penned); setPenned(null); kept.current = JSON.stringify(r.body); setRow(r); setBody(r.body); setLines(mine(await reportLines(study))); setSigning(false); setSaid({ tone: 'ok', text: tt('Signed. This version is final.', 'Ditandatangani. Versi ini muktamad.') }); scrollTo({ top: 0 }); } catch (e) { setSigning(false); setSaid({ tone: 'error', text: message(e) }); } setBusy(false);
   }
   async function newVersion() { if (draftLine) { setQ(tests ? { tests: '1' } : {}); void load(draftLine.id); return; } setBusy(true); try { const r = await saveReport(study, clinic, tests, body!, 0); rev.current = r.rev; kept.current = JSON.stringify(r.body); setRow(r); setBody(r.body); setLines(mine(await reportLines(study))); setQ(tests ? { tests: '1' } : {}, { replace: true }); setSaid(null); } catch (e) { setSaid({ tone: 'error', text: message(e) }); } setBusy(false); }
   async function remove() { if (!row || !confirm(final ? tt('Remove this test report?', 'Buang laporan ujian ini?') : tt('Remove this draft? What was written in it is gone.', 'Buang draf ini? Apa yang ditulis di dalamnya akan hilang.'))) return; setBusy(true); try { await flight.current; now.current = null; keepSpare(study, clinic, tests, null, 0); await removeReport(row.id); setQ(tests ? { tests: '1' } : {}, { replace: true }); await load(null); } catch (e) { setSaid({ tone: 'error', text: message(e) }); } setBusy(false); }
@@ -144,7 +148,7 @@ export default function StudyReport() {
       {!final && <button type="button" className="btn-ghost" disabled={busy || saving === 'busy'} onClick={() => void save()} data-testid="report-save"><Save className="h-4 w-4" aria-hidden />{tt('Save the draft', 'Simpan draf')}</button>}
       <button type="button" className={final ? 'btn' : 'btn-ghost'} onClick={() => void print(false)} data-testid="report-print"><Printer className="h-4 w-4" aria-hidden />{final ? tt('Final report (PDF)', 'Laporan muktamad (PDF)') : tt('Draft report (PDF)', 'Draf laporan (PDF)')}</button>
       {body.people.length > 0 && <button type="button" className="btn-ghost" onClick={() => void print(true)} data-testid="report-outside"><Share2 className="h-4 w-4" aria-hidden />{tt('Copy for use outside the study', 'Salinan untuk kegunaan di luar kajian')}</button>}
-      {!final && canSign && <button type="button" className="btn" disabled={busy || must.length > 0 || noName || noProof} onClick={() => void sign()} data-testid="report-sign"><PenLine className="h-4 w-4" aria-hidden />{tt('Sign as final', 'Tandatangan sebagai muktamad')}</button>}
+      {!final && canSign && <button type="button" className="btn" disabled={busy || must.length > 0 || noName || noProof} onClick={() => setSigning(true)} data-testid="report-sign"><PenLine className="h-4 w-4" aria-hidden />{tt('Sign as final', 'Tandatangan sebagai muktamad')}</button>}
       {final && <button type="button" className="btn-ghost" disabled={busy} onClick={() => void newVersion()} data-testid="report-new"><FilePlus2 className="h-4 w-4" aria-hidden />{draftLine ? tt('Open the draft of the next version', 'Buka draf versi seterusnya') : tt('Make a new version', 'Buat versi baharu')}</button>}
       {row && (!final || row.is_test) && <button type="button" className="btn-ghost text-rose-700" disabled={busy} onClick={() => void remove()} data-testid="report-remove"><Trash2 className="h-4 w-4" aria-hidden />{tt('Remove', 'Buang')}</button>}
     </div>);
@@ -155,8 +159,8 @@ export default function StudyReport() {
           <div className="flex flex-wrap items-center gap-2"><Badge tone={final ? 'green' : 'amber'}>{final ? tt('final', 'muktamad') : tt('draft', 'draf')}</Badge>{tests && <Badge tone="red">{tt('test data', 'data ujian')}</Badge>}<span className="min-w-0 break-words font-semibold">{row ? `${row.number} v${row.version}` : tt('New report', 'Laporan baharu')} · {shown.study.title}</span>{state && <span className={`text-sm ${saving === 'stuck' ? 'font-semibold text-rose-700' : 'text-ink-soft'}`} aria-live="polite" data-testid="report-state">{state}</span>}</div>
           {final && row && <p className="text-sm text-ink-soft">{tt('Signed by', 'Ditandatangani oleh')} {row.signer?.name}, {fmtDate(row.final_at!)}</p>}
           {lines.length > 1 && <label className="block max-w-sm text-sm"><span className="label">{tt('Version', 'Versi')}</span><select className="field !py-2" value={row?.id ?? ''} onChange={e => { const v = e.target.value; void save().then(() => setQ({ ...(tests ? { tests: '1' } : {}), v })); }} data-testid="report-versions">{lines.map(l => <option key={l.id} value={l.id}>v{l.version} · {l.status === 'final' ? tt('final', 'muktamad') : tt('draft', 'draf')} · {fmtDate(l.final_at ?? l.updated_at)}</option>)}</select></label>}
-          {tests && <Note tone="warn">{tt('Made from test tickets only, to try the report out. Every page is marked TEST, and it can be removed.', 'Dibuat daripada tiket ujian sahaja, untuk mencuba laporan. Setiap halaman ditandakan TEST, dan ia boleh dibuang.')}</Note>}
-          {said && <Note tone={said.tone}>{said.text}</Note>}{actions}
+          {tests && <Note tone="warn">{tt('Made from test tickets only, to try the report out. The number of the report starts with TEST, and it can be removed.', 'Dibuat daripada tiket ujian sahaja, untuk mencuba laporan. Nombor laporan bermula dengan TEST, dan ia boleh dibuang.')}</Note>}
+          <PickTemplate value={final ? seen ?? body.template : body.template} onChange={v => (final ? setSeen(v) : set('template')(v))} />{said && <Note tone={said.tone}>{said.text}</Note>}{actions}
           {!final && <p className="text-sm text-ink-soft" data-testid="saves-itself">{tt('Everything you write saves by itself. Leave whenever you like: "Open the draft" brings you back to this point.', 'Semua yang anda tulis disimpan dengan sendirinya. Keluar bila-bila masa: "Buka draf" membawa anda kembali ke tahap ini.')}</p>}
           {back_ && !final && <Note tone="ok">{tt('What could not be saved the last time has been put back.', 'Apa yang tidak dapat disimpan pada kali terakhir telah dikembalikan.')}</Note>}
           {!final && !canSign && <p className="text-sm text-ink-soft">{tt('A doctor or assessor of this clinic signs the report. You can prepare it.', 'Doktor atau penilai klinik ini menandatangani laporan. Anda boleh menyediakannya.')}</p>}
@@ -224,7 +228,7 @@ export default function StudyReport() {
           </div>}
           <section className={`card overflow-hidden ${final ? '' : 'xl:sticky xl:top-20'}`}><h2 className="flex items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 font-semibold"><Eye className="h-4 w-4" aria-hidden />{tt('The report', 'Laporan')}<button type="button" className="btn-ghost ml-auto !py-1.5 text-sm" onClick={() => void make(false).then(r => setLarge(r))} data-testid="report-zoom"><Maximize2 className="h-4 w-4" aria-hidden />{tt('Open large', 'Buka besar')}</button></h2><iframe ref={frame} title={tt('The report as it will be printed', 'Laporan seperti yang akan dicetak')} className={`block w-full bg-white ${final ? 'h-[85dvh]' : 'h-[75dvh]'}`} data-testid="report-preview" /></section>
         </div>
-        {large && <Large of={large} onClose={() => setLarge(null)} />}
+        {signing && canSign && <SignNow name={doctor!.display_name} value={penned} busy={busy} onChange={setPenned} onSign={() => void sign()} onClose={() => setSigning(false)} />}{large && <Large of={large} onClose={() => setLarge(null)} />}
       </div>
     </Page>
   );

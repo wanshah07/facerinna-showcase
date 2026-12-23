@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
 import ReactionsCard from './ReactionsCard';
+import StudyDashboard from './StudyDashboard';
 import StudyReports from '../components/StudyReports';
 import { REPORT_SETS } from '../lib/reportForms';
 import { PatientReactions } from '../components/Reactions';
@@ -302,7 +303,7 @@ export default function Studies() {
   const { tt, st: stName } = useTt(); const { lang } = useLang();
   /* one study form is open at a time: opening another asks first when the open one holds changes */
   const dirty = useRef(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
-  const [tab, setTab] = useCaseTab(); const [toDo, setToDo] = useState(0);
+  const [tab, setTab] = useCaseTab(); const seenDash = useRef(false); const [toDo, setToDo] = useState(0);
   const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
   function openForm(s: Study | 'new') {
     if (editing && (editing === 'new' ? 'new' : editing.id) === (s === 'new' ? 'new' : s.id)) return;
@@ -368,6 +369,7 @@ export default function Studies() {
       <CaseTabs tab={tab} onTab={setTab} counts={{ reactions: toDo, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: real?.length ?? 0 }} />
       {(tab === 'patients' || tab === 'gifts' || tab === 'results' || tab === 'reports') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
         <select id="case-study" className="field" value={sel} onChange={ev => setSel(ev.target.value)}>{studies.map(x => <option key={x.id} value={x.id}>{x.title} ({x.code})</option>)}</select></div>}
+      <Part name="dashboard" tab={tab}>{studies && (tab === 'dashboard' || tab === 'all' || seenDash.current) && (seenDash.current = true) && <StudyDashboard studies={studies} onOpen={openTicket} onStudy={id => { setSel(id); setTab('patients'); }} />}</Part>
       <Part name="reactions" tab={tab}><ReactionsCard onOpen={openTicket} onCount={setToDo} /><BatchesCard onOpen={openTicket} /></Part>
       <Part name="studies" tab={tab}>
       <section className="sect">

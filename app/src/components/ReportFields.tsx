@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Check, ChevronDown, Eraser, Minus, Plus, X } from 'lucide-react';
-import { drawReport, type ReportOf } from '../lib/studyReport';
+import { Check, ChevronDown, Eraser, Minus, PenLine, Plus, X } from 'lucide-react';
+import { drawReport, fitReport, TEMPLATES, type ReportOf, type Template } from '../lib/studyReport';
+import { two } from '../lib/i18n';
 import { useTt } from '../admin/words';
 import Window from './ui/window';
 
@@ -34,17 +35,35 @@ export function Who({ id, label, value, same, signer, offers, onValue, onSame }:
 
 /** A place to sign with a finger, a pen or the mouse. The drawing lives in this tab until the report is signed. */
 export function SignPad({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
-  const { tt } = useTt(); const c = useRef<HTMLCanvasElement>(null); const last = useRef<[number, number] | null>(null); const drawn = useRef(false);
+  const { tt } = useTt(); const c = useRef<HTMLCanvasElement>(null); const last = useRef<[number, number] | null>(null); const drawn = useRef(false); const own = useRef<string | null>(null);
   const at = (e: React.PointerEvent): [number, number] => { const b = c.current!.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 900, (e.clientY - b.top) / b.height * 300]; };
   const down = (e: React.PointerEvent) => { if (e.button) return; c.current!.setPointerCapture(e.pointerId); last.current = at(e); move(e); };
   const move = (e: React.PointerEvent) => { if (!last.current) return; const g = c.current!.getContext('2d')!, p = at(e); g.strokeStyle = '#17263B'; g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(...last.current); g.lineTo(p[0] + 0.01, p[1]); g.stroke(); last.current = p; drawn.current = true; };
-  const up = () => { if (!last.current) return; last.current = null; if (drawn.current) onChange(c.current!.toDataURL('image/png')); };
+  const up = () => { if (!last.current) return; last.current = null; if (drawn.current) { own.current = c.current!.toDataURL('image/png'); onChange(own.current); } };
   const clear = () => { c.current!.getContext('2d')!.clearRect(0, 0, 900, 300); drawn.current = false; onChange(null); };
   useEffect(() => { if (value === null && drawn.current) { c.current?.getContext('2d')?.clearRect(0, 0, 900, 300); drawn.current = false; } }, [value]);
+  /* the same signature is on the page and in the window it is signed in: each shows what was drawn in the other */
+  useEffect(() => { if (!value || value === own.current) return; own.current = value; const i = new Image(); i.onload = () => { const g = c.current?.getContext('2d'); if (g) { g.clearRect(0, 0, 900, 300); g.drawImage(i, 0, 0, 900, 300); drawn.current = true; } }; i.src = value; }, [value]);
   return (
-    <div className="grid gap-2" data-testid="sign-pad"><div className="flex items-center justify-between gap-2"><p className="label !mb-0">{tt('Your signature (optional)', 'Tandatangan anda (pilihan)')}</p><button type="button" className="btn-ghost !py-1.5 text-sm" disabled={!value} onClick={clear}><Eraser className="h-4 w-4" aria-hidden />{tt('Clear', 'Padam')}</button></div>
+    <div className="grid gap-2" data-testid="sign-pad"><div className="flex items-center justify-between gap-2"><p className="label !mb-0">{tt('Your signature', 'Tandatangan anda')}</p><button type="button" className="btn-ghost !py-1.5 text-sm" disabled={!value} onClick={clear}><Eraser className="h-4 w-4" aria-hidden />{tt('Clear', 'Padam')}</button></div>
       <div className="relative rounded-xl border-2 border-dashed border-line bg-white"><canvas ref={c} width={900} height={300} className="block aspect-[3/1] w-full touch-none cursor-crosshair" role="img" aria-label={value ? tt('Your signature', 'Tandatangan anda') : tt('An empty place to sign', 'Ruang tandatangan yang kosong')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />{!value && <span className="pointer-events-none absolute inset-x-0 bottom-[22%] mx-[8%] border-b border-ink-mute pb-1 text-center text-sm text-ink-mute">{tt('Sign here', 'Tandatangan di sini')}</span>}</div>
-      <p className="text-xs text-ink-mute">{tt('It is kept only with the version you sign. Left empty, the printed report has room to sign with a pen.', 'Ia disimpan hanya bersama versi yang anda tandatangani. Jika kosong, laporan bercetak mempunyai ruang untuk ditandatangani dengan pen.')}</p></div>);
+      <p className="text-xs text-ink-mute">{tt('It shows on the report at once, and is kept when you sign as final.', 'Ia dipaparkan pada laporan serta-merta, dan disimpan apabila anda menandatangani sebagai muktamad.')}</p></div>);
+}
+
+/** The last step: the signature, and what it means. The report cannot be signed here without one or the other choice. */
+export function SignNow({ name, value, busy, onChange, onSign, onClose }: { name: string; value: string | null; busy: boolean; onChange: (v: string | null) => void; onSign: () => void; onClose: () => void }) {
+  const { tt } = useTt(); const [none, setNone] = useState(false);
+  return <Window label={tt('Sign as final', 'Tandatangan sebagai muktamad')} onClose={onClose} testid="sign-now">{close => <div className="mx-auto grid w-full max-w-xl gap-3" data-nosave>
+    <h2 className="text-lg font-semibold">{tt('Sign as final', 'Tandatangan sebagai muktamad')}</h2><p className="text-sm text-ink-soft">{tt('The words and figures can no longer be changed after this. A correction is a new version.', 'Perkataan dan angka tidak lagi boleh diubah selepas ini. Pembetulan dibuat sebagai versi baharu.')}</p>
+    <SignPad value={value} onChange={onChange} /><p className="text-sm"><b>{name}</b></p>
+    {!value && <label className="flex min-h-[2.75rem] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 accent-[#276AA5]" checked={none} onChange={e => setNone(e.target.checked)} data-testid="sign-without" />{tt('Sign without a drawing: the report says "Electronically signed"', 'Tandatangan tanpa lukisan: laporan menyatakan "Electronically signed"')}</label>}
+    <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-ghost" onClick={close}>{tt('Cancel', 'Batal')}</button><button type="button" className="btn" disabled={busy || (!value && !none)} onClick={onSign} data-testid="sign-confirm"><PenLine className="h-4 w-4" aria-hidden />{tt('Sign as final', 'Tandatangan sebagai muktamad')}</button></div></div>}</Window>;
+}
+
+/** Which of the two templates the report is drawn in. */
+export function PickTemplate({ value, onChange }: { value: Template; onChange: (v: Template) => void }) {
+  const { tt } = useTt();
+  return <fieldset className="ask min-w-0" data-testid="report-template"><legend className="label">{tt('Template', 'Templat')}</legend><div className="picks picks-sm">{TEMPLATES.map(([k, t, about]) => <label key={k} className="pick" title={two(about)}><input type="radio" name="rp-template" className="sr-only" checked={value === k} onChange={() => onChange(k)} data-template={k} />{two(t)}</label>)}</div><p className="mt-1 text-xs text-ink-mute">{two(TEMPLATES.find(t => t[0] === value)![2])}</p></fieldset>;
 }
 
 /** The report over the whole screen, made larger or smaller. */
@@ -53,7 +72,8 @@ export function Large({ of, onClose }: { of: ReportOf; onClose: () => void }) {
   const { tt } = useTt(); const f = useRef<HTMLIFrameElement>(null); const [at, setAt] = useState(100); const go = useRef<(k: number) => void>(() => undefined); const shut = useRef<() => void>(onClose);
   go.current = k => setAt(a => (k === 0 ? 100 : STEPS[Math.min(STEPS.length - 1, Math.max(0, STEPS.indexOf(a) + k))]));
   useEffect(() => { const d = f.current?.contentDocument, w = f.current?.contentWindow; if (!d || !w) return; drawReport(d, of); const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') shut.current(); else if (e.key === '+' || e.key === '=') go.current(1); else if (e.key === '-') go.current(-1); else if (e.key === '0') go.current(0); else return; e.preventDefault(); }; w.addEventListener('keydown', key); return () => w.removeEventListener('keydown', key); }, [of]);
-  useEffect(() => { const d = f.current?.contentDocument, w = f.current?.contentWindow; if (!d?.body || !w) return; const s = d.scrollingElement, part = s && s.scrollHeight ? (s.scrollTop + s.clientHeight / 2) / s.scrollHeight : 0; d.body.style.setProperty('zoom', String(at / 100)); if (s) s.scrollTop = part * s.scrollHeight - s.clientHeight / 2; }, [at, of]);
+  useEffect(() => { const d = f.current?.contentDocument, w = f.current?.contentWindow; if (!d?.body || !w) return; const s = d.scrollingElement, part = s && s.scrollHeight ? (s.scrollTop + s.clientHeight / 2) / s.scrollHeight : 0; fitReport(d, at / 100); if (s) s.scrollTop = part * s.scrollHeight - s.clientHeight / 2; }, [at, of]);
+  useEffect(() => { const w = f.current?.contentWindow; if (!w) return; const g = () => { const d = f.current?.contentDocument; if (d) fitReport(d, at / 100); }; w.addEventListener('resize', g); return () => w.removeEventListener('resize', g); }, [at]);
   return <Window full label={tt('The report, large', 'Laporan, besar')} onClose={onClose} testid="report-large">{close => { shut.current = close; return <div className="flex h-full flex-col" onKeyDown={e => { if (e.key === '+' || e.key === '=') go.current(1); else if (e.key === '-') go.current(-1); }}>
     <div className="flex flex-wrap items-center gap-2 border-b border-line bg-brand-soft px-3 py-2"><b className="mr-auto min-w-0 break-words">{tt('The report', 'Laporan')}</b>
       <button type="button" className="btn-ghost !px-3" disabled={at === STEPS[0]} onClick={() => go.current(-1)} aria-label={tt('Smaller', 'Kecilkan')}><Minus className="h-4 w-4" aria-hidden /></button><button type="button" className="btn-ghost min-w-[4.5rem] !px-3 tabular-nums" onClick={() => go.current(0)} aria-label={`${at}%. ${tt('Back to normal size', 'Kembali ke saiz biasa')}`} data-testid="zoom-now">{at}%</button><button type="button" className="btn-ghost !px-3" disabled={at === STEPS[STEPS.length - 1]} onClick={() => go.current(1)} aria-label={tt('Larger', 'Besarkan')} data-testid="zoom-in"><Plus className="h-4 w-4" aria-hidden /></button>

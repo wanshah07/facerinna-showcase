@@ -6,10 +6,10 @@ import { useLang, z } from '../lib/i18n';
 /* The parts of Case studies, one at a time. The part is in the address (?tab=), so Back, a refresh and a link all lead to it;
    without one, the part this browser showed last. Every part stays on the page while another is shown: a study form with
    changes in it is not lost by looking at the patients. */
-export const TABS = ['reactions', 'studies', 'patients', 'gifts', 'results', 'reports', 'grades', 'all'] as const;
+export const TABS = ['dashboard', 'reactions', 'studies', 'patients', 'gifts', 'results', 'reports', 'grades', 'all'] as const;
 export type Tab = typeof TABS[number];
 const KEY = 'fx.cases.tab'; const isTab = (x: unknown): x is Tab => TABS.includes(x as Tab);
-const kept = (): Tab => { try { const k = localStorage.getItem(KEY); return isTab(k) ? k : 'studies'; } catch { return 'studies'; } };
+const kept = (): Tab => { try { const k = localStorage.getItem(KEY); return isTab(k) ? k : 'dashboard'; } catch { return 'dashboard'; } };
 
 export function useCaseTab(): [Tab, (t: Tab) => void] {
   const [q, setQ] = useSearchParams(); const asked = q.get('tab'); const tab = isTab(asked) ? asked : kept();
@@ -20,7 +20,7 @@ export function useCaseTab(): [Tab, (t: Tab) => void] {
 }
 export function CaseTabs({ tab, onTab, counts }: { tab: Tab; onTab: (t: Tab) => void; counts: Partial<Record<Tab, number>> }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
-  const names: Record<Tab, string> = { reactions: tt('Reactions', 'Tindak balas'), studies: tt('Studies', 'Kajian'), patients: tt('Patients', 'Pesakit'), gifts: tt('Gifts', 'Hadiah'), results: tt('Results', 'Keputusan'), reports: tt('Reports', 'Laporan'), grades: tt('My grades', 'Gred saya'), all: tt('All on one page', 'Semua dalam satu halaman') };
+  const names: Record<Tab, string> = { dashboard: tt('Dashboard', 'Papan pemuka'), reactions: tt('Reactions', 'Tindak balas'), studies: tt('Studies', 'Kajian'), patients: tt('Patients', 'Pesakit'), gifts: tt('Gifts', 'Hadiah'), results: tt('Results', 'Keputusan'), reports: tt('Reports', 'Laporan'), grades: tt('My grades', 'Gred saya'), all: tt('All on one page', 'Semua dalam satu halaman') };
   const urgent = counts.reactions ?? 0;
   return (
     <div className="sticky top-14 z-20 grid gap-2">
