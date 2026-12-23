@@ -316,6 +316,7 @@ async function db(route) {
 const b = await chromium.launch();
 const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
 async function open(url, { signedIn = false, init } = {}) {
+  drafts = []; draftsDown = false;   // no test starts with a form another one left half filled in
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
   /* The stub's dates are fixed (a study started 1 Dec 2026, a visit due on the 15th...), so every page's clock starts
      at 10 Dec 2026 and runs on from there: the suite gives the same answers whatever day it is run. */
