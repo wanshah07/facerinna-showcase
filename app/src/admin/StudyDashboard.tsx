@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, RefreshCw, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { supabase, message } from '../lib/supabase';
+import { message } from '../lib/supabase';
+import { every, notThere } from '../lib/every';
 import { dateLocale, two } from '../lib/i18n';
 import { useForms } from '../lib/forms';
 import { useDirectory } from '../lib/doctor';
@@ -10,9 +11,9 @@ import { useAppointments } from '../lib/clinicDay';
 import { SKIN, skinText } from '../lib/joinForm';
 import { noteView } from '../lib/recordTrail';
 import { ENROL_STATUSES, type Enrolment, type Study } from '../lib/types';
-import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Badge, Empty, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import { C1, C2, Columns, KpiStrip, Legend, Panel, Pick, Progress, Ranking, Tabs, type Kpi } from '../components/ui/dash';
-import { useTt } from './words';
+import { Unread, useTt } from './words';
 
 /* The dashboard of the case studies, for the people who manage them. Everything on it is counted here from the rows this
    person may read anyway, with the same filters for every figure. Test tickets are left out unless they are asked for, and
@@ -22,19 +23,17 @@ interface Rx { enrolment_id: string; status: string; opened_at: string }
 interface Shot { enrolment_id: string; visit: number | null; caption: string; kind: string }
 type Row = Pick<Enrolment, 'id' | 'ticket' | 'study_id' | 'status' | 'is_test' | 'gender' | 'birth_year' | 'skin_type' | 'products' | 'consented_at' | 'started_on' | 'stop_intent_at' | 'clinic_name'>;
 interface All { people: Row[]; marks: Mark[]; rx: Rx[]; shots: Shot[]; clinic: Map<string, string> }
-const PAGE = 1000;
-/** Every row of a table, a thousand at a time: more than that is not sent in one answer. */
-async function every<T>(table: string, cols: string, order: string): Promise<T[]> {
-  const out: T[] = []; for (let from = 0; ; from += PAGE) { const { data, error } = await supabase.from(table).select(cols).order(order).range(from, from + PAGE - 1); if (error) throw error; const got = (Array.isArray(data) ? data : []) as T[]; out.push(...got); if (got.length < PAGE) return out; }
-}
+/** a table that has not been made yet is empty; one that could not be read stops the dashboard, or it would say 0 open reactions */
+const none = (e: unknown) => { if (notThere(e)) return []; throw e; };
 const month = (iso: string) => new Date(iso.length === 10 ? iso + 'T00:00:00+08:00' : iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).slice(0, 7);
 const monthsBack = (last: string, n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5)) - n + i, 1)); return d.toISOString().slice(0, 7); });
 const AGES = [['18-29', 18, 29], ['30-39', 30, 39], ['40-49', 40, 49], ['50+', 50, 200]] as const;
 const NONE = { records: 'real', study: '', clinic: '', status: '', product: '', gender: '', age: '', skin: '', month: '', span: '12', measure: 'people' };
 type Filter = typeof NONE;
-const GONE = ['declined', 'withdrawn'];
+const GONE = ['declined', 'withdrawn'], TAKING = ['accepted', 'active'];
 
-export default function StudyDashboard({ studies, onOpen, onStudy }: { studies: Study[]; onOpen: (id: string, study: string) => Promise<void>; onStudy: (id: string) => void }) {
+/** `stamp` changes when a record opened from here was saved: the figures and the list are then read again. */
+export default function StudyDashboard({ studies, stamp = 0, onOpen, onStudy }: { studies: Study[]; stamp?: number; onOpen: (id: string, study: string) => Promise<void>; onStudy: (id: string) => void }) {
   const { tt, ms } = useTt(); const { forms, asked } = useForms(); const dir = useDirectory(); const times = useAppointments(null);
   const [all, setAll] = useState<All | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [more, setMore] = useState(false); const [f, setF] = useState<Filter>(NONE); const [view, setView] = useState<'main' | 'change' | 'follow'>('main');
   const load = useCallback(async () => {
@@ -42,13 +41,13 @@ export default function StudyDashboard({ studies, onOpen, onStudy }: { studies: 
     try {
       const [people, marks, rx, shots, links] = await Promise.all([
         every<Row>('fx_enrolments', 'id,ticket,study_id,status,is_test,gender,birth_year,skin_type,products,consented_at,started_on,stop_intent_at,clinic_name', 'id'),
-        every<Mark>('fx_assessments', 'enrolment_id,visit,instrument,rater,total,done_on', 'id'), every<Rx>('fx_reactions', 'enrolment_id,status,opened_at', 'id').catch(() => []),
-        every<Shot>('fx_uploads', 'enrolment_id,visit,caption,kind', 'id').catch(() => []), every<{ enrolment_id: string; clinic_id: string }>('fx_enrolment_clinic', 'enrolment_id,clinic_id', 'enrolment_id').catch(() => [])]);
+        every<Mark>('fx_assessments', 'enrolment_id,visit,instrument,rater,total,done_on', 'id'), every<Rx>('fx_reactions', 'enrolment_id,status,opened_at', 'id').catch(none),
+        every<Shot>('fx_uploads', 'enrolment_id,visit,caption,kind', 'id').catch(none), every<{ enrolment_id: string; clinic_id: string }>('fx_enrolment_clinic', 'enrolment_id,clinic_id', 'enrolment_id').catch(none)]);
       setAll({ people, marks, rx, shots, clinic: new Map(links.map(l => [l.enrolment_id, l.clinic_id])) });
     } catch (e) { setErr(message(e)); }
     setBusy(false);
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, stamp]);
 
   const today = todayHere(), nowMonth = today.slice(0, 7), year = Number(today.slice(0, 4)); const set = (k: keyof Filter) => (v: string) => setF(o => ({ ...o, [k]: v }));
   const studyOf = useMemo(() => new Map(studies.map(s => [s.id, s])), [studies]);
@@ -68,15 +67,17 @@ export default function StudyDashboard({ studies, onOpen, onStudy }: { studies: 
       return { r, s, visits, marks, steps, open, due: open ? past.reduce((n, x) => n + x.asks, 0) : 0, got: open ? past.reduce((n, x) => n + x.got, 0) : 0, noPhoto: open ? past.filter(x => !x.photo).length : 0, rx: byRx.get(r.id) ?? [], ended, next: open && r.status !== 'completed' ? nextVisit(visits, day0, today, mine) : null }; });
   }, [all, rows, studyOf, forms, times, today]);
 
-  if (err && !all) return <Note tone="error">{err} <button type="button" className="link" onClick={() => void load()}>{tt('Try again', 'Cuba lagi')}</button></Note>;
+  const unread = err && <Unread what={tt('The dashboard could not be read.', 'Papan pemuka tidak dapat dibaca.')} why={err} again={() => void load()} />;
+  if (unread && !all) return unread;
   if (!all || !asked) return <Spinner label={tt('Loading the dashboard', 'Memuatkan papan pemuka')} />;
 
   const sum = (g: (p: typeof people[number]) => number) => people.reduce((n, p) => n + g(p), 0); const pct = (a: number, b: number) => (b ? `${Math.round(a / b * 100)}%` : '-');
-  const joinedIn = (m: string) => people.filter(p => month(p.r.consented_at) === m).length; const before = monthsBack(nowMonth, 2)[0];
-  const active = people.filter(p => p.open).length, due = sum(p => p.due), got = sum(p => p.got), openRx = sum(p => p.rx.filter(x => x.status !== 'closed').length), allRx = sum(p => p.rx.length), ended = people.filter(p => p.ended).length, stop = people.filter(p => p.r.stop_intent_at && p.r.status !== 'withdrawn').length, left = people.filter(p => p.r.status === 'withdrawn').length, noPhoto = sum(p => p.noPhoto);
+  /* like with like: this month so far against the same days of the month before */
+  const joinedIn = (m: string) => people.filter(p => month(p.r.consented_at) === m && new Date(p.r.consented_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).slice(8) <= today.slice(8)).length; const before = monthsBack(nowMonth, 2)[0];
+  const active = people.filter(p => TAKING.includes(p.r.status)).length, fresh = people.filter(p => p.r.status === 'submitted' || p.r.status === 'screening').length, finished = people.filter(p => p.r.status === 'completed').length, due = sum(p => p.due), got = sum(p => p.got), openRx = sum(p => p.rx.filter(x => x.status !== 'closed').length), allRx = sum(p => p.rx.length), ended = people.filter(p => p.ended).length, stop = people.filter(p => p.r.stop_intent_at && p.r.status !== 'withdrawn').length, left = people.filter(p => p.r.status === 'withdrawn').length, noPhoto = sum(p => p.noPhoto);
   const kpis: Kpi[] = [
-    { key: 'joined', label: tt('Participants', 'Peserta'), value: String(people.length), delta: { n: joinedIn(nowMonth) - joinedIn(before), good: 'up', says: tt(`${joinedIn(nowMonth)} this month, ${joinedIn(before)} last month`, `${joinedIn(nowMonth)} bulan ini, ${joinedIn(before)} bulan lepas`) } },
-    { key: 'active', label: tt('Taking part', 'Sedang menyertai'), value: String(active), note: `${left} ${tt('withdrew', 'menarik diri')}` },
+    { key: 'joined', label: tt('Participants', 'Peserta'), value: String(people.length), delta: { n: joinedIn(nowMonth) - joinedIn(before), good: 'up', says: tt(`${joinedIn(nowMonth)} this month, ${joinedIn(before)} by this day last month`, `${joinedIn(nowMonth)} bulan ini, ${joinedIn(before)} hingga hari yang sama bulan lepas`) } },
+    { key: 'active', label: tt('Taking part', 'Sedang menyertai'), value: String(active), note: [fresh && tt(`${fresh} not accepted yet`, `${fresh} belum diterima`), finished && tt(`${finished} completed`, `${finished} selesai`), `${left} ${tt('withdrew', 'menarik diri')}`].filter(Boolean).join(' · ') },
     { key: 'ended', label: tt('Reached the last visit', 'Sampai lawatan terakhir'), value: String(ended), note: `${pct(ended, people.length)} ${tt('of those who joined', 'daripada yang menyertai')}` },
     { key: 'forms', label: tt('Forms filled in', 'Borang diisi'), value: pct(got, due), note: `${got} / ${due} ${tt('due so far', 'yang sudah perlu diisi')}` },
     { key: 'late', label: tt('Forms missing', 'Borang belum diisi'), value: String(due - got), tone: due - got ? 'amber' : undefined, note: tt('at visits that have passed', 'pada lawatan yang sudah berlalu') },
@@ -97,10 +98,11 @@ export default function StudyDashboard({ studies, onOpen, onStudy }: { studies: 
   const group = (title: string, list: [string, number][], name: (k: string) => string) => <div key={title} className="min-w-0"><h4 className="mb-1.5 text-xs font-semibold text-ink-soft">{title}</h4>{list.length ? <ul className="grid gap-1.5">{list.slice(0, 5).map(([k, n]) => <li key={k}><Progress name={name(k)} done={n} of={people.length} /></li>)}</ul> : <p className="text-sm text-ink-mute">-</p>}</div>;
   const steps = [...people.filter(p => p.open).reduce((m, p) => { for (const x of p.steps) if (x.come) { const o = m.get(x.v) ?? { n: 0, full: 0 }; o.n++; if (x.got >= x.asks) o.full++; m.set(x.v, o); } return m; }, new Map<number, { n: number; full: number }>())].sort((a, b) => a[0] - b[0]);
 
-  /* the first visit against the latest one, in the same people */
-  const change = forms.filter(x => x.better && x.kind !== 'agree').flatMap(x => { const pairs = people.flatMap(p => { const own = p.marks.filter(m => m.instrument === x.key && m.rater === x.rater && typeof m.total === 'number').sort((a, b) => a.visit - b.visit); return own.length > 1 && own[0].visit === p.visits[0] ? [[Number(own[0].total), Number(own[own.length - 1].total)]] : []; }); if (!pairs.length) return []; const a = pairs.reduce((n, z) => n + z[0], 0) / pairs.length, b = pairs.reduce((n, z) => n + z[1], 0) / pairs.length; if (!(a > 0)) return []; const rate = (b - a) / a * 100 * (x.better === 'lower' ? -1 : 1);
+  /* the first visit against the latest one, in the same people; what somebody who withdrew answered is no longer used */
+  const change = forms.filter(x => x.better && x.kind !== 'agree').flatMap(x => { const pairs = people.filter(p => p.open).flatMap(p => { const own = p.marks.filter(m => m.instrument === x.key && m.rater === x.rater && typeof m.total === 'number').sort((a, b) => a.visit - b.visit); return own.length > 1 && own[0].visit === p.visits[0] ? [[Number(own[0].total), Number(own[own.length - 1].total)]] : []; }); if (!pairs.length) return []; const a = pairs.reduce((n, z) => n + z[0], 0) / pairs.length, b = pairs.reduce((n, z) => n + z[1], 0) / pairs.length; if (!(a > 0)) return []; const rate = (b - a) / a * 100 * (x.better === 'lower' ? -1 : 1);
     return [{ key: x.key, name: two(x.title), n: Math.round(rate * 10) / 10, color: rate < 0 ? C2 : C1, note: `${a.toFixed(1)} → ${b.toFixed(1)}${x.unit ? ` ${x.unit}` : ''} · n = ${pairs.length}${rate < 0 ? ` · ${tt('worse', 'lebih teruk')}` : ''}` }]; }).sort((a, b) => b.n - a.n);
-  const follow = people.filter(p => p.due > p.got || p.noPhoto || p.rx.some(x => x.status !== 'closed') || (p.r.stop_intent_at && p.r.status !== 'withdrawn')).sort((a, b) => Number(b.rx.some(x => x.status !== 'closed')) - Number(a.rx.some(x => x.status !== 'closed')) || (b.due - b.got) - (a.due - a.got));
+  const isNew = (p: typeof people[number]) => p.r.status === 'submitted';
+  const follow = people.filter(p => isNew(p) || p.due > p.got || p.noPhoto || p.rx.some(x => x.status !== 'closed') || (p.r.stop_intent_at && p.r.status !== 'withdrawn')).sort((a, b) => Number(b.rx.some(x => x.status !== 'closed')) - Number(a.rx.some(x => x.status !== 'closed')) || Number(isNew(b)) - Number(isNew(a)) || (b.due - b.got) - (a.due - a.got));
 
   const opts = (label: string, list: [string, string][]): [string, string][] => [['', label], ...list]; const uniq = (l: (string | null | undefined)[]) => [...new Set(l.filter((x): x is string => Boolean(x)))].sort();
   const chosen = [f.study ? studyOf.get(f.study)?.code ?? '' : tt('All studies', 'Semua kajian'), f.clinic ? placeName(f.clinic === '-' ? '' : f.clinic) : tt('all clinics', 'semua klinik'), f.month && mLabel(f.month), f.status && tt(f.status, STATUS_MS[f.status] ?? f.status), f.product, f.gender && gender(f.gender), f.age, f.skin && skinText(f.skin)].filter(Boolean).join(' · ');
@@ -130,7 +132,7 @@ export default function StudyDashboard({ studies, onOpen, onStudy }: { studies: 
         <Pick label={tt('Records', 'Rekod')} value={f.records} onChange={v => setF({ ...NONE, records: v })} of={[['real', tt('Participants', 'Peserta')], ['test', tt('Test tickets', 'Tiket ujian')]]} />
       </div>
       <p className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite" data-testid="dash-chosen"><b className="min-w-0 break-words">{chosen}</b><span className="text-ink-soft">{tt(`${people.length} ${people.length === 1 ? 'ticket' : 'tickets'}`, `${people.length} tiket`)}</span>{f.records === 'test' && <Badge tone="amber">{tt('test tickets only', 'tiket ujian sahaja')}</Badge>}{noReal && <span className="flex flex-wrap items-center gap-2"><Badge tone="amber">{tt('no real participant yet', 'belum ada peserta sebenar')}</Badge><button type="button" className="link" onClick={() => set('records')('test')} data-testid="dash-tests">{tt('Show the test tickets', 'Tunjukkan tiket ujian')}</button></span>}</p>
-      {err && <Note tone="error">{err}</Note>}
+      {unread}
       <Tabs label={tt('Parts of the dashboard', 'Bahagian papan pemuka')} value={view} onChange={setView} of={[['main', tt('Overview', 'Gambaran keseluruhan')], ['change', tt('Improvement', 'Penambahbaikan')], ['follow', tt('To follow up', 'Perlu disusuli'), follow.length]]} />
 
       {view === 'main' && <>
@@ -152,7 +154,7 @@ export default function StudyDashboard({ studies, onOpen, onStudy }: { studies: 
         <div className="[&>ol]:lg:grid-cols-2 [&>ol]:lg:gap-x-8"><Ranking unit="%" rows={change} empty={tt('No form has two visits filled in yet.', 'Belum ada borang yang diisi pada dua lawatan.')} /></div></Panel>}
 
       {view === 'follow' && (follow.length ? <div className="card overflow-x-auto" data-testid="dash-follow"><table className="w-full min-w-[46rem] text-left text-sm"><thead className="border-b border-line bg-page/60 text-xs text-ink-soft"><tr>{[tt('Ticket', 'Tiket'), tt('Study', 'Kajian'), tt('Clinic', 'Klinik'), tt('Next visit', 'Lawatan seterusnya'), tt('Forms missing', 'Borang belum diisi'), tt('Visits without a photo', 'Lawatan tanpa gambar'), tt('Open reactions', 'Tindak balas terbuka')].map(h => <th key={h} className="px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
-        <tbody>{follow.slice(0, 200).map(p => { const rx = p.rx.filter(x => x.status !== 'closed').length; return <tr key={p.r.id} className="border-b border-line/70 last:border-0" data-follow={p.r.ticket}><td className="px-3 py-1.5"><button type="button" className="link" onClick={() => void onOpen(p.r.id, p.r.study_id).catch(e => setErr(message(e)))}>{p.r.ticket}</button>{p.r.stop_intent_at && p.r.status !== 'withdrawn' && <span className="ml-1.5"><Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge></span>}</td><td className="px-3 py-1.5">{p.s.code}</td><td className="px-3 py-1.5">{placeName(where(p.r))}</td><td className="whitespace-nowrap px-3 py-1.5">{p.next ? `${visitName(p.next.day, ms)}, ${fmtDate(p.next.on)}` : '-'}</td><td className="px-3 py-1.5 tabular-nums">{p.due - p.got || '-'}</td><td className="px-3 py-1.5 tabular-nums">{p.noPhoto || '-'}</td><td className={`px-3 py-1.5 tabular-nums ${rx ? 'font-semibold text-rose-700' : ''}`}>{rx || '-'}</td></tr>; })}</tbody></table>
+        <tbody>{follow.slice(0, 200).map(p => { const rx = p.rx.filter(x => x.status !== 'closed').length; return <tr key={p.r.id} className="border-b border-line/70 last:border-0" data-follow={p.r.ticket}><td className="px-3 py-1.5"><button type="button" className="link" onClick={() => void onOpen(p.r.id, p.r.study_id).catch(e => setErr(message(e)))}>{p.r.ticket}</button>{isNew(p) && <span className="ml-1.5"><Badge tone="blue">{tt('new, to accept', 'baharu, perlu diterima')}</Badge></span>}{p.r.stop_intent_at && p.r.status !== 'withdrawn' && <span className="ml-1.5"><Badge tone="amber">{tt('may stop', 'mungkin berhenti')}</Badge></span>}</td><td className="px-3 py-1.5">{p.s.code}</td><td className="px-3 py-1.5">{placeName(where(p.r))}</td><td className="whitespace-nowrap px-3 py-1.5">{p.next ? `${visitName(p.next.day, ms)}, ${fmtDate(p.next.on)}` : '-'}</td><td className="px-3 py-1.5 tabular-nums">{p.due - p.got || '-'}</td><td className="px-3 py-1.5 tabular-nums">{p.noPhoto || '-'}</td><td className={`px-3 py-1.5 tabular-nums ${rx ? 'font-semibold text-rose-700' : ''}`}>{rx || '-'}</td></tr>; })}</tbody></table>
         {follow.length > 200 && <p className="p-3 text-xs text-ink-mute">{tt('The first 200 are shown. Narrow the list with the filters.', '200 yang pertama ditunjukkan. Kecilkan senarai dengan penapis.')}</p>}</div> : <Empty>{tt('Nothing to follow up with these filters.', 'Tiada apa-apa untuk disusuli dengan penapis ini.')}</Empty>)}
       <p className="text-xs text-ink-mute">{tt('Counted from the tickets, forms, photographs and reactions in the portal. A form counts as due once its visit day has come.', 'Dikira daripada tiket, borang, gambar dan tindak balas dalam portal. Sesuatu borang dikira perlu diisi sebaik sahaja hari lawatannya tiba.')}</p>
     </section>);

@@ -6,6 +6,7 @@ import type { Enrolment, Study } from '../lib/types';
 import { isGift, mark, readSet, studyJourney, type Step, type StudyRow } from '../lib/journey';
 import { giftName } from '../components/Journey';
 import { Badge, Empty, Note, fmtDate } from '../components/ui';
+import { Unread } from './words';
 
 /* Gifts and content shooting, for every ticket of the chosen study: what is due, what was given, who said yes to a
    shooting and where it stands. One list that is a card per ticket on a phone and a row per ticket on a desk. The
@@ -27,11 +28,13 @@ export default function JourneyTable({ study, enrolments, skip = [] }: { study: 
   const [rows, setRows] = useState<StudyRow[] | null>(null); const [filter, setFilter] = useState<Filter>('all'); const [q, setQ] = useState('');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState<{ id: string; text: string } | null>(null);
   const [book, setBook] = useState<{ id: string; date: string } | null>(null);
-  const left = skip.join(); const load = useCallback(async () => { const l = await studyJourney(study.id); setRows(l && l.filter(r => !left.split(',').includes(r.enrolment_id))); }, [study.id, left]);
+  const [lost, setLost] = useState('');
+  const left = skip.join(); const load = useCallback(async () => { try { const l = await studyJourney(study.id); setLost(''); setRows(l && l.filter(r => !left.split(',').includes(r.enrolment_id))); } catch (e) { setLost(message(e)); } }, [study.id, left]);
   useEffect(() => { setRows(null); setFilter('all'); setQ(''); }, [study.id]);
   useEffect(() => { void load(); }, [load, enrolments]);
   const set = readSet((study as { journey?: unknown }).journey); const none = !set.gifts.length && !set.complete_gift && !set.shooting;
   const shown = useMemo(() => (rows ?? []).filter(r => (filter === 'all' || HAS[filter](r)) && (!q.trim() || `${r.ticket} ${r.full_name}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, filter, q]);
+  if (lost && !rows) return <Unread what={tt('The gifts and shootings could not be read.', 'Hadiah dan penggambaran tidak dapat dibaca.')} why={lost} again={() => void load()} />;
   if (!rows || !rows.length) return null;   // before migration 0051, or nobody has joined
   if (none && !rows.some(r => r.steps.length)) return (
     <section className="card p-4 text-sm" data-testid="journey-off"><h2 className="font-semibold">{tt('Gifts and content shooting', 'Hadiah dan penggambaran kandungan')}</h2>

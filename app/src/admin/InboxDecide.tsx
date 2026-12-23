@@ -11,12 +11,13 @@ import { Badge, Note } from '../components/ui';
 /* Approve or Decline on the row itself, so an admin can decide from a phone. Each press is the same write the page that
    has always decided it makes, under the same database rules; nothing is widened here.
      staff    becomes staff with no areas open (areas are ticked on Members)
+     ticket   accepted, as Save does on the record; only while it is still waiting. Declining is left to the record
      doctor   approved for a listed clinic, which must be chosen; the credentials are verified separately, on Members
      clinic   fx_clinic_decide
      form     fx_form_decide: lists the grade a doctor wrote and, when ticked, puts it in the study it was written for
      study    fx_grant_access, or the request removed
    Testimonials, report access and personal data requests are not decided here: they need their own page's checks. */
-export const DECIDES = ['staff', 'doctor', 'clinic', 'form', 'study'];
+export const DECIDES = ['staff', 'ticket', 'doctor', 'clinic', 'form', 'study'];
 type Tt = (en: string, my: string) => string;
 
 /** `stamp` changes when another row was decided: a clinic just approved can then be chosen for its doctor. */
@@ -33,6 +34,12 @@ export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; 
     if (ok && r.kind === 'doctor' && !clinic) { setErr(tt('Choose the clinic this doctor belongs to before approving.', 'Pilih klinik doktor ini sebelum meluluskan.')); return; }
     setBusy(true); setErr('');
     const [study, user] = r.id.split(':');
+    if (r.kind === 'ticket') {
+      const { data, error } = await supabase.from('fx_enrolments').update({ status: 'accepted' }).eq('id', r.id).eq('status', 'submitted').select('id');
+      setBusy(false);
+      if (error || !data?.length) { setErr(error ? message(error) : tt('This ticket was changed by somebody else in the meantime. Open the record to see where it stands.', 'Tiket ini telah diubah oleh orang lain sementara itu. Buka rekod untuk melihat kedudukannya.')); return; }
+      setSaid(true); refreshInbox(); onDone(); return;
+    }
     const { error } = r.kind === 'staff' ? await supabase.from('fx_profiles').update(ok ? { role: 'staff', areas: [] } : { wants_staff: false }).eq('id', r.id)
       : r.kind === 'doctor' ? await supabase.from('fx_doctors').update(ok ? { status: 'approved', clinic_id: clinic } : { status: 'declined' }).eq('id', r.id)
       : r.kind === 'form' ? await supabase.rpc('fx_form_decide', { p_key: r.id, p_ok: ok, p_add: ok && Boolean(r.forStudy) && add })
@@ -46,7 +53,7 @@ export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; 
     if (r.kind === 'staff') refreshPendingStaff(); else refreshInbox();
     onDone();
   }
-  if (said !== null) return <div data-testid="decided" className="sm:col-span-2"><Badge tone={said ? 'green' : 'slate'}>{said ? tt('Approved', 'Diluluskan') : tt('Declined', 'Ditolak')}</Badge></div>;
+  if (said !== null) return <div data-testid="decided" className="sm:col-span-2"><Badge tone={said ? 'green' : 'slate'}>{r.kind === 'ticket' ? tt('Accepted', 'Diterima') : said ? tt('Approved', 'Diluluskan') : tt('Declined', 'Ditolak')}</Badge></div>;
   const big = 'min-h-[2.75rem] flex-1 !py-2 text-sm sm:flex-none';
   return (
     <div className="grid gap-2 sm:col-span-2" data-testid="decide">
@@ -61,11 +68,11 @@ export default function Decide({ r, tt, stamp, onDone }: { r: InboxRow; tt: Tt; 
         {r.forStudy && <label className="flex min-h-[2.75rem] items-center gap-2 font-semibold"><input type="checkbox" className="h-4 w-4 shrink-0 accent-[#276AA5]" checked={add} onChange={e => setAdd(e.target.checked)} data-testid="grade-add" /><span className="min-w-0 break-words">{tt('Also add it to', 'Tambahkan juga pada')} {r.forStudy}</span></label>}
         {r.forStudy && add && <p className="text-xs text-ink-mute">{tt('It then applies to everyone in that study, from every visit. Patients already past Day 0 will have no first result for it.', 'Ia kemudian terpakai kepada semua dalam kajian itu, pada setiap lawatan. Pesakit yang sudah melepasi Hari 0 tidak akan mempunyai keputusan pertama untuknya.')}</p>}
       </div>}
-      {r.kind === 'staff' && <p className="text-xs text-ink-mute">{tt('Approving here opens no areas yet: tick them on Members.', 'Kelulusan di sini belum membuka sebarang bahagian: tandakannya di halaman Ahli.')}</p>}
+      {r.kind === 'staff' && <p className="text-xs text-ink-mute">{tt('Once approved they see the workspace: projects and events, the People list with its contacts, the products, the test reports and the benchmark. Case studies, Content and the booth stay closed until you tick them on Members.', 'Setelah diluluskan, mereka melihat ruang kerja: projek dan acara, senarai Orang bersama maklumat hubungannya, produk, laporan ujian dan penanda aras. Kajian kes, Kandungan dan booth kekal tertutup sehingga anda menandakannya di halaman Ahli.')}</p>}
       {r.kind === 'doctor' && <p className="text-xs text-ink-mute">{tt('Check who they are first. Their credentials are verified separately on Members, and patients see nothing until then.', 'Semak siapa mereka dahulu. Kelayakan mereka disahkan secara berasingan di halaman Ahli, dan pesakit tidak melihat apa-apa sehingga itu.')}</p>}
       {!sure ? <div className="flex flex-wrap gap-2">
-        <button type="button" className={`btn ${big}`} disabled={busy} onClick={() => void decide(true)} data-testid="approve"><Check className="h-4 w-4" aria-hidden />{tt('Approve', 'Luluskan')}</button>
-        <button type="button" className={`btn-ghost ${big}`} disabled={busy} onClick={() => { setSure(true); setErr(''); }} data-testid="decline"><X className="h-4 w-4" aria-hidden />{tt('Decline', 'Tolak')}</button>
+        <button type="button" className={`btn ${big}`} disabled={busy} onClick={() => void decide(true)} data-testid="approve"><Check className="h-4 w-4" aria-hidden />{r.kind === 'ticket' ? tt('Accept', 'Terima') : tt('Approve', 'Luluskan')}</button>
+        {r.kind !== 'ticket' && <button type="button" className={`btn-ghost ${big}`} disabled={busy} onClick={() => { setSure(true); setErr(''); }} data-testid="decline"><X className="h-4 w-4" aria-hidden />{tt('Decline', 'Tolak')}</button>}
       </div> : <div className="flex flex-wrap items-center gap-2" role="group" aria-label={tt('Decline this request?', 'Tolak permintaan ini?')}>
         <span className="w-full text-sm font-semibold sm:w-auto">{tt('Decline this request?', 'Tolak permintaan ini?')}</span>
         <button type="button" className={`btn !bg-rose-700 ${big}`} disabled={busy} onClick={() => void decide(false)} data-testid="decline-yes">{tt('Yes, decline', 'Ya, tolak')}</button>

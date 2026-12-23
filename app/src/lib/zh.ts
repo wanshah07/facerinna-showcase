@@ -34,7 +34,6 @@ export const ZH: Record<string, string> = {
   'It was booked: the permission no longer stands, so do not go ahead.': '已有预约：许可已不再有效，请勿进行拍摄。', 'Invited': '已邀请', 'Change the day': '更改日期', 'Book a day': '预约日期', 'They declined': '对方拒绝', 'Day of the shooting': '拍摄日期',
   'Search gifts': '搜索礼品', 'Show': '显示', 'Nobody matches these filters.': '没有人符合这些筛选条件。', 'Content shooting permission': '内容拍摄许可', 'yes': '是', 'yes, earlier wording': '是，较早的条文', 'no': '否', 'wording': '条文',
   'Choose the clinic this doctor belongs to before approving.': '批准前请先选择此医生所属的诊所。', 'Approved': '已批准', 'Clinic to approve them for': '批准其所属的诊所', 'Open the MMC register': '打开马来西亚医药理事会名册',
-  'Approving here opens no areas yet: tick them on Members.': '在此批准尚不会开放任何区域：请在“成员”页面勾选。',
   'Check who they are first. Their credentials are verified separately on Members, and patients see nothing until then.': '请先核对对方身份。其资历在“成员”页面另行核实，在此之前病人看不到任何内容。',
   'Approve': '批准', 'Decline': '拒绝', 'Decline this request?': '拒绝此请求吗？', 'Yes, decline': '是的，拒绝', 'Go back': '返回',
   'to do': '待办', 'Approve from Telegram': '通过 Telegram 审批', 'not set up': '尚未设置', 'switched on': '已开启', 'switched off': '已关闭',
@@ -722,7 +721,6 @@ export const ZH: Record<string, string> = {
   'Grades a doctor or assessor wrote. No study can use one until you approve it. Do not approve a copy of a licensed questionnaire.': '由医生或评估员编写的评分。在您批准之前，任何研究都不能使用。请勿批准受许可保护的问卷的副本。',
   'yes or no': '是或否', 'to': '至', 'Also add it to': '同时添加到',
   'It then applies to everyone in that study, from every visit. Patients already past Day 0 will have no first result for it.': '之后它适用于该研究的所有人及每次回访。已过第 0 天的病人将没有此项的首次结果。',
-  'No reaction, staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.': '目前没有需要处理的反应、职员申请、医生申请、提议诊所、医生提交的评分、评价、个案研究申请、检测报告申请或个人资料请求。',
   'Add your own grade': '添加您自己的评分',
   'On My patients, under "Case study", open "My grades" and press "Add a grade" when the forms of a study are not enough. A FACERINNA admin checks it first. Once it is approved and in the study, you fill it in on the patient\'s record at each visit.': '在“我的病人”的“个案研究”下，当研究的表格不够用时，打开“我的评分”并按“添加评分”。FACERINNA 管理员会先审核。批准并加入研究后，您可在每次回访时于病人记录中填写。',
   // reactions to the product (components/Reactions.tsx, admin/ReactionsCard.tsx, lib/reactions.ts)
@@ -1050,6 +1048,7 @@ export const ZH: Record<string, string> = {
   'Open the patient': '打开病人记录',
   ', # reaction to look at': '，# 个反应待查看',
   ', # reactions to look at': '，# 个反应待查看',
+  ', # reaction to follow up': '，# 个反应待跟进', ', # reactions to follow up': '，# 个反应待跟进',
   '# reaction to look at': '# 个反应待查看',
   '# reactions to look at': '# 个反应待查看',
   'A patient of your clinic reported a reaction to the product.': '您诊所的病人报告了对产品的反应。',

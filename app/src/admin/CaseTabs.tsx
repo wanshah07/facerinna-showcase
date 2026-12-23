@@ -18,7 +18,7 @@ export function useCaseTab(): [Tab, (t: Tab) => void] {
   useEffect(() => { try { localStorage.setItem(KEY, tab); } catch { /* not kept */ } if (!isTab(asked)) setQ(to(tab), { replace: true }); }, [tab, asked, setQ]);
   return [tab, t => setQ(to(t))];
 }
-export function CaseTabs({ tab, onTab, counts }: { tab: Tab; onTab: (t: Tab) => void; counts: Partial<Record<Tab, number>> }) {
+export function CaseTabs({ tab, onTab, counts, unread = false }: { tab: Tab; onTab: (t: Tab) => void; counts: Partial<Record<Tab, number>>; /** the reactions could not be read: said here too, or no number would look like none */ unread?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const names: Record<Tab, string> = { dashboard: tt('Dashboard', 'Papan pemuka'), reactions: tt('Reactions', 'Tindak balas'), studies: tt('Studies', 'Kajian'), patients: tt('Patients', 'Pesakit'), gifts: tt('Gifts', 'Hadiah'), results: tt('Results', 'Keputusan'), reports: tt('Reports', 'Laporan'), grades: tt('My grades', 'Gred saya'), all: tt('All on one page', 'Semua dalam satu halaman') };
   const urgent = counts.reactions ?? 0;
@@ -29,7 +29,8 @@ export function CaseTabs({ tab, onTab, counts }: { tab: Tab; onTab: (t: Tab) => 
           className={`flex min-h-[2.75rem] flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-sm font-semibold ${tab === t ? 'bg-brand-deep text-white' : 'text-ink hover:bg-page'}`}>
           {names[t]}{(counts[t] ?? 0) > 0 && <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${t === 'reactions' ? 'bg-rose-700 text-white' : tab === t ? 'bg-white/20' : 'bg-page'}`}>{counts[t]}</span>}</button>)}
       </div>
-      {urgent > 0 && tab !== 'reactions' && tab !== 'all' && <button type="button" onClick={() => onTab('reactions')} data-testid="reactions-bar" className="flex min-h-[2.75rem] items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 text-left text-sm font-semibold text-rose-900"><HeartPulse className="h-5 w-5 shrink-0" aria-hidden />{ms ? `${urgent} tindak balas belum disusuli. Lihat.` : z(`${urgent} ${urgent === 1 ? 'reaction has' : 'reactions have'} not been followed up. See them.`)}</button>}
+      {unread && tab !== 'reactions' && tab !== 'all' && <button type="button" onClick={() => onTab('reactions')} data-testid="reactions-unread" className="flex min-h-[2.75rem] items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 text-left text-sm font-semibold text-rose-900"><HeartPulse className="h-5 w-5 shrink-0" aria-hidden />{tt('The reactions could not be read just now. Open them to try again.', 'Tindak balas tidak dapat dibaca buat masa ini. Buka untuk mencuba lagi.')}</button>}
+      {!unread && urgent > 0 && tab !== 'reactions' && tab !== 'all' && <button type="button" onClick={() => onTab('reactions')} data-testid="reactions-bar" className="flex min-h-[2.75rem] items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 text-left text-sm font-semibold text-rose-900"><HeartPulse className="h-5 w-5 shrink-0" aria-hidden />{ms ? `${urgent} tindak balas belum disusuli. Lihat.` : z(`${urgent} ${urgent === 1 ? 'reaction has' : 'reactions have'} not been followed up. See them.`)}</button>}
     </div>
   );
 }

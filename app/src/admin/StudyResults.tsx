@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Send } from 'lucide-react';
-import { supabase, message } from '../lib/supabase';
+import { message } from '../lib/supabase';
+import { everyOf } from '../lib/every';
 import { formAt, visitName } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { dueReminders, sendReminders, type Due } from '../lib/reminders';
@@ -8,7 +9,7 @@ import type { Enrolment, Study } from '../lib/types';
 import { changeCounts, changeKey, noteView } from '../lib/recordTrail';
 import { Note, Spinner } from '../components/ui';
 import { curLang, pick, two } from '../lib/i18n';
-import { useTt } from './words';
+import { Unread, useTt } from './words';
 
 const vName = (d: number) => visitName(d, curLang() === 'ms');
 
@@ -55,17 +56,17 @@ function Spark({ pts }: { pts: { visit: number; mean: number }[] }) {
 
 /* What the forms say so far, for one study: for each form the study uses, the mean of the totals entered at
    each visit and how many participants that is. It is a running summary for the team, not an analysis: no test
-   is run, and a participant who missed a visit is simply not counted at it. */
-export default function StudyResults({ study, enrolments }: { study: Study; enrolments: Enrolment[] }) {
-  const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const { tt } = useTt();
+   is run, and a participant who missed a visit is simply not counted at it. Whoever withdrew was told that their data is no longer
+   used, so they are not among the enrolments handed over; `left` says how many that is. */
+export default function StudyResults({ study, enrolments, left = 0 }: { study: Study; enrolments: Enrolment[]; left?: number }) {
+  const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const [again, setAgain] = useState(0); const { tt } = useTt();
   const ids = useMemo(() => enrolments.map(e => e.id), [enrolments]);
   useEffect(() => {
     if (!ids.length) { setRows([]); return; }
     let live = true; setRows(null); setErr('');
-    supabase.from('fx_assessments').select('enrolment_id,visit,instrument,rater,total,done_on').in('enrolment_id', ids)
-      .then(({ data, error }) => { if (!live) return; if (error) { setErr(message(error)); setRows([]); } else setRows(data as Row[]); });
+    everyOf<Row>('fx_assessments', 'enrolment_id,visit,instrument,rater,total,done_on', 'id', 'enrolment_id', ids).then(d => { if (live) setRows(d); }, e => { if (live) setErr(message(e)); });
     return () => { live = false; };
-  }, [ids]);
+  }, [ids, again]);
   const visits = useMemo(() => [...(study.visits ?? [0])].sort((a, b) => a - b), [study.visits]);
   const { forms: all } = useForms();
   const forms = useMemo(() => all.filter(i => (study.instruments ?? []).includes(i.key)), [all, study.instruments]);
@@ -76,7 +77,9 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
     return v.length ? { n: v.length, mean: v.reduce((a, b) => a + b, 0) / v.length } : null;
   }, [rows]);
   async function download() {
-    const changed = await changeCounts(ids).catch(() => null);   // null before migration 0056: the file is then as it was
+    /* a hundred tickets at a time, for the same reason; null before migration 0056: the file is then as it was */
+    let changed: Map<string, number> | null = new Map();
+    for (let i = 0; i < ids.length && changed; i += 100) { const m = await changeCounts(ids.slice(i, i + 100)).catch(() => null); changed = m && new Map([...changed, ...m]); }
     const ticket = new Map(enrolments.map(e => [e.id, e.ticket]));
     const prod = new Map(enrolments.map(e => [e.id, `"${(e.products ?? []).join('; ').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`]));
     /* an own form's key means nothing to a reader: its name goes in the file (the built-in ones keep the key they always had) */
@@ -94,6 +97,7 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
     <div className="card mb-3 grid gap-1 p-3 text-sm" data-testid="study-tested">
       <p><span className="font-semibold">{tt('Products being tested', 'Produk yang diuji')}: </span>{tested.length ? tested.map(([n, c]) => `${n} (${c})`).join(', ') : <span className="text-ink-mute">{tt('no participant has chosen one yet', 'belum ada peserta memilih')}</span>}</p>
       <p><span className="font-semibold">{tt('Optional permissions', 'Kebenaran pilihan')}: </span>{tt(`testimonial use ${perms.t} of ${enrolments.length}; photos and results without name ${perms.p} of ${enrolments.length}; content shooting ${perms.m} of ${enrolments.length}.`, `penggunaan testimoni ${perms.t} daripada ${enrolments.length}; gambar dan keputusan tanpa nama ${perms.p} daripada ${enrolments.length}; penggambaran kandungan ${perms.m} daripada ${enrolments.length}.`)} {tt('A participant\'s words or photos may be used only with that participant\'s own yes, and only as the wording they agreed to allows.', 'Kata-kata atau gambar peserta hanya boleh digunakan dengan persetujuan peserta itu sendiri, dan hanya seperti yang dibenarkan oleh teks yang dipersetujuinya.')}</p>
+      {left > 0 && <p data-testid="results-left">{tt(`Left out of these figures and of the file, because they withdrew or were declined: ${left}.`, `Tidak termasuk dalam angka ini dan dalam fail, kerana menarik diri atau ditolak: ${left}.`)}</p>}
     </div>);
   if (!forms.length) return <section className="sect" data-testid="study-results"><h2 className="sect-head break-words">{tt('Results so far', 'Keputusan setakat ini')}: {study.title}</h2>{about}</section>;
   return (
@@ -103,8 +107,8 @@ export default function StudyResults({ study, enrolments }: { study: Study; enro
         <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={download}><Download className="h-4 w-4" aria-hidden />{tt('Forms CSV', 'CSV borang')}</button>
       </div>
       {about}
-      {err && <Note tone="error">{err}</Note>}
-      {!rows && <Spinner label={tt('Loading results', 'Memuatkan keputusan')} />}
+      {err && <Unread what={tt('The results could not be read.', 'Keputusan tidak dapat dibaca.')} why={err} again={() => setAgain(n => n + 1)} />}
+      {!rows && !err && <Spinner label={tt('Loading results', 'Memuatkan keputusan')} />}
       {rows && (
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[35rem] text-left text-sm">

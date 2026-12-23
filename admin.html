@@ -1360,7 +1360,7 @@ var inPortal = window.parent !== window;
 if(inPortal){ document.documentElement.classList.add('in-portal'); $('loginTitle').textContent = 'Booth controls'; }
 function portalSay(t){ $('portalSay').textContent = t || ''; show('portalSay', !!t); }
 function portalWhy(m){
-  if(/failed to fetch|networkerror|load failed/i.test(m||'')) return 'The booth script did not answer. It may be missing a setting (for example ADMIN_WORKBOOK_ID in its Script properties) or not be deployed for everyone. Fix that, then try again.';
+  if(/failed to fetch|networkerror|load failed/i.test(m||'')) return 'The booth controls did not answer. Check that this phone or computer is online, then try again. If they still do not answer, tell a FACERINNA admin: the Scripts page of the portal shows whether the booth script is running.';
   if(m === 'unknown action') return 'The booth script has not been updated for portal sign-in yet. Deploy the latest booth-admin.gs, then try again.';
   return m || 'The booth controls could not be opened.';
 }

@@ -21,6 +21,15 @@ export function inviteText(clinic: string): { subject: string; text: string } {
   };
 }
 
+/* Two invitations the portal sends no mail for: an admin copies the words and sends them. No study is named: the message may be read
+   by somebody else, and the name of a study can say what a person's skin is like. */
+export const studyInviteText = (link: string) => `Hello,\n\nYou are invited to take part in a FACERINNA case study.\n\n` +
+  `1. Open ${link} and sign up as a Guest, with the same e-mail address we invited. If you already have an account, log in.\n2. Confirm the address from the e-mail you receive.\n3. Log in and open Case studies to read what taking part involves. Joining is your choice.\n\n` +
+  `Helo,\n\nAnda dijemput menyertai kajian kes FACERINNA.\n\n` +
+  `1. Buka ${link} dan daftar sebagai Tetamu, dengan alamat e-mel yang sama seperti yang kami jemput. Jika anda sudah mempunyai akaun, log masuk.\n2. Sahkan alamat itu melalui e-mel yang anda terima.\n3. Log masuk dan buka Kajian kes untuk membaca apa yang terlibat. Penyertaan ialah pilihan anda.\n\nFACERINNA Malaysia`;
+export const memberInviteText = (link: string) => `Hello,\n\nYou are invited to the FACERINNA portal. Open ${link} and sign up with this same e-mail address. Your access opens as soon as the address is confirmed.\n\n` +
+  `Helo,\n\nAnda dijemput ke portal FACERINNA. Buka ${link} dan daftar dengan alamat e-mel yang sama ini. Akses anda dibuka sebaik sahaja alamat itu disahkan.\n\nFACERINNA Malaysia`;
+
 /** Why a mail did not go, as the admin is told it: the function's own reason, or 'down' when it did not answer. */
 export type MailWhy = 'notset' | 'sendfail' | 'noinvite' | 'noaccess' | 'unknown' | 'down';
 export type MailAnswer = { ok: true; mailed_at: string } | { ok: false; why: MailWhy };

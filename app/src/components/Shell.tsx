@@ -16,7 +16,7 @@ import { AppearancePanel, ModeSwitch } from './Appearance';
 import { useMyStudy } from '../lib/mystudy';
 import { CATEGORY_WORDS, kindOf, useDoctor } from '../lib/doctor';
 import { usePendingStaff } from '../lib/pending';
-import { useInboxCount } from '../lib/inbox';
+import { useInboxCount, useOpenReactions } from '../lib/inbox';
 
 export function LangToggle() {
   const { lang, setLang } = useLang();
@@ -50,7 +50,7 @@ function Count({ i }: { i: Item }) {
     drawn, and the database refuses it anyway. */
 function useItems(): Item[] {
   const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor, clinician, ready } = useDoctor();
-  const pending = usePendingStaff(); const waiting = useInboxCount(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length;
+  const pending = usePendingStaff(); const waiting = useInboxCount(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const toFollow = useOpenReactions().n ?? 0;
   /* only an admin has an Admin section: what staff are given to manage sits with their other work */
   const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
   return [
@@ -76,7 +76,7 @@ function useItems(): Item[] {
     { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : z('Overview'), icon: LayoutDashboard, group: 'admin', show: isAdmin },
     /* everything waiting for an admin's decision, counted: staff, doctors, testimonials, study access */
     { to: '/admin/inbox', label: ms ? 'Menunggu anda' : z('Waiting for you'), icon: Inbox, group: 'admin', show: isAdmin, count: waiting, countLabel: ms ? `, ${waiting} menunggu keputusan anda` : z(`, ${waiting} waiting for your decision`) },
-    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : z('Case studies'), icon: ClipboardList, group: adminGroup, show: can('case_studies') },
+    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : z('Case studies'), icon: ClipboardList, group: adminGroup, show: can('case_studies'), count: toFollow, countLabel: ms ? `, ${toFollow} tindak balas untuk disusuli` : z(`, ${toFollow} ${toFollow === 1 ? 'reaction' : 'reactions'} to follow up`) },
     { to: '/admin/members', label: ms ? 'Ahli' : z('Members'), icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : z(`, ${pending} waiting for staff approval`) },
     { to: '/admin/content', label: ms ? 'Kandungan' : z('Content'), icon: FileText, group: adminGroup, show: can('content') },
     { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : z('Review testimonials'), icon: Star, group: adminGroup, show: can('content') },
