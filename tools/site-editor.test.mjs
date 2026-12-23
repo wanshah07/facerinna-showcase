@@ -4945,6 +4945,7 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
 {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }; const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
   const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel); const there = (x, sel) => until(() => x.p.locator(sel).count().then(n => n > 0)); const says = (x, sel, re, ms) => until(() => txt(x.p, sel).then(t => re.test(t)), ms);
+  stopAt = null;   // an earlier section leaves "I may stop" said
   const keep = [docPatients, docClinic, joinOn, asRole, marks, ups, myExtra, notJoined, docClinics, docLink, consentOn]; const OLD = '11111111-1111-4111-8111-111111111111'; const said = (i, k) => writes.slice(i).filter(w => w[0] === k).map(w => w[1]);
   const shot = async (x, n, o = {}) => { if (process.env.SHOTS) await x.p.screenshot({ path: process.env.SHOTS + n + '.png', ...o }); };
   /* where something is on the screen: in view means below the bars at the top and above the bottom edge */
