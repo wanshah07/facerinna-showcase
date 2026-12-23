@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { leavingNow } from '../lib/leaving';
-import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, FileText, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
 import { ZoomThumb } from '../components/ui/zoom';
 import { ToastSave } from '../components/ui/toast-save';
 import { AnimatePresence } from 'motion/react';
@@ -8,7 +9,7 @@ import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
 import { Badge, Note, Spinner } from '../components/ui';
 import { BoothFrame } from './Booth';
-import { SECTIONS, SETTINGS, TR_LANGS, TR_NAMES, cleanSection, type Field, type Opt, type Section, type SiteData, type TrLang } from '../site/schema';
+import { DOC, SECTIONS, SETTINGS, TR_LANGS, TR_NAMES, cleanSection, type Field, type Opt, type Section, type SiteData, type TrLang } from '../site/schema';
 import { curLang, useLang, z } from '../lib/i18n';
 
 /* The main page, section by section, from the hero to the footer. Each section starts from what the page
@@ -17,7 +18,11 @@ import { curLang, useLang, z } from '../lib/i18n';
    page shows the change. */
 
 type Row = { key: string; live: boolean; data: SiteData; updated_at: string };
-const BUCKET = 'fx-site';
+const BUCKET = 'fx-site', LAB = 'fx-lab-reports';
+/** the names a product may have, and the row of a list to open first: both for the clinical data sheets */
+const Names = createContext<string[]>([]); const First = createContext('');
+/** Every private report a section names, however deep. */
+const docsOf = (v: unknown): string[] => (Array.isArray(v) ? v.flatMap(docsOf) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => (k === 'doc' && typeof x === 'string' && DOC.test(x) ? [x] : docsOf(x))) : []);
 const SITE_ROOT = new URL('../', location.origin + location.pathname).href;
 const abs = (u: string) => { try { return new URL(u, SITE_ROOT).href; } catch { return u; } };
 const starting = (key: string): SiteData => structuredClone({ ...(SETTINGS[key] ?? {}), ...(DEFAULTS[key] ?? {}) });
@@ -35,7 +40,9 @@ function useBm() {
 export default function SiteEditor() {
   const [rows, setRows] = useState<Record<string, Row> | null>(null);
   const [err, setErr] = useState('');
-  const [key, setKey] = useState(SECTIONS[0].key); const { tt, lab } = useBm();
+  /* ?section= and ?product= lead here from a product's sheet on the main page */
+  const [q] = useSearchParams(); const wanted = q.get('section') ?? '', product = q.get('product') ?? '';
+  const [key, setKey] = useState(SECTIONS.some(s => s.key === wanted) ? wanted : SECTIONS[0].key); const { tt, lab } = useBm();
   const LOCK = '__lock';   // not a section of the page: the page lock and each section's show, lock or hide
   const unsaved = useRef(false);
   const pick = (k: string) => {
@@ -84,15 +91,15 @@ export default function SiteEditor() {
             <p className="text-sm text-ink-soft">{tt('Open, lock or hide the whole main page, show the welcome strip, and show, lock behind a passcode or hide each section. These take effect on the page\'s next load, without the draft and live step above.', 'Buka, kunci atau sembunyikan seluruh laman utama, tunjukkan jalur alu-aluan, dan tunjukkan, kunci dengan kod laluan atau sembunyikan setiap bahagian. Perubahan ini berkuat kuasa apabila halaman dimuatkan semula, tanpa langkah draf dan siaran di atas.')}</p></div>
           <BoothFrame part="page" title={tt('Page lock and sections', 'Kunci halaman dan bahagian')} />
         </section>
-      ) : <SectionEditor key={sec.key} sec={sec} row={rows[sec.key]} onDirty={d => { unsaved.current = d; }} onSaved={r => setRows(v => {
+      ) : <SectionEditor key={sec.key} sec={sec} product={sec.key === 'sheets' ? product : ''} names={sec.key === 'sheets' ? ((rows.range?.data.products ?? DEFAULTS.range?.products ?? []) as { name?: string }[]).map(p => p.name ?? '').filter(Boolean) : []} row={rows[sec.key]} onDirty={d => { unsaved.current = d; }} onSaved={r => setRows(v => {
         const next = { ...v }; if (r) next[sec.key] = r; else delete next[sec.key]; return next;
       })} />}
     </div>
   );
 }
 
-function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row; onSaved: (r: Row | null) => void; onDirty: (d: boolean) => void }) {
-  const [data, setData] = useState<SiteData>(() => row ? { ...starting(sec.key), ...row.data } : starting(sec.key));
+function SectionEditor({ sec, row, product, names, onSaved, onDirty }: { sec: Section; row?: Row; product: string; names: string[]; onSaved: (r: Row | null) => void; onDirty: (d: boolean) => void }) {
+  const [data, setData] = useState<SiteData>(() => { const d: SiteData = row ? { ...starting(sec.key), ...row.data } : starting(sec.key); const list = d.sheets as SiteData[] | undefined; return product && names.includes(product) && Array.isArray(list) && !list.some(x => x.name === product) ? { ...d, sheets: [...list, { name: product, studies: [] }] } : d; });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [toast, setToast] = useState<'hidden' | 'initial' | 'loading' | 'success'>('hidden'); const { ms, tt, lab } = useBm();
@@ -108,6 +115,8 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
     const { data: saved, error } = await supabase.from('fx_site').upsert({ key: sec.key, live, data: clean }).select('key,live,data,updated_at').single();
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); setToast(t => (t === 'hidden' ? t : 'initial')); return; }
+    /* a private report that no study names any more is not kept */
+    const gone = docsOf(row?.data).filter(x => !docsOf(clean).includes(x)); if (gone.length) void supabase.storage.from(LAB).remove(gone);
     onDirty(false); forgetMainPageCopy(); onSaved(saved as Row);
     setToast(t => (t === 'hidden' ? t : 'success')); setTimeout(() => setToast(t => (t === 'success' ? 'hidden' : t)), 2000);
     setMsg({ ok: true, text: live ? tt('Saved. It is on the main page now.', 'Disimpan. Ia kini dipaparkan di laman utama.') : tt('Saved as a draft. The main page still shows what it showed before.', 'Disimpan sebagai draf. Laman utama masih memaparkan apa yang dipaparkan sebelum ini.') });
@@ -118,6 +127,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
     const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); return; }
+    const gone = docsOf(row?.data); if (gone.length) void supabase.storage.from(LAB).remove(gone);
     forgetMainPageCopy(); onSaved(null); setData(starting(sec.key)); onDirty(false); setToast('hidden');
     setMsg({ ok: true, text: tt('Back to the page\'s own.', 'Kembali kepada asal halaman.') });
   }
@@ -126,7 +136,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
     window.open(SITE_ROOT + '?site-preview#' + (sec.anchor || ''), '_blank', 'noopener');
   }
 
-  return (
+  return (<Names.Provider value={names}><First.Provider value={product}>
     <section className="grid gap-4" aria-labelledby="site-sec-title" data-testid="site-editor" data-section={sec.key}>
       <div className="card grid gap-3 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -163,13 +173,14 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
         </div>)}
       </div>
 
-      {/* the floating reminder: Save keeps the section as it is (live stays live, a draft stays a draft) */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 flex justify-center px-3">
+      {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
+      <div className="sticky bottom-3 z-30 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/95 p-3 shadow-card backdrop-blur">
+      {/* the floating reminder: Save keeps the section as it is (live stays live, a draft stays a draft).
+          It stands on the bar, never over its buttons */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-full mb-2 flex justify-center px-3">
         <AnimatePresence>{toast !== 'hidden' && <ToastSave className="pointer-events-auto" state={toast} saveText={tt('Save', 'Simpan')} resetText={tt('Reset', 'Set semula')} initialText={tt('Unsaved changes', 'Perubahan belum disimpan')} loadingText={tt('Saving', 'Menyimpan')} successText={tt('Changes saved', 'Perubahan disimpan')} onSave={() => save(row?.live === true)}
           onReset={() => { setData(row ? { ...starting(sec.key), ...row.data } : starting(sec.key)); onDirty(false); setToast('hidden'); }} />}</AnimatePresence>
       </div>
-      {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
-      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white/90 p-3 shadow-card backdrop-blur">
         <button type="button" className="btn" disabled={busy} onClick={() => save(true)} data-testid="site-live">
           {row?.live ? tt('Save, on the main page', 'Simpan, di laman utama') : tt('Save and show on the main page', 'Simpan dan paparkan di laman utama')}
         </button>
@@ -180,7 +191,7 @@ function SectionEditor({ sec, row, onSaved, onDirty }: { sec: Section; row?: Row
         {row && <button type="button" className="btn-ghost ml-auto text-rose-700" disabled={busy} onClick={reset} data-testid="site-reset">{tt('Back to the page\'s own', 'Kembali kepada asal halaman')}</button>}
       </div>
     </section>
-  );
+  </First.Provider></Names.Provider>);
 }
 
 /* ── fields ──────────────────────────────────────────────────────────────────────────────────────── */
@@ -189,19 +200,19 @@ let uid = 0;
 const useId = (p: string) => useMemo(() => `${p}-${++uid}`, [p]);
 
 function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onChange: (v: unknown) => void; sec: string }) {
-  const id = useId('sf-' + f.k); const { ms, tt, lab, opt } = useBm();
+  const id = useId('sf-' + f.k); const { ms, tt, lab, opt } = useBm(); const names = useContext(Names);
   const label = <label className="label" htmlFor={id}>{lab(f)}</label>;
   const hint = f.hint ? <p className="mt-1 text-xs text-ink-mute">{ms ? f.hintMs ?? f.hint : z(f.hint)}</p> : null;
   const str = typeof value === 'string' ? value : value == null ? '' : String(value);
   switch (f.type) {
     case 'text':
-      return <div>{label}<input id={id} className="field" maxLength={f.max} value={str} onChange={e => onChange(e.target.value)} data-field={f.k} />{hint}</div>;
+      return <div>{label}<input id={id} className="field" maxLength={f.max} value={str} onChange={e => onChange(e.target.value)} data-field={f.k} list={f.suggest ? id + '-l' : undefined} />{f.suggest && <datalist id={id + '-l'}>{names.map(n => <option key={n} value={n} />)}</datalist>}{f.suggest && str && names.length > 0 && !names.includes(str) && <p className="mt-1 text-xs font-semibold text-amber-800">{tt('No product of the range has this name, so the sheet would not be shown.', 'Tiada produk dalam rangkaian dengan nama ini, jadi helaian ini tidak akan dipaparkan.')}</p>}{hint}</div>;
     case 'textarea':
       return <div>{label}<textarea id={id} className="field" rows={Math.min(8, Math.max(2, Math.ceil(str.length / 90)))} maxLength={f.max} value={str} onChange={e => onChange(e.target.value)} data-field={f.k} />{hint}</div>;
     case 'url':
       return <div>{label}<input id={id} className="field font-mono !text-sm" maxLength={600} value={str} onChange={e => onChange(e.target.value)} placeholder={tt('https://… or #contact', 'https://… atau #contact')} data-field={f.k} />{hint}</div>;
     case 'number':
-      return <div className="max-w-[12rem]">{label}<input id={id} type="number" className="field" min={f.min} max={f.max} value={str} onChange={e => onChange(e.target.value === '' ? undefined : Number(e.target.value))} data-field={f.k} /></div>;
+      return <div className="max-w-[12rem]">{label}<input id={id} type="number" step="any" className="field" min={f.min} max={f.max} value={str} onChange={e => onChange(e.target.value === '' ? undefined : Number(e.target.value))} data-field={f.k} /></div>;
     case 'bool':
       return <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={value === true} onChange={e => onChange(e.target.checked)} data-field={f.k} />{lab(f)}</label>;
     case 'select':
@@ -226,6 +237,8 @@ function FieldEdit({ f, value, onChange, sec }: { f: Field; value: unknown; onCh
     }
     case 'image': case 'file':
       return <Upload_ id={id} f={f} value={str} onChange={onChange} sec={sec} label={label} />;
+    case 'doc':
+      return <Doc_ id={id} value={str} onChange={onChange} label={label} hint={hint} />;
     case 'images':
       return <Spin_ f={f} value={Array.isArray(value) ? (value as unknown[]).filter((x): x is string => typeof x === 'string') : []} onChange={onChange} sec={sec} label={label} />;
     case 'list':
@@ -263,6 +276,30 @@ function Upload_({ id, f, value, onChange, sec, label }: { id: string; f: Field;
       {err && <p className="mt-1 text-sm text-rose-700" role="alert">{err}</p>}
     </div>
   );
+}
+
+/* A laboratory's report: a PDF in the private bucket, under a name that says nothing. Only who may edit the main page opens it. */
+function Doc_({ id, value, onChange, label, hint }: { id: string; value: string; onChange: (v: unknown) => void; label: ReactNode; hint: ReactNode }) {
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useBm();
+  async function upload(file: File) {
+    setErr(''); if (file.type !== 'application/pdf') { setErr(tt('A PDF, please.', 'Sila gunakan PDF.')); return; } if (file.size > 25 * 1024 * 1024) { setErr(tt('PDFs up to 25 MB.', 'PDF sehingga 25 MB.')); return; }
+    setBusy(true); const name = `${crypto.randomUUID()}.pdf`; const { error } = await supabase.storage.from(LAB).upload(name, file, { contentType: 'application/pdf', upsert: false }); setBusy(false);
+    if (error) setErr(message(error)); else onChange(name);
+  }
+  async function open() {
+    const w = window.open('', '_blank'); if (w) w.opener = null; const { data, error } = await supabase.storage.from(LAB).createSignedUrl(value, 300);
+    if (error || !data?.signedUrl) { w?.close(); setErr(error ? message(error) : tt('The report could not be opened.', 'Laporan tidak dapat dibuka.')); return; } if (w) w.location.href = data.signedUrl; else location.assign(data.signedUrl);
+  }
+  return (
+    <div data-field="doc">{label}
+      <div className="flex flex-wrap items-center gap-2">
+        {value && <button type="button" className="btn-ghost" onClick={() => void open()} data-testid="doc-open"><FileText size={16} aria-hidden /> {tt('Open the report', 'Buka laporan')}</button>}
+        <label className={`btn-ghost cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}><Upload size={16} aria-hidden /> {busy ? tt('Uploading…', 'Memuat naik…') : value ? tt('Replace it', 'Gantikan') : tt('Upload the test report', 'Muat naik laporan ujian')}
+          <input id={id} type="file" className="sr-only" accept="application/pdf" onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x) void upload(x); }} data-testid="doc-file" /></label>
+        {value && !busy && <button type="button" className="btn-ghost text-rose-700" onClick={() => { if (confirm(tt('Take this report off the study? The file is deleted when you save.', 'Keluarkan laporan ini daripada kajian? Fail dipadam apabila anda menyimpan.'))) onChange(''); }}><Trash2 size={16} aria-hidden /> {tt('Remove', 'Buang')}</button>}
+        {!value && !busy && <span className="text-sm text-ink-mute">{tt('No report yet', 'Belum ada laporan')}</span>}
+      </div>{hint}{err && <p className="mt-1 text-sm text-rose-700" role="alert">{err}</p>}
+    </div>);
 }
 
 /* The frames of a turntable: many pictures chosen at once, kept in the order of their file names. */
@@ -307,7 +344,9 @@ function Spin_({ f, value, onChange, sec, label }: { f: Extract<Field, { type: '
 }
 
 function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list' }>; value: SiteData[]; onChange: (v: unknown) => void; sec: string }) {
-  const [open, setOpen] = useState<number | null>(null); const { ms, tt, lab, opt } = useBm();
+  const first = useContext(First); const [open, setOpen] = useState<number | null>(() => { const i = first && f.k === 'sheets' ? value.findIndex(r => r.name === first) : -1; return i < 0 ? null : i; }); const { ms, tt, lab, opt } = useBm();
+  /* asked for by name: brought into view */
+  const at = useRef<HTMLDivElement>(null); useEffect(() => { if (open !== null && first && f.k === 'sheets') at.current?.scrollIntoView({ block: 'start' }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* cards or a table, remembered for every list */
   const [view, setViewState] = useState<'cards' | 'table'>(() => { try { return localStorage.getItem('fx.site.view') === 'table' ? 'table' : 'cards'; } catch { return 'cards'; } });
   const setView = (v: 'cards' | 'table') => { setViewState(v); try { localStorage.setItem('fx.site.view', v); } catch { /* ignore */ } };
@@ -337,6 +376,14 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
   const pic = (row: SiteData, size: string) => picKey && row[picKey]
     ? <ZoomThumb src={abs(String(row[picKey]))} alt={title(row)} className={`${size} rounded-lg border border-line bg-page`} />
     : picKey ? <span className={`${size} shrink-0 rounded-lg border border-dashed border-line bg-page`} aria-hidden /> : null;
+  /* a list of a name and a figure: a line each, typed where it stands */
+  if (f.item.length <= 2 && f.item.every(g => g.type === 'text' || g.type === 'number')) return (
+    <fieldset className="grid gap-2" data-list={f.k}><legend className="label">{lab(f)} <span className="font-normal text-ink-mute">({value.length})</span></legend>
+      {value.map((row, i) => <div key={i} data-row={i} className="grid grid-cols-[minmax(0,1fr)_minmax(5rem,9rem)_auto] items-center gap-2">
+        {[...f.item].sort((a, b) => Number(b.k === f.title) - Number(a.k === f.title)).map(g => <input key={g.k} className="field !py-2" aria-label={`${lab(g)}, ${i + 1}`} placeholder={lab(g)} type={g.type === 'number' ? 'number' : 'text'} step={g.type === 'number' ? 'any' : undefined} maxLength={g.type === 'text' ? g.max : undefined} data-field={g.k} value={String(row[g.k] ?? '')}
+          onChange={e => onChange(value.map((r, k) => (k === i ? { ...r, [g.k]: g.type === 'number' ? (e.target.value === '' ? undefined : Number(e.target.value)) : e.target.value } : r)))} />)}
+        <button type="button" className="grid h-11 w-11 place-items-center rounded-lg text-rose-700 hover:bg-rose-50" aria-label={tt(`Remove ${title(row)}`, `Buang ${title(row)}`)} onClick={() => onChange(value.filter((_, k) => k !== i))}><Trash2 size={16} /></button></div>)}
+      <div><button type="button" className="btn-ghost !py-1.5 text-sm" disabled={full} onClick={add} data-testid={`add-${f.k}`}><Plus size={16} aria-hidden /> {tt('Add', 'Tambah')}</button></div></fieldset>);
   return (
     <fieldset className="grid gap-2" data-list={f.k} data-view={view}>
       <legend className="label flex w-full items-center justify-between gap-2">
@@ -390,7 +437,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
         </div>
       )}
       {open != null && value[open] && (
-        <div className="grid gap-3 rounded-xl border border-brand/40 bg-white p-3" data-editing={open}>
+        <div ref={at} className="grid scroll-mt-20 gap-3 rounded-xl border border-brand bg-white p-3" data-editing={open}>
           <div className="flex items-center justify-between gap-2"><h3 className="min-w-0 truncate text-sm font-semibold">{tt('Editing', 'Menyunting')} {open + 1}. {title(value[open])}</h3>
             <button type="button" className="btn-ghost !px-3 !py-1 text-sm" onClick={() => setOpen(null)}>{tt('Done', 'Selesai')}</button></div>
           {f.item.map(g => <FieldEdit key={g.k} f={g} value={value[open][g.k]} sec={sec} onChange={v => onChange(value.map((r, k) => (k === open ? { ...r, [g.k]: v } : r)))} />)}

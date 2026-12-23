@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardPenLine } from 'lucide-react';
 import { reportClinics, reportLines, type ReportClinic, type ReportLine } from '../lib/reports';
@@ -7,10 +7,10 @@ import { Badge, Empty, fmtDate } from './ui';
 
 /** The reports of one or more studies, a line for each clinic: for a doctor their own clinic, for the study team all of them.
     Nothing is drawn before the database has them (migration 0059). `quiet`: nothing at all while there is nobody to report on. */
-export default function StudyReports({ studies, quiet = false }: { studies: { id: string; title: string }[]; quiet?: boolean }) {
+export default function StudyReports({ studies, quiet = false, none = null }: { /** shown in the place of an empty quiet list */ none?: ReactNode; studies: { id: string; title: string }[]; quiet?: boolean }) {
   const { tt } = useTt(); const [rows, setRows] = useState<{ s: { id: string; title: string }; c: ReportClinic }[] | null>(null); const [lines, setLines] = useState<ReportLine[]>([]); const key = studies.map(s => s.id).join();
   useEffect(() => { let live = true; setRows(null); if (!key) { setRows([]); return; } void Promise.all([reportLines(studies.length === 1 ? studies[0].id : undefined), ...studies.map(s => reportClinics(s.id))]).then(([l, ...c]) => { if (!live || !l) return; setLines(l as ReportLine[]); setRows(studies.flatMap((s, i) => ((c[i] as ReportClinic[] | null) ?? []).map(x => ({ s, c: x })))); }); return () => { live = false; }; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!rows || (quiet && !rows.length)) return null;
+  if (!rows) return null; if (quiet && !rows.length) return <>{none}</>;
   return (
     <section className="sect mb-5" data-testid="study-reports"><h2 className="sect-head flex items-center gap-2"><ClipboardPenLine className="h-5 w-5 text-brand-deep" aria-hidden />{tt('Study reports', 'Laporan kajian')}</h2>
       <p className="mb-3 text-sm text-ink-soft">{tt('A draft with the tables and charts already in it. A doctor or assessor of the clinic completes it with photographs of every visit, and signs it.', 'Draf dengan jadual dan carta yang sudah tersedia. Doktor atau penilai klinik melengkapkannya dengan gambar setiap lawatan, dan menandatanganinya.')}</p>

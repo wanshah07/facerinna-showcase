@@ -306,7 +306,7 @@ async function db(route) {
 }
 
 const b = await chromium.launch();
-const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); } catch (e) {} };
+const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
 async function open(url, { signedIn = false, init } = {}) {
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
   /* The stub's dates are fixed (a study started 1 Dec 2026, a visit due on the 15th...), so every page's clock starts
@@ -336,7 +336,7 @@ const dialogs = []; p.on('dialog', d => { dialogs.push(d.message()); d.accept();
 await until(() => p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
 if (process.env.DEBUG) { console.log(p.url(), (await p.textContent('body')).slice(0, 400), errs); }
 const keys = await p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra']), keys);
+chk('hero to footer, plus extra sections', JSON.stringify(keys) === JSON.stringify(['hero', 'events', 'range', 'heroes', 'evidence', 'sheets', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra']), keys);
 chk('the sidebar has the Main page link', await p.locator('a[href="#/admin/site"]').count() > 0);
 await p.click('[data-key="hero"]');
 chk('hero: the moving line starts as the page has it', await p.inputValue('[data-field="marquee"]') === 'WELCOME TO FACERINNA BOOTH');
@@ -601,12 +601,13 @@ console.log('\nthe dashboard, and sign up that is never cut off');
   chk('active projects leave out the finished one', await o.p.locator('[data-widget="active"] li').count() === 2);
   chk('...and the charts: a status ring, the due dates calendar, due by month and workload', ['status', 'heat', 'months', 'workload'].every(k => w.includes(k)), w);
   const ch = await o.p.evaluate(() => ({ ring: document.querySelector('[data-testid="status-ring"]').getAttribute('aria-label'), days: document.querySelectorAll('[data-testid="due-heat"] [data-day]').length,
-    heat: document.querySelector('[data-widget="heat"]').textContent, load: document.querySelector('[data-widget="workload"]').textContent, months: document.querySelectorAll('[data-widget="months"] [role="img"] > div').length }));
+    heat: document.querySelector('[data-widget="heat"]').textContent, load: document.querySelector('[data-widget="workload"]').textContent, months: document.querySelectorAll('[data-widget="months"] [data-col]').length }));
   chk('the ring counts the same work as the figures: 2 past the due date, 1 done', /Past the due date 2/.test(ch.ring) && /Done 1/.test(ch.ring) && /Open, on time 0/.test(ch.ring), ch.ring);
   chk('the calendar is sixteen weeks of days and says what is already late', ch.days === 112 && /2 already past the due date/.test(ch.heat), { days: ch.days, heat: ch.heat.slice(-120) });
-  chk('the bar for a month with work in it is drawn tall', await o.p.evaluate(() => { const b = document.querySelector('[data-widget="months"] [data-bar="2"]'); return !!b && b.getBoundingClientRect().height > 40; }));
-  chk('due by month has six months; workload names who holds the open work', ch.months === 6 && /Test Editor|Former staff/.test(ch.load) && /2/.test(ch.load), ch);
+  chk('the bar for a month with work in it is drawn tall', await o.p.evaluate(() => { return [...document.querySelectorAll('[data-widget="months"] [data-col] path')].some(b => b.getBoundingClientRect().height > 40); }));
+  chk('due by month has twelve months; workload names who holds the open work', ch.months === 12 && /Test Editor|Former staff/.test(ch.load) && /2/.test(ch.load), ch);
   if (process.env.SHOTS) await o.p.screenshot({ path: process.env.SHOTS + 'dash.png', fullPage: true });
+  const K = k => o.p.locator(`[data-testid="work-kpis"] [data-kpi="${k}"] [data-value]`).textContent(), items = Number(await K('all')); await o.p.click('[data-area="project"]'); await until(() => K('all').then(v => Number(v) < items)); chk('pressing an area keeps its work in every figure, and says so', /^Projects/.test(await mainText(o.p, '[data-testid="work-chosen"]')) && await o.p.locator('[data-testid="overview"] [data-area]').count() === 5, await mainText(o.p, '[data-testid="work-chosen"]')); await o.p.click('[data-testid="work-reset"]'); await until(() => K('all').then(v => Number(v) === items)); chk('...and Reset brings the rest back', Number(await K('all')) === items && await o.p.locator('[data-testid="work-reset"]').isDisabled());
   await o.p.click('[data-testid="dash-configure"]'); await o.p.uncheck('input[data-widget="chart"]'); await o.p.click('[role="dialog"] button:has-text("Save")');
   await until(() => writes.some(x => x[0] === 'dash'));
   await until(() => o.p.locator('section[data-widget="chart"]').count().then(n => n === 0));
@@ -1346,7 +1347,7 @@ console.log('\nMembers and the main page editor in BM');
   await until(() => s.p.locator('[data-testid="site-sections"] button').count().then(n => n > 0));
   const secs = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.textContent.trim()));
   const skeys = await s.p.$$eval('[data-testid="site-sections"] button', bs => bs.map(x => x.dataset.key));
-  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,gallery,clinic,testimonials,subscribe,footer,extra', secs);
+  chk('in BM the main page editor names the sections in BM, in the same order', secs[0].startsWith('Hero') && secs.some(x => x.startsWith('Jalur acara')) && secs.some(x => x.startsWith('Kaki halaman')) && secs.some(x => x.startsWith('Bahagian tambahan')) && skeys.join() === 'hero,events,range,heroes,evidence,sheets,gallery,clinic,testimonials,subscribe,footer,extra', secs);
   const et = await s.p.textContent('[data-testid="site-editor"]');
   chk('...the section itself: what it is, its fields and the buttons', /Slaid besar di bahagian atas halaman/.test(et) && /Gaya slaid/.test(et) && /Saat setiap slaid/.test(et) && /Baris bergerak di bawah slaid/.test(et) && /Pratonton/.test(et) && /Simpan/.test(et) && !/Slide style/.test(et), et.slice(0, 300));
   const opts = await s.p.$$eval('select[data-field="style"] option', o => o.map(x => [x.value, x.textContent]));
@@ -4016,9 +4017,9 @@ console.log('\ncase study tools: edit in place, own grades, clinics, the join fo
   await s.c.close();
 
   /* ── the doctor ── */
-  const dr = await mount('#/doctor/patients', { role: 'doctor', w: 390 }); await until(() => dr.p.locator('[data-clinic-study="ZQA"]').count().then(n => n > 0));
+  const dr = await mount('#/doctor/patients?part=study', { role: 'doctor', w: 390 }); await until(() => dr.p.locator('[data-clinic-study="ZQA"]').count().then(n => n > 0));
   chk('a doctor sees the open studies of their clinic, with objective, product and visits', /Test objective/.test(await dr.p.textContent('[data-testid="clinic-studies"]')) && /Test cream/.test(await dr.p.textContent('[data-testid="clinic-studies"]')) && /Day 0, Day 14/.test(await dr.p.textContent('[data-testid="clinic-studies"]')));
-  await shot(dr.p, 'doctor-390'); await dr.p.click('[data-patient]'); await until(() => dr.p.locator('[data-testid="doctor-record"] [data-testid="ticket-answers"]').count().then(n => n > 0));
+  await shot(dr.p, 'doctor-390'); await dr.p.click('[data-testid="doctor-parts"] [data-dash-tab="patients"]'); await dr.p.click('[data-patient]'); await until(() => dr.p.locator('[data-testid="doctor-record"] [data-testid="ticket-answers"]').count().then(n => n > 0));
   const dt = await dr.p.textContent('[data-testid="doctor-record"]'); chk('...and in the record the answers and the skin type in words', /Twice a day/.test(dt) && /Normal and dry/.test(dt) && /Dryness, Itch/.test(dt), dt.slice(0, 300));
   chk('no errors', dr.errs.length === 0, dr.errs[0]); await dr.c.close();
 
@@ -4305,7 +4306,7 @@ console.log('\na doctor writes a grade, and an admin approves it');
     await x.c.route(/\/rest\/v1\/fx_studies(\?|$)/, r => json(r, [{ id: 'st1', code: 'FXA', title: 'Barrier repair study' }]));
     await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
 
-  const d = await mount('#/doctor/patients', 'doctor'); const G = '[data-testid="doctor-grades"]';
+  const d = await mount('#/doctor/patients?part=study', 'doctor'); const G = '[data-testid="doctor-grades"]';
   await until(() => d.p.locator(G).count().then(n => n > 0));
   chk('a doctor has "My grades" on My patients, saying an admin checks a grade first', /My grades \(0\)/.test(await txt(d.p, G)) && /admin checks it first/.test(await txt(d.p, G)));
   await d.p.click(G + ' summary'); await d.p.click('[data-testid="doctor-add-grade"]');
@@ -4622,7 +4623,7 @@ console.log('\nlogin protection: two-step login for doctors and staff, and loggi
   idle = 15; outs.length = 0; const i = await mount('#/doctor/patients', 'doctor'); await until(() => i.p.locator('[data-patient]').count().then(n => n > 0)); await until(() => i.p.evaluate(() => !!localStorage.getItem('fx.idle')));
   const kept = await i.p.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('fx.idle'))).sort().join());
   chk('what is kept in the browser is times and a piece of the session id, nothing else', kept === 'at,min,s', kept);
-  await i.p.click('[data-patient]'); await until(() => i.p.locator('#as-mmasi-f_a, [data-form="mmasi"] button.btn').count().then(n => n > 0)); await i.p.click('[data-form="mmasi"] button.btn'); await i.p.click('#as-mmasi-f_a [data-value="2"]'); await i.p.focus('#as-mmasi-note');
+  await i.p.click('[data-patient]'); await until(() => i.p.locator('#as-mmasi-f_a, [data-form="mmasi"] button.btn').count().then(n => n > 0)); await i.p.click('[data-form="mmasi"] button.btn'); await i.p.click('[data-form="mmasi"] [data-testid="note-open"]'); await i.p.click('#as-mmasi-f_a [data-value="2"]'); await i.p.focus('#as-mmasi-note');
   await go(i.p, 14.2); await until(() => i.p.locator(W).count().then(n => n > 0));
   chk('one minute before, a warning with the seconds left, over the page', /Are you still there/.test(await txt(i.p, W)) && await covered(i.p) === 'false' && Number((await txt(i.p, '[data-testid="idle-left"]')).match(/\d+/)[0]) <= 60 && await i.p.evaluate(() => document.activeElement.dataset.testid === 'idle-stay'));
   if (process.env.SHOTS) await i.p.screenshot({ path: process.env.SHOTS + 'idle-warning-1280.png' });
@@ -4947,7 +4948,7 @@ console.log('\nstudy reports: the new forms, the draft beside its figures, the s
   await h.p.keyboard.press('Escape'); await until(() => h.p.locator(W).count().then(n => n === 0));
 
   /* the way in, and the draft */
-  const C = '[data-report="st1:cl1"]'; await there(h, C); chk('My patients offers the report of each study', /8 take part/.test(await txt(h.p, C)) && await h.p.locator(C + ' a').count() === 2, await txt(h.p, C));
+  const C = '[data-report="st1:cl1"]'; await h.p.click('[data-testid="doctor-parts"] [data-dash-tab="reports"]'); await there(h, C); chk('My patients offers the report of each study', /8 take part/.test(await txt(h.p, C)) && await h.p.locator(C + ' a').count() === 2, await txt(h.p, C));
   await h.p.click(C + ' a.btn'); await there(h, '[data-testid="report-form"]'); const V = h.p.frameLocator('[data-testid="report-preview"]'); await until(() => V.locator('body').innerText().then(t => /End of report/.test(t), () => false)); let t = await V.locator('body').innerText();
   chk('opening it writes nothing', !sent.some(s => s[0] === 'fx_report_save'));
   chk('the cover names the company, the clinic, the product and the batch, and says it is a draft', /Test Company Sdn Bhd/.test(t) && /Test Clinic A/.test(t) && /AB12 \/ 31 January 2028/.test(t) && /DRAFT REPORT/.test(t) && /To be completed/.test(t), t.slice(0, 600));
@@ -5060,6 +5061,52 @@ console.log('\nthe case study dashboard: figures, filters, charts, and the docto
   for (const w of [390, 1920]) { await d.p.setViewportSize({ width: w, height: 900 }); await sleep(250); const over = await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth); chk(`the doctor's page fits ${w} pixels`, over <= 1, over); await shot(d, 'doc-' + w); } await d.c.close();
   [docPatients, docClinic, joinOn, asRole, marks, ups] = keep;
 }
+console.log('\nclinical data sheets of the products, questions that fold, and My patients in three parts');
+{
+  const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }; const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+  const txt = (pg, sel) => pg.evaluate(q => (document.querySelector(q) || {}).textContent || '', sel); const there = (x, sel) => until(() => x.p.locator(sel).count().then(n => n > 0)); const shot = async (x, n) => { if (process.env.SHOTS) await x.p.screenshot({ path: process.env.SHOTS + n + '.png' }); };
+  const keep = [docPatients, docClinic, joinOn, asRole, marks, ups]; const NAME = '2% Niacinamide Power Bright Cleanser'; asRole = 'admin'; let saved = null; const lab = [];
+  /* the editor, opened at one product */
+  const wire = async x => { await x.c.route(/\/rest\/v1\/fx_site(\?|$)/, r => { const m = r.request().method(); if (m === 'OPTIONS') return json(r, {}); if (m === 'POST') { saved = JSON.parse(r.request().postData()); if (Array.isArray(saved)) saved = saved[0]; return json(r, { ...saved, updated_at: '2026-12-10T00:00:00Z' }); } return json(r, saved ? [{ ...saved, updated_at: '2026-12-10T00:00:00Z' }] : []); });
+    await x.c.route(/\/storage\/v1\/object\/(sign\/)?fx-lab-reports/, r => { const q = r.request(), m = q.method(), u = decodeURIComponent(new URL(q.url()).pathname); if (m === 'OPTIONS') return json(r, {}); lab.push([m, u.split('/fx-lab-reports')[1], m === 'DELETE' ? JSON.parse(q.postData()).prefixes : null]); return json(r, m === 'DELETE' ? [] : { Key: 'x', Id: 'x' }); }); };
+  const e = await open('/portal/#/', { signedIn: true }); await wire(e); e.p.on('dialog', d => d.accept()); await e.p.goto('about:blank'); await e.p.goto(`${BASE}/portal/#/admin/site?section=sheets&product=${encodeURIComponent(NAME)}`, { waitUntil: 'load' }); const S = '[data-list="sheets"]', T = S + ' [data-list="studies"]'; await there(e, T);
+  chk('a product leads straight to its own sheet, with the studies the page has', await e.p.inputValue(S + ' [data-field="name"]') === NAME && await e.p.locator(T + ' li[data-row]').count() === 2 && /28-day clinical efficacy/.test(await txt(e.p, T)), await txt(e.p, T)); chk('every product of the page has its sheet, with its ingredients', await e.p.locator(`${S} > ol > li[data-row]`).count() === 19 && await e.p.inputValue(S + ' [data-field="not"]') === 'NOT250505383K', await e.p.locator(`${S} > ol > li[data-row]`).count());
+  await e.p.click(T + ' li[data-row="0"] [data-title]'); const M = T + ' [data-list="metrics"]'; await there(e, M); chk('a result is a name and a figure', await e.p.locator(M + ' [data-row]').count() === 5 && await e.p.inputValue(M + ' [data-row="0"] [data-field="value"]') === '30.95'); await e.p.fill(M + ' [data-row="0"] [data-field="value"]', '12.5'); await e.p.click(M + ' [data-row="4"] button[aria-label^="Remove"]');
+  await e.p.setInputFiles(T + ' [data-testid="doc-file"]', { name: 'Client secret.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }); await there(e, T + ' [role="alert"]'); chk('only a PDF is taken', /A PDF, please/.test(await txt(e.p, T + ' [role="alert"]')) && lab.length === 0);
+  await e.p.setInputFiles(T + ' [data-testid="doc-file"]', { name: 'Client secret.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await there(e, T + ' [data-testid="doc-open"]'); chk('the test report goes to the private store under a name that says nothing', lab.length === 1 && lab[0][0] === 'POST' && /^\/[0-9a-f-]{36}\.pdf$/.test(lab[0][1]), lab); await shot(e, 'sheet-edit');
+  await e.p.click(T + ' [data-testid="add-studies"]'); await there(e, T + ' [data-editing="2"]'); const N = T + ' [data-editing="2"]'; await e.p.fill(N + ' > div [data-field="title"]', 'Made-up <b>study</b>'); await e.p.selectOption(N + ' [data-field="kind"]', 'patch'); await e.p.fill(N + ' [data-field="notes"]', 'A made-up note'); await e.p.fill(N + ' [data-field="report"]', 'TEST-1'); await e.p.fill(N + ' [data-field="pdf"]', 'javascript:alert(1)');
+  await e.p.click('[data-testid="site-live"]'); await until(() => saved !== null); const row = saved.data.sheets.find(x => x.name === NAME); chk('saving keeps the change, the removal, the new study and the report', saved.key === 'sheets' && saved.live === true && row.studies.length === 3 && row.studies[0].metrics.length === 4 && row.studies[0].metrics[0].value === 12.5 && /\.pdf$/.test(row.studies[0].doc) && row.studies[2].kind === 'patch' && row.studies[2].pdf === '', row.studies.map(x => [x.title, x.doc, x.pdf]));
+  const doc = row.studies[0].doc; row.studies[1].off = true;
+  await e.p.click(T + ' li[data-row="0"] button[aria-label^="Remove"]'); saved = null; await e.p.click('[data-testid="site-live"]'); await until(() => lab.some(l => l[0] === 'DELETE')); chk('a study that is removed takes its private report with it', lab.some(l => l[0] === 'DELETE' && l[2].includes(doc)), lab); chk('no errors', e.errs.length === 0, e.errs[0]); await e.c.close();
+  /* the main page shows what was saved */
+  saved = { key: 'sheets', live: true, data: { sheets: [row, { name: 'Retinol Anti-Aging Serum', off: true, studies: row.studies }] } };
+  const m = await open('/portal/#/', { signedIn: true, init: () => { try { localStorage.setItem('fx.can.content', '1'); } catch (x) {} } }); await wire(m); await m.p.goto('about:blank'); await m.p.goto(BASE + '/?site=1', { waitUntil: 'load' }); await until(() => m.p.evaluate(() => typeof openClin === 'function' && Object.keys(CLIN).length === 1)); await m.p.evaluate(n => openClin(n), NAME); await until(() => m.p.locator('#cpanel .study').count().then(n => n > 0)); const sheet = await txt(m.p, '#cpanel');
+  chk('a visitor sees the saved figures, not the hidden study', /\+12\.50%/.test(sheet) && !/\+30\.95%/.test(sheet) && await m.p.locator('#cpanel .study').count() === 2 && /TEST-1/.test(sheet), sheet.slice(0, 500)); chk('...words stay words, and the private report is not mentioned', await m.p.locator('#cpanel .study b >> text=study').count() === 0 && !(await m.p.innerHTML('#cpanel')).includes(doc) && await m.p.locator('#cpanel .rep-pdf').count() === 0);
+  chk('whoever edits the page gets a way to it', /section=sheets&product=2%25%20Niacinamide/.test(await m.p.getAttribute('#cpanel .cedit', 'href'))); await sleep(900); await shot(m, 'sheet-page'); await m.p.evaluate(() => { closeClin(); openClin('Retinol Anti-Aging Serum'); }); chk('a product taken off shows none of its studies', /Available at the FACERINNA booth/.test(await txt(m.p, '#cpanel'))); await m.c.close();
+  saved = null; const g = await open('/?site=1'); await until(() => g.p.evaluate(() => typeof openClin === 'function')); await g.p.evaluate(n => openClin(n), NAME); chk('nothing saved: the page is as its own code says, and a visitor has no Edit', /\+30\.95%/.test(await txt(g.p, '#cpanel')) && await g.p.locator('.cedit').count() === 0); await g.c.close();
+
+  /* saved exactly as the editor starts: not one word or figure of any product may differ */
+  const read = async v => { await until(() => v.p.evaluate(() => typeof openClin === 'function')); return v.p.evaluate(() => Object.fromEntries(PRODUCTS.map(p => { openClin(p.name); return [p.name, document.getElementById('cpanel').textContent.replace(/\s+/g, ' ')]; }))); };
+  const o1 = await open('/?site=1'); const own = await read(o1); await o1.c.close(); const e2 = await open('/portal/#/', { signedIn: true }); await wire(e2); await e2.p.goto('about:blank'); await e2.p.goto(`${BASE}/portal/#/admin/site?section=sheets`, { waitUntil: 'load' }); await there(e2, '[data-testid="site-live"]'); await e2.p.click('[data-testid="site-live"]'); await until(() => saved !== null); await e2.c.close();
+  const o2 = await open('/portal/#/'); await wire(o2); await o2.p.goto('about:blank'); await o2.p.goto(BASE + '/?site=1', { waitUntil: 'load' }); await until(() => o2.p.evaluate(() => Boolean(window.__FX_SITE && window.__FX_SITE.sheets))); const again = await read(o2); await o2.c.close(); const differ = Object.keys(own).filter(k => own[k] !== again[k]);
+  chk('saved without a change, every sheet reads as before, to the letter', Object.keys(own).length === 19 && differ.length === 0 && />85% of subjects/.test(again[NAME]), differ.map(k => { let i = 0; while (own[k][i] === again[k][i]) i++; return [k, own[k].slice(i - 30, i + 60), again[k].slice(i - 30, i + 60)]; }).slice(0, 4)); saved = null;
+
+  /* questions fold once answered */
+  const PT = (n, over) => ({ id: 'en' + n, ticket: 'FX-TEST-000' + n, study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['iga', 'mmasi'], full_name: 'Test Person ' + n, phone: '0100000000', birth_year: 1990, gender: 'female', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: ['Test Cream'], ...over });
+  docPatients = [PT(1, {})]; marks = []; ups = []; docClinic = 'cl1'; asRole = 'doctor'; const d = await open('/portal/#/', { signedIn: true, init: () => { try { localStorage.setItem('fx.forms.all', '0'); } catch (x) {} } }); await d.p.goto('about:blank'); await d.p.goto(BASE + '/portal/#/doctor/patients', { waitUntil: 'load' }); await there(d, '[data-patient]');
+  const P = '[data-testid="doctor-parts"]'; chk('My patients has three parts, and opens on the patients', JSON.stringify(await d.p.$$eval(P + ' button', l => l.map(b => b.textContent.replace(/\d+$/, '')))) === '["Patients","Case study","Study reports"]' && await d.p.locator('[data-testid="clinic-studies"], [data-testid="study-reports"]').count() === 0);
+  await d.p.click(P + ' [data-dash-tab="study"]'); await until(() => d.p.locator('[data-patient]').count().then(n => n === 0)); chk('...each on its own, with its address', /part=study/.test(await d.p.evaluate(() => location.hash))); await d.p.goBack(); await there(d, '[data-patient]'); chk('...and Back returns', await d.p.locator('[data-patient]').count() === 1);
+  await d.p.click('[data-patient]'); const F = '[data-form="mmasi"]'; await there(d, F); await d.p.click(F + ' button.btn'); const openQ = () => d.p.$$eval(F + ' [data-item]', l => l.map(x => x.dataset.item)); chk('one question is open, the others are lines', JSON.stringify(await openQ()) === '["f_a"]' && await d.p.locator(F + ' [data-fold]').count() === 7 && /8 questions left/.test(await txt(d.p, F + ' [data-testid="form-left"]')), await openQ());
+  const tops = () => d.p.$$eval(F + ' [data-item] [role="radio"]', l => new Set(l.map(x => Math.round(x.getBoundingClientRect().top))).size); chk('its choices stand in one line', await tops() === 1); await d.p.click(F + ' [data-value="2"]'); await until(() => openQ().then(q => q[0] === 'f_d')); chk('an answer folds it into a line with what was answered, and opens the next', /Forehead: area.*2 · 10 to 29%/.test(await txt(d.p, F + ' [data-fold="f_a"]')), await txt(d.p, F + ' [data-fold="f_a"]')); await shot(d, 'fold');
+  const gap = await d.p.evaluate(s => { const w = document.querySelector('.fx-win'), z = document.querySelector(s + ' [data-testid="form-buttons"]').parentElement.parentElement.getBoundingClientRect(); return w.getBoundingClientRect().bottom - z.bottom; }, F); chk('the bar with Save stands on the edge of the window, with no strip of the form under it', Math.abs(gap) < 2, gap);
+  await d.p.click(F + ' [data-fold="f_a"]'); chk('pressing the line opens it again', JSON.stringify(await openQ()) === '["f_a"]' && await d.p.getAttribute(F + ' [data-value="2"]', 'aria-checked') === 'true'); await d.p.click(F + ' [data-value="3"]'); for (let i = 0; i < 7; i++) { const k = (await openQ())[0]; await d.p.click(`${F} [data-item="${k}"] [data-value="1"]`); await until(() => openQ().then(q => q[0] !== k)); }
+  const bar = await d.p.evaluate(s => { const a = document.querySelector(s + ' [data-testid="form-total"]').getBoundingClientRect(), z = document.querySelector(s + ' [data-testid="form-buttons"]').getBoundingClientRect(); return Math.abs((a.top + a.bottom) / 2 - (z.top + z.bottom) / 2); }, F); chk('all answered: every question is a line, and the score, Save and Cancel share one', (await openQ()).length === 0 && bar < 8, bar); await shot(d, 'fold-all');
+  await d.p.click(F + ' [data-testid="form-fold"]'); chk('every question can be shown at once, and that is remembered', (await openQ()).length === 8 && await d.p.evaluate(() => localStorage.getItem('fx.forms.all')) === '1'); await d.p.setViewportSize({ width: 360, height: 800 }); await sleep(250); chk('...in one line on a phone too, and nothing runs off the side', await tops() === 8 && await d.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1, await tops()); await d.p.setViewportSize({ width: 1280, height: 900 }); await d.p.click(F + ' form button.btn-ghost');
+  const I = '[data-form="iga"]'; await d.p.click(I + ' button.btn'); await there(d, I + ' [role="radio"]'); const same = await d.p.evaluate(s => { const a = document.querySelector(s + ' [role="radio"]').getBoundingClientRect(), z = document.querySelector(s + ' form button.btn').getBoundingClientRect(); return [Math.abs((a.top + a.bottom) / 2 - (z.top + z.bottom) / 2), a.width]; }, I); chk('a form of one question has Save and Cancel on the line of its choices, which keep their size', same[0] < 6 && same[1] >= 40, same); await shot(d, 'one-line');
+  const line = await d.p.evaluate(() => { const c = getComputedStyle(document.querySelector('[data-form]')).borderTopColor.match(/[\d.]+/g).map(Number); const l = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 1.05 / (0.2126 * l(c[0]) + 0.7152 * l(c[1]) + 0.0722 * l(c[2]) + 0.05); }); chk('a box has a line that can be seen', line >= 1.8, line); chk('no errors', d.errs.length === 0, d.errs[0]); await d.c.close();
+  [docPatients, docClinic, joinOn, asRole, marks, ups] = keep; asRole = 'admin';
+}
+
 console.log('\nphotographs the clinic takes: by equipment and view, visit by visit');
 {
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }; const json = (r, body, status = 200) => r.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
@@ -5158,7 +5205,7 @@ console.log('\nevery staff and admin page reads in Chinese');
       await p.locator('[data-study="FXA"] button', { hasText: '编辑' }).first().click(); await until(() => p.locator('#st-code').count().then(v => v > 0)); await look('study form');
       await p.locator('td button:visible, [data-testid="patient-cards"] button:visible', { hasText: 'FX-TEST-0001' }).first().click(); await until(() => p.locator('[data-testid="patient-consents"]').count().then(v => v > 0)); await sleep(400); await look('a patient'); }],
     ['members', '/admin/members', async (p, look) => { await press(p, '[data-testid="member-rights-toggle"]'); await look('data rights'); }],
-    ['main page', '/admin/site', async (p, look) => { for (const k of ['events', 'range', 'heroes', 'evidence', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra', 'lock']) { await press(p, `[data-key="${k}"]`); await look('main page ' + k); } }],
+    ['main page', '/admin/site', async (p, look) => { for (const k of ['events', 'range', 'heroes', 'evidence', 'sheets', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra', 'lock']) { await press(p, `[data-key="${k}"]`); await look('main page ' + k); } }],
     ['project flows', '/work/projects'], ['project list', '/work/projects/list', async (p, look) => { await views(p, look, 'projects'); await press(p, '[data-view="cards"]'); await press(p, '[data-testid="work-cards"] [data-item]', '[data-testid="discussion"]'); await look('a project'); await p.keyboard.press('Escape'); await sleep(300);
       await p.locator('main button.btn').first().click(); await until(() => p.locator('#w-title').count().then(v => v > 0)); await look('add a project'); }],
     ['events', '/work/events'], ['training', '/work/training'], ['activation', '/work/activation', (p, look) => views(p, look, 'activation')],
@@ -5172,8 +5219,8 @@ console.log('\nevery staff and admin page reads in Chinese');
   chk('the heading of the page is Chinese, in words staff know', /总览/.test(await (async () => { await a.p.goto(BASE + '/portal/?z=end#/admin/overview'); await until(() => a.p.locator('[data-testid="overview"]').count().then(v => v > 0)); return a.p.textContent('main h1'); })()));
   /* the staff part arrives with the language, and nobody sees the page in English on the way */
   const got = []; a.p.on('request', r => { if (/zh-staff/.test(r.url())) got.push(r.url()); });
-  await a.p.click('[data-lang="en"]'); await until(() => a.p.textContent('main h1').then(t => t === 'Overview')); chk('back to English, the page is English again', /What needs attention|Work by area/.test(await a.p.textContent('main')));
-  await a.p.click('[data-lang="zh"]'); await until(() => a.p.textContent('main h1').then(t => t === '总览')); chk('...and to Chinese again, at once', /各范围的工作/.test(await a.p.textContent('main')) && got.length === 0, got);
+  await a.p.click('[data-lang="en"]'); await until(() => a.p.textContent('main h1').then(t => t === 'Overview')); chk('back to English, the page is English again', /Workspace dashboard/.test(await a.p.textContent('main')));
+  await a.p.click('[data-lang="zh"]'); await until(() => a.p.textContent('main h1').then(t => t === '总览')); chk('...and to Chinese again, at once', /工作区仪表板/.test(await a.p.textContent('main')) && got.length === 0, got);
   await a.c.close();
   const phone = await pages('admin', all, 390); await phone.c.close();
   const s = await pages('staff', [['home', '/'], ['guide', '/guide'], ['team', '/team'], ['account', '/account'], ['products', '/products'], ['reports', '/reports']], 390); await s.c.close();

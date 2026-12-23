@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Settings2, SlidersHorizontal } from 'lucide-react';
+import { Download, RotateCcw, Settings2, SlidersHorizontal } from 'lucide-react';
 import { message } from '../lib/supabase';
 import { curLang, dateLocale, pick, two, useLang, z } from '../lib/i18n';
 import { SEGMENTS, catName } from '../lib/segments';
@@ -13,15 +13,18 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { ENROL_STATUSES } from '../lib/types';
 import { Badge, Note, Spinner, STATUS_TONE, fmtDate, fmtWhen } from '../components/ui';
+import { C1, C2, Columns, KpiStrip, Legend, Panel, Pick, Ranking, type Kpi } from '../components/ui/dash';
+import { todayHere } from '../lib/visits';
 
-/* The widgets of this page. Admins choose which ones staff see (kept in Content as dashboard.widgets). */
+/* Laid out as the case study dashboard is: filters, a card for each area, one strip of figures, then the charts side by side.
+   The widgets of this page. Admins choose which ones staff see (kept in Content as dashboard.widgets). */
 const WIDGETS = [
   ['attention', ['What needs attention', 'Perkara yang perlu perhatian'], ['Notes about staff requests, new tickets and missing set-up.', 'Nota tentang permintaan kakitangan, tiket baharu dan tetapan yang belum lengkap.']],
-  ['work', ['Work figures', 'Angka kerja'], ['Open, overdue, on hold and done across the workspace.', 'Terbuka, lewat, ditangguh dan selesai di seluruh ruang kerja.']],
-  ['chart', ['Work by area', 'Kerja mengikut bahagian'], ['A bar for each area: open, done and stopped.', 'Satu bar bagi setiap bahagian: terbuka, selesai dan dihentikan.']],
+  ['work', ['Work figures', 'Angka kerja'], ['Eight figures in one strip: open, past the due date, due soon, without a person or a date, on hold and done.', 'Lapan angka dalam satu jalur: terbuka, lewat, hampir tarikh akhir, tanpa orang atau tarikh, ditangguh dan selesai.']],
+  ['chart', ['Work by area', 'Kerja mengikut bahagian'], ['A card for each area: how much there is, and how much of it is open, done and stopped.', 'Satu kad bagi setiap bahagian: berapa banyak, dan berapa yang terbuka, selesai dan dihentikan.']],
   ['status', ['Status', 'Status'], ['A ring: how much of the work is open, late, stopped and done.', 'Satu gelang: berapa banyak kerja yang terbuka, lewat, dihentikan dan selesai.']],
   ['heat', ['Due dates calendar', 'Kalendar tarikh akhir'], ['A heatmap of the next sixteen weeks: the darker the day, the more is due.', 'Peta haba enam belas minggu akan datang: lebih gelap harinya, lebih banyak yang perlu disiapkan.']],
-  ['months', ['Due by month', 'Tarikh akhir mengikut bulan'], ['Bars for what falls due in each of the next six months.', 'Bar bagi apa yang perlu disiapkan dalam setiap enam bulan akan datang.']],
+  ['months', ['Due by month', 'Tarikh akhir mengikut bulan'], ['Columns for twelve months: what is open and what is done, by the month it is due.', 'Lajur bagi dua belas bulan: apa yang terbuka dan apa yang selesai, mengikut bulan tarikh akhirnya.']],
   ['workload', ['Workload', 'Beban kerja'], ['Open work per person.', 'Kerja terbuka bagi setiap orang.']],
   ['segments', ['Segments', 'Segmen'], ['CME and public events, budget, clinic activation, people, study and other projects: how much is in each and where it stands.', 'Acara CME dan awam, bajet, aktivasi klinik, orang, kajian dan projek lain: berapa banyak dalam setiap satu dan kedudukannya.']],
   ['products', ['Product list', 'Senarai produk'], ['The FACERINNA product ranges and their status.', 'Rangkaian produk FACERINNA dan statusnya.']],
@@ -50,20 +53,17 @@ const KIND_MS: Record<string, string> = { Projects: 'Projek', Events: 'Acara', T
 const STATUS_MS: Record<string, string> = { Idea: 'Idea', Planning: 'Perancangan', 'In progress': 'Sedang berjalan', Review: 'Semakan', Active: 'Aktif', Coming: 'Akan datang', Discontinued: 'Dihentikan',
   submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik' };
 
+const NONE = { kind: '', seg: '', person: '', state: '', month: '' };
+const monthName = (m: string, year: boolean) => new Date(m + '-15T00:00:00Z').toLocaleDateString(curLang() === 'en' ? 'en-GB' : dateLocale(), { month: 'short', ...(year ? { year: '2-digit' } : {}), timeZone: 'UTC' });
 interface Counts { work?: WorkRow[]; acts?: Act[]; stopping?: number; members?: Record<string, number>; asking?: number; invites?: number; studies?: Record<string, number>; tickets?: Record<string, number>; controllerReady: boolean }
 const tally = (rows: { k: string }[] | null) => (rows ?? []).reduce<Record<string, number>>((a, r) => { a[r.k] = (a[r.k] ?? 0) + 1; return a; }, {});
-
-function Stat({ value, label, to }: { value: number | string; label: string; to?: string }) {
-  const body = <><div className="font-display text-3xl font-semibold text-brand-deep">{value}</div><div className="text-sm text-ink-soft">{label}</div></>;
-  return to ? <Link to={to} className="card block p-4 transition hover:border-brand">{body}</Link> : <div className="card p-4">{body}</div>;
-}
 
 /* A ring in four parts. Nothing to show is an empty grey ring, not a broken one. */
 function Ring({ parts }: { parts: { label: string; n: number; color: string }[] }) {
   const total = parts.reduce((a, p) => a + p.n, 0), R = 42, C = 2 * Math.PI * R; let at = 0;
   return (
     <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label={`${two(['Status', 'Status'])}: ${parts.map(p => `${p.label} ${p.n}`).join(', ')}`} data-testid="status-ring">
-      <circle cx="60" cy="60" r={R} fill="none" stroke="#E2E8F0" strokeWidth="14" />
+      <circle cx="60" cy="60" r={R} fill="none" stroke="rgb(var(--page))" strokeWidth="14" />
       {total > 0 && parts.filter(p => p.n > 0).map(p => { const len = (p.n / total) * C, off = at; at += len;
         return <circle key={p.label} cx="60" cy="60" r={R} fill="none" stroke={p.color} strokeWidth="14" strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-off} transform="rotate(-90 60 60)" />; })}
       <text x="60" y="58" textAnchor="middle" className="fill-current font-display text-[1.375rem] font-semibold">{total}</text>
@@ -94,6 +94,7 @@ export default function Overview() {
   const { isAdmin, can } = useAuth(); const people = usePeople();
   const { lang } = useLang(); const tt = (en: string, ms: string) => lang === 'ms' ? ms : z(en);
   const [c, setC] = useState<Counts | null>(null);
+  const [f, setF] = useState(NONE); const [more, setMore] = useState(false);
   const [shown, setShown] = useState<Shown>(ALL_ON); const [cfg, setCfg] = useState<Shown | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here */
   const studiesStaff = can('case_studies');
@@ -131,38 +132,41 @@ export default function Overview() {
   }, [isAdmin, can]);
   if (!c) return <Spinner label={tt('Loading overview', 'Memuatkan gambaran keseluruhan')} />;
   const sum = (r?: Record<string, number>) => Object.values(r ?? {}).reduce((a, b) => a + b, 0);
-  const on = (k: WKey) => shown[k] !== false;
-  const day = new Date().toISOString().slice(0, 10);
-  const work = c.work ?? [];
-  const per = KINDS.map(([kind, label, to, done, stopped]) => { const r = work.filter(x => x.kind === kind);
-    const d = r.filter(x => done.includes(x.status)).length, st = r.filter(x => stopped.includes(x.status)).length;
-    return { kind, label, to, total: r.length, done: d, stopped: st, open: r.length - d - st,
-      overdue: r.filter(x => !done.includes(x.status) && !stopped.includes(x.status) && x.ends_on && x.ends_on < day).length }; });
-  const tot = (k: 'open' | 'done' | 'stopped' | 'overdue') => per.reduce((n, p) => n + p[k], 0);
-  const most = Math.max(1, ...per.map(p => p.total));
-  /* the charts: all from the same rows, counted the same way as the figures above */
-  const isOpen = (x: WorkRow) => { const k = KINDS.find(q => q[0] === x.kind); return !k || (!k[3].includes(x.status) && !k[4].includes(x.status)); };
-  const openRows = work.filter(isOpen);
-  const late = openRows.filter(x => x.ends_on && x.ends_on < day).length;
-  const ring = [{ label: tt('Open, on time', 'Terbuka, tepat masa'), n: tot('open') - tot('overdue'), color: '#276AA5' }, { label: tt('Past the due date', 'Lewat tarikh akhir'), n: tot('overdue'), color: '#E11D48' },
-    { label: tt('On hold or stopped', 'Ditangguh atau dihentikan'), n: tot('stopped'), color: '#94A3B8' }, { label: tt('Done', 'Selesai'), n: tot('done'), color: '#10B981' }];
-  const dueOn = openRows.reduce<Record<string, number>>((a, x) => { if (x.ends_on) a[x.ends_on] = (a[x.ends_on] ?? 0) + 1; return a; }, {});
-  const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1 + i, 1)); const key = d.toISOString().slice(0, 7);
-    return { key, label: d.toLocaleDateString(curLang() === 'en' ? 'en-GB' : dateLocale(), { month: 'short', timeZone: 'UTC' }), n: openRows.filter(x => x.ends_on?.slice(0, 7) === key).length }; });
-  const monthMost = Math.max(1, ...months.map(m => m.n));
-  const loadMap = openRows.reduce<Record<string, { n: number; late: number }>>((a, x) => { (x.assignees ?? []).forEach(id => { const r = a[id] ?? (a[id] = { n: 0, late: 0 }); r.n++; if (x.ends_on && x.ends_on < day) r.late++; }); return a; }, {});
-  const load = Object.entries(loadMap).map(([id, v]) => ({ id, ...v })).sort((x, y) => y.n - x.n).slice(0, 8);
-  const loadMost = Math.max(1, ...load.map(l => l.n));
-  /* each segment, and each group inside it: how many records, how many done, how many planned */
-  const segs = SEGMENTS.map(sg => { const rows = work.filter(x => x.kind === 'activation' && sg.cats.includes(x.category));
-    const part = (r: WorkRow[]) => ({ total: r.length, done: r.filter(x => x.status === 'Done').length, stopped: r.filter(x => ['On hold', 'Cancelled', 'Declined'].includes(x.status)).length });
-    return { sg, ...part(rows), groups: sg.cats.length > 1 ? sg.cats.map(c => ({ c, ...part(rows.filter(x => x.category === c)) })) : [] }; });
-  const segMost = Math.max(1, ...segs.map(x => x.total));
+  const on = (k: WKey) => shown[k] !== false; const day = todayHere(), soon = new Date(Date.parse(day + 'T00:00:00Z') + 30 * 864e5).toISOString().slice(0, 10), nowMonth = day.slice(0, 7);
+  const kindName = (k: string) => { const q = KINDS.find(x => x[0] === k); return q ? tt(q[1], KIND_MS[q[1]] ?? q[1]) : k; }; const who = (id: string) => people[id]?.name ?? tt('Former staff', 'Bekas kakitangan');
+  const stateOf = (x: WorkRow): 'open' | 'done' | 'stopped' => { const k = KINDS.find(q => q[0] === x.kind); return k?.[3].includes(x.status) ? 'done' : k?.[4].includes(x.status) ? 'stopped' : 'open'; };
+  const isLate = (x: WorkRow) => stateOf(x) === 'open' && Boolean(x.ends_on) && x.ends_on! < day, isSoon = (x: WorkRow) => stateOf(x) === 'open' && Boolean(x.ends_on) && x.ends_on! >= day && x.ends_on! <= soon;
+  const STATES: [string, string][] = [['open', OPEN()], ['late', tt('Past the due date', 'Lewat tarikh akhir')], ['soon', tt('Due in 30 days', 'Perlu disiapkan dalam 30 hari')], ['nobody', tt('Nobody on it', 'Tiada orang')], ['stopped', tt('On hold or stopped', 'Ditangguh atau dihentikan')], ['done', tt('Done', 'Selesai')]];
+  const inState = (x: WorkRow, k: string) => (k === 'late' ? isLate(x) : k === 'soon' ? isSoon(x) : k === 'nobody' ? stateOf(x) === 'open' && !(x.assignees ?? []).length : stateOf(x) === k);
+  /* one set of filters for every figure and chart of the work below. A card, a column or a name sets one too. */
+  const all = c.work ?? []; const segOf = (x: WorkRow) => (x.kind === 'activation' ? SEGMENTS.find(sg => sg.cats.includes(x.category))?.key ?? '' : '');
+  const pass = (x: WorkRow, skip = '') => (skip === 'kind' || !f.kind || x.kind === f.kind) && (!f.seg || segOf(x) === f.seg) && (!f.person || (x.assignees ?? []).includes(f.person)) && (!f.state || inState(x, f.state)) && (skip === 'month' || !f.month || x.ends_on?.slice(0, 7) === f.month);
+  const work = all.filter(x => pass(x)); const n = (g: (x: WorkRow) => boolean) => work.filter(g).length; const open = n(x => stateOf(x) === 'open'), done = n(x => stateOf(x) === 'done'), stopped = n(x => stateOf(x) === 'stopped'), late = n(isLate);
+  const set = (k: keyof typeof NONE) => (v: string) => setF(o => ({ ...o, [k]: o[k] === v ? '' : v })); const pickOne = (k: keyof typeof NONE) => (v: string) => setF(o => ({ ...o, [k]: v }));
+  const pct = (a: number, b: number) => (b ? `${Math.round(a / b * 100)}%` : '-');
+  const per = KINDS.map(([kind, label, to], i) => { const r = all.filter(x => x.kind === kind && pass(x, 'kind')); const c_ = (k: string) => r.filter(x => stateOf(x) === k).length; return { kind, label: tt(label, KIND_MS[label] ?? label), to, total: r.length, open: c_('open'), done: c_('done'), stopped: c_('stopped'), late: r.filter(isLate).length, color: [C1, C2, '#0F6B4F', '#7A5AA8', '#8A6A00'][i] }; });
+  const kpis: Kpi[] = [{ key: 'all', label: tt('Items', 'Perkara'), value: String(work.length) }, { key: 'open', label: OPEN(), value: String(open), note: pct(open, work.length) }, { key: 'late', label: tt('Past the due date', 'Lewat tarikh akhir'), value: String(late), tone: late ? 'red' : undefined }, { key: 'soon', label: tt('Due in 30 days', 'Perlu disiapkan dalam 30 hari'), value: String(n(isSoon)) },
+    { key: 'nobody', label: tt('Nobody on it', 'Tiada orang'), value: String(n(x => inState(x, 'nobody'))), tone: n(x => inState(x, 'nobody')) ? 'amber' : undefined, note: tt('open work', 'kerja terbuka') }, { key: 'undated', label: tt('No due date', 'Tiada tarikh akhir'), value: String(n(x => stateOf(x) === 'open' && !x.ends_on)), note: tt('open work', 'kerja terbuka') },
+    { key: 'stopped', label: tt('On hold or stopped', 'Ditangguh atau dihentikan'), value: String(stopped) }, { key: 'done', label: tt('Done', 'Selesai'), value: String(done), note: pct(done, work.length) }];
+  const ring = [{ label: tt('Open, on time', 'Terbuka, tepat masa'), n: open - late, color: C1 }, { label: tt('Past the due date', 'Lewat tarikh akhir'), n: late, color: '#C81E45' }, { label: tt('On hold or stopped', 'Ditangguh atau dihentikan'), n: stopped, color: '#94A3B8' }, { label: tt('Done', 'Selesai'), n: done, color: '#0F8A62' }];
+  const dueOn = work.filter(x => stateOf(x) === 'open').reduce<Record<string, number>>((a, x) => { if (x.ends_on) a[x.ends_on] = (a[x.ends_on] ?? 0) + 1; return a; }, {});
+  /* three months back and eight ahead, by the day it is due */
+  const byDue = all.filter(x => pass(x, 'month')); const cols = Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(Number(nowMonth.slice(0, 4)), Number(nowMonth.slice(5)) - 4 + i, 1)), key = d.toISOString().slice(0, 7); const r = byDue.filter(x => x.ends_on?.slice(0, 7) === key); return { key, label: monthName(key, i === 0 || key.endsWith('-01')), values: [r.filter(x => stateOf(x) === 'open').length, r.filter(x => stateOf(x) === 'done').length] }; });
+  const load = Object.entries(work.filter(x => stateOf(x) === 'open').reduce<Record<string, { n: number; late: number }>>((a, x) => { for (const id of x.assignees ?? []) { const r = a[id] ?? (a[id] = { n: 0, late: 0 }); r.n++; if (isLate(x)) r.late++; } return a; }, {})).map(([key, v]) => ({ key, name: who(key), n: v.n, note: v.late ? `${v.late} ${tt('past the due date', 'lewat tarikh akhir')}` : undefined })).sort((x, y) => y.n - x.n);
+  /* each segment, and each group inside it */
+  const segs = SEGMENTS.map(sg => { const rows = all.filter(x => x.kind === 'activation' && sg.cats.includes(x.category) && pass(x)); return { sg, total: rows.length, done: rows.filter(x => stateOf(x) === 'done').length, stopped: rows.filter(x => stateOf(x) === 'stopped').length, groups: sg.cats.length > 1 ? sg.cats.map(k => ({ c: k, total: rows.filter(x => x.category === k).length })) : [] }; }); const segMost = Math.max(1, ...segs.map(x => x.total));
   /* the FACERINNA products as the regulatory registry (MYRA) lists them, once they have been brought in; until then, the ranges */
-  const allProducts = work.filter(x => x.kind === 'product'); const fromRegistry = allProducts.filter(x => x.category === REGISTRY);
+  const allProducts = all.filter(x => x.kind === 'product'); const fromRegistry = allProducts.filter(x => x.category === REGISTRY);
   const products = (fromRegistry.length ? fromRegistry : allProducts).sort((x, y) => x.title.localeCompare(y.title));
-  const active = work.filter(x => x.kind === 'project' && !['Done', 'On hold', 'Cancelled'].includes(x.status))
-    .sort((x, y) => (x.ends_on ?? '9999').localeCompare(y.ends_on ?? '9999')).slice(0, 6);
+  const active = all.filter(x => x.kind === 'project' && stateOf(x) === 'open' && pass(x, 'kind')).sort((x, y) => (x.ends_on ?? '9999').localeCompare(y.ends_on ?? '9999')).slice(0, 6);
+  const folk = [...new Set(all.flatMap(x => x.assignees ?? []))].map((id): [string, string] => [id, who(id)]).sort((a, b) => a[1].localeCompare(b[1])); const dues = [...new Set(all.map(x => x.ends_on?.slice(0, 7)).filter((x): x is string => Boolean(x)))].sort();
+  const chosen = [f.kind ? kindName(f.kind) : tt('All work', 'Semua kerja'), f.seg && (() => { const g = SEGMENTS.find(x => x.key === f.seg)!; return tt(g.label, g.ms); })(), f.person ? who(f.person) : tt('everybody', 'semua orang'), f.state && STATES.find(x => x[0] === f.state)?.[1], f.month && monthName(f.month, true)].filter(Boolean).join(' · '); const changed = Object.values(f).some(Boolean);
+  function csv() {
+    const q = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`; const out = [['area', 'title', 'status', 'category', 'due', 'people'].join(',')].concat(work.map(x => [KINDS.find(k => k[0] === x.kind)?.[1] ?? x.kind, x.title, x.status, x.category, x.ends_on ?? '', (x.assignees ?? []).map(who).join('; ')].map(q).join(',')));
+    const url = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/csv' })); const a = document.createElement('a'); a.href = url; a.download = `workspace-${day}.csv`; a.click(); URL.revokeObjectURL(url);
+  }
+  const parts = (p: { total: number; open: number; done: number; stopped: number }, of: number) => <span className="flex h-2 gap-px overflow-hidden rounded-full bg-page" aria-hidden><span style={{ width: `${p.open / of * 100}%`, background: C1 }} /><span style={{ width: `${p.done / of * 100}%`, background: '#0F8A62' }} /><span style={{ width: `${p.stopped / of * 100}%`, background: '#94A3B8' }} /></span>;
+  const legend = <Legend of={[[C1, OPEN()], ['#0F8A62', tt('Done', 'Selesai')], ['#94A3B8', tt('On hold or stopped', 'Ditangguh atau dihentikan')]]} />;
   async function saveCfg() {
     if (!cfg) return; setBusy(true); setErr('');
     const { error } = await supabase.from('fx_content').update({ value: cfg }).eq('key', 'dashboard.widgets');
@@ -170,8 +174,12 @@ export default function Overview() {
     setShown(cfg); setCfg(null);
   }
   return (
-    <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0" data-testid="overview">
-      {isAdmin && <div className="flex justify-end"><button type="button" className="btn-ghost inline-flex items-center gap-1.5 !py-1.5 text-sm" onClick={() => { setErr(''); setCfg({ ...shown }); }} data-testid="dash-configure"><Settings2 className="h-4 w-4" aria-hidden />{tt('Configure dashboard', 'Tetapkan papan pemuka')}</button></div>}
+    <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-testid="overview">
+      <header className="flex flex-wrap items-end justify-between gap-2"><div className="min-w-0"><h2 className="font-display text-xl font-semibold">{tt('Workspace dashboard', 'Papan pemuka ruang kerja')}</h2><p className="text-sm text-ink-soft">{tt('Up to', 'Sehingga')} {fmtDate(day)}</p></div>
+        <div className="flex flex-wrap gap-2"><button type="button" className="btn-ghost !py-1.5 text-sm sm:hidden" aria-expanded={more} onClick={() => setMore(m => !m)}><SlidersHorizontal className="h-4 w-4" aria-hidden />{tt('Filters', 'Penapis')}</button>
+          <button type="button" className="btn-ghost !py-1.5 text-sm" disabled={!changed} onClick={() => setF(NONE)} data-testid="work-reset"><RotateCcw className="h-4 w-4" aria-hidden />{tt('Reset filters', 'Set semula penapis')}</button>
+          {isAdmin && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => { setErr(''); setCfg({ ...shown }); }} data-testid="dash-configure"><Settings2 className="h-4 w-4" aria-hidden />{tt('Configure dashboard', 'Tetapkan papan pemuka')}</button>}
+          <button type="button" className="btn !py-1.5 text-sm" disabled={!work.length} onClick={csv} data-testid="work-csv"><Download className="h-4 w-4" aria-hidden />{tt('Export CSV', 'Eksport CSV')}</button></div></header>
       {cfg && <Dialog open onOpenChange={o => { if (!o) setCfg(null); }}><DialogContent>
         <DialogTitle className="text-lg font-semibold">{tt('Configure the dashboard', 'Tetapkan papan pemuka')}</DialogTitle>
         <DialogDescription className="text-sm text-ink-soft">{tt('Tick what staff see on Overview. It applies to everyone. Nobody is shown a figure for something they cannot open.', 'Tandakan apa yang dilihat kakitangan pada Gambaran keseluruhan. Ia terpakai kepada semua orang. Tiada sesiapa ditunjukkan angka bagi sesuatu yang tidak boleh mereka buka.')}</DialogDescription>
@@ -181,6 +189,14 @@ export default function Overview() {
         {err && <Note tone="error">{err}</Note>}
         <div className="mt-4 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setCfg(null)}>{tt('Cancel', 'Batal')}</button><button type="button" className="btn" disabled={busy} onClick={saveCfg}>{tt('Save', 'Simpan')}</button></div>
       </DialogContent></Dialog>}
+      <div className={`card grid-cols-2 gap-2 p-3 sm:grid sm:grid-cols-5 ${more ? 'grid' : 'hidden'}`} data-testid="work-filters">
+        <Pick label={tt('Area', 'Bahagian')} value={f.kind} onChange={pickOne('kind')} of={[['', tt('Every area', 'Semua bahagian')], ...KINDS.map((k): [string, string] => [k[0], kindName(k[0])])]} />
+        <Pick label={tt('Segment', 'Segmen')} value={f.seg} onChange={pickOne('seg')} of={[['', tt('Every segment', 'Semua segmen')], ...SEGMENTS.map((g): [string, string] => [g.key, tt(g.label, g.ms)])]} />
+        <Pick label={tt('Person', 'Orang')} value={f.person} onChange={pickOne('person')} of={[['', tt('Everyone', 'Semua orang')], ...folk]} />
+        <Pick label={tt('Status', 'Status')} value={f.state} onChange={pickOne('state')} of={[['', tt('Every status', 'Semua status')], ...STATES]} />
+        <Pick label={tt('Due in', 'Tarikh akhir pada')} value={f.month} onChange={pickOne('month')} of={[['', tt('Any month', 'Mana-mana bulan')], ...dues.map((m): [string, string] => [m, monthName(m, true)])]} />
+      </div>
+      <p className="flex flex-wrap items-center gap-2 text-sm" aria-live="polite" data-testid="work-chosen"><b className="min-w-0 break-words">{chosen}</b><span className="text-ink-soft">{tt(`${work.length} ${work.length === 1 ? 'item' : 'items'}`, `${work.length} perkara`)}</span>{late > 0 && <Badge tone="red">{late} {tt('past the due date', 'lewat tarikh akhir')}</Badge>}</p>
       {on('attention') && <>
       {!c.controllerReady && can('content') && <Note tone="warn">{tt('Before a case study can open to patients, Content still needs the contact for data requests (an e-mail or phone number patients can write to).', 'Sebelum kajian kes boleh dibuka kepada pesakit, Kandungan masih memerlukan hubungan untuk permintaan data (e-mel atau nombor telefon yang boleh dihubungi pesakit).')}{' '}<Link to="/admin/content" className="font-semibold underline">{tt('Open Content', 'Buka Kandungan')}</Link></Note>}
       {isAdmin && (c.asking ?? 0) > 0 && <Note><span data-testid="asking-note">{tt(`${c.asking} ${c.asking === 1 ? 'person is' : 'people are'} waiting for you to approve their staff access.`, `${c.asking} orang menunggu anda meluluskan akses kakitangan mereka.`)}</span> <Link to="/admin/members" className="font-semibold underline">{tt('Approve or decline in Members', 'Luluskan atau tolak di Ahli')}</Link></Note>}
@@ -188,107 +204,61 @@ export default function Overview() {
       {(c.stopping ?? 0) > 0 && <Note tone="warn"><span data-testid="stop-alert">{tt(`${c.stopping} ${c.stopping === 1 ? 'patient says they are' : 'patients say they are'} thinking of stopping a case study. Get in touch before they drop out.`, `${c.stopping} pesakit berkata mereka sedang berfikir untuk berhenti daripada kajian kes. Hubungi mereka sebelum mereka berhenti.`)}</span> <Link to="/admin/case-studies" className="font-semibold underline">{tt('Open Case studies', 'Buka Kajian kes')}</Link></Note>}
       </>}
 
-      {on('work') && <section data-widget="work"><h2 className="mb-2 font-semibold">{tt('Work', 'Kerja')}</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={tot('open')} label={OPEN()} to="/work/projects" /><Stat value={tot('overdue')} label={tt('Past the due date', 'Lewat tarikh akhir')} to="/work/projects" />
-          <Stat value={tot('stopped')} label={tt('On hold or stopped', 'Ditangguh atau dihentikan')} /><Stat value={tot('done')} label={tt('Done', 'Selesai')} />
-        </div></section>}
 
-      {on('chart') && <section data-widget="chart"><h2 className="mb-2 font-semibold">{tt('Work by area', 'Kerja mengikut bahagian')}</h2>
-        <div className="card grid gap-3 p-4">
-          {per.map(p => (
-            <Link key={p.kind} to={p.to} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] min-h-[2.75rem] items-center gap-3 rounded-lg text-sm hover:bg-page/60 lg:min-h-0" aria-label={`${tt(p.label, KIND_MS[p.label] ?? p.label)}: ${tt(`${p.open} open, ${p.done} done, ${p.stopped} stopped`, `${p.open} terbuka, ${p.done} selesai, ${p.stopped} dihentikan`)}`}>
-              <span className="truncate font-semibold">{tt(p.label, KIND_MS[p.label] ?? p.label)}</span>
-              <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden>
-                <span className="bg-brand" style={{ width: `${(p.open / most) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(p.done / most) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(p.stopped / most) * 100}%` }} />
-              </span>
-              <span className="tabular-nums text-ink-soft">{p.total}</span>
-            </Link>))}
-          <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{OPEN()}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{tt('Done', 'Selesai')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />{tt('On hold or stopped', 'Ditangguh atau dihentikan')}</span></p>
-        </div></section>}
+      {on('chart') && <section data-widget="chart" aria-label={tt('Work by area', 'Kerja mengikut bahagian')}><ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 [&>*]:min-w-0">{per.map(p => (
+        <li key={p.kind}><button type="button" aria-pressed={f.kind === p.kind} onClick={() => set('kind')(p.kind)} data-area={p.kind} aria-label={`${p.label}: ${tt(`${p.open} open, ${p.done} done, ${p.stopped} stopped`, `${p.open} terbuka, ${p.done} selesai, ${p.stopped} dihentikan`)}`}
+          className={`grid h-full w-full content-between gap-1.5 rounded-xl border border-t-4 bg-white p-3 text-left transition hover:border-brand ${f.kind === p.kind ? 'border-brand ring-2 ring-brand/30' : 'border-line'}`} style={{ borderTopColor: p.color }}>
+          <span className="truncate text-sm font-semibold">{p.label}</span><span className="flex flex-wrap items-baseline gap-x-2"><b className="text-2xl tabular-nums">{p.total}</b><span className="text-xs text-ink-soft">{p.open} {OPEN().toLowerCase()}</span>{p.late > 0 && <span className="text-xs font-semibold text-rose-700">{p.late} {tt('late', 'lewat')}</span>}</span>{parts(p, Math.max(1, p.total))}</button></li>))}</ul><div className="mt-2">{legend}</div></section>}
 
-      {(on('status') || on('heat')) && <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] [&>*]:min-w-0">
-        {on('status') && <section data-widget="status"><h2 className="mb-2 font-semibold">{tt('Status', 'Status')}</h2>
-          <div className="card flex flex-wrap items-center gap-4 p-4">
-            <Ring parts={ring} />
-            <ul className="grid gap-1 text-sm">{ring.map(p => <li key={p.label} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /><span className="text-ink-soft">{tt(p.label, KIND_MS[p.label] ?? p.label)}</span><b className="tabular-nums">{p.n}</b></li>)}</ul>
-          </div></section>}
-        {on('heat') && <section data-widget="heat"><h2 className="mb-2 font-semibold">{tt('Due dates calendar', 'Kalendar tarikh akhir')}</h2>
-          <div className="card overflow-x-auto p-4"><Heat due={dueOn} from={day} />
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft"><span>{tt('Open work due each day, for sixteen weeks from this one.', 'Kerja terbuka yang perlu disiapkan setiap hari, untuk enam belas minggu dari minggu ini.')}</span>
-              <span className="inline-flex items-center gap-1">{tt('Fewer', 'Kurang')}{[0.12, 0.35, 0.6, 0.9].map(o => <i key={o} className="h-2.5 w-2.5 rounded-[3px] bg-brand" style={{ opacity: o }} />)}{tt('More', 'Lebih')}</span>
-              {late > 0 && <span className="font-semibold text-rose-700">{late} {tt('already past the due date', 'sudah lewat tarikh akhir')}</span>}</p></div></section>}
+      {on('work') && <section data-widget="work" aria-label={tt('Work', 'Kerja')}><KpiStrip items={kpis} testid="work-kpis" /></section>}
+
+      {(on('months') || on('workload')) && <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+        {on('months') && <section data-widget="months" className={on('workload') ? 'lg:col-span-2' : 'lg:col-span-3'}><Panel title={tt('Due by month', 'Tarikh akhir mengikut bulan')} side={<Legend of={[[C1, OPEN()], [C2, tt('Done', 'Selesai')]]} />} foot={tt('Press a month to see only what is due in it.', 'Tekan satu bulan untuk melihat hanya apa yang perlu disiapkan pada bulan itu.')}><Columns cols={cols} names={[OPEN(), tt('Done', 'Selesai')]} picked={f.month} onPick={set('month')} caption={tt('Work by the month it is due', 'Kerja mengikut bulan tarikh akhir')} /></Panel></section>}
+        {on('workload') && <section data-widget="workload" className={on('months') ? '' : 'lg:col-span-3'}><Panel title={tt('Workload', 'Beban kerja')} side={<span className="text-xs text-ink-mute">{tt('open work', 'kerja terbuka')}</span>}><div className="max-h-64 overflow-y-auto pr-1" tabIndex={0} role="group" aria-label={tt('Workload', 'Beban kerja')}><Ranking rows={load} empty={tt('No open work is assigned to anyone yet.', 'Belum ada kerja terbuka yang diberikan kepada sesiapa.')} onPick={set('person')} /></div></Panel></section>}
       </div>}
 
-      {(on('months') || on('workload')) && <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 [&>*]:min-w-0">
-        {on('months') && <section data-widget="months"><h2 className="mb-2 font-semibold">{tt('Due by month', 'Tarikh akhir mengikut bulan')}</h2>
-          <div className="card p-4"><div className="flex h-36 items-end gap-2" role="img" aria-label={`${tt('Open work due by month', 'Kerja terbuka mengikut bulan tarikh akhir')}: ${months.map(m => `${m.label} ${m.n}`).join(', ')}`}>
-            {months.map(m => <div key={m.key} className="flex h-full min-w-0 flex-1 flex-col items-center gap-1"><span className="text-xs tabular-nums text-ink-soft">{m.n}</span>
-              <span className="flex w-full flex-1 items-end"><span data-bar={m.n} className="block w-full rounded-t-md bg-brand" style={{ height: `${Math.max(3, (m.n / monthMost) * 100)}%`, opacity: m.n ? 0.85 : 0.2 }} /></span><span className="truncate text-xs text-ink-soft">{m.label}</span></div>)}
-          </div></div></section>}
-        {on('workload') && <section data-widget="workload"><h2 className="mb-2 font-semibold">{tt('Workload', 'Beban kerja')}</h2>
-          <div className="card grid gap-2 p-4">{load.length === 0 ? <p className="text-sm text-ink-soft">{tt('No open work is assigned to anyone yet.', 'Belum ada kerja terbuka yang diberikan kepada sesiapa.')}</p> : load.map(l => (
-            <div key={l.id} className="grid grid-cols-[minmax(0,9rem)_1fr_auto] items-center gap-3 text-sm"><span className="truncate font-semibold">{people[l.id]?.name ?? tt('Former staff', 'Bekas kakitangan')}</span>
-              <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden><span className="bg-brand" style={{ width: `${((l.n - l.late) / loadMost) * 100}%` }} /><span className="bg-rose-500" style={{ width: `${(l.late / loadMost) * 100}%` }} /></span>
-              <span className="tabular-nums text-ink-soft">{l.n}</span></div>))}
-            {load.length > 0 && <p className="flex flex-wrap gap-x-4 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{OPEN()}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-rose-500" />{tt('Past the due date', 'Lewat tarikh akhir')}</span></p>}
-          </div></section>}
+      {(on('status') || on('heat')) && <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+        {on('status') && <section data-widget="status"><Panel title={tt('Status', 'Status')}><div className="flex flex-wrap items-center gap-4"><Ring parts={ring} /><ul className="grid gap-1 text-sm">{ring.map(p => <li key={p.label} className="flex items-center gap-2"><i className="h-2.5 w-2.5 rounded-full" style={{ background: p.color }} /><span className="text-ink-soft">{p.label}</span><b className="tabular-nums">{p.n}</b></li>)}</ul></div></Panel></section>}
+        {on('heat') && <section data-widget="heat" className={on('status') ? 'lg:col-span-2' : 'lg:col-span-3'}><Panel title={tt('Due dates calendar', 'Kalendar tarikh akhir')} side={<span className="inline-flex items-center gap-1 text-xs text-ink-soft">{tt('Fewer', 'Kurang')}{[0.12, 0.35, 0.6, 0.9].map(o => <i key={o} className="h-2.5 w-2.5 rounded-[3px] bg-brand" style={{ opacity: o }} />)}{tt('More', 'Lebih')}</span>}>
+          <div className="overflow-x-auto"><Heat due={dueOn} from={day} /></div><p className="mt-2 text-xs text-ink-soft">{tt('Open work due each day, for sixteen weeks from this one.', 'Kerja terbuka yang perlu disiapkan setiap hari, untuk enam belas minggu dari minggu ini.')}{late > 0 && <span className="ml-2 font-semibold text-rose-700">{late} {tt('already past the due date', 'sudah lewat tarikh akhir')}</span>}</p></Panel></section>}
       </div>}
 
-      {(on('segments') || on('products')) && <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] [&>*]:min-w-0">
-        {on('segments') && <section data-widget="segments"><h2 className="mb-2 font-semibold">{tt('Segments', 'Segmen')}</h2>
-          <div className="card grid gap-2.5 p-4">
-            {segs.map(({ sg, total, done, stopped, groups }) => (
-              <div key={sg.key} data-seg={sg.key}>
-                <Link to={`/work/seg/${sg.key}`} className="grid grid-cols-[minmax(0,12rem)_1fr_auto] min-h-[2.75rem] items-center gap-3 rounded-lg text-sm hover:bg-page/60 lg:min-h-0" aria-label={`${tt(sg.label, sg.ms)}: ${tt(`${total} records, ${done} done`, `${total} rekod, ${done} selesai`)}`}>
-                  <span className="truncate font-semibold">{tt(sg.label, sg.ms)}</span>
-                  <span className="flex h-3 overflow-hidden rounded-full bg-page" aria-hidden><span className="bg-brand" style={{ width: `${((total - done - stopped) / segMost) * 100}%` }} /><span className="bg-emerald-500" style={{ width: `${(done / segMost) * 100}%` }} /><span className="bg-slate-400" style={{ width: `${(stopped / segMost) * 100}%` }} /></span>
-                  <span className="tabular-nums text-ink-soft">{total}</span>
-                </Link>
-                {groups.length > 0 && <p className="mt-1 flex flex-wrap gap-1.5 pl-1 text-xs text-ink-soft">{groups.map(g => <span key={g.c} className="rounded-full border border-line bg-white px-2 py-0.5">{catName(g.c)} <b className="tabular-nums text-ink">{g.total}</b></span>)}</p>}
-              </div>))}
-            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft"><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-brand" />{OPEN()}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-emerald-500" />{tt('Done', 'Selesai')}</span><span className="inline-flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-full bg-slate-400" />{tt('On hold or stopped', 'Ditangguh atau dihentikan')}</span></p>
-          </div></section>}
-        {on('products') && <section data-widget="products"><h2 className="mb-2 font-semibold">{tt('Product list', 'Senarai produk')}{fromRegistry.length > 0 && <span className="ml-2 text-xs font-normal text-ink-mute">{tt(`FACERINNA only, from the MYRA registry: ${products.length}`, `FACERINNA sahaja, daripada daftar MYRA: ${products.length}`)}</span>}</h2>
-          {products.length === 0 ? <p className="card p-4 text-sm text-ink-soft">{tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</p> : (
-            <ul className="card max-h-80 divide-y divide-line/70 overflow-y-auto">{products.map(x => (
+      {(on('segments') || on('products')) && <div className="grid gap-3 lg:grid-cols-3 [&>*]:min-w-0">
+        {on('segments') && <section data-widget="segments" className={on('products') ? 'lg:col-span-2' : 'lg:col-span-3'}><Panel title={tt('Segments', 'Segmen')} side={legend}><ul className="grid gap-x-6 gap-y-3 md:grid-cols-2 [&>*]:min-w-0">{segs.map(({ sg, total, done: d, stopped: st, groups }) => (
+          <li key={sg.key} data-seg={sg.key}><Link to={`/work/seg/${sg.key}`} className="grid min-h-[2.75rem] content-center gap-1 rounded-lg text-sm hover:text-brand-deep lg:min-h-0" aria-label={`${tt(sg.label, sg.ms)}: ${tt(`${total} records, ${d} done`, `${total} rekod, ${d} selesai`)}`}><span className="flex items-baseline justify-between gap-2"><span className="min-w-0 break-words font-semibold">{tt(sg.label, sg.ms)}</span><b className="tabular-nums">{total}</b></span>{parts({ total, open: total - d - st, done: d, stopped: st }, segMost)}</Link>
+            {groups.length > 0 && <p className="mt-1 text-xs text-ink-soft">{groups.map((g, i) => <span key={g.c}>{i > 0 && ' · '}{catName(g.c)} <b className="tabular-nums text-ink">{g.total}</b></span>)}</p>}</li>))}</ul></Panel></section>}
+        {on('products') && <section data-widget="products"><Panel title={tt('Product list', 'Senarai produk')} side={<span className="text-xs text-ink-mute">{fromRegistry.length > 0 ? tt(`FACERINNA only, from the MYRA registry: ${products.length}`, `FACERINNA sahaja, daripada daftar MYRA: ${products.length}`) : products.length}</span>}>
+          {products.length === 0 ? <p className="text-sm text-ink-soft">{tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</p> : (
+            <ul className="-m-3 max-h-72 divide-y divide-line overflow-y-auto">{products.map(x => (
               <li key={x.id}><Link to="/products" className="flex items-center justify-between gap-3 px-3 py-2 text-sm hover:bg-page/60"><span className="min-w-0 truncate font-semibold">{x.title}</span>
                 {x.status && <Badge tone={x.status === 'Active' ? 'green' : x.status === 'Coming' ? 'blue' : 'slate'}>{tt(x.status, STATUS_MS[x.status] ?? x.status)}</Badge>}</Link></li>))}</ul>)}
-        </section>}
+        </Panel></section>}
       </div>}
 
-      {on('active') && <section data-widget="active"><h2 className="mb-2 font-semibold">{tt('Active projects', 'Projek aktif')}</h2>
-        {active.length === 0 ? <p className="card p-4 text-sm text-ink-soft">{tt('No open projects.', 'Tiada projek terbuka.')}</p> : (
-          <ul className="card divide-y divide-line/70">{active.map(x => (
+      {(on('active') || (on('activity') && isAdmin && (c.acts ?? []).length > 0)) && <div className="grid gap-3 lg:grid-flow-col lg:auto-cols-fr [&>*]:min-w-0">
+        {on('active') && <section data-widget="active"><Panel title={tt('Active projects', 'Projek aktif')}>
+        {active.length === 0 ? <p className="text-sm text-ink-soft">{tt('No open projects.', 'Tiada projek terbuka.')}</p> : (
+          <ul className="-m-3 divide-y divide-line">{active.map(x => (
             <li key={x.id}><Link to="/work/projects/list" className="flex items-center gap-3 p-3 hover:bg-page/60">
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{x.title}</span>
                 <span className={`block text-xs ${x.ends_on && x.ends_on < day ? 'font-semibold text-rose-700' : 'text-ink-soft'}`}>{tt(x.status, STATUS_MS[x.status] ?? x.status)}{x.ends_on ? ` · ${pick('due', 'tarikh akhir', '截止')} ${fmtDate(x.ends_on)}` : ''}</span></span>
               <AvatarGroup size={26} members={(x.assignees ?? []).map(id => ({ id, name: people[id]?.name ?? tt('Former staff', 'Bekas kakitangan'), avatar: people[id]?.avatar }))} />
             </Link></li>))}</ul>)}
-      </section>}
-
-      {on('people') && c.members && <section data-widget="people"><h2 className="mb-2 font-semibold">{tt('People', 'Orang')}</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={c.members.admin ?? 0} label={tt('Admins', 'Admin')} to="/admin/members" /><Stat value={c.members.staff ?? 0} label={tt('FACERINNA staff', 'Kakitangan FACERINNA')} to="/admin/members" />
-          <Stat value={c.members.public ?? 0} label={tt('Public users', 'Pengguna awam')} to="/admin/members" /><Stat value={c.invites ?? 0} label={tt('Invites waiting', 'Jemputan menunggu')} to="/admin/members" />
-        </div></section>}
-
-      {on('studies') && c.studies && c.tickets && <section data-widget="studies"><h2 className="mb-2 font-semibold">{tt('Case studies', 'Kajian kes')}</h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={c.studies.open ?? 0} label={tt('Open to patients', 'Dibuka kepada pesakit')} to="/admin/case-studies" /><Stat value={c.studies.draft ?? 0} label={tt('Drafts', 'Draf')} to="/admin/case-studies" />
-          <Stat value={sum(c.tickets)} label={tt('Tickets issued', 'Tiket dikeluarkan')} to="/admin/case-studies" /><Stat value={c.tickets.withdrawn ?? 0} label={tt('Withdrawn', 'Menarik diri')} to="/admin/case-studies" />
-        </div>
-        {sum(c.tickets) > 0 && <div className="card mt-3 flex flex-wrap gap-2 p-4">{ENROL_STATUSES.map(s => <span key={s} className="inline-flex items-center gap-1.5 text-sm"><Badge tone={STATUS_TONE[s]}>{tt(s, STATUS_MS[s] ?? s)}</Badge><b>{c.tickets![s] ?? 0}</b></span>)}</div>}
-      </section>}
-
-      {on('activity') && isAdmin && (c.acts ?? []).length > 0 && <section data-widget="activity"><h2 className="mb-2 font-semibold">{tt('Recent activity', 'Aktiviti terkini')}</h2>
-        <ul className="card divide-y divide-line/70">{c.acts!.map(r => (
+        </Panel></section>}
+        {on('activity') && isAdmin && (c.acts ?? []).length > 0 && <section data-widget="activity"><Panel title={tt('Recent activity', 'Aktiviti terkini')} side={<Link to="/admin/activity" className="link text-sm text-brand-deep">{tt('All activity', 'Semua aktiviti')}</Link>}>
+        <ul className="-m-3 divide-y divide-line">{c.acts!.map(r => (
           <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 p-3 text-sm"><span>{ACT[r.action] ? two(ACT[r.action]) : r.action}<span className="text-ink-soft">{r.actor && people[r.actor] ? ` · ${people[r.actor].name}` : ''}</span></span>
             <span className="text-xs text-ink-soft">{fmtWhen(r.at)}</span></li>))}</ul>
-        <Link to="/admin/activity" className="link mt-1 text-sm text-brand-deep">{tt('All activity', 'Semua aktiviti')}</Link>
-      </section>}
+        </Panel></section>}
+      </div>}
 
-      {on('booth') && <section data-widget="booth"><h2 className="mb-2 font-semibold">{tt('Booth and site controls', 'Kawalan booth dan laman')}</h2>
+      {((on('studies') && c.studies && c.tickets) || (on('people') && c.members)) && <div className="grid gap-3 xl:grid-cols-2 [&>*]:min-w-0">
+        {on('studies') && c.studies && c.tickets && <section data-widget="studies"><h2 className="mb-1.5 text-sm font-semibold">{tt('Case studies', 'Kajian kes')}</h2><KpiStrip items={[{ key: 'open', label: tt('Open to patients', 'Dibuka kepada pesakit'), value: String(c.studies.open ?? 0), to: '/admin/case-studies' }, { key: 'draft', label: tt('Drafts', 'Draf'), value: String(c.studies.draft ?? 0), to: '/admin/case-studies' }, { key: 'tickets', label: tt('Tickets issued', 'Tiket dikeluarkan'), value: String(sum(c.tickets)), to: '/admin/case-studies' }, { key: 'withdrawn', label: tt('Withdrawn', 'Menarik diri'), value: String(c.tickets.withdrawn ?? 0), to: '/admin/case-studies' }]} />
+          {sum(c.tickets) > 0 && <p className="mt-2 flex flex-wrap gap-2">{ENROL_STATUSES.map(s => <span key={s} className="inline-flex items-center gap-1.5 text-sm"><Badge tone={STATUS_TONE[s]}>{tt(s, STATUS_MS[s] ?? s)}</Badge><b>{c.tickets![s] ?? 0}</b></span>)}</p>}</section>}
+        {on('people') && c.members && <section data-widget="people"><h2 className="mb-1.5 text-sm font-semibold">{tt('People', 'Orang')}</h2><KpiStrip items={[{ key: 'admin', label: tt('Admins', 'Admin'), value: String(c.members.admin ?? 0), to: '/admin/members' }, { key: 'staff', label: tt('FACERINNA staff', 'Kakitangan FACERINNA'), value: String(c.members.staff ?? 0), to: '/admin/members' }, { key: 'public', label: tt('Public users', 'Pengguna awam'), value: String(c.members.public ?? 0), to: '/admin/members' }, { key: 'invites', label: tt('Invites waiting', 'Jemputan menunggu'), value: String(c.invites ?? 0), to: '/admin/members' }]} /></section>}
+      </div>}
+
+      {on('booth') && <section data-widget="booth">
         <Link to="/admin/booth" className="card flex items-start justify-between gap-3 p-4 transition hover:border-brand" data-testid="booth-link">
           <span><span className="block font-semibold">{tt('Booth controls', 'Kawalan booth')}</span><span className="block text-sm text-ink-soft">{tt('Games and gifts, sections of the main page, QR codes and posters, tournament, visitors. Opens here with your portal sign-in, no second log in.', 'Permainan dan hadiah, bahagian laman utama, kod QR dan poster, kejohanan, pelawat. Dibuka di sini dengan log masuk portal anda, tanpa log masuk kedua.')}</span></span>
           <SlidersHorizontal className="mt-1 h-5 w-5 shrink-0 text-brand-deep" aria-hidden />

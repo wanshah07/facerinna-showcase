@@ -109,7 +109,7 @@ export default function StudyReport() {
   }, [make]);
 
   if (!ready && !team) return <Spinner label={tt('Loading', 'Memuatkan')} />; if (!allowed) return <Navigate to="/" replace />;
-  const back = team ? '/admin/case-studies?tab=reports' : '/doctor/patients'; const title = tt('Study report', 'Laporan kajian');
+  const back = team ? '/admin/case-studies?tab=reports' : '/doctor/patients?part=reports'; const title = tt('Study report', 'Laporan kajian');
   if (err) return <Page title={title}><Note tone="error">{err}</Note><Link to={back} className="btn-ghost mt-4"><ArrowLeft className="h-4 w-4" aria-hidden />{tt('Back', 'Kembali')}</Link></Page>;
   if (!shown || !body || !fig) return <Spinner label={tt('Loading the figures', 'Memuatkan angka')} />;
 

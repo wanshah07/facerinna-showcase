@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronDown, FlaskConical, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Fragment } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
@@ -95,6 +96,7 @@ export default function Products() {
   return (
     <Page title={title} eyebrow={tt('FACERINNA only', 'FACERINNA sahaja')} wide
       aside={isAdmin ? <div className="flex flex-wrap gap-2">
+        <Link to="/admin/site?section=sheets" className="btn-ghost !py-2" data-testid="products-sheets"><FlaskConical className="h-4 w-4" aria-hidden />{tt('Edit clinical data sheets', 'Sunting helaian data klinikal')}</Link>
         <button type="button" className="btn-ghost !py-2" disabled={!!busy} onClick={update} data-testid="products-sync"><RefreshCw className={`h-4 w-4 ${busy === 'sync' ? 'animate-spin' : ''}`} aria-hidden />{busy === 'sync' ? tt('Updating…', 'Mengemas kini…') : tt('Update from MYRA', 'Kemas kini daripada MYRA')}</button>
         <button type="button" className="btn !py-2" disabled={!!busy} onClick={() => open(null)} data-testid="products-add"><Plus className="h-4 w-4" aria-hidden />{tt('Add a product', 'Tambah produk')}</button></div> : undefined}>
       <div className="grid gap-4" data-testid="products">

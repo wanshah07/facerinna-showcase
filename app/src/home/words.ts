@@ -102,6 +102,8 @@ export const WORDS: Record<string, readonly [ms: string, zh: string]> = {
   "Previous document": ["Dokumen sebelumnya", "上一份文件"],
   "Next document": ["Dokumen seterusnya", "下一份文件"],
   "Publication posters": ["Poster penerbitan", "出版物海报"],
+  "Open the report (PDF)": ["Buka laporan (PDF)", "打开报告（PDF）"],
+  "Edit": ["Sunting", "编辑"],
   "Close the poster": ["Tutup poster", "关闭海报"],
   "Previous poster": ["Poster sebelumnya", "上一张海报"],
   "Next poster": ["Poster seterusnya", "下一张海报"],

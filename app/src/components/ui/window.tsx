@@ -44,7 +44,7 @@ export default function Window({ label, onClose, testid, full = false, children 
   }, [dirty]);
   return (
     <div ref={root} className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={label} onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); close(); } }} data-testid={testid}>
-      <div ref={panel} tabIndex={-1} className={full ? 'h-[100dvh] w-screen overflow-hidden bg-white outline-none sm:h-[96dvh] sm:w-[96vw] sm:rounded-2xl sm:shadow-card' : 'max-h-[92dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 shadow-card outline-none sm:rounded-2xl sm:p-5 xl:max-w-5xl 2xl:max-w-6xl'}>{children(close)}</div>
+      <div ref={panel} tabIndex={-1} className={full ? 'h-[100dvh] w-screen overflow-hidden bg-white outline-none sm:h-[96dvh] sm:w-[96vw] sm:rounded-2xl sm:shadow-card' : 'fx-win max-h-[92dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 shadow-card outline-none sm:rounded-2xl sm:p-5 xl:max-w-5xl 2xl:max-w-6xl'}>{children(close)}</div>
     </div>
   );
 }

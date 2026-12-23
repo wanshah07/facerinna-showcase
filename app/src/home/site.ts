@@ -75,6 +75,25 @@ export function siteList(arr, key, field, merge) {
   return arr;
 }
 
+/* A result is never shortened on its way to the page: "P < 0.01" and ">85%" keep their signs, written so that no markup can come of them. */
+const written = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const writtenRow = o => { const r = {}; for (const [k, v] of Object.entries(o)) r[k] = k === 'name' && 'studies' in o ? tame(v) : typeof v === 'string' ? written(v) : Array.isArray(v) ? v.map(x => (typeof x === 'string' ? written(x) : x)) : v; return r; };
+/** The clinical data sheets and the ingredients an editor saved, in the shape the page's own have: CLIN[name].studies, INCI[name].
+    The saved list is the whole list: a product or a study that was taken out or hidden there is not on the page. */
+export function siteSheets(clin, inci) {
+  const rows = site('sheets').sheets; if (!Array.isArray(rows) || !rows.length) return;
+  for (const o of [clin, inci]) for (const k of Object.keys(o)) delete o[k];
+  const some = l => (Array.isArray(l) && l.length ? l : undefined), num = v => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+  const on = l => (Array.isArray(l) ? l.filter(x => x && x.off !== true).map(writtenRow) : []);
+  for (const r of on(rows)) {
+    if (!r.name) continue;
+    const studies = on(r.studies).filter(s => s.title).map(s => ({ ...s, pdf: safeUrl(s.pdf), doc: undefined, metrics: some(on(s.metrics).filter(m => m.name && num(m.value) !== undefined).map(m => [m.name, m.value])), stats: some(on(s.stats).filter(x => x.big).map(x => [x.big, x.label || ''])),
+      target: num(s.target), achieved: num(s.achieved), tps: some(s.tps), notes: some(s.notes), selfEval: some(s.selfEval) }));
+    if (studies.length) clin[r.name] = { studies };
+    if (r.inci) inci[r.name] = { not: r.not || '', actives: String(r.actives || ''), inci: r.inci };
+  }
+}
+
 const norm = s => String(s).replace(/\s+/g, ' ').trim();
 
 function setText(el, v) {

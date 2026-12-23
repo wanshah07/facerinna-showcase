@@ -147,7 +147,13 @@ The report is an English document. Never put a laboratory's logo, a real report'
 **Dashboards** (`components/ui/dash.tsx`, `admin/StudyDashboard.tsx`, `components/ClinicToDo.tsx`). The team's is the first part of Case studies:
 one set of filters for every figure, test tickets only when asked for, reads by the thousand (`every`). The doctor's is five figures and four short
 lists. Use the pieces of `dash.tsx` for a new one; one axis to a chart, never two. An improvement there is a running figure, and says so.
-A question answered with a number is a row of circles with its meanings under it (`Rating` in `Assessments.tsx`), never a drop-down.
+The workspace overview (`admin/Overview.tsx`) is laid out the same way and keeps its `data-widget` names: admins switch widgets off by them.
+A question answered with a number is a row of circles, always in one line, with its meanings under it (`Rating` in `Assessments.tsx`), never a
+drop-down. In a form of several questions an answered one folds into a line (`data-fold`) and the next opens; `fx.forms.all` = 1 shows them all, and the suite runs that way.
+
+**Clinical data sheets** (section `sheets` of the main page editor, `siteSheets` in `home/site.ts`, migration `0062_fx_lab_reports.sql`). `CLIN` and
+`INCI` in `home/main.ts` are the page's own; once an admin saves the section and shows it, the saved list replaces both. Every figure comes from a
+laboratory's report. Its PDF goes to the private bucket `fx-lab-reports` under a random name; a PDF for visitors is a second upload, on purpose.
 
 **Photographs a clinic takes** (migration `0060_fx_clinic_photos.sql`, `components/ClinicPhotos.tsx`). An approved doctor or assessor adds
 pictures of a patient of their clinic, each with a visit, what it was taken with and a view. `fx_uploads.source` is decided by the database from
