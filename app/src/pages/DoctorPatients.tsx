@@ -9,6 +9,7 @@ import type { EnrolStatus } from '../lib/types';
 import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Assessments from '../components/Assessments';
 import Feedback from '../components/Feedback';
+import ClinicPhotos from '../components/ClinicPhotos';
 import Uploads from '../components/Uploads';
 import TicketAnswers from '../components/TicketExtra';
 import { concernText, skinText } from '../lib/joinForm';
@@ -49,7 +50,7 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
           <div className="min-w-0"><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{p.ticket}</div><div className="break-words font-semibold">{p.full_name}</div><div className="text-sm text-ink-soft">{p.study_title}</div></div>
           <button type="button" onClick={close} aria-label={ms ? 'Tutup' : z('Close')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
-        <p className="mt-2 text-xs text-ink-mute">{ms ? 'Butiran pesakit di sini untuk dibaca sahaja. Bagi pesakit klinik anda, anda boleh mengisi borang penilai, menetapkan masa lawatan dan menulis kelompok produk.' : z('The patient\'s details are read-only. For your clinic\'s patients you can fill in the assessor forms, set the time of a visit and write the batch of the product.')}</p>
+        <p className="mt-2 text-xs text-ink-mute">{ms ? 'Butiran pesakit di sini untuk dibaca sahaja. Bagi pesakit klinik anda, anda boleh mengisi borang penilai, menambah gambar, menetapkan masa lawatan dan menulis kelompok produk.' : z('The patient\'s details are read-only. For your clinic\'s patients you can fill in the assessor forms, add photographs, set the time of a visit and write the batch of the product.')}</p>
         <div className="mt-3"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" enrolmentId={p.id} canSet={open} /></div>
         <JumpNav root={root} inWindow />
         <PatientReactions enrolmentId={p.id} canReport={open} />
@@ -69,7 +70,8 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
         <div className="seg" data-jump={ms ? 'Lawatan' : z('Visits')} id="doctor-visits"><h3 className="mb-2 font-semibold">{ms ? 'Lawatan dan penilaian' : z('Visits and assessments')}</h3>
           <Assessments enrolmentId={p.id} visits={p.visits ?? [0]} instruments={p.instruments ?? []} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} rater="assessor" canWrite={open} /></div>
         <div className="seg"><h3 className="mb-2 font-semibold">{ms ? 'Maklum balas daripada pesakit' : z('Feedback from the patient')}</h3><Feedback enrolmentId={p.id} canWrite={false} /></div>
-        <div className="seg" data-jump={ms ? 'Gambar' : z('Photos')}><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} /></div>
+        <ClinicPhotos enrolmentId={p.id} visits={p.visits ?? [0]} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} open={open} />
+        <div className="seg" data-jump={ms ? 'Gambar' : z('Photos')}><h3 className="mb-2 font-semibold">{ms ? 'Gambar dan keputusan daripada pesakit' : z('Photos and results from the patient')}</h3><Uploads enrolmentId={p.id} canAdd={false} only="participant" /></div>
         <div className="mt-4 flex flex-wrap items-center gap-2"><SummaryButton of={{ id: p.id, ticket: p.ticket, study: p.study_title, name: p.full_name, visits: p.visits ?? [0], instruments: p.instruments ?? [], startedOn: p.started_on ?? p.consented_at.slice(0, 10), products: p.products ?? [], team: false }} /><button type="button" className="btn-ghost" onClick={close}>{ms ? 'Tutup' : z('Close')}</button></div>
       </div>}</Window>
   );

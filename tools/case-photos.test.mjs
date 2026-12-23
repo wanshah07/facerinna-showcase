@@ -8,7 +8,7 @@ let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PA
 
 const E1 = '11111111-1111-4111-8111-111111111111', E2 = '22222222-2222-4222-8222-222222222222';
 const tok = who => `${who}.x.y`;                     /* who is asking: subject1, subject2, staff, stranger */
-const OWNER = { [E1]: 'subject1', [E2]: 'subject2' }; const WITHDRAWN = new Set();
+const OWNER = { [E1]: 'subject1', [E2]: 'subject2' }; const WITHDRAWN = new Set(); const CLINIC = { doctor: new Set() }; let knows = false; /* the clinic a ticket goes to; `knows`: the database has migration 0060 */
 let rows = [], seq = 0, files = {}, shared = false, busy = false, props = { FOLDER_ID: 'ROOT' };
 
 const iter = a => { let i = 0; return { hasNext: () => i < a.length, next: () => a[i++] }; };
@@ -27,19 +27,20 @@ const where = f => { const a = []; for (let x = f.parent; x; x = x.parent) a.uns
 /* what the database says of a ticket; null is a database that does not know the question yet */
 const T1 = { study_id: 's1', study: 'FXA - Barrier/repair study', clinic_id: 'c1', clinic: 'Test Clinic A', ticket: 'FXA-26-0001', name: 'Test  Person\nOne' }; let place = null;
 
-const canRead = (who, r) => who === 'staff' || OWNER[r.enrolment_id] === who;
+const canRead = (who, r) => who === 'staff' || OWNER[r.enrolment_id] === who || CLINIC[who]?.has(r.enrolment_id); const mayAdd = (who, e) => !WITHDRAWN.has(e) && (OWNER[e] === who || (knows && Boolean(CLINIC[who]?.has(e))));
 const UrlFetchApp = { fetch(url, opt) {
   const who = String(opt.headers.Authorization).replace('Bearer ', '').split('.')[0]; const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
-  if (!['subject1', 'subject2', 'staff', 'admin'].includes(who)) return reply(401, { message: 'bad token' });
+  if (!['subject1', 'subject2', 'staff', 'admin', 'doctor'].includes(who)) return reply(401, { message: 'bad token' });
   const u = new URL(url); const body = opt.payload ? JSON.parse(opt.payload) : null;
   if (u.pathname.endsWith('/rpc/fx_my_open_enrolment')) return reply(200, OWNER[body.p_enrolment] === who && !WITHDRAWN.has(body.p_enrolment));
+  if (u.pathname.endsWith('/rpc/fx_photo_may_add')) return knows ? reply(200, mayAdd(who, body.p_enrolment)) : reply(404, { code: 'PGRST202' });
   if (u.pathname.endsWith('/rpc/fx_photo_gone')) return reply(200, who === 'admin' && !rows.some(r => r.enrolment_id === body.p_enrolment && r.drive_id));
-  if (u.pathname.endsWith('/rpc/fx_photo_folder')) return place === null ? reply(404, { code: 'PGRST202' }) : reply(200, who === 'staff' || OWNER[body.p_enrolment] === who ? place[body.p_enrolment] ?? null : null);
+  if (u.pathname.endsWith('/rpc/fx_photo_folder')) return place === null ? reply(404, { code: 'PGRST202' }) : reply(200, who === 'staff' || OWNER[body.p_enrolment] === who || CLINIC[who]?.has(body.p_enrolment) ? place[body.p_enrolment] ?? null : null);
   if (u.pathname.endsWith('/fx_uploads') && u.searchParams.get('enrolment_id')) return reply(200, rows.filter(r => 'eq.' + r.enrolment_id === u.searchParams.get('enrolment_id') && canRead(who, r)));
   if (u.pathname.endsWith('/fx_uploads')) { const id = (u.searchParams.get('id') || '').replace('eq.', '');
-    if (opt.method === 'post') { if (OWNER[body.enrolment_id] !== who || WITHDRAWN.has(body.enrolment_id)) return reply(403, { message: 'new row violates row-level security policy' }); const r = { id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`, created_at: '2027-01-05T01:30:00Z', ...body }; rows.push(r); return reply(201, [r]); }
+    if (opt.method === 'post') { if (!mayAdd(who, body.enrolment_id)) return reply(403, { message: 'new row violates row-level security policy' }); const r = { id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(++seq).padStart(12, '0')}`, created_at: '2027-01-05T01:30:00Z', ...body }; rows.push(r); return reply(201, [r]); }
     if (opt.method === 'get') return reply(200, rows.filter(r => r.id === id && canRead(who, r)));
-    if (opt.method === 'delete') { const hit = rows.filter(r => r.id === id && OWNER[r.enrolment_id] === who); rows = rows.filter(r => !hit.includes(r)); return reply(200, hit.map(r => ({ id: r.id }))); } }
+    if (opt.method === 'delete') { const hit = rows.filter(r => r.id === id && (r.device ? CLINIC[who]?.has(r.enrolment_id) : OWNER[r.enrolment_id] === who)); rows = rows.filter(r => !hit.includes(r)); return reply(200, hit.map(r => ({ id: r.id }))); } }
   return reply(404, {}); } };
 const ctx = vm.createContext({ UrlFetchApp, console,
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
@@ -122,6 +123,17 @@ console.log('\nafter an erase');
   chk('nothing else is touched: the clinic\'s folder and every other one stay', !clinic.trashed && others.length > 3 && others.every(f => !f.trashed));
   const again = erase('admin', E3); chk('asked again, nothing is left and nothing goes wrong', again.ok && again.removed === 0, again);
   chk('an id that is not one is refused', !erase('admin', '../x').ok && !erase('admin', '').ok); place = null;
+}
+
+console.log('\nthe clinic');
+{
+  const E4 = '44444444-4444-4444-8444-444444444444', E5 = '55555555-5555-4555-8555-555555555555'; OWNER[E4] = 'subject1'; OWNER[E5] = 'subject2'; CLINIC.doctor.add(E4); place = { [E4]: { ...T1, ticket: 'FXA-26-0004', name: 'Test Person Four' } }; const say = { kind: 'after', caption: 'Day 14', visit: 14, device: 'MICET, FACERINNA dermatology machine', view: 'left' };
+  chk('a database from before says no to the clinic, and still yes to the subject', /not open for you/.test(add('doctor', E4, say).error) && add('subject1', E4, { caption: 'Day 0' }).ok); knows = true;
+  const p = add('doctor', E4, say); chk('the clinic files a photograph on its own patient\'s ticket, with the visit, the equipment and the view', p.ok && p.row.visit === 14 && p.row.device === say.device && p.row.view === 'left' && /Test Person Four \/ Day 14 - /.test(where(F(p))) && /^clinic-after-/.test(F(p).blob.name), p);
+  chk('not on another clinic\'s', /not open for you/.test(add('doctor', E5, say).error)); chk('a view that is not one, or a visit that is not a number, is left out', (r => r.ok && r.row.view === undefined && r.row.visit === undefined)(add('doctor', E4, { ...say, view: '<b>', visit: 'x' })));
+  const own = add('subject1', E4, { caption: 'Day 28', visit: 3, view: 'left' }); chk('what a subject sends of that kind is not passed on', own.ok && own.row.view === undefined && own.row.visit === undefined);
+  chk('both open it', get('doctor', p.row.id).ok && get('subject1', p.row.id).ok); chk('the subject does not remove it, the clinic does, and the clinic not the subject\'s', /not yours/.test(rm('subject1', p.row.id).error) && /not yours/.test(rm('doctor', own.row.id).error) && rm('doctor', p.row.id).ok && F(p).trashed);
+  WITHDRAWN.add(E4); chk('nothing after a withdrawal', /not open for you/.test(add('doctor', E4, say).error)); WITHDRAWN.clear(); place = null; knows = false;
 }
 
 console.log(bad ? '\n' + bad + ' FAILED' : '\nall passed'); process.exit(bad ? 1 : 0);

@@ -1,3 +1,5 @@
+/** What photographs are usually taken with, offered where one is added. */
+export const CAMERAS: readonly string[] = ['MICET, FACERINNA dermatology machine', 'Mobile phone camera', 'Digital camera', 'Dermatoscope', 'VISIA (Canfield)', 'Antera 3D (Miravex)'];
 /** Equipment offered when a report is written; any other name can be typed. The maker's name goes into the report as written. */
 export const EQUIPMENT: readonly { name: string; use: string }[] = [
   { name: 'MICET, FACERINNA dermatology machine', use: 'Skin images and readings' },

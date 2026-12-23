@@ -1,34 +1,15 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lucide-react';
-import { supabase, message } from '../lib/supabase';
-import { drive, driveBlob, getDriveUrl } from '../lib/photos';
+import { message } from '../lib/supabase';
+import { dropPhoto, MAX_PHOTO as MAX, shrink, storePhoto, usePhotos, type PhotoRow as Upload } from '../lib/photos';
 import { photoVisit } from '../lib/visits';
-import { useLang, type Key, z, zDay } from '../lib/i18n';
+import { two, useLang, type Key, z, zDay } from '../lib/i18n';
+import { VIEWS } from '../lib/photoSets';
 import { type PhotoUse } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 
-interface Upload { id: string; enrolment_id: string; kind: 'before' | 'progress' | 'after' | 'result'; path: string | null; drive_id: string | null; caption: string; note: string; created_at: string; visit?: number | null }
 const KINDS = ['before', 'progress', 'after', 'result'] as const;
 const TONE = { before: 'slate', progress: 'blue', after: 'green', result: 'purple' } as const;
-const MAX = 6 * 1024 * 1024;
-
-/** A phone photograph is several megabytes. It is drawn down to 1600px on its long side before it leaves the
-    device: quicker on mobile data, and no location or camera details travel with it (a redrawn picture has none). */
-async function shrink(file: File): Promise<Blob> {
-  if (!file.type.startsWith('image/')) return file;
-  /* never fall back to sending the original picture: it may carry where and when it was taken */
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
-  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
-  const out = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.86));
-  if (!out) throw new Error('unreadable');
-  return out;
-}
-
-function toBase64(b: Blob): Promise<string> {
-  return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(b); });
-}
 
 /* The visit a photograph belongs to: its own column, or (for one kept in Drive, which carries no column) the
    "Day 14" its caption starts with. */
@@ -102,59 +83,16 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
     `use` is what the participant's own answers allow for these photographs (photoUse() in lib/content): with no yes
     every photograph here is for the study record only, and the page says so to whoever is looking (`staff` words it
     for the study team, and names which permission, under which wording, allows what). */
-export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits, use, staff = false }: { enrolmentId: string; canAdd: boolean; canRemove?: boolean; visits?: number[]; use?: PhotoUse; staff?: boolean }) {
+export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits, use, staff = false, only }: { enrolmentId: string; /** the entries of the participant alone; else the clinic's own are listed too, marked so */ only?: 'participant'; canAdd: boolean; canRemove?: boolean; visits?: number[]; use?: PhotoUse; staff?: boolean }) {
   const { t, lang } = useLang();
-  const [rows, setRows] = useState<Upload[] | null>(null); const [urls, setUrls] = useState<Record<string, string>>({});
-  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const { rows, urls, pdfs, err, setErr, load } = usePhotos(enrolmentId, only); const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Upload['kind']>('progress'); const [file, setFile] = useState<File | null>(null);
   const days = visits && visits.length > 1 ? [...visits].sort((a, b) => a - b) : null; const [day, setDay] = useState('');
   const [capText, setCaption] = useState(''); const [note, setNote] = useState(''); const [formKey, setFormKey] = useState(0);
-  const made = useRef<Record<string, string>>({}); const [pdfs, setPdfs] = useState<Record<string, boolean>>({});
-
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from('fx_uploads').select('*').eq('enrolment_id', enrolmentId).order('created_at', { ascending: false });
-    if (error) { setErr(message(error)); return; }
-    const list = data as Upload[]; setRows(list);
-    const paths = list.map(r => r.path).filter(Boolean) as string[];
-    if (paths.length) {
-      /* links that work for ten minutes, made for the person looking: the bucket itself has no public address */
-      const s = await supabase.storage.from('fx-case').createSignedUrls(paths, 600);
-      if (!s.error) { const m: Record<string, string> = {}; for (const x of s.data ?? []) if (x.signedUrl && x.path) m[x.path] = x.signedUrl; setUrls(m); }
-    }
-    /* photographs kept in Drive come back through the script, one by one, and are held only in this tab */
-    const inDrive = list.filter(r => r.drive_id); if (!inDrive.length) return;
-    const url = await getDriveUrl(); if (!url) return;
-    for (const r of inDrive) {
-      if (made.current[r.id]) continue;
-      try {
-        const pic = await driveBlob(url, r.id); made.current[r.id] = URL.createObjectURL(pic);
-        setUrls(m => ({ ...m, [r.id]: made.current[r.id] })); if (pic.type === 'application/pdf') setPdfs(m => ({ ...m, [r.id]: true }));
-      } catch { /* the entry stays listed without its picture */ }
-    }
-  }, [enrolmentId]);
-  useEffect(() => { load(); }, [load]);
-  useEffect(() => () => { for (const u of Object.values(made.current)) URL.revokeObjectURL(u); }, []);
-
-  /* One entry, with or without a file: to Drive when an admin has connected it, else to this project's private
-     storage. Returns what went wrong, or nothing. */
-  async function store(body: Blob | null, k: Upload['kind'], visit: number | null, caption: string, noteText: string): Promise<string> {
-    let path: string | null = null;
-    if (body) {
-      if (body.size > MAX) return t('uBig');
-      const url = await getDriveUrl();
-      if (url) {
-        try { await drive(url, { action: 'add', enrolment: enrolmentId, kind: k, caption, note: noteText, mime: body.type || 'image/jpeg', data: await toBase64(body) }); }
-        catch (e2) { return message(e2); }
-        return '';
-      }
-      const ext = body.type === 'application/pdf' ? 'pdf' : body.type === 'image/png' ? 'png' : body.type === 'image/webp' ? 'webp' : 'jpg';
-      path = `${enrolmentId}/${crypto.randomUUID()}.${ext}`;
-      const up = await supabase.storage.from('fx-case').upload(path, body, { contentType: body.type || 'image/jpeg', upsert: false });
-      if (up.error) return message(up.error);
-    }
-    const { error } = await supabase.from('fx_uploads').insert({ enrolment_id: enrolmentId, kind: k, path, caption, note: noteText, ...(visit !== null ? { visit } : {}) });
-    if (error) { if (path) await supabase.storage.from('fx-case').remove([path]); return message(error); }
-    return '';
+  /* returns what went wrong, or nothing */
+  async function store(body: Blob | null, k: Upload['kind'], visit: number | null, caption: string, note: string): Promise<string> {
+    if (body && body.size > MAX) return t('uBig');
+    try { await storePhoto(enrolmentId, body, { kind: k, visit, caption, note }); return ''; } catch (e2) { return message(e2); }
   }
   async function add(e: FormEvent) {
     e.preventDefault(); setErr('');
@@ -173,26 +111,20 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
   async function saveSlot(blob: Blob, slot: Slot, replaces?: Upload): Promise<string> {
     const m = await store(blob, slot.kind, slot.visit, lang === 'ms' ? `Hari ${slot.visit}` : `Day ${slot.visit}`, '');
     if (m) return m;
-    if (replaces) await drop(replaces).catch(() => {});
+    if (replaces) await dropPhoto(replaces).catch(() => {});
     await load(); return '';
-  }
-  async function drop(r: Upload) {
-    if (r.drive_id) { const url = await getDriveUrl(); if (!url) throw new Error('The photograph folder is not connected.'); await drive(url, { action: 'remove', id: r.id }); return; }
-    const { error } = await supabase.from('fx_uploads').delete().eq('id', r.id);
-    if (error) throw error;
-    if (r.path) await supabase.storage.from('fx-case').remove([r.path]);
   }
   async function remove(r: Upload) {
     if (!confirm(t('uRemoveAsk'))) return;
-    try { await drop(r); } catch (e2) { setErr(message(e2)); return; }
+    try { await dropPhoto(r); } catch (e2) { setErr(message(e2)); return; }
     load();
   }
   const ms = lang === 'ms';
   const all = visits && visits.length ? [...new Set(visits)].sort((a, b) => a - b) : [0];
   const slots: Slot[] = [{ kind: 'before', visit: all[0], single: all.length === 1 }, ...(all.length === 1 ? [{ kind: 'after' as const, visit: all[0], single: true }] : all.slice(1).map(d => ({ kind: 'after' as const, visit: d, single: false })))];
   /* the latest photograph filed under a slot; an old "before" with no visit counts as the before photo */
-  const inSlot = (sl: Slot) => (rows ?? []).find(r => r.kind === sl.kind && Boolean(r.path || r.drive_id) && !(r.path?.endsWith('.pdf') || pdfs[r.id]) && (sl.single || visitOf(r) === sl.visit || (sl.kind === 'before' && visitOf(r) === null)));
-  const urlOf = (r?: Upload) => r ? (r.path ? urls[r.path] : r.drive_id ? urls[r.id] : '') : '';
+  const inSlot = (sl: Slot) => (rows ?? []).find(r => r.source !== 'clinic' && r.kind === sl.kind && Boolean(r.path || r.drive_id) && !(r.path?.endsWith('.pdf') || pdfs[r.id]) && (sl.single || visitOf(r) === sl.visit || (sl.kind === 'before' && visitOf(r) === null)));
+  const urlOf = (r?: Upload) => (r ? urls[r.id] ?? '' : '');
   const toPermissions = () => document.getElementById(`permissions-${enrolmentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   return (
@@ -244,14 +176,15 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
       {rows && rows.length === 0 && <p className="text-sm text-ink-mute">{t('uNone')}</p>}
       {rows && rows.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {rows.map(r => { const held = Boolean(r.path || r.drive_id); const url = r.path ? urls[r.path] : r.drive_id ? urls[r.id] : ''; const pdf = r.path?.endsWith('.pdf') || pdfs[r.id]; return (
-            <li key={r.id} className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" data-upload={r.kind}>
+          {rows.map(r => { const held = Boolean(r.path || r.drive_id); const url = urls[r.id] ?? '', clinic = r.source === 'clinic'; const pdf = r.path?.endsWith('.pdf') || pdfs[r.id]; return (
+            <li key={r.id} className="min-w-0 overflow-hidden rounded-xl border border-line bg-white" data-upload={r.kind} data-source={r.source ?? 'participant'}>
               {held && (pdf
                 ? <a href={url || undefined} target="_blank" rel="noreferrer" className="flex h-32 items-center justify-center gap-2 bg-page text-sm font-semibold text-brand-deep"><FileText className="h-5 w-5" aria-hidden />{t('uOpen')}</a>
                 : <a href={url || undefined} target="_blank" rel="noreferrer" className="block h-32 bg-page">{url && <img src={url} alt={r.caption || t(`k_${r.kind}` as Key)} loading="lazy" className="h-32 w-full object-cover" />}</a>)}
               <div className="p-2.5">
                 <div className="flex items-center justify-between gap-2"><Badge tone={TONE[r.kind]}>{t(`k_${r.kind}` as Key)}</Badge>
-                  {canRemove && <button type="button" onClick={() => remove(r)} className="text-rose-700 hover:text-rose-900" aria-label={t('uRemove')}><Trash2 className="h-4 w-4" /></button>}</div>
+                  {canRemove && !clinic && <button type="button" onClick={() => remove(r)} className="text-rose-700 hover:text-rose-900" aria-label={t('uRemove')}><Trash2 className="h-4 w-4" /></button>}</div>
+                {clinic && <p className="mt-1 break-words text-xs font-semibold text-ink-soft">{ms ? 'Diambil oleh klinik' : z('Taken by the clinic')}{r.device ? ` · ${r.device}` : ''}{r.view ? ` · ${two(VIEWS[r.view])}` : ''}</p>}
                 {r.caption && <p className="mt-1 break-words text-sm font-semibold">{r.caption}</p>}
                 {r.note && <p className="mt-1 whitespace-pre-line break-words text-sm text-ink-soft">{r.note}</p>}
                 <p className="mt-1 text-xs text-ink-mute">{fmtDate(r.created_at)}</p>

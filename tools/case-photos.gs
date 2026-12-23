@@ -1,9 +1,10 @@
 /* FACERINNA case study photographs, kept in Google Drive.
 
    The portal (my.facerinna.com/portal) cannot write to Drive from a browser. This script does it:
-     add     a subject files a photograph or PDF on their own ticket
+     add     a subject files a photograph or PDF on their own ticket; a doctor or assessor of the ticket's clinic files a
+             photograph they took of that patient, for example with MICET
      get     the subject, or staff with the Case studies area, opens one
-     remove  the subject removes one of theirs
+     remove  the subject removes one of theirs; the clinic removes one the clinic added
      erase   an admin, after a person's records were erased in the portal: the ticket's folder goes to the Drive bin
    It never decides by itself who may do what. Each request carries the person's sign-in with the portal's
    database; the script asks that database, as that person, whether the ticket or the entry is theirs to
@@ -35,9 +36,10 @@ var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
 var MAX_BYTES = 6 * 1024 * 1024;
 var TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-var VERSION = '2026-12-22b';
+var VERSION = '2026-12-23';
 var ZONE = 'Asia/Kuala_Lumpur';
 var KINDS = { before: 1, progress: 1, after: 1, result: 1 };
+var VIEWS = { front: 1, left: 1, right: 1, close: 1 };
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 var TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
@@ -177,17 +179,22 @@ function add_(b, token, root) {
   if (!bytes.length) return fail_('That file is empty.');
   if (bytes.length > MAX_BYTES) return fail_('That file is larger than 6 MB.');
 
-  var mine = db_(token, 'post', '/rest/v1/rpc/fx_my_open_enrolment', { p_enrolment: enrolment });
+  /* may this person add here: the subject, or the clinic (fx_photo_may_add, migration 0060). An older database knows only the first */
+  var mine = db_(token, 'post', '/rest/v1/rpc/fx_photo_may_add', { p_enrolment: enrolment });
+  if (mine.status === 404) mine = db_(token, 'post', '/rest/v1/rpc/fx_my_open_enrolment', { p_enrolment: enrolment });
   if (mine.status === 401) return fail_('signed out');
   if (mine.status !== 200 || mine.data !== true) return fail_('This ticket is not open for you to add to.');
 
   var now = new Date(), folder, lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { var home = home_(root, enrolment, token); folder = home.sorted ? dayFolder_(home.folder, caption, now) : home.folder; }
   finally { lock.releaseLock(); }
-  var name = kind + '-' + Utilities.formatDate(now, ZONE, "yyyyMMdd-HHmmss") + '-' + Utilities.getUuid().slice(0, 8) + '.' + TYPES[mime];
+  /* what a clinic photograph says of itself; whose it is, the database decides */
+  var row = { enrolment_id: enrolment, kind: kind, caption: caption, note: note }, device = clean_(b.device, 120), visit = Number(b.visit);
+  if (device) { row.device = device; if (VIEWS[b.view]) row.view = String(b.view); if (b.visit !== undefined && b.visit !== null && visit === Math.floor(visit) && visit >= 0 && visit <= 730) row.visit = visit; }
+  var name = (device ? 'clinic-' : '') + kind + '-' + Utilities.formatDate(now, ZONE, "yyyyMMdd-HHmmss") + '-' + Utilities.getUuid().slice(0, 8) + '.' + TYPES[mime];
   var file = folder.createFile(Utilities.newBlob(bytes, mime, name));
-  var made = db_(token, 'post', '/rest/v1/fx_uploads?select=*',
-    { enrolment_id: enrolment, kind: kind, drive_id: file.getId(), caption: caption, note: note }, 'return=representation');
+  row.drive_id = file.getId();
+  var made = db_(token, 'post', '/rest/v1/fx_uploads?select=*', row, 'return=representation');
   if (made.status !== 201 || !made.data || !made.data.length) {
     file.setTrashed(true);
     return fail_((made.data && made.data.message) || 'That could not be saved.');
