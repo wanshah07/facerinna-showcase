@@ -1,12 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { fillNotice, getContent, type Controller } from '../lib/content';
 import { Note, Spinner } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { fill, useLang, z } from '../lib/i18n';
 import { checkPhotoFolder } from '../lib/photos';
+import { useUnsaved } from './unsaved';
 
 type W = { line1: string; line2: string; body: string };
+/** The legal texts, each with the version a person's record names: the field of the version, the fields of its wordings. */
+const LEGAL = [['version', ['en', 'ms', 'zh'], 'ct-ver'], ['tv', ['ten', 'tms', 'tzh'], 'cs-t-v'], ['pv', ['pen', 'pms', 'pzh'], 'cs-p-v'], ['mv', ['men', 'mms', 'mzh'], 'cs-m-v']] as const;
+
+/* the same value, whatever order the database keeps its parts in */
+const flat = (x: unknown) => JSON.stringify(x ?? '', (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)), same = (a: unknown, b: unknown) => flat(a) === flat(b);
 
 /** What an admin (or staff with the Content area) can change without touching code. */
 export default function Content() {
@@ -14,8 +20,10 @@ export default function Content() {
   const tt = (en: string, my: string) => (ms ? my : z(en));
   const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; pv: string; pen: string; pms: string; mv: string; men: string; mms: string; zh: string; tzh: string; pzh: string; mzh: string; hasZh: boolean; hasP: boolean }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
+  /* as it was read: what is compared with it is what this person changed. `raw` is the same, as the database gave it */
+  const [was, setWas] = useState<typeof c>(null); const raw = useRef<Record<string, unknown>>({}); useUnsaved(Boolean(c && was && JSON.stringify(c) !== JSON.stringify(was)));
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => setC({
+    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => { raw.current = v; const first = {
       /* the Chinese wordings have a place only once the database has been given their rows (migration 0041) */
       zh: String(v['pdpa.notice_zh'] ?? ''), tzh: String(v['consent.testimonial_zh'] ?? ''), mzh: String(v['consent.media_zh'] ?? ''), hasZh: 'pdpa.notice_zh' in v && 'consent.testimonial_zh' in v && 'consent.media_zh' in v,
       /* the third permission (photos and results without the name) has a place only once the database has its rows (migration 0043) */
@@ -24,27 +32,42 @@ export default function Content() {
       welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
       en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
-    })).catch(e => setMsg({ ok: false, text: message(e) }));
+    }; setC(first); setWas(first); }).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
   if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label={tt('Loading content', 'Memuatkan kandungan')} />;
   const ctl = (k: keyof Controller) => (e: { target: { value: string } }) => setC(v => v && ({ ...v, controller: { ...v.controller, [k]: e.target.value } }));
   const ready = c.controller.name.trim() && c.controller.address.trim() && c.controller.contact.trim();
   async function save(e: FormEvent) {
-    e.preventDefault(); setBusy(true); setMsg(null);
-    const rows = [
-      { key: 'portal.welcome', value: c!.welcome.trim() }, { key: 'pdpa.version', value: c!.version.trim() },
-      { key: 'pdpa.controller', value: { name: c!.controller.name.trim(), address: c!.controller.address.trim(), contact: c!.controller.contact.trim() } },
-      { key: 'welcome.screen', value: { on: c!.welcome_on, staff: c!.ws, guest: c!.wg, staff_ms: c!.wsm, guest_ms: c!.wgm } }, { key: 'pdpa.retention', value: c!.keep.trim() },
-      { key: 'pdpa.notice_en', value: c!.en }, { key: 'pdpa.notice_ms', value: c!.ms },
-      { key: 'consent.testimonial_version', value: c!.tv.trim() }, { key: 'consent.testimonial_en', value: c!.ten.trim() }, { key: 'consent.testimonial_ms', value: c!.tms.trim() },
-      { key: 'consent.media_version', value: c!.mv.trim() }, { key: 'consent.media_en', value: c!.men.trim() }, { key: 'consent.media_ms', value: c!.mms.trim() },
-      ...(c!.hasP ? [{ key: 'consent.publish_version', value: c!.pv.trim() }, { key: 'consent.publish_en', value: c!.pen.trim() }, { key: 'consent.publish_ms', value: c!.pms.trim() }, ...(c!.hasZh ? [{ key: 'consent.publish_zh', value: c!.pzh.trim() }] : [])] : []),
-      ...(c!.hasZh ? [{ key: 'pdpa.notice_zh', value: c!.zh.trim() }, { key: 'consent.testimonial_zh', value: c!.tzh.trim() }, { key: 'consent.media_zh', value: c!.mzh.trim() }] : []),
-      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c!.drive.trim() }, { key: 'auth.turnstile_site_key', value: c!.turnstile.trim() }] : []),
+    e.preventDefault(); setMsg(null);
+    /* A record names the version somebody agreed to, and for the three permissions nothing else: other words under the same version would make
+       every earlier yes unreadable. A wording filled in for the first time (the approved Chinese) has misled nobody. */
+    const moved = LEGAL.filter(([v, texts]) => c![v].trim() !== was![v].trim() || texts.some(k => c![k].trim() !== was![k].trim())), stale = moved.find(([v, texts]) => was![v].trim() && c![v].trim() === was![v].trim() && texts.some(k => was![k].trim() && c![k].trim() !== was![k].trim()));
+    if (stale) {
+      const name = { version: tt('the PDPA notice', 'notis PDPA'), tv: tt('the testimonial permission', 'kebenaran testimoni'), pv: tt('the permission for photos without the name', 'kebenaran gambar tanpa nama'), mv: tt('the content shooting permission', 'kebenaran penggambaran kandungan') }[stale[0]];
+      setMsg({ ok: false, text: tt(`Nothing was saved. You changed the wording of ${name}, and its version is still "${was![stale[0]].trim()}". Give it a new version first: a record names the version that was agreed to.`, `Tiada apa-apa disimpan. Anda mengubah teks ${name}, dan versinya masih "${was![stale[0]].trim()}". Beri versi baharu dahulu: rekod menamakan versi yang telah dipersetujui.`) });
+      document.getElementById(stale[2])?.focus(); return;
+    }
+    setBusy(true);
+    const rowsOf = (c: NonNullable<typeof was>) => [
+      { key: 'portal.welcome', value: c.welcome.trim() }, { key: 'pdpa.version', value: c.version.trim() },
+      { key: 'pdpa.controller', value: { name: c.controller.name.trim(), address: c.controller.address.trim(), contact: c.controller.contact.trim() } },
+      { key: 'welcome.screen', value: { on: c.welcome_on, staff: c.ws, guest: c.wg, staff_ms: c.wsm, guest_ms: c.wgm } }, { key: 'pdpa.retention', value: c.keep.trim() },
+      { key: 'pdpa.notice_en', value: c.en }, { key: 'pdpa.notice_ms', value: c.ms },
+      { key: 'consent.testimonial_version', value: c.tv.trim() }, { key: 'consent.testimonial_en', value: c.ten.trim() }, { key: 'consent.testimonial_ms', value: c.tms.trim() },
+      { key: 'consent.media_version', value: c.mv.trim() }, { key: 'consent.media_en', value: c.men.trim() }, { key: 'consent.media_ms', value: c.mms.trim() },
+      ...(c.hasP ? [{ key: 'consent.publish_version', value: c.pv.trim() }, { key: 'consent.publish_en', value: c.pen.trim() }, { key: 'consent.publish_ms', value: c.pms.trim() }, ...(c.hasZh ? [{ key: 'consent.publish_zh', value: c.pzh.trim() }] : [])] : []),
+      ...(c.hasZh ? [{ key: 'pdpa.notice_zh', value: c.zh.trim() }, { key: 'consent.testimonial_zh', value: c.tzh.trim() }, { key: 'consent.media_zh', value: c.mzh.trim() }] : []),
+      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c.drive.trim() }, { key: 'auth.turnstile_site_key', value: c.turnstile.trim() }] : []),
     ];
-    const { error } = await supabase.from('fx_content').upsert(rows);
+    /* only what was changed is sent, so that saving a welcome line never puts an old legal text back over a colleague's; and if somebody else
+       changed the very same thing in the meantime, that is asked about */
+    const had = new Map<string, unknown>(rowsOf(was!).map(r => [r.key, r.value])), sent = rowsOf(c!).filter(r => !same(r.value, had.get(r.key)));
+    const there = sent.length ? await getContent(sent.map(r => r.key)).catch(() => null) : null;
+    if (there && sent.some(r => r.key in there && !same(there[r.key], raw.current[r.key])) && !confirm(tt('Somebody else changed the same texts after you opened this page. Save yours over them? To see theirs first, press Cancel and load the page again.', 'Orang lain telah mengubah teks yang sama selepas anda membuka halaman ini. Simpan versi anda di atasnya? Untuk melihat versi mereka dahulu, tekan Batal dan muat semula halaman.'))) { setBusy(false); return; }
+    const { error } = sent.length ? await supabase.from('fx_content').upsert(sent) : { error: null };
     setBusy(false);
-    setMsg(error ? { ok: false, text: message(error) } : { ok: true, text: tt('Saved. Patients who join from now on sign this version.', 'Disimpan. Pesakit yang menyertai mulai sekarang menandatangani versi ini.') });
+    if (!error) { setWas(c); raw.current = { ...raw.current, ...Object.fromEntries(sent.map(r => [r.key, r.value])) }; }
+    setMsg(error ? { ok: false, text: message(error) } : { ok: true, text: moved.length ? tt('Saved. Patients who join from now on sign this version.', 'Disimpan. Pesakit yang menyertai mulai sekarang menandatangani versi ini.') : tt('Saved.', 'Disimpan.') });
   }
   return (
     <form onSubmit={save} className="grid grid-cols-1 gap-5 [&>*]:min-w-0">

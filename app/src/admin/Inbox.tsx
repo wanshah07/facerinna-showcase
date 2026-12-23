@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, HeartPulse, Inbox as InboxIcon, ListChecks, RefreshCw, ShieldCheck, Star, UserRoundCheck, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, HeartPulse, Inbox as InboxIcon, ListChecks, RefreshCw, ShieldCheck, Star, Ticket, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { message, supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, refreshInbox, type Inbox as Lists, type InboxKind, type InboxRow } from '../lib/inbox';
@@ -10,9 +10,10 @@ import { whatText } from '../lib/reactions';
 import { visitName } from '../lib/instruments';
 import { refreshPendingStaff } from '../lib/pending';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
+import { Unread } from './words';
 
 /* Waiting for you: every request that needs an admin's decision, grouped by kind, oldest first. Staff access, doctor
-   requests, proposed clinics and case study access can be approved or declined on the row (InboxDecide.tsx), so a phone
+   requests, proposed clinics, case study access and a new participant can be approved or declined on the row (InboxDecide.tsx), so a phone
    is enough; each row also leads to the page with the rest of the checks (the areas to open for staff, the register
    check for a doctor). A testimonial and a request for the test reports are decided on their own page only. A person's
    request about their own data (a copy, or erasing it): Complete runs the export or the two-step erase right here, and
@@ -24,6 +25,9 @@ const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: str
   reaction: { icon: HeartPulse, title: ['Reactions to follow up', 'Tindak balas untuk susulan'], to: '/admin/case-studies?tab=reactions', go: ['Follow up on Case studies', 'Buat susulan di Kajian kes'], when: ['reported', 'dilaporkan pada'],
     note: ['A possible reaction to the product that nobody has started on. Call the participant, then record it under Reactions on Case studies. It leaves this list once somebody is following it up.', 'Kemungkinan tindak balas terhadap produk yang belum diuruskan oleh sesiapa. Hubungi peserta, kemudian rekodkan di bawah Tindak balas pada halaman Kajian kes. Ia keluar daripada senarai ini setelah ada yang membuat susulan.'],
     none: ['No reaction is waiting.', 'Tiada tindak balas yang menunggu.'] },
+  ticket: { icon: Ticket, title: ['New participants', 'Peserta baharu'], to: '/admin/case-studies?tab=patients', go: ['Open the record', 'Buka rekod'], when: ['joined', 'menyertai pada'],
+    note: ['They joined a case study and have a ticket. Until it is accepted they get no visit reminders and are in no report. Accept here, or open the record to check it first or to decline.', 'Mereka menyertai kajian kes dan mempunyai tiket. Sehingga tiket diterima, mereka tidak mendapat peringatan lawatan dan tidak masuk dalam mana-mana laporan. Terima di sini, atau buka rekod untuk menyemaknya dahulu atau untuk menolak.'],
+    none: ['No new participant is waiting.', 'Tiada peserta baharu yang menunggu.'] },
   staff: { icon: UserRoundCheck, title: ['Staff access', 'Akses kakitangan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['signed up', 'mendaftar pada'],
     note: ['People who signed up as FACERINNA staff. Until you approve them they are guests.', 'Orang yang mendaftar sebagai kakitangan FACERINNA. Sehingga anda meluluskan mereka, mereka ialah tetamu.'],
     none: ['Nobody is waiting for staff access.', 'Tiada sesiapa menunggu akses kakitangan.'] },
@@ -113,10 +117,11 @@ export default function Inbox() {
         <button type="button" className="btn-ghost !px-3 !py-1.5 text-sm" disabled={busy} onClick={() => void load()} data-testid="inbox-refresh"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button>
       </div>
       {err && <Note tone="error">{err}</Note>}
-      {total === 0 && <div className="card grid justify-items-center gap-2 px-4 py-10 text-center" data-testid="inbox-empty">
+      {lists.lost.length > 0 && <Unread what={`${tt('Could not be read just now, so something may be waiting here:', 'Tidak dapat dibaca buat masa ini, jadi mungkin ada yang menunggu di sini:')} ${lists.lost.map(k => two(KIND[k].title)).join(', ')}.`} why="" again={() => void load()} />}
+      {total === 0 && lists.lost.length === 0 && <div className="card grid justify-items-center gap-2 px-4 py-10 text-center" data-testid="inbox-empty">
         <InboxIcon className="h-8 w-8 text-ink-mute" aria-hidden />
         <p className="font-semibold">{tt('Nothing is waiting for you.', 'Tiada apa-apa yang menunggu anda.')}</p>
-        <p className="max-w-md text-sm text-ink-soft">{tt('No reaction, staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada tindak balas, permintaan kakitangan, permohonan doktor, klinik cadangan, gred daripada doktor, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
+        <p className="max-w-md text-sm text-ink-soft">{tt('No reaction, new participant, staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada tindak balas, peserta baharu, permintaan kakitangan, permohonan doktor, klinik cadangan, gred daripada doktor, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
       </div>}
       {INBOX_KINDS.map(k => { const g = KIND[k], list = lists[k]; if (!list.length) return null; return (
         <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
@@ -139,7 +144,7 @@ export default function Inbox() {
                 </div>
                 {k === 'data'
                   ? <DataAction r={r} tt={tt} finished={finished.has(r.id)} onFinished={() => setFinished(f => new Set(f).add(r.id))} />
-                  : !finished.has(r.id) && <Link to={g.to} className="btn-ghost order-last min-h-[2.75rem] justify-self-start sm:order-none !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>}
+                  : !finished.has(r.id) && <Link to={k === 'ticket' ? `${g.to}&ticket=${r.id}` : g.to} className="btn-ghost order-last min-h-[2.75rem] justify-self-start sm:order-none !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>}
                 {DECIDES.includes(k) && <Decide r={r} tt={tt} stamp={finished.size} onDone={() => setFinished(f => new Set(f).add(r.id))} />}
               </li>))}
           </ul>

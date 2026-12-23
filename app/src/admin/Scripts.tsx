@@ -9,7 +9,7 @@ import { message } from '../lib/supabase';
 import { daily, type Daily } from '../lib/products';
 import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
 import { digestState, sendDigestNow, setDigestOn, type DigestAnswer, type DigestState } from '../lib/digest';
-import { Badge, Note, Page } from '../components/ui';
+import { Badge, Note } from '../components/ui';
 import TelegramCard from './TelegramCard';
 
 /* Whether each of the portal's two Apps Scripts answers, and whether it is the version this portal expects;
@@ -77,9 +77,10 @@ export default function Scripts() {
     : p.state === 'old' ? <Badge tone="amber">{tt('older deployment', 'deployment lama')}</Badge>
     : <Badge tone="red">{tt('no answer', 'tiada jawapan')}</Badge>;
   return (
-    <Page title={tt('Scripts', 'Skrip')} eyebrow={tt('Admin', 'Admin')} aside={<button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => void run()}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button>}>
-      <p className="-mt-2 mb-4 text-sm text-ink-soft">{tt('The portal leans on two Google Apps Scripts. A script left on an older version is the usual reason a new feature does not work: paste the file named below over it, then Deploy > Manage deployments > edit > New version.',
+    <div className="min-w-0">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><p className="min-w-0 max-w-prose flex-1 basis-80 text-sm text-ink-soft">{tt('The portal leans on two Google Apps Scripts. A script left on an older version is the usual reason a new feature does not work: paste the file named below over it, then Deploy > Manage deployments > edit > New version.',
         'Portal bergantung pada dua Google Apps Script. Skrip yang ditinggalkan pada versi lama ialah sebab biasa ciri baharu tidak berfungsi: tampal fail yang dinamakan di bawah ke atasnya, kemudian Deploy > Manage deployments > edit > New version.')}</p>
+        <button type="button" className="btn-ghost !py-2" disabled={busy} onClick={() => void run()}><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button></div>
       <ul className="grid gap-3" data-testid="scripts">{(Object.keys(NAMES) as ScriptKey[]).map(k => { const p = res[k]; return (
         <li key={k} className="card flex flex-wrap items-start gap-x-4 gap-y-2 p-4" data-script={k} data-state={p?.state ?? 'checking'}>
           <div className="min-w-0 flex-1 basis-56"><h2 className="flex flex-wrap items-center gap-2 font-semibold">{tt(NAMES[k][0], NAMES[k][1])}{badge(p)}</h2>
@@ -128,7 +129,7 @@ export default function Scripts() {
       <Backups bk={bk} tt={tt} />
       <DailyMail dg={dg} tt={tt} reload={() => digestState().then(setDg).catch(e => setDg({ why: String(e?.message ?? e) }))} />
       <TelegramCard />
-    </Page>
+    </div>
   );
 }
 

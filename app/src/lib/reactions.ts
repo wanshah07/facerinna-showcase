@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { notThere } from './every';
 import { fnPost } from './jobs';
 import { two, z } from './i18n';
 import { visitName } from './instruments';
@@ -63,6 +64,13 @@ async function list(fn: 'fx_reactions_staff' | 'fx_reactions_clinic', enrolment?
   } catch { return null; }
 }
 export const staffReactions = (enrolment?: string) => list('fx_reactions_staff', enrolment);
+/** The team's whole list, for the pages that say what is to be done. null: the database has no reactions yet (before 0055). A read that failed
+    is thrown, so that nobody is told there is nothing to follow up when nobody could look. */
+export async function readReactions(): Promise<Reaction[] | null> {
+  const { data, error } = await supabase.rpc('fx_reactions_staff', {}, { get: true });
+  if (error) { if (notThere(error)) return null; throw error; }
+  return (Array.isArray(data) ? data : []).filter(isRow).map(r => ({ ...r, action: Array.isArray(r.action) ? r.action : [] }));
+}
 export const clinicReactions = (enrolment?: string) => list('fx_reactions_clinic', enrolment);
 /** The participant's own: null when the database does not have it yet, so that no button is shown that cannot work. */
 export async function myReactions(enrolment: string): Promise<MyReaction[] | null> {

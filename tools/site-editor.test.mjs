@@ -800,7 +800,7 @@ console.log('\nadding a project, one step at a time');
   chk('then the dates and people', (await seen()) === 'false,true,false', await seen());
   await w.p.click('[data-testid="editor-buttons"] button.btn'); await sleep(200);
   chk('then the details and links, with Add project to finish', (await seen()) === 'false,false,true' && /Add project/.test(await w.p.textContent('[data-testid="editor-buttons"] button.btn')));
-  await w.p.keyboard.press('Escape'); await sleep(300);
+  let lose = ''; w.p.once('dialog', d => { lose = d.message(); return d.accept(); }); await w.p.keyboard.press('Escape'); await sleep(300); chk('Esc asks before a typed title is lost', /not saved/.test(lose), lose);
   await w.p.click('[data-view="table"]'); await w.p.click('tr[data-item]'); await sleep(400); await w.p.click('[role="dialog"] button:has-text("Edit")'); await sleep(400);
   chk('editing an existing one shows everything at once', await w.p.locator('[role="dialog"] [data-testid="steps"]').count() === 0 && (await seen()) === 'true,true,true', await seen());
   chk('no errors', w.errs.length === 0, w.errs[0]);
@@ -929,7 +929,8 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   await a.p.fill('#st-obj', 'To measure dryness.'); await a.p.fill('#st-vis', '0, 7, 14'); await a.p.fill('#st-eth', 'Ref 123'); await a.p.fill('#st-spon', 'Clinic A, UKM'); await a.p.fill('#st-ass', 'Dr Test'); await a.p.fill('#st-prod', 'Test cream');
   await a.p.check('[data-testid="study-forms"] input[data-form="iga"]');
   chk('a study has boxes for objective, product, duration, visits, methodology, ethics, sponsor, assessors, and attachments', await a.p.locator('#st-meth, #st-dur, [data-testid="study-files"]').count() === 3);
-  await a.p.click('form button.btn:has-text("Save changes")'); await until(() => writes.some(w => w[0] === 'study'));
+  let gone = ''; a.p.once('dialog', d => { gone = d.message(); return d.accept(); });   // a visit is taken off a study that is running
+  await a.p.click('form button.btn:has-text("Save changes")'); await until(() => writes.some(w => w[0] === 'study')); chk('taking a visit off it is asked about first', /no longer be shown/.test(gone), gone);
   const sv = (writes.find(w => w[0] === 'study') || [])[1];
   chk('saving keeps them, the visits as days and the ticked forms', sv && sv.objective === 'To measure dryness.' && sv.visits.join() === '0,7,14' && sv.instruments.includes('iga') && sv.ethics === 'Ref 123' && sv.sponsors === 'Clinic A, UKM' && sv.assessors === 'Dr Test', sv);
   chk('no errors', a.errs.length === 0, a.errs[0]);
@@ -971,7 +972,7 @@ console.log('\ndue dates from the card, a participant on paper, news to subscrib
   const w = await open('/portal/#/work/projects/list', { signedIn: true, init: () => { try { localStorage.setItem('fx.work.view.project', 'cards'); } catch (e) {} } });
   await until(() => w.p.locator('[data-quick]').count().then(n => n > 0));
   chk('each open project card has a due date box and nothing for a finished one', await w.p.locator('[data-quick]').count() === 2);
-  await w.p.fill('[data-quick] input[type="date"] >> nth=0', '2027-01-15');
+  await w.p.fill('[data-quick] input[type="date"] >> nth=0', '2027-01-15'); await sleep(200); chk('a date half typed is not saved yet', !writes.some(x => x[0] === 'item' && x[2].ends_on === '2027-01-15')); await w.p.keyboard.press('Enter');
   await until(() => writes.some(x => x[0] === 'item' && x[2].ends_on === '2027-01-15'));
   chk('...setting it there saves the due date without opening the form', writes.some(x => x[0] === 'item' && x[2].ends_on === '2027-01-15'));
   chk('"No due date" lists the open work that has none', /No due date \(0\)/.test(await w.p.textContent('[data-testid="no-due"]')));
@@ -1055,7 +1056,7 @@ console.log('\nsegments, team, search, and what staff see');
   await f.p.click('button:has-text("Add entry")'); await until(() => f.p.locator('#w-status').count().then(n => n > 0));
   const opts = await f.p.$$eval('#w-status option', o => o.map(x => x.textContent));
   chk('a new clinic record is filed at one of those steps', opts[0] === 'Lead' && opts.includes('Samples and materials sent') && opts.includes('Declined') && !opts.includes('Ongoing'), opts);
-  await f.p.keyboard.press('Escape');
+  await f.p.keyboard.press('Escape'); await until(() => f.p.evaluate(() => !document.querySelector('[role="dialog"]') && !history.state?.fxWindow));   // the window takes its step out of the history
   await f.p.evaluate(() => { location.hash = '#/work/seg/study'; });
   chk('Study has its steps, through ethics approval to publication', await until(() => f.p.locator('[data-testid="flowchart"], [data-testid="flow"]').filter({ hasText: 'Ethics approval' }).count().then(n => n > 0)));
   await f.p.evaluate(() => { location.hash = '#/work/seg/budget'; }); await sleep(600);
@@ -1363,8 +1364,8 @@ console.log('\nMembers and the main page editor in BM');
   const m = await open('/portal/#/admin/members', { signedIn: true, init: bmInit });
   await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
   const mt = await m.p.textContent('main');
-  chk('in BM Members speaks BM: the invite box, the categories, the ticks, Save', /Jemput melalui e-mel/.test(mt) && /Pengguna awam/.test(mt) && /Kru booth/.test(mt) && /Boleh buka Laporan ujian dan tuntutan/.test(mt) && /Simpan/.test(mt) && !/Give access ahead of time/.test(mt), mt.slice(0, 300));
-  const areas = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => x.textContent.trim()));
+  chk('in BM Members speaks BM: the invite box, the categories, the ticks, Save', /Jemput satu alamat e-mel/.test(mt) && /Pengguna awam/.test(mt) && /Kru booth/.test(mt) && /Boleh buka Laporan ujian dan tuntutan/.test(mt) && /Simpan/.test(mt) && !/Give access ahead of time/.test(mt), mt.slice(0, 300));
+  const areas = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => (x.querySelector('[data-area-note]')?.previousSibling ?? x).textContent.trim()));
   chk('...the areas too', areas.includes('Kajian kes') && areas.includes('Kandungan'), areas);
   const vals = await m.p.$$eval('[data-member="guest@test.invalid"] select option', o => o.map(x => x.value));
   chk('...while the categories and statuses are still stored in English', JSON.stringify(vals) === JSON.stringify(['public', 'doctor', 'assessor', 'booth', 'staff', 'admin', 'active', 'disabled']), vals);
@@ -1426,7 +1427,7 @@ console.log('\nadmins add, edit and remove test reports');
   await r.p.click('tr[data-row="1"] button[aria-label="Edit No. 1"]'); await r.p.fill('#re-lab', 'Late edit'); await r.p.click('[data-testid="reports-save"]');
   await until(() => r.p.locator('[role="dialog"] [role="alert"], [role="dialog"] .text-rose-700, [role="dialog"]').filter({ hasText: 'Someone changed this row' }).count().then(n => n > 0));
   chk('a refusal from the script is said in plain words and the form stays open', await r.p.locator('[role="dialog"]').filter({ hasText: 'Someone changed this row' }).count() === 1 && vaultRows.reports[0].lab === 'Another lab');
-  editSays = null; await r.p.keyboard.press('Escape');
+  editSays = null; r.p.once('dialog', d => d.accept()); await r.p.keyboard.press('Escape');   // what was typed is still there, so it asks
   await r.p.click('[data-tab="series"]');
   chk('series and SKUs have their own lists', await until(() => r.p.locator('tr[data-row="1"]').filter({ hasText: 'Test series' }).count().then(n => n === 1)));
   chk('the editor: no errors', r.errs.length === 0, r.errs[0]);
@@ -4169,7 +4170,7 @@ console.log('\ngifts and content shooting, approving from a phone, Telegram');
   await x.p.setViewportSize({ width: 1280, height: 900 });
   await x.p.click('button:has-text("New study")'); await until(() => x.p.locator('[data-testid="study-journey"]').count().then(v => v > 0));
   const ticked = () => x.p.$$eval('[data-testid="study-journey"] input:checked', l => l.map(e => e.dataset.step).join());
-  chk('a new study starts with Day 0, Day 14, the completion gift and the shooting ticked', await ticked() === 'gift:0,gift:14,gift:done,shooting', await ticked());
+  chk('a new study starts with no gift and no shooting ticked', await ticked() === '', await ticked());
   await shot(x, 'journey-form-1280', '[data-testid="study-journey"]'); await x.p.click('form button:has-text("Cancel")');
   st.studyJourney = {}; await x.p.reload(); await until(() => x.p.locator('[data-testid="journey-table"]').count().then(v => v > 0)); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await until(() => x.p.locator('[data-testid="study-journey"]').count().then(v => v > 0));
   chk('a study from before has nothing ticked by itself', await ticked() === '', await ticked());
@@ -5482,6 +5483,172 @@ console.log('\nevery staff and admin page reads in Chinese');
   f = await fetched('admin', 'zh', true); chk('on a slow line an admin sees the page once its Chinese is there, not in English first', f.urls.length === 1 && !/[A-Za-z]{4,} [a-z]{3,}/.test(f.early.replace(/FACERINNA|PORTAL/gi, '')) && /审批请求/.test(f.text), [f.early.slice(0, 200), f.urls.length]); await f.c.close();
 
   ({ segItems, vaultRows, prodItems, evItems, docList, docClinics, accessRows, newsRows, testi, notes, dueList, joinOn, consentOn, staffExtra, priv, aiConf, notJoined, dailyOn } = keep); people.splice(people.findIndex(x => x.id === 'zz-1'), 1); withGuest = false; asRole = 'admin';
+}
+
+/* ── the review, staff and admin ──
+   A stand-in with real rows (it filters, pages and answers like the tables), for what the walk through the portal as staff and as admin
+   found: data still used after somebody left, a failed read that looked like "nothing", work lost without a question, words that promised
+   what did not happen. Made-up people only. */
+console.log('\nthe review, staff and admin: who left is out of the results, a failed read says so, what is typed is not lost, new tickets and reactions are seen');
+{
+  const keep = { segItems, prodItems, docClinics, withGuest, asRole, joinOn, consentOn, ITEM: { ...ITEMS[0] } }; segItems = null; prodItems = null; docClinics = []; withGuest = true; joinOn = false; consentOn = false;
+  const json = (r, body, status = 200, more = {}) => r.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range', ...more }, body: JSON.stringify(body) });
+  const at = d => d + 'T02:00:00Z';
+  const study = o => ({ summary: 'Four weeks of use.', details: '', objective: '', duration: '28 days', methodology: '', ethics: '', sponsors: '', assessors: '', products: 'Test cream', files: [], created_at: at('2026-06-01'), focus: null, join_form: {}, journey: { gifts: [], completion: false, shooting: false }, ...o });
+  const person = (n, status, joined, o = {}) => ({ id: 'en' + n, ticket: 'FXA-26-' + String(n).padStart(4, '0'), study_id: 'st1', user_id: 'u' + n, full_name: 'Test Person ' + n, email: `person${n}@test.invalid`, phone: '01200000' + String(n).padStart(2, '0'), birth_year: 1980, gender: 'female', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no',
+    consent_publish: false, consent_testimonial: false, consent_media: false, signature_name: 'Test Person ' + n, consent_version: 'v1', consent_lang: 'en', consent_notice: 'Notice.', consented_at: at(joined), status, staff_note: '', withdrawn_at: null, withdrawn_reason: null, stop_intent_at: null, stop_intent_note: '', started_on: joined, products: ['Test cream'], products_locked: false, answers: [], clinic_name: '', clinic_phone: '', is_test: false, ...o });
+  const form = (n, visit, total, on) => ({ id: `m${n}-${visit}`, enrolment_id: 'en' + n, visit, instrument: 'itch_nrs', rater: 'patient', total, scores: {}, note: '', done_on: on, updated_at: at(on) });
+  const rxn = (id, n, o = {}) => ({ id, enrolment_id: 'en' + n, source: 'participant', visit: null, instrument: null, what: ['redness'], note: '', known: true, opened_at: at('2026-12-09'), corrected_at: null, severity: null, action: [], outcome: null, clinic_note: '', status: 'open', closed_at: null, ticket: 'FXA-26-' + String(n).padStart(4, '0'), is_test: false, batches: [], study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', clinic: 'Test Clinic A', staff_note: '', notified_at: null, ...o });
+  const item = (id, kind, o) => ({ ...keep.ITEM, id, kind, category: '', status: '', starts_on: null, ends_on: null, owner_name: '', summary: '', assignees: [], assigned_by: null, source_key: null, ...o });
+  let D; const fresh = () => { D = { fail: new Set(), refuse: null, log: [], asked: [],
+    fx_studies: [study({ id: 'st1', code: 'FXA', title: 'Barrier repair study', status: 'open', visits: [0, 14, 28], instruments: ['itch_nrs', 'iga'] }), study({ id: 'st2', code: 'FXB', title: 'Sunscreen wear study', status: 'draft', visits: [0], instruments: [] })],
+    /* 1 new, 2 active and thinking of stopping, 3 withdrew after two forms, 4 completed, 5 declined */
+    fx_enrolments: [person(1, 'submitted', '2026-12-08'), person(2, 'active', '2026-11-20', { stop_intent_at: at('2026-12-08'), stop_intent_note: 'Too busy' }), person(3, 'withdrawn', '2026-11-02', { withdrawn_at: at('2026-12-01') }), person(4, 'completed', '2026-10-05'), person(5, 'declined', '2026-11-03')],
+    fx_assessments: [form(2, 0, 8, '2026-11-20'), form(2, 14, 4, '2026-12-04'), form(3, 0, 10, '2026-11-02'), form(3, 14, 9, '2026-11-16'), form(4, 0, 8, '2026-10-05'), form(4, 14, 4, '2026-10-19'), form(4, 28, 2, '2026-11-02')],
+    fx_reactions: [rxn('rx1', 2), rxn('rx2', 4, { what: ['face_swelling'], opened_at: at('2026-12-08') })],
+    fx_items: [item('p1', 'project', { title: 'Test poster', status: 'Idea', starts_on: '2026-12-01', ends_on: '2026-12-20', assignees: [UID] }), item('p2', 'project', { title: 'Test leaflet', status: 'Done', ends_on: '2026-12-02', assignees: [UID] }),
+      item('e1', 'event', { title: 'Test open day last month', status: 'Confirmed', starts_on: '2026-11-10', owner_name: 'Test Organiser' }), item('a1', 'activation', { title: 'Test CME evening', status: 'Event held', category: 'CME & Public Event', starts_on: '2026-12-01', ends_on: '2026-12-01', owner_name: 'Test Organiser' }),
+      item('b1', 'activation', { title: 'Test budget line', status: 'Planned', category: 'Budget', ends_on: '2026-12-30', owner_name: 'Test Organiser' }),
+      ...[1, 2, 3].map(i => item('zp' + i, 'product', { title: 'TEST PRODUCT ' + i, category: 'MYRA registry', status: 'Active', source_key: 'myra:' + i, summary: `SKU: T${i}C` }))],
+    fx_content: Object.entries({ 'portal.welcome': 'Welcome', 'pdpa.version': 'v1', 'pdpa.controller': { name: 'Test Company', address: '1 Test Street', contact: 'dpo@test.invalid' }, 'pdpa.notice_en': 'The notice.', 'pdpa.notice_ms': 'Notis.' }).map(([key, value]) => ({ key, value })),
+    fx_site: [], fx_study_access: [] }; };
+  const TABLES = ['fx_studies', 'fx_enrolments', 'fx_assessments', 'fx_reactions', 'fx_items', 'fx_content', 'fx_site', 'fx_study_access'], EMPTY = ['fx_enrolment_clinic', 'fx_study_clinics', 'fx_uploads', 'fx_study_requests', 'fx_appointments', 'fx_feedback'];
+  const is = (row, k, v) => { const [, op, a] = /^(\w+)\.([^]*)$/.exec(v) || []; const x = row[k]; return op === 'eq' ? String(x) === a : op === 'neq' ? String(x) !== a : op === 'in' ? a.slice(1, -1).split(',').map(s => s.replace(/^"|"$/g, '')).includes(String(x)) : op === 'is' ? x == null : op === 'not' ? !is(row, k, a) : true; };
+  const rows = (t, u) => D[t].filter(r => [...u.searchParams].every(([k, v]) => ['select', 'order', 'limit', 'offset', 'on_conflict', 'columns', 'or'].includes(k) || k.includes('.') || is(r, k, v)) && (!u.searchParams.get('or') || (l => l('visit').includes(String(r.visit)) || l('instrument').includes(r.instrument))(k => (new RegExp(k + '\\.in\\.\\(([^)]*)\\)').exec(u.searchParams.get('or')) || ['', ''])[1].split(','))));
+  async function answer(r) {
+    const q = r.request(), m = q.method(), u = new URL(q.url()), t = u.pathname.replace('/rest/v1/', ''); if (m === 'OPTIONS') return json(r, {});
+    const one = /vnd\.pgrst\.object/.test(q.headers().accept || ''), body = () => JSON.parse(q.postData() || '{}'); if (m === 'GET' || m === 'HEAD') D.asked.push(t);
+    if (D.fail.has(t)) return json(r, { code: '57014', message: 'canceling statement due to statement timeout' }, 500);
+    if (t === 'rpc/fx_reactions_staff') return json(r, D.fx_reactions);
+    if (EMPTY.includes(t)) return m === 'GET' || m === 'HEAD' ? json(r, [], 200, { 'content-range': '*/0' }) : json(r, [], 201);
+    if (!TABLES.includes(t)) return r.fallback();
+    if (m === 'HEAD') return json(r, [], 200, { 'content-range': '*/' + rows(t, u).length });
+    if (m === 'GET') { const all = rows(t, u), from = Number(u.searchParams.get('offset') || 0), l = all.slice(from, from + Math.min(1000, Number(u.searchParams.get('limit') || 1000))); return one ? l[0] ? json(r, l[0]) : json(r, { code: 'PGRST116', message: 'no rows' }, 406) : json(r, l); }
+    if (m === 'PATCH') { if (D.refuse) return json(r, { code: 'P0001', message: D.refuse }, 400); const b = body(), l = rows(t, u); l.forEach(x => Object.assign(x, b)); D.log.push([t, u.search, b]); return json(r, one ? l[0] ?? {} : l); }
+    if (m === 'POST') { const l = [].concat(body()), key = t === 'fx_content' || t === 'fx_site' ? 'key' : 'id'; for (const x of l) { const o = D[t].find(y => y[key] === x[key] && x[key]); if (o) Object.assign(o, x, t === 'fx_site' ? { updated_at: at('2026-12-10') } : {}); else D[t].push({ id: 'new' + D[t].length, created_at: at('2026-12-10'), updated_at: at('2026-12-10'), ...x }); } D.log.push([t, 'POST', l]); return json(r, one ? l[0] : l, 201); }
+    D.log.push([t, m, u.search]); return json(r, []);
+  }
+  /* one browser: who signs in, with which areas; what the page asked in a confirm is kept in `said`, and answered with `yes` */
+  async function desk(role = 'admin', { areas = [], w = 1280, h = 900 } = {}) {
+    asRole = role; const x = await open('/portal/404', { signedIn: true }); await x.p.setViewportSize({ width: w, height: h }); x.said = []; x.yes = true;
+    await x.c.route(/supabase\.co\/rest\/v1\//, answer);
+    await x.c.route(/\/rest\/v1\/fx_profiles/, r => { const q = r.request(), u = new URL(q.url()); if (q.method() === 'PATCH') { D.log.push(['fx_profiles', u.search, JSON.parse(q.postData())]); return json(r, []); } if (q.method() !== 'GET') return r.fallback();
+      const who = (id, o) => ({ id, email: 'x@test.invalid', full_name: 'Test Editor', phone: '0', role, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: at('2026-01-01'), vault: false, products: false, ...o }), me = who(UID, { email: 'editor@test.invalid', areas });
+      return json(r, /vnd\.pgrst\.object/.test(q.headers().accept || '') ? me : u.searchParams.get('id') ? [me] : [me, who('u-staff', { email: 'staff@test.invalid', full_name: 'Test Staff', role: 'staff' })]); });
+    x.p.on('dialog', d => { if (d.type() === 'beforeunload') return void d.accept(); x.said.push(d.message()); return void (x.yes ? d.accept() : d.dismiss()); });
+    let n = 0; x.go = async (hash, sel) => { await x.p.goto(`${BASE}/portal/?r=${++n}#${hash}`, { waitUntil: 'load' }); await until(() => x.p.locator(sel).count().then(k => k > 0)); await sleep(250); };
+    x.has = (sel, ms) => until(() => x.p.locator(sel).count().then(k => k > 0), ms); x.gone = sel => until(() => x.p.locator(sel).count().then(k => k === 0), 4000); x.text = sel => x.p.locator(sel).first().innerText().catch(() => ''); x.last = () => x.said.at(-1) || '';
+    x.says = (sel, re) => until(async () => re.test(await x.text(sel)), 5000); return x;
+  }
+
+  const CASES = '/admin/case-studies?tab=', unread = '[data-testid="unread"]'; let x, d;
+
+  /* 1, 2, 3, 4: whose answers are used, and what a page says when a read fails */
+  fresh(); x = await desk(); await x.go(CASES + 'results', '[data-testid="study-results"] table'); const res = await x.text('[data-testid="study-results"]');
+  chk('somebody who withdrew is not in the results: Day 0 is the mean of the two who stayed', /8\.0/.test(res) && !/8\.7|n ?= ?3/.test(res), res.slice(0, 400));
+  chk('...and the page says how many are left out', /declined: 2\./.test(await x.text('[data-testid="results-left"]')), await x.text('[data-testid="results-left"]'));
+  d = await download(x.p, '[data-testid="study-results"] button:has-text("Forms CSV")'); chk('...nor in the file of the forms', /FXA-26-0002/.test(d.buf) && !/FXA-26-0003/.test(d.buf), String(d.buf).slice(0, 300));
+  await x.go(CASES + 'dashboard', '[data-testid="study-dashboard"]'); const DB = '[data-testid="study-dashboard"]', part = n => x.p.locator(DB + ' button', { hasText: n }).first().click(); const imp = await x.text(DB);
+  await part('Improvement'); chk('...nor in Improvement on the dashboard', await x.has('[data-testid="dash-change"]') && /8\.0 → 3\.0 · n = 2/.test(await x.text('[data-testid="dash-change"]')), await x.text('[data-testid="dash-change"]'));
+  await part('To follow up'); chk('a new ticket stands in To follow up, after the reactions', (await x.p.$$eval('[data-follow]', l => l.map(e => e.dataset.follow))).join() === 'FXA-26-0004,FXA-26-0002,FXA-26-0001' && /new, to accept/i.test(await x.text('[data-follow="FXA-26-0001"]')), await x.text('[data-testid="dash-follow"]'));
+  chk('"Taking part" counts who takes part now, and says who else there is', /Taking part[^]{0,40}\b1\b/i.test(imp) && /1 not accepted yet/.test(imp) && /1 completed/.test(imp), imp.slice(0, 700));
+  chk('this month is set beside the same days of last month', /by this day last month/.test(imp), imp.slice(0, 500));
+  D.fx_enrolments = Array.from({ length: 360 }, (_, i) => person(i + 1, 'active', '2026-10-05')); D.fx_assessments = D.fx_enrolments.flatMap((_, i) => [form(i + 1, 0, 8, '2026-10-05'), form(i + 1, 14, 4, '2026-10-19'), form(i + 1, 28, 2, '2026-11-02')]);
+  await x.go(CASES + 'results', '[data-testid="study-results"] table'); d = await download(x.p, '[data-testid="study-results"] button:has-text("Forms CSV")'); chk('more than a thousand forms are all read', String(d.buf).trim().split('\n').length === 1081, String(d.buf).trim().split('\n').length);
+  D.fail.add('fx_assessments'); await x.go(CASES + 'results', unread); chk('results that could not be read say so', /could not be read/.test(await x.text(unread))); D.fail.clear(); await x.p.click(unread + ' button'); chk('...and Try again reads them', await x.has('[data-testid="study-results"] table'));
+
+  fresh(); D.fail.add('rpc/fx_reactions_staff').add('fx_reactions'); await x.go(CASES + 'reactions', unread); chk('reactions that could not be read are not an empty list', /could not be read/.test(await x.text(unread)));
+  await x.go(CASES + 'dashboard', '[data-testid="study-dashboard"]'); await x.has(unread); chk('...nor "Open reactions 0" on the dashboard', !/Open reactions[^0-9]{0,30}0\b/.test(await x.text('[data-testid="study-dashboard"]')) && /could not be read/.test(await x.text(unread)), (await x.text('[data-testid="study-dashboard"]')).slice(0, 400));
+  await x.go('/admin/inbox', '[data-testid="inbox"]'); chk('...nor "nothing is waiting" in Waiting for you', /could not be read/i.test(await x.text('[data-testid="inbox"]')) && !await x.p.locator('[data-testid="inbox-empty"]').count(), (await x.text('main')).slice(0, 300));
+  D.fail.clear(); D.fail.add('rpc/fx_journey_study'); await x.go(CASES + 'gifts', unread); chk('...and gifts say it too', /could not be read/.test(await x.text(unread)));
+
+  /* 2b, 3: seen on Home, on the menu, and decided on the row */
+  fresh(); await x.go('/', '[data-testid="reactions-alert"]'); chk('Home names the open reactions in red, with the way there', /2 reactions/.test(await x.text('[data-testid="reactions-alert"]')) && await x.p.locator('[role="alert"]:has([data-testid="reactions-alert"]) a, div:has(> [data-testid="reactions-alert"]) a').first().getAttribute('href') === '#/admin/case-studies?tab=reactions', await x.text('[data-testid="reactions-alert"]'));
+  chk('...and the menu item carries their number', /2/.test(await x.text('aside a[href="#/admin/case-studies"], nav a[href="#/admin/case-studies"]')), await x.text('aside a[href="#/admin/case-studies"], nav a[href="#/admin/case-studies"]'));
+  await x.go(CASES + 'reactions', '[data-testid="reaction-who"]'); chk('each open reaction has the name, and the phone to press', /Test Person 4/.test(await x.text('main')) && (await x.p.$$eval('[data-testid="reaction-who"] a[href^="tel:"]', l => l.map(a => a.getAttribute('href')))).includes('tel:0120000004'));
+  await x.go('/admin/inbox', '[data-inbox="ticket"]'); const T = '[data-inbox="ticket"]'; chk('a new ticket waits under Waiting for you', /Test Person 1/.test(await x.text(T)) && /FXA-26-0001/.test(await x.text(T)) && !/Test Person 2/.test(await x.text(T)), await x.text(T));
+  chk('...to accept; declining is left to the record', !await x.p.locator(T + ' [data-testid="decline"]').count() && await x.p.locator(T + ' a').first().getAttribute('href') === '#/admin/case-studies?tab=patients&ticket=en1');
+  await x.p.click(T + ' [data-testid="approve"]'); await until(() => D.log.length); chk('Accept writes the status, and only while nobody else decided', JSON.stringify(D.log.at(-1)?.[2]) === '{"status":"accepted"}' && /id=eq\.en1/.test(D.log.at(-1)[1]) && /status=eq\.submitted/.test(D.log.at(-1)[1]), D.log.at(-1));
+  await x.go('/admin/case-studies?tab=patients&ticket=en1', '[data-testid="patient-window"]'); chk('the link of a ticket opens its record', /FXA-26-0001/.test(await x.text('[data-testid="patient-window"]'))); await x.c.close();
+  D.asked = []; x = await desk('staff'); await x.go('/', '[data-testid="overview"]'); await sleep(500); chk('staff without the case studies are told of no reaction, and are given no booth card', !await x.p.locator('[data-testid="reactions-alert"]').count() && !D.asked.includes('fx_reactions') && !await x.p.locator('[data-testid="booth-link"]').count() && !/Booth controls/.test(await x.text('main'))); await x.c.close();
+  x = await desk('staff', { areas: ['case_studies'] }); await x.go('/', '[data-testid="reactions-alert"]'); chk('staff who manage them are', /2 reactions/.test(await x.text('[data-testid="reactions-alert"]'))); D.fail.add('fx_reactions'); await x.c.close();
+  x = await desk('staff', { areas: ['case_studies'] }); await x.go('/', unread); chk('...and are told when it could not be read', /could not be read/.test(await x.text(unread))); await x.c.close();
+
+  /* 5, 6, 20, 26: a study that is running */
+  fresh(); x = await desk(); const FXA = '[data-study="FXA"]', btn = (box, name) => x.p.locator(`${box} button`, { hasText: new RegExp('^\\s*' + name + '\\s*$') }).first(); await x.go(CASES + 'studies', FXA);
+  await btn(FXA, 'Edit').click(); await x.has('#st-vis'); await x.p.fill('#st-vis', '0, 28'); x.yes = false; await btn('main', 'Save changes').click(); await until(() => x.said.length);
+  chk('taking a visit off a running study says how many filled-in forms go with it, and asks', /no longer be shown: 3 \(Day 14\)/.test(x.last()) && !D.log.length, x.said);
+  await x.p.click('a[href="#/admin/members"]'); chk('a menu link from a changed study form asks first, and Cancel stays', /changes on this page that are not saved/.test(x.last()) && x.p.url().includes('case-studies') && await x.p.inputValue('#st-vis') === '0, 28', x.said);
+  let n = x.said.length; await btn('main', 'Cancel').click(); chk('...and so does its Cancel', x.said.length === n + 1 && await x.p.locator('#st-vis').count() === 1);
+  x.yes = true; await btn('main', 'Save changes').click(); chk('said yes to, it is saved', await until(() => D.log.some(l => l[0] === 'fx_studies' && JSON.stringify(l[2].visits) === '[0,28]')), D.log); await x.gone('#st-vis');
+  await btn(FXA, 'Edit').click(); await x.has('#st-vis'); n = x.said.length; await btn('main', 'Cancel').click(); await x.gone('#st-vis'); await x.p.click('a[href="#/admin/members"]'); await sleep(300); chk('a form nobody changed closes without a word', x.said.length === n && x.p.url().includes('/admin/members'));
+  await x.go(CASES + 'studies', FXA); x.yes = false; await btn(FXA, 'Close').click(); await until(() => x.said.length > n); chk('Close says what stops, and asks', /reminders stop/.test(x.last()) && D.fx_studies[0].status === 'open', x.last());
+  x.yes = true; D.refuse = 'This study cannot be closed today.'; await btn(FXA, 'Close').click(); chk('why the database refused stands on the card of that study', await x.has(FXA + ' [data-testid="study-refused"]') && /cannot be closed today/.test(await x.text(FXA)), await x.text(FXA)); D.refuse = null;
+  await btn(FXA, 'Close').click(); chk('...and goes once it works', await until(() => D.fx_studies[0].status === 'closed') && await x.gone('[data-testid="study-refused"]'));
+  await x.p.locator('main button', { hasText: 'New study' }).first().click(); await x.has('#st-code'); chk('a new study has no gift, and no shooting, that nobody chose', await x.has('[data-testid="study-journey"] input') && await x.p.locator('[data-testid="study-journey"] input:checked').count() === 0); await x.c.close();
+
+  /* 22, the Save bar, 23: a record, and an invitation */
+  fresh(); x = await desk(); await x.go(CASES + 'dashboard', DB); await x.p.locator(DB + ' button', { hasText: 'To follow up' }).first().click(); const row = '[data-follow="FXA-26-0002"]'; await x.has(row); await x.p.click(row + ' button'); const REC = '[data-testid="patient-window"]'; await x.has(REC + ' #pt-status');
+  const inView = sel => x.p.locator(sel).evaluate(e => { const a = e.getBoundingClientRect(); return a.top >= 0 && a.bottom <= innerHeight; }); chk('Save is far down the record while nothing was changed', !await inView('[data-testid="patient-save"]')); await x.p.selectOption('#pt-status', 'completed'); await sleep(150);
+  chk('...and in view as soon as something is', await inView('[data-testid="patient-save"]') && /Not saved yet/.test(await x.text('[data-testid="patient-save"]')));
+  const before = await x.text(row); await x.p.locator('[data-testid="patient-save"] button').first().click(); await x.gone(REC); chk('after Save the row in To follow up is read again', /Day 28, /.test(before) && await until(async () => !/Day 28, /.test(await x.text(row))), [before, await x.text(row)]); await sleep(200);
+  const was = x.p.url(); await x.p.evaluate(() => { location.hash = '/admin/inbox'; }); await x.has('[data-testid="inbox"]'); await x.p.goBack(); await x.has(DB); await sleep(200); chk('...and one press of Back goes back one page: the window left no step behind', x.p.url() === was && await x.p.evaluate(() => !history.state?.fxWindow), x.p.url());
+  await x.go(CASES + 'studies', FXA); await x.p.fill('#inv-FXA', 'new.person@test.invalid'); await btn(FXA, 'Invite').click();
+  chk('inviting says that no mail was sent, and has the message to send', await x.says(FXA, /No mail was sent/) && await x.has(FXA + ' [data-testid="copy-text"]'), await x.text(FXA)); await x.c.close();
+
+  /* 7: the legal texts, and only what was changed is sent */
+  fresh(); x = await desk(); const save = () => x.p.locator('main form button.btn:not([type="button"])').last().click(); await x.go('/admin/content', '#ct-ver'); n = 0;
+  await x.p.locator('#ct-en').fill('Another notice altogether.'); await save(); chk('another legal text under the same version is refused, in words', await x.says('main form', /Nothing was saved\. You changed the wording of the PDPA notice, and its version is still "v1"/) && !D.log.length, D.log);
+  chk('...with the version at hand', await x.p.evaluate(() => document.activeElement?.id) === 'ct-ver'); await x.p.click('a[href="#/admin/members"]'); chk('...and the page is not left with it unsaved', /changes on this page that are not saved/.test(x.said.at(0) || ''), x.said);
+  await x.go('/admin/content', '#ct-ver'); await x.p.fill('#ct-ver', 'v2'); await x.p.locator('#ct-en').fill('Another notice altogether.'); await save(); chk('under a new version it is saved, and the page says who signs it', await x.says('main form', /who join from now on sign this version/));
+  chk('only what was changed is sent', D.log.at(-1)?.[2].map(r => r.key).sort().join() === 'pdpa.notice_en,pdpa.version', D.log.at(-1)); await x.p.locator('input[aria-label="Welcome line"]').fill('Good morning'); await save();
+  chk('a welcome line is only "Saved."', await until(async () => D.log.length === 2 && /Saved\./.test(await x.text('main form')) && !/sign this version/.test(await x.text('main form'))), D.log.at(-1));
+
+  /* 9, 10, 11, 23: rights */
+  fresh(); await x.go('/admin/members', '[data-testid="invite"]'); const INV = '[data-testid="invite"]'; chk('an invitation starts with nothing ticked', await x.p.locator(INV + ' input[type="checkbox"]:checked').count() === 0);
+  chk('each right says what it opens, in print', await x.p.locator(INV + ' [data-area-note]').count() >= 5 && await x.p.locator(INV + ' [data-area-note="content"]').isVisible() && /main page/.test(await x.text(INV + ' [data-area-note="content"]')) && /laboratory/i.test(await x.text(INV + ' [data-area-note="content"]')) && /names/.test(await x.text(INV + ' [data-area-note="case_studies"]')), await x.text(INV));
+  await x.p.fill(INV + ' input[type="email"]', 'new.staff@test.invalid'); await x.p.selectOption(INV + ' select', 'admin'); x.yes = false; n = x.said.length; await x.p.click(INV + ' button:text-is("Add")'); await until(() => x.said.length > n); chk('inviting an admin asks first', /admin/.test(x.last()) && x.said.length === n + 1, x.last());
+  const ME = `[data-member="editor@test.invalid"]`, ST = `[data-member="staff@test.invalid"]`; n = x.said.length; await x.p.selectOption(ST + ' select', 'admin'); await btn(ST, 'Save').click(); await until(() => x.said.length > n); chk('making somebody an admin asks first, and No writes nothing', x.said.length === n + 1 && /every/i.test(x.last()) && !D.log.length, x.last());
+  await x.p.click('a[href="#/admin/content"]'); chk('ticks that are not saved are asked about', /not saved/.test(x.last()) && x.p.url().includes('/admin/members'), x.last());
+  await x.p.selectOption(ST + ' select', 'staff'); n = x.said.length; await x.p.selectOption(ME + ' select', 'staff'); await btn(ME, 'Save').click(); await until(() => x.said.length > n); chk('giving up your own admin right asks first', /your own/i.test(x.last()) && !D.log.length, x.last()); await x.c.close();
+
+  /* 12, 13, 17, 26: the main page editor */
+  const pdf = k => `${k}0000000-0000-4000-8000-000000000000.pdf`, sheets = [...Array.from({ length: 12 }, (_, i) => ({ name: 'Test product ' + (i + 1), studies: [] })), { name: 'Test serum', studies: [{ title: 'One', doc: pdf(1) }, { title: 'Two', doc: pdf(2) }] }];
+  fresh(); D.fx_site = [{ key: 'sheets', live: true, data: { sheets }, updated_at: at('2026-12-01') }]; x = await desk('admin', { w: 390, h: 800 }); await x.c.route(/\/storage\/v1\//, r => json(r, []));
+  await x.go('/admin/site?section=sheets', '[data-list="sheets"] > ol > li'); const L = '[data-list="sheets"]', last = L + ' > ol > li[data-row="12"]'; await x.p.locator(L + ' > ol > li[data-row="0"] [data-title]').click(); await x.has(L + ' [data-editing="0"]'); await sleep(500);
+  chk('Edit brings the form into view, on a phone, with the keyboard in it', await x.p.locator(L + ' [data-editing="0"] h3').first().evaluate(e => { const a = e.getBoundingClientRect(); return a.top >= 0 && a.bottom <= innerHeight && document.activeElement === e; }));
+  x.yes = false; n = x.said.length; await x.p.locator(last + ' button[aria-label^="Remove"]').click(); await until(() => x.said.length > n); chk('removing a product says that its laboratory reports go for good, and how many', /laboratory reports \(PDF\) are deleted for good when you save: 2/.test(x.last()), x.last());
+  await x.p.click('[data-testid="site-reset"]'); await until(() => x.said.length > n + 1); chk('...and so does going back to the page\'s own', /deleted for good with it: 2/.test(x.last()), x.last());
+  await x.p.locator(L + ' [data-editing="0"] [data-field="name"]').first().selectOption({ index: 1 }).catch(() => x.p.locator(L + ' [data-editing="0"] [data-field="name"]').first().fill('Changed')); await x.p.evaluate(() => document.querySelector('a[href="#/admin/members"]').click()); chk('a section with changes is not left by the menu without a question', await until(() => /changes on this page that are not saved/.test(x.last()), 2000) && x.p.url().includes('/admin/site'), x.last());
+  x.yes = true; await x.p.click('[data-testid="site-live"]'); await until(() => D.log.some(l => l[0] === 'fx_site')); chk('a sheet whose name no product has is not said to be on the main page', await x.says('[data-testid="site-editor"]', /except the sheets that no product of the range has the name of: .*Test serum/), (await x.text('[data-testid="site-editor"]')).slice(0, 300));
+  D.fx_site[0].updated_at = at('2026-12-11'); x.yes = false; n = D.log.length; const m = x.said.length; await x.p.click('[data-testid="site-live"]'); await until(() => x.said.length > m); chk('somebody else saved it in the meantime: asked before theirs is written over', /Somebody else saved this section/.test(x.last()) && D.log.length === n, x.last()); await x.c.close();
+
+  /* 15, 16: the dashboard of the work */
+  fresh(); x = await desk(); await x.go('/admin/overview', '[data-testid="overview"]'); const OV = '[data-testid="overview"]', tile = t => x.p.locator(OV).innerText().then(s => Number((new RegExp('\\n' + t + '\\n+(\\d+)').exec(s) || [])[1]));
+  await until(async () => await tile('Items') === 5); chk('products are not work: five items, and the products on a card of their own', await tile('Items') === 5 && /3\s*products/.test(await x.text(OV)), await tile('Items'));
+  chk('a person in charge written as a name is somebody', await tile('Nobody on it') === 0, await tile('Nobody on it')); chk('an event of one day is due that day, and late after it', await tile('No due date') === 0 && await tile('Past the due date') === 2, [await tile('No due date'), await tile('Past the due date')]);
+  await x.p.locator('[data-widget="active"] a', { hasText: 'Test poster' }).first().click(); chk('a project in the list opens that project', await until(() => x.p.locator('[role="dialog"]').innerText().then(s => /Test poster/.test(s), () => false)) && x.p.url().includes('/work/projects/list'), x.p.url());
+
+  /* 12, 19, recommendation 7: a window over the work */
+  await x.p.selectOption('[data-testid="move-to"]', 'Review'); chk('a step is changed from the window of the record, at once', await until(() => D.fx_items[0].status === 'Review'), D.log.at(-1)); n = x.said.length; await x.p.keyboard.press('Escape'); await x.gone('[role="dialog"]'); chk('...and closing after that asks nothing', x.said.length === n);
+  const add = async () => { await x.p.locator('main button.btn', { hasText: 'Add project' }).first().click(); await x.has('#w-title'); await sleep(150); }, open_ = () => x.p.locator('#w-title').count().then(k => k === 1), typed = async () => await open_() && await x.p.inputValue('#w-title') === 'A typed title';
+  await add(); n = x.said.length; await x.p.keyboard.press('Escape'); await x.gone('#w-title'); chk('a window nobody typed in closes without a word', x.said.length === n); await add(); await x.p.fill('#w-title', 'A typed title'); x.yes = false;
+  for (const [how, act] of [['Esc', () => x.p.keyboard.press('Escape')], ['a press outside', () => x.p.mouse.click(5, 450)], ['its X', () => x.p.locator('[role="dialog"] button[aria-label="Close"], [role="dialog"] button:has(.sr-only:text-is("Close"))').first().click()], ['Back', () => x.p.goBack().catch(() => {})]]) { n = x.said.length; await act(); await until(() => x.said.length > n, 3000); await sleep(200); chk(how + ' asks before what was typed is lost, and No keeps it', x.said.length === n + 1 && /not saved/.test(x.last()) && await typed(), [x.said.length - n, x.last()]); }
+  x.yes = true; const here = x.p.url(); await x.p.goBack().catch(() => {}); chk('...and Yes to Back closes the window, not the page', await x.gone('#w-title') && x.p.url() === here, x.p.url());
+  D.fx_items.find(i => i.id === 'e1').starts_on = '2026-12-14'; await x.go('/work/events', '[data-item="Test open day last month"]'); await x.p.locator('[data-item="Test open day last month"]').first().click(); await x.has('[data-testid="move-to"]'); await x.p.locator('[role="dialog"] button', { hasText: 'Edit' }).first().click(); await x.has('#w-start'); await x.p.fill('#w-start', '2026-12-15'); await x.p.fill('#w-end', '2026-12-10'); n = D.log.length; await x.p.locator('[role="dialog"] button.btn:has-text("Save")').first().click(); await sleep(300);
+  chk('a last day before the first is refused, in words', D.log.length === n && /The last day is before the first day/.test(await x.text('[role="dialog"]')), (await x.text('[role="dialog"]')).slice(-300)); await x.p.fill('#w-end', '2026-12-18'); n = x.said.length; await x.p.locator('[role="dialog"] button.btn:has-text("Save")').first().click(); chk('...and once saved, the window goes without a question', await x.gone('#w-start') && x.said.length === n && D.fx_items.find(i => i.id === 'e1').ends_on === '2026-12-18', D.log.at(-1));
+  await x.go('/work/seg/cme', '[data-item="Test CME evening"]'); await x.p.locator('[data-item="Test CME evening"]').first().click(); await x.has('[data-testid="move-to"]'); chk('a CME entry shows its own step, in the tracker and to change', await x.p.inputValue('[data-testid="move-to"]') === 'Event held' && /Event held/.test(await x.text('[role="dialog"]')) && !/In progress/.test(await x.text('[role="dialog"] ol, [role="dialog"] [data-testid="tracker"]')), await x.text('[role="dialog"]')); await x.p.keyboard.press('Escape'); await x.gone('[role="dialog"]');
+  await x.go('/work/seg/budget', '[data-item="Test budget line"]'); chk('a budget is open or overdue, not "not yet held"', !/Not yet held/i.test(await x.text('main')) && await x.p.locator('[data-tile]').count() >= 3, await x.text('main'));
+  await x.go('/admin/scripts', '[data-testid="scripts"]'); chk('Scripts has one heading', await x.p.locator('h1').count() === 1 && /Scripts/.test(await x.text('h1')), await x.p.locator('h1').allInnerTexts()); await x.c.close();
+
+  /* 14, 25: on a phone */
+  fresh(); D.fx_items.push(item('p3', 'project', { title: 'Test shelf card', status: 'Idea', ends_on: '2026-12-22', assignees: [UID] }), item('p4', 'project', { title: 'Test banner', status: 'Idea' })); x = await desk('admin', { w: 390, h: 800 }); await x.go('/work/projects/list', '[data-quick]'); await x.p.click('[data-view="cards"]'); await x.has('[data-testid="work-cards"] [data-quick]');
+  const hidden = await x.p.$$eval('[data-quick] input, [data-quick] button', l => l.filter(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.bottom - 3); return !(t === e || e.contains(t)); }).length); chk('no card lies over the due date of the one above', hidden === 0 && await x.p.locator('[data-quick]').count() === 3, hidden);
+  await x.p.locator('main button.btn', { hasText: 'Add project' }).first().click(); await x.has('#w-title'); const low = await x.p.$$eval('[role="dialog"] input, [role="dialog"] select, [role="dialog"] button', l => l.filter(e => e.offsetParent && e.getBoundingClientRect().width > 1).map(e => [e.id || e.textContent.trim() || e.getAttribute('aria-label'), Math.round(e.getBoundingClientRect().height), parseFloat(getComputedStyle(e).fontSize), e.matches('input,select')]).filter(r => r[1] < 40 || (r[3] && r[2] < 16)));
+  chk('the fields and buttons of a window are as large on a phone as those of a page', low.length === 0, low); await x.c.close();
+  chk('booth crew who are offline are told so in plain words', (s => /is online/.test(s) && !/ADMIN_WORKBOOK_ID/.test(s))((/function portalWhy[^]*?\n\}/.exec(fs.readFileSync(ROOT + 'admin.html', 'utf8')) || [''])[0]));
+
+  segItems = keep.segItems; prodItems = keep.prodItems; docClinics = keep.docClinics; withGuest = keep.withGuest; asRole = keep.asRole; joinOn = keep.joinOn; consentOn = keep.consentOn;
 }
 
 await b.close(); srv.close();

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { leavingNow } from '../lib/leaving';
+import { useUnsaved } from './unsaved';
 import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, FileText, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
 import { ZoomThumb } from '../components/ui/zoom';
 import { ToastSave } from '../components/ui/toast-save';
@@ -44,16 +44,12 @@ export default function SiteEditor() {
   const [q] = useSearchParams(); const wanted = q.get('section') ?? '', product = q.get('product') ?? '';
   const [key, setKey] = useState(SECTIONS.some(s => s.key === wanted) ? wanted : SECTIONS[0].key); const { tt, lab } = useBm();
   const LOCK = '__lock';   // not a section of the page: the page lock and each section's show, lock or hide
-  const unsaved = useRef(false);
+  const [unsaved, setUnsaved] = useState(false); useUnsaved(unsaved);
   const pick = (k: string) => {
     if (k === key) return;
-    if (unsaved.current && !confirm(tt('Leave this section without saving? Your changes here will be lost.', 'Tinggalkan bahagian ini tanpa menyimpan? Perubahan anda di sini akan hilang.'))) return;
-    unsaved.current = false; setKey(k);
+    if (unsaved && !confirm(tt('Leave this section without saving? Your changes here will be lost.', 'Tinggalkan bahagian ini tanpa menyimpan? Perubahan anda di sini akan hilang.'))) return;
+    setUnsaved(false); setKey(k);
   };
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => { if (unsaved.current && !leavingNow()) { e.preventDefault(); e.returnValue = ''; } };
-    addEventListener('beforeunload', warn); return () => removeEventListener('beforeunload', warn);
-  }, []);
   useEffect(() => {
     supabase.from('fx_site').select('key,live,data,updated_at').then(({ data, error }) => {
       if (error) { setErr(message(error)); return; }
@@ -91,7 +87,7 @@ export default function SiteEditor() {
             <p className="text-sm text-ink-soft">{tt('Open, lock or hide the whole main page, show the welcome strip, and show, lock behind a passcode or hide each section. These take effect on the page\'s next load, without the draft and live step above.', 'Buka, kunci atau sembunyikan seluruh laman utama, tunjukkan jalur alu-aluan, dan tunjukkan, kunci dengan kod laluan atau sembunyikan setiap bahagian. Perubahan ini berkuat kuasa apabila halaman dimuatkan semula, tanpa langkah draf dan siaran di atas.')}</p></div>
           <BoothFrame part="page" title={tt('Page lock and sections', 'Kunci halaman dan bahagian')} />
         </section>
-      ) : <SectionEditor key={sec.key} sec={sec} product={sec.key === 'sheets' ? product : ''} names={sec.key === 'sheets' ? ((rows.range?.data.products ?? DEFAULTS.range?.products ?? []) as { name?: string }[]).map(p => p.name ?? '').filter(Boolean) : []} row={rows[sec.key]} onDirty={d => { unsaved.current = d; }} onSaved={r => setRows(v => {
+      ) : <SectionEditor key={sec.key} sec={sec} product={sec.key === 'sheets' ? product : ''} names={sec.key === 'sheets' ? ((rows.range?.data.products ?? DEFAULTS.range?.products ?? []) as { name?: string }[]).map(p => p.name ?? '').filter(Boolean) : []} row={rows[sec.key]} onDirty={setUnsaved} onSaved={r => setRows(v => {
         const next = { ...v }; if (r) next[sec.key] = r; else delete next[sec.key]; return next;
       })} />}
     </div>
@@ -110,7 +106,11 @@ function SectionEditor({ sec, row, product, names, onSaved, onDirty }: { sec: Se
   const setTr = (l: TrLang, k: string, v: string) => { const tr = (data.tr as Tr | undefined) ?? {}; set('tr', { ...tr, [l]: { ...(tr[l] ?? {}), [k]: v } }); };
 
   async function save(live: boolean) {
-    setBusy(true); setMsg(null); setToast(t => (t === 'hidden' ? t : 'loading'));
+    setBusy(true); setMsg(null);
+    /* the last save wins, so whoever is about to write over somebody else's is told first */
+    const { data: there } = await supabase.from('fx_site').select('key,updated_at').eq('key', sec.key); const theirs = (there as { key: string; updated_at: string }[] | null)?.find(r => r.key === sec.key)?.updated_at;
+    if (theirs && theirs !== row?.updated_at && !confirm(tt('Somebody else saved this section after you opened it. Save yours over it? To see theirs first, press Cancel and load the page again.', 'Orang lain telah menyimpan bahagian ini selepas anda membukanya. Simpan versi anda di atasnya? Untuk melihat versi mereka dahulu, tekan Batal dan muat semula halaman.'))) { setBusy(false); return; }
+    setToast(t => (t === 'hidden' ? t : 'loading'));
     const clean = cleanSection(sec.key, data);
     const { data: saved, error } = await supabase.from('fx_site').upsert({ key: sec.key, live, data: clean }).select('key,live,data,updated_at').single();
     setBusy(false);
@@ -119,10 +119,14 @@ function SectionEditor({ sec, row, product, names, onSaved, onDirty }: { sec: Se
     const gone = docsOf(row?.data).filter(x => !docsOf(clean).includes(x)); if (gone.length) void supabase.storage.from(LAB).remove(gone);
     onDirty(false); forgetMainPageCopy(); onSaved(saved as Row);
     setToast(t => (t === 'hidden' ? t : 'success')); setTimeout(() => setToast(t => (t === 'success' ? 'hidden' : t)), 2000);
+    /* a sheet hangs on the name of its product: one that no product has is saved, and seen by nobody */
+    const stray = sec.key === 'sheets' && names.length ? ((clean.sheets ?? []) as SiteData[]).filter(x => x.off !== true && !names.includes(String(x.name ?? ''))).map(x => String(x.name || tt('(untitled)', '(tiada tajuk)'))) : [];
+    if (live && stray.length) { setMsg({ ok: false, text: tt(`Saved, and on the main page now, except the sheets that no product of the range has the name of: ${stray.join(', ')}.`, `Disimpan, dan kini di laman utama, kecuali helaian yang namanya tidak sepadan dengan mana-mana produk dalam rangkaian: ${stray.join(', ')}.`) }); return; }
     setMsg({ ok: true, text: live ? tt('Saved. It is on the main page now.', 'Disimpan. Ia kini dipaparkan di laman utama.') : tt('Saved as a draft. The main page still shows what it showed before.', 'Disimpan sebagai draf. Laman utama masih memaparkan apa yang dipaparkan sebelum ini.') });
   }
   async function reset() {
-    if (!confirm(ms ? `Kembalikan "${lab(sec)}" kepada apa yang ditunjukkan oleh kod halaman itu sendiri? Apa yang disimpan di sini akan dibuang.` : z(`Put "${curLang() === 'zh' ? lab(sec) : sec.label}" back to what the page's own code shows? What was saved here is removed.`))) return;
+    const pdfs = docsOf(row?.data).length;
+    if (!confirm((ms ? `Kembalikan "${lab(sec)}" kepada apa yang ditunjukkan oleh kod halaman itu sendiri? Apa yang disimpan di sini akan dibuang.` : z(`Put "${curLang() === 'zh' ? lab(sec) : sec.label}" back to what the page's own code shows? What was saved here is removed.`)) + (pdfs ? ` ${tt(`Laboratory reports (PDF) deleted for good with it: ${pdfs}.`, `Laporan makmal (PDF) yang turut dipadam selama-lamanya: ${pdfs}.`)}` : ''))) return;
     setBusy(true); setMsg(null);
     const { error } = await supabase.from('fx_site').delete().eq('key', sec.key);
     setBusy(false);
@@ -345,17 +349,20 @@ function Spin_({ f, value, onChange, sec, label }: { f: Extract<Field, { type: '
 
 function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list' }>; value: SiteData[]; onChange: (v: unknown) => void; sec: string }) {
   const first = useContext(First); const [open, setOpen] = useState<number | null>(() => { const i = first && f.k === 'sheets' ? value.findIndex(r => r.name === first) : -1; return i < 0 ? null : i; }); const { ms, tt, lab, opt } = useBm();
-  /* asked for by name: brought into view */
-  const at = useRef<HTMLDivElement>(null); useEffect(() => { if (open !== null && first && f.k === 'sheets') at.current?.scrollIntoView({ block: 'start' }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /* the form opens under the whole list, far below the card that was pressed: brought into view, with the keyboard, each time one is opened (not
+     when the one that is open only moves up or down) */
+  const at = useRef<HTMLDivElement>(null); const show_ = useRef(open !== null);
+  useEffect(() => { if (open === null || !show_.current) return; show_.current = false; at.current?.scrollIntoView({ block: 'start' }); at.current?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true }); }, [open]);
+  const toggle = (i: number) => { show_.current = open !== i; setOpen(open === i ? null : i); };
   /* cards or a table, remembered for every list */
   const [view, setViewState] = useState<'cards' | 'table'>(() => { try { return localStorage.getItem('fx.site.view') === 'table' ? 'table' : 'cards'; } catch { return 'cards'; } });
   const setView = (v: 'cards' | 'table') => { setViewState(v); try { localStorage.setItem('fx.site.view', v); } catch { /* ignore */ } };
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= value.length) return; const n = value.slice(); [n[i], n[j]] = [n[j], n[i]]; onChange(n); setOpen(o => (o === i ? j : o === j ? i : o)); };
-  const remove = (i: number) => { const row = value[i]; const name = String(row?.[f.title] || tt('this one', 'yang ini')); if (!confirm(tt(`Remove "${name}"?`, `Buang "${name}"?`))) return; onChange(value.filter((_, k) => k !== i)); setOpen(null); };
+  const remove = (i: number) => { const row = value[i]; const name = String(row?.[f.title] || tt('this one', 'yang ini')); const pdfs = docsOf(row).length; if (!confirm(tt(`Remove "${name}"?`, `Buang "${name}"?`) + (pdfs ? ` ${tt(`Its laboratory reports (PDF) are deleted for good when you save: ${pdfs}.`, `Laporan makmalnya (PDF) dipadam selama-lamanya apabila anda menyimpan: ${pdfs}.`)}` : ''))) return; onChange(value.filter((_, k) => k !== i)); setOpen(null); };
   const add = () => {
     const blank: SiteData = {};
     for (const g of f.item) blank[g.k] = g.type === 'tags' || g.type === 'images' ? [] : g.type === 'bool' ? false : g.type === 'select' ? g.options[0][0] : '';
-    onChange([...value, blank]); setOpen(value.length);
+    onChange([...value, blank]); show_.current = true; setOpen(value.length);
   };
   const full = f.max != null && value.length >= f.max;
   const picKey = f.item.find(g => g.type === 'image')?.k;
@@ -404,14 +411,14 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
             <li key={i} data-row={i} data-off={row.off === true ? '' : undefined} className={`flex min-w-0 flex-col gap-2 rounded-xl border p-2.5 ${row.off === true ? 'opacity-55' : ''} ${open === i ? 'border-brand bg-brand-soft/30' : 'border-line bg-white'}`}>
               <div className="flex min-w-0 items-start gap-2.5">
                 {pic(row, 'h-16 w-16')}
-                <button type="button" data-title className="min-w-0 flex-1 rounded-lg text-left hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>
+                <button type="button" data-title className="min-w-0 flex-1 rounded-lg text-left hover:text-brand-deep" aria-expanded={open === i} onClick={() => toggle(i)}>
                   <span className="block text-xs text-ink-mute">{i + 1}</span>
                   <span data-name className="line-clamp-2 break-words text-sm font-semibold">{title(row)}</span>
                   {glance.map(g => row[g.k] ? <span key={g.k} className="block truncate text-xs text-ink-soft">{show(g, row[g.k])}</span> : null)}
                 </button>
               </div>
               <div className="mt-auto flex flex-wrap items-center justify-between gap-1">
-                <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-deep hover:bg-page" onClick={() => setOpen(o => (o === i ? null : i))}><Pencil size={13} aria-hidden />{open === i ? tt('Close', 'Tutup') : tt('Edit', 'Sunting')}</button>
+                <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-deep hover:bg-page" onClick={() => toggle(i)}><Pencil size={13} aria-hidden />{open === i ? tt('Close', 'Tutup') : tt('Edit', 'Sunting')}</button>
                 {tools(i)}
               </div>
             </li>
@@ -429,7 +436,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
               <tr key={i} data-row={i} data-off={row.off === true ? '' : undefined} className={`border-b border-line/70 last:border-0 ${row.off === true ? 'opacity-55' : ''} ${open === i ? 'bg-brand-soft/30' : ''}`}>
                 <td className="px-2 py-1.5 text-ink-mute">{i + 1}</td>
                 {picKey && <td className="px-2 py-1.5">{pic(row, 'h-11 w-11')}</td>}
-                <td className="max-w-[16.25rem] px-2 py-1.5"><button type="button" data-title className="line-clamp-2 text-left font-semibold hover:text-brand-deep" aria-expanded={open === i} onClick={() => setOpen(o => (o === i ? null : i))}>{title(row)}</button></td>
+                <td className="max-w-[16.25rem] px-2 py-1.5"><button type="button" data-title className="line-clamp-2 text-left font-semibold hover:text-brand-deep" aria-expanded={open === i} onClick={() => toggle(i)}>{title(row)}</button></td>
                 {glance.map(g => <td key={g.k} className="max-w-[12.5rem] truncate px-2 py-1.5 text-ink-soft">{show(g, row[g.k]) || '-'}</td>)}
                 <td className="px-2 py-1.5"><div className="flex justify-end">{tools(i)}</div></td>
               </tr>))}</tbody>
@@ -438,7 +445,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
       )}
       {open != null && value[open] && (
         <div ref={at} className="grid scroll-mt-20 gap-3 rounded-xl border border-brand bg-white p-3" data-editing={open}>
-          <div className="flex items-center justify-between gap-2"><h3 className="min-w-0 truncate text-sm font-semibold">{tt('Editing', 'Menyunting')} {open + 1}. {title(value[open])}</h3>
+          <div className="flex items-center justify-between gap-2"><h3 tabIndex={-1} className="min-w-0 truncate text-sm font-semibold outline-none">{tt('Editing', 'Menyunting')} {open + 1}. {title(value[open])}</h3>
             <button type="button" className="btn-ghost !px-3 !py-1 text-sm" onClick={() => setOpen(null)}>{tt('Done', 'Selesai')}</button></div>
           {f.item.map(g => <FieldEdit key={g.k} f={g} value={value[open][g.k]} sec={sec} onChange={v => onChange(value.map((r, k) => (k === open ? { ...r, [g.k]: v } : r)))} />)}
         </div>
