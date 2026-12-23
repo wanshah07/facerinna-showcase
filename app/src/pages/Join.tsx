@@ -13,7 +13,7 @@ import { CLINIC_OTHER, saveCare, type Care } from '../lib/doctor';
 import { useForms, useStudyClinics } from '../lib/forms';
 import { concernText, joinFormOf, SKIN, SKIN_ONE, SKIN_TWO } from '../lib/joinForm';
 import OwnQuestions, { toSend, type OwnAnswers } from '../components/OwnQuestions';
-import { Chips, Guide, asText, type Choice } from '../components/ui/choices';
+import { Chips, Guide, asText, wordRoom, type Choice } from '../components/ui/choices';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
 import { ExtraConsentFields } from '../components/MediaConsent';
@@ -107,7 +107,8 @@ export default function Join() {
   );
   return (
     <Page title={study.title} eyebrow={t('join')}>
-      <form onSubmit={submit} noValidate className="grid gap-5">
+      {/* what is still missing is scrolled to, clear of the bar at the top */}
+      <form onSubmit={submit} noValidate className="grid gap-5 [&_:is(input,select,textarea)]:scroll-mb-24 [&_:is(input,select,textarea)]:scroll-mt-32">
         <Steps labels={[t('yourDetails'), t('yourSkin'), t('consent')]} current={step} />
         <Guide>{ms ? 'Kira-kira 3 minit, dalam tiga langkah pendek. Kebanyakan jawapan hanya perlu ditekan. Tiada jawapan yang salah, dan anda boleh menekan Kembali untuk mengubah jawapan sebelum menghantar.' : z('About 3 minutes, in three short steps. Most answers are a tap. There are no wrong answers, and you can press Back to change an answer before you send.')}</Guide>
         <RequiredHint className="-mb-3" />
@@ -128,7 +129,7 @@ export default function Join() {
           <div><label className="label" htmlFor="j-preg">{t('pregnant')}</label><select id="j-preg" className="field" required value={f.pregnant_or_nursing} onChange={set('pregnant_or_nursing')}><option value="">{t('choose')}</option><option value="no">{t('no')}</option><option value="yes">{t('yes')}</option><option value="na">{t('na')}</option></select></div>
           <fieldset className="ask sm:col-span-2">
             <legend className="label">{t('concerns')}</legend>
-            <div className="picks">
+            <div className="picks" style={wordRoom(jf.concerns.map(concernText))}>
               {jf.concerns.map(c => { const on = f.concerns.includes(c); return (
                 <label key={c} className="pick">
                   <input type="checkbox" className="sr-only" checked={on} onChange={() => setF(v => ({ ...v, concerns: on ? v.concerns.filter(x => x !== c) : [...v.concerns, c] }))} />{concernText(c)}
@@ -162,6 +163,8 @@ export default function Join() {
           <ExtraConsentFields value={{ testimonial: f.consent_testimonial, named: f.consent_testimonial_named, publish: f.consent_show_unnamed, media: f.consent_media }}
             onChange={v => setF(x => ({ ...x, consent_testimonial: v.testimonial, consent_testimonial_named: v.named, consent_show_unnamed: v.publish, consent_media: v.media }))} />
           <div>
+            {/* the name was typed two steps ago: here it is to copy */}
+            <p className="mb-2 text-sm" data-testid="j-name-again"><span className="text-ink-soft">{t('fullName')}: </span><b className="break-words">{f.full_name.trim()}</b></p>
             <label className="label" htmlFor="j-sign">{t('sign')}</label>
             <input id="j-sign" className="field font-display text-lg italic" placeholder={lang === 'ms' ? 'Taip nama penuh anda sebagai tandatangan' : z('Type your full name as your signature')} required autoComplete="off" value={f.signature} onChange={set('signature')} aria-invalid={f.signature.length > 0 && !sigOk} />
             {f.signature.length > 0 && !sigOk && <p className="mt-1 text-sm text-rose-700">{t('signMismatch')}</p>}

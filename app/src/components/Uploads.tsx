@@ -5,6 +5,7 @@ import { dropPhoto, MAX_PHOTO as MAX, shrink, storePhoto, usePhotos, type PhotoR
 import { photoVisit } from '../lib/visits';
 import { two, useLang, type Key, z, zDay } from '../lib/i18n';
 import { VIEWS } from '../lib/photoSets';
+import { useAskLeaving } from '../lib/leaving';
 import { type PhotoUse } from '../lib/content';
 import { Badge, Note, Spinner, fmtDate } from './ui';
 
@@ -26,6 +27,7 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
   const cam = useRef<HTMLInputElement>(null); const gal = useRef<HTMLInputElement>(null); const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => { if (pending) URL.revokeObjectURL(pending.url); }, [pending]);
   useEffect(() => () => window.clearInterval(timer.current), []);
+  useAskLeaving(Boolean(pending), ms ? 'Gambar ini belum disimpan. Keluar tanpa menyimpannya?' : z('This photo is not saved yet. Leave without it?'));
   const title = slot.kind === 'before' ? (ms ? 'Gambar sebelum' : z('Before photo')) : (ms ? 'Gambar selepas' : z('After photo'));
   const when = slot.single && slot.kind === 'after' ? '' : `${ms ? `Hari ${slot.visit}` : zDay(slot.visit)}`;
   async function picked(file: File | undefined) {
@@ -89,6 +91,7 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
   const [kind, setKind] = useState<Upload['kind']>('progress'); const [file, setFile] = useState<File | null>(null);
   const days = visits && visits.length > 1 ? [...visits].sort((a, b) => a - b) : null; const [day, setDay] = useState('');
   const [capText, setCaption] = useState(''); const [note, setNote] = useState(''); const [formKey, setFormKey] = useState(0);
+  useAskLeaving(Boolean(file) || Boolean(note.trim()), lang === 'ms' ? 'Apa yang anda pilih atau tulis belum ditambah. Keluar tanpanya?' : z('What you chose or wrote has not been added yet. Leave without it?'));
   /* returns what went wrong, or nothing */
   async function store(body: Blob | null, k: Upload['kind'], visit: number | null, caption: string, note: string): Promise<string> {
     if (body && body.size > MAX) return t('uBig');

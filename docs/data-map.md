@@ -55,6 +55,10 @@ PDPA notice or any consent wording.
 The log out when idle (`security.idle_minutes`) keeps one entry in the browser, `fx.idle`: the last characters of the sign-in's id, times and
 a number of minutes. It holds no name and nothing that was typed.
 
+An answer on a visit form is written to the browser it is typed in (`fx.form.<person>.<ticket>.<visit>.<form>`, `app/src/lib/formKeep.ts`) just before
+it is sent and removed when the database has it. Without a connection it stays there, in clear, until it is sent, the ticket ends or the person logs
+out themselves. It is health data on that device: no erase here reaches it.
+
 Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_forms` (own assessment forms, by an admin or a doctor: wording only, and who added it, which is emptied when that account is erased), `fx_study_clinics` (which clinics run a study), `fx_ticket_counters`,
 The Telegram tables hold admins only, never a participant (migration `0052`): `fx_telegram_links` (an admin's id and chat number),
 `fx_telegram_codes` (a hash, ten minutes), `fx_telegram_tasks` (ids of the request a message was about, seven days). They are deleted

@@ -5,6 +5,7 @@ import { tellTelegram } from '../lib/telegram';
 import type { Area, Profile } from '../lib/types';
 import { staffWords } from '../lib/i18n';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
+import { dropHeld } from '../lib/formKeep';
 
 /* Logging out leaves nothing of this person in the tab: the booth session the booth
    pages keep for the tab, and the test reports session (so the next person to log in here does not inherit them). */
@@ -18,9 +19,9 @@ function leaveNothing() {
    handed out once those words are here, so that no such page is first drawn in English. */
 const words = async (p: Profile | null) => { if (p && p.status === 'active' && (p.role !== 'public' || p.vault || p.products)) await staffWords(); };
 
-/* Pressing Log out also takes what a report could not save: it is kept on the device for the same person's next visit, and
-   somebody who logs out by hand may be leaving a computer that others use. A sign-in that merely ran out keeps it. */
-function leaveNoReport() { try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('fx.report.')) localStorage.removeItem(k); } } catch { /* nothing kept */ } }
+/* Pressing Log out also takes what a report or a visit form could not send: it is kept on the device for the same person's next visit,
+   and somebody who logs out by hand may be leaving a computer that others use. A sign-in that merely ran out keeps it. */
+function leaveNoReport() { dropHeld(); try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('fx.report.')) localStorage.removeItem(k); } } catch { /* nothing kept */ } }
 
 interface AuthState {
   loading: boolean;

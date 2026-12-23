@@ -155,6 +155,12 @@ drop-down. In a form of several questions an answered one folds into a line (`da
 question is answered, what there is goes to `fx_assessment_drafts`: the writer's own, read by nobody else, never counted anywhere. Once complete it goes
 to `fx_assessments` three seconds after the last touch (ten while something is being typed), with Done, or when the form or page is left; a trigger takes
 the draft away. A changed grade of an assessor waits for its reason. Never write a half-filled form to `fx_assessments`: reports and figures read it.
+An answer is written to the device first (`lib/formKeep.ts`, keys `fx.form.<person>.<ticket>.<visit>.<form>`) and taken away the moment the database
+has it: without a connection the form says "Not sent yet" and goes by itself later, and a deliberate log out clears it. Say "saved" only when the database
+has it. A form that reports a reaction shows `Advice` in its own card and the page stays there: never let a save move the emergency words off the screen
+(`bring` in `lib/inView.ts`). A visit whose day has not come can be filled in, after a question; it is never offered as the thing to do now. A grade a colleague
+of the clinic saved cannot be changed by a doctor (`fx_assessments_doctor_change`, 0035): the page says whose it is. What a page shows about which forms are in
+comes from `useMarks` (`lib/formMarks.ts`), which reads again when a form is saved; a visit is ticked only when every form of it is in.
 A list of people is a `DataTable` (`components/ui/table-2.tsx`, TanStack Table 9, pinned). `CaseTracking.tsx` is where one ticket stands; a visit whose
 day has passed without all its forms is marked "!", not ticked. The common questions are in `pages/Faq.tsx`, open without an account: like the guides,
 an answer changes with the page it describes. On the main page, full screen and the language are the two icons of `.nav-tools` in the header.
