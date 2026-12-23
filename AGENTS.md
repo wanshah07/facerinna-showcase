@@ -195,6 +195,11 @@ credentials say at that moment, and nobody unverified signs. A form is dated by 
 `pdpa.*` and `consent.*` cannot be deleted. A decision on somebody's words (testimonial, credentials) is sent with the `updated_at` that was on the screen; no row back means they changed it: show the new words, decide nothing.
 A name from saved words is never put inside an inline handler: `data-…` and a listener. A public request that writes a row or sends a mail needs its own limit first. New tables and functions start closed to visitors:
 the migration that adds one says who may use it.
+
+**Nothing typed is lost, nothing unread looks empty** (the same review). A window (`ui/window.tsx`) and a dialog (`ui/dialog.tsx`) share `components/ui/guard.ts`: it asks before typed work is lost and is one step in the
+browser's history. A page with a form calls `useUnsaved(dirty)` from `admin/unsaved.ts`. A list is read whole with `every` / `everyOf` (`lib/every.ts`; the database answers at most 1,000 rows at a time), and a read that
+failed is shown with `Unread` (`admin/words.tsx`), never as 0 or as an empty list; `notThere` is only a table that does not exist yet. Withdrawn and declined tickets are in no result, file or chart. A legal text under
+Content cannot change without a new version.
 `security.idle_minutes` (0 = off) logs idle staff, doctors and admins out (`app/src/components/IdleGuard.tsx`); a new long upload that does
 not go through the Supabase client is wrapped in `during()` (`app/src/lib/idle.ts`). A lost phone: Supabase dashboard, Authentication,
 Users, the person, "Remove MFA factors".

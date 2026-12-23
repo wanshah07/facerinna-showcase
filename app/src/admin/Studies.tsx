@@ -179,7 +179,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div>{test && <Badge tone="amber">{tt('test ticket', 'tiket ujian')}</Badge>}</div>
           <button type="button" onClick={close} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
-        <div className="mt-3"><NextVisit visits={study?.visits} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" enrolmentId={e.id} canSet={e.status !== 'withdrawn' && e.status !== 'declined'} /></div>
+        <div className="mt-3"><NextVisit visits={study?.visits} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" enrolmentId={e.id} canSet={e.status !== 'withdrawn' && e.status !== 'declined'} /></div>
         <JumpNav root={root} inWindow />
         <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         <div className="seg" data-jump={tt('Details', 'Butiran')}><h3>{tt('Patient details', 'Butiran pesakit')}</h3>
