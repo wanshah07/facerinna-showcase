@@ -136,6 +136,9 @@ that a signed report keeps its figures and photographs after a withdrawal or an 
 participants cannot be signed until `pdpa.keeps_reports` holds the version of the first notice that says so (the owner approves the wording,
 then an admin sets it), and only shows people who agreed to that version or a later one. The copy for use outside the study still leaves out
 everybody who does not allow it today.
+The answers offered beside its fields are in `lib/reportSuggest.ts`: usual wordings, or made from the study's own figures; a statement of fact
+(ethics, equipment, design) is never taken by the Tab key (`tab={false}`). A signature drawn on the screen goes in with `fx_report_final`
+(migration `0061`), is kept in `signer.sign`, and never in the draft. The logo in the report is `app/src/assets/facerinna-logo.webp`.
 The report is an English document. Never put a laboratory's logo, a real report's figures or a real reading in the template or a test.
 
 **Photographs a clinic takes** (migration `0060_fx_clinic_photos.sql`, `components/ClinicPhotos.tsx`). An approved doctor or assessor adds

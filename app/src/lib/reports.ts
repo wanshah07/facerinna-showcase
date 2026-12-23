@@ -15,7 +15,7 @@ export async function reportClinics(study: string): Promise<ReportClinic[] | nul
 export const reportData = (study: string, clinic: string, tests: boolean) => ask<ReportData>('fx_report_data', { p_study: study, p_clinic: clinic, p_tests: tests }, true);
 export const getReport = async (id: string) => whole(await ask<ReportRow>('fx_report_get', { p_id: id }, true));
 export const saveReport = async (study: string, clinic: string, tests: boolean, body: Body, rev: number) => whole(await ask<ReportRow>('fx_report_save', { p_study: study, p_clinic: clinic, p_tests: tests, p_body: body, p_rev: rev }));
-export const signReport = async (id: string, rev: number) => whole(await ask<ReportRow>('fx_report_final', { p_id: id, p_rev: rev }));
+export const signReport = async (id: string, rev: number, sign: string | null) => whole(await ask<ReportRow>('fx_report_final', { p_id: id, p_rev: rev, p_sign: sign }));
 export const removeReport = async (id: string) => { await clearCopies(id); return ask<boolean>('fx_report_remove', { p_id: id }); };
 
 /* ── the photographs, held only in this tab ── */
@@ -51,3 +51,9 @@ export async function loadCopies(report: string, photos: Photo[], got: (id: stri
   const list = [...photos]; await Promise.all([0, 1, 2, 3].map(async () => { for (let p = list.shift(); p && live(); p = list.shift()) { const { data } = await supabase.storage.from(KEPT).download(`${report}/${p.id}.jpg`); if (!data) continue;
     const src = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(data); }).catch(() => ''); if (src && live()) got(p.id, src); } }));
 }
+
+/* ── what could not be saved (no connection) waits on this device until it can: words and volunteer numbers, no name ── */
+const spare = (study: string, clinic: string, tests: boolean) => `fx.report.${study}.${clinic}${tests ? '.tests' : ''}`;
+export function keepSpare(study: string, clinic: string, tests: boolean, body: Body | null, rev: number): void { try { if (body) localStorage.setItem(spare(study, clinic, tests), JSON.stringify({ rev, body })); else localStorage.removeItem(spare(study, clinic, tests)); } catch { /* a private window: the page still says that it is not saved */ } }
+/** What was kept, if it follows on the saved draft with this `rev`; something older is thrown away. */
+export function takeSpare(study: string, clinic: string, tests: boolean, rev: number): Body | null { try { const x = JSON.parse(localStorage.getItem(spare(study, clinic, tests)) ?? 'null') as { rev: number; body: unknown } | null; if (x && x.rev === rev) return asBody(x.body); if (x) keepSpare(study, clinic, tests, null, 0); } catch { /* nothing usable */ } return null; }

@@ -9,7 +9,7 @@ import { leavingNow } from '../../lib/leaving';
    What counts as not saved: a field touched since it opened that is still there. A form that was saved or cancelled is
    taken away by its own code, and its fields with it. A control that only changes what is shown carries data-nosave. */
 let opened = 0;
-export default function Window({ label, onClose, testid, children }: { label: string; onClose: () => void; testid?: string; children: (close: () => void) => ReactNode }) {
+export default function Window({ label, onClose, testid, full = false, children }: { label: string; /** the whole screen, for something to look at closely; what is inside does its own scrolling */ full?: boolean; onClose: () => void; testid?: string; children: (close: () => void) => ReactNode }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const root = useRef<HTMLDivElement>(null); const panel = useRef<HTMLDivElement>(null);
   const touched = useRef(new Set<Element>()); const done = useRef(onClose); done.current = onClose; const shut = useRef<() => void>(() => undefined);
   const dirty = useCallback(() => { for (const e of touched.current) if (!e.isConnected) touched.current.delete(e); return touched.current.size > 0; }, []);
@@ -44,7 +44,7 @@ export default function Window({ label, onClose, testid, children }: { label: st
   }, [dirty]);
   return (
     <div ref={root} className="fixed inset-0 z-40 grid place-items-end bg-ink/40 sm:place-items-center" role="dialog" aria-modal="true" aria-label={label} onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); close(); } }} data-testid={testid}>
-      <div ref={panel} tabIndex={-1} className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 shadow-card outline-none sm:rounded-2xl sm:p-5 xl:max-w-5xl 2xl:max-w-6xl">{children(close)}</div>
+      <div ref={panel} tabIndex={-1} className={full ? 'h-[100dvh] w-screen overflow-hidden bg-white outline-none sm:h-[96dvh] sm:w-[96vw] sm:rounded-2xl sm:shadow-card' : 'max-h-[92dvh] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-4 shadow-card outline-none sm:rounded-2xl sm:p-5 xl:max-w-5xl 2xl:max-w-6xl'}>{children(close)}</div>
     </div>
   );
 }
