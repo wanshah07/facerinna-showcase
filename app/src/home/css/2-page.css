@@ -976,8 +976,8 @@ body.space-theme .nav-trust::before{background:rgba(255,255,255,.22)}
   border-radius:0 14px 14px 0;font-size:.86rem;color:var(--ink-2);font-style:italic;line-height:1.5}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .chip{background:var(--surface-2);border:1px solid var(--brand-soft);color:var(--brand-deep);font-size:.76rem;font-weight:600;padding:6px 12px;border-radius:999px}
-.hp-benefits{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.hp-benefits div{display:flex;align-items:center;gap:8px;font-size:.83rem;color:var(--ink)}
+.hp-benefits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:9px}
+.hp-benefits div{min-width:0;overflow-wrap:anywhere;display:flex;align-items:center;gap:8px;font-size:.83rem;color:var(--ink)}
 .hp-benefits .tick{color:var(--teal);flex:0 0 auto}
 
 /* EVIDENCE */

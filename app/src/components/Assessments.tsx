@@ -95,7 +95,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0"><p className="font-semibold">{tx(f.title)}</p>
                   <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : z('Filled in by the participant')) : (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor'))}{f.own ? ` · ${tx(OWN_NOTE)}` : ''}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                   {row && <Result f={f} row={row} tx={tx} />}
                   {draft && !editing && <span data-testid="form-draft"><Badge tone="amber">{ms ? `Draf: ${answered} daripada ${f.items.length} dijawab` : z(`Draft: ${answered} of ${f.items.length} answered`)}</Badge></span>}
                   {own && canWrite && !editing && <button type="button" className={row ? 'btn-ghost min-h-[2.75rem] !px-4 !py-1.5 text-sm' : 'btn min-h-[2.75rem] !px-4 !py-1.5 text-sm'} onClick={() => setEdit(f.key)}>{draft ? (ms ? 'Sambung' : z('Continue')) : row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : z('Change')}</> : (ms ? 'Isi' : z('Fill in'))}</button>}
@@ -108,6 +108,8 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 const { error } = await supabase.from('fx_assessments').upsert({ enrolment_id: enrolmentId, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today, ...(why ? { change_reason: why } : {}) }, { onConflict: 'enrolment_id,visit,instrument,rater' });
                 if (error) return message(error);
                 const inside = box.current?.querySelector(`[data-form="${f.key}"]`)?.contains(document.activeElement);
+                /* what was just saved is shown at once, not after it has been read back */
+                setRows(l => [...(l ?? []).filter(r => !(r.visit === visit && r.instrument === f.key && r.rater === f.rater)), { id: row?.id ?? `new:${f.key}`, visit, instrument: f.key, rater: f.rater, scores, total, note, done_on: today, updated_at: new Date().toISOString() }]);
                 setDrafts(l => l.filter(x => !(x.visit === visit && x.instrument === f.key))); setEdit(e => (e === f.key ? null : e));
                 formSaved(enrolmentId, f.flag?.(scores) === true, Boolean(row && f.flag?.(row.scores)));
                 const fresh = await load();
@@ -143,9 +145,9 @@ function Result({ f, row, tx }: { f: Instrument; row: Pick<Row, 'scores' | 'tota
   /* a single choice reads better as its own words than as a number */
   const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
   return (
-    <span className="flex items-center gap-1.5 text-sm" data-result>
+    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-sm" data-result>
       {flag && <AlertTriangle className="h-4 w-4 text-rose-600" aria-label={two(['Needs attention', 'Perlu perhatian'])} />}
-      {one ? <span className="max-w-[16rem] truncate font-semibold" title={tx(one[1])}>{tx(one[1])}</span>
+      {one ? <span className="min-w-0 break-words font-semibold sm:max-w-[24rem]">{tx(one[1])}</span>
         : says ? <Badge tone={says[0]}>{tx(says[1])}</Badge>
         : row.total !== null && <span className="font-semibold tabular-nums">{Number(row.total)}{f.unit ? <span className="font-normal text-ink-mute"> {f.unit}</span> : null}{f.max ? <span className="font-normal text-ink-mute"> / {f.max}</span> : null}</span>}
       {band && <Badge tone={/severe|teruk/i.test(band[0]) ? 'red' : /moderate/i.test(band[0]) ? 'amber' : 'green'}>{tx(band)}</Badge>}
@@ -246,7 +248,7 @@ function Form({ f, row, draft, tx, ms, askWhy, onSave, onDraft, onClose }: { f: 
     : many ? <div className="flex shrink-0 gap-2" data-testid="form-buttons"><button type="button" className="btn-ghost !py-2" disabled={busy || empty || !changed} onClick={() => void keep().then(ok => { if (ok) onClose(); })} data-testid="form-keep">{ms ? 'Simpan draf' : z('Save draft')}</button></div> : null;
   const ask = (i: Item) => { const id = `as-${f.key}-${i.k}`, side = many ? undefined : buttons ?? undefined;
     if (i.type === 'scale' || i.type === 'choice') return <Rating id={id} f={f} i={i} value={s[i.k]} tx={tx} side={side} onPick={n => answer(i.k, n)} />;
-    if (i.type === 'number') return <Beside side={side}><div className="flex items-center gap-2"><Figure id={id} value={s[i.k]} dp={i.dp} required={!i.optional} onChange={n => setS(v => { const x = { ...v }; if (n === undefined) delete x[i.k]; else x[i.k] = n; return x; })} />
+    if (i.type === 'number') return <Beside side={side}><div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><Figure id={id} value={s[i.k]} dp={i.dp} required={!i.optional} onChange={n => setS(v => { const x = { ...v }; if (n === undefined) delete x[i.k]; else x[i.k] = n; return x; })} />
       <span className="text-sm text-ink-soft">{i.unit}{i.optional ? `${i.unit ? ' ' : ''}(${ms ? 'pilihan' : z('optional')})` : ''}</span></div></Beside>;
     return <Beside side={side}><div className="flex gap-2" role="radiogroup" aria-label={tx(i.label)} id={id}>
       {([[0, ms ? 'Tidak' : z('No')], [1, ms ? 'Ya' : z('Yes')]] as const).map(([v, l]) => (

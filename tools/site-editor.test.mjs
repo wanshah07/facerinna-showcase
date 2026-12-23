@@ -315,6 +315,28 @@ async function db(route) {
 
 const b = await chromium.launch();
 const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
+/* What runs off the side: of the screen, of an open window, of its own box. Asked in the page. A strip that is meant to be swiped says so
+   with overflow-x-auto (or overflow-auto, for a wide table), a name that is cut with an ellipsis says so with truncate: those are left out. */
+function spillOf() {
+  const out = [], W = document.documentElement.clientWidth; const name = e => `${e.tagName.toLowerCase()}${e.dataset?.testid ? `[${e.dataset.testid}]` : ''}.${String(e.getAttribute('class') || '').split(/\s+/).slice(0, 7).join('.')} "${(e.innerText || e.value || '').replace(/\s+/g, ' ').slice(0, 40)}"`;
+  const meant = e => /(^|\s)([\w-]+:)*overflow-(x-)?(auto|scroll)(\s|$)/.test(e.getAttribute('class') || ''), strip = e => { for (let x = e; x && x !== document.body; x = x.parentElement) if (meant(x)) return true; return false; };
+  /* something that can be seen: not a table for a screen reader only, not a menu that is shut */
+  const seen = k => { const r = k.getBoundingClientRect(), c = getComputedStyle(k); if (r.width <= 1 || r.height <= 1 || c.visibility === 'hidden' || c.opacity === '0') return false; for (let x = k.parentElement; x && x !== document.body; x = x.parentElement) if (/(^|\s)sr-only(\s|$)/.test(x.getAttribute('class') || '')) return false; return true; };
+  /* on purpose: a strip that reaches the edges of its box (-mx-3), or something that is sliding in */
+  const moved = (k, e) => { for (let x = k; x && x !== e; x = x.parentElement) { const c = getComputedStyle(x); if (parseFloat(c.marginRight) < 0 || c.transform !== 'none') return true; } return false; };
+  if (document.documentElement.scrollWidth - W > 1) out.push(`page +${document.documentElement.scrollWidth - W}`);
+  const bad = []; for (const e of document.querySelectorAll('body *')) {
+    if (e.closest('svg, iframe, [data-spill-ok]') && e.tagName !== 'svg') continue; const c = getComputedStyle(e); if (c.display === 'none' || c.visibility === 'hidden' || c.display === 'inline' || c.display === 'contents') continue;
+    const r = e.getBoundingClientRect(); if (!seen(e)) continue; if (strip(e)) continue;
+    const over = e.scrollWidth - e.clientWidth, x = c.overflowX;
+    if (e.clientWidth > 0 && (x === 'auto' || x === 'scroll') && over > 1) bad.push([e, `scrolls +${over}`]);
+    else if (e.clientWidth > 0 && x === 'visible' && over > 6 && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)) { if ([...e.querySelectorAll('*')].some(k => k.getBoundingClientRect().right > r.right + 6 && seen(k) && !k.closest('.sr-only, .invisible, [class*="animate-ping"]') && !moved(k, e))) bad.push([e, `spills +${over}`]); }
+    else if (e.clientWidth > 0 && (x === 'hidden' || x === 'clip') && over > 6 && c.textOverflow !== 'ellipsis' && [...e.children].some(k => k.getBoundingClientRect().right > r.right + 6 && (k.innerText || '').trim() && getComputedStyle(k).position !== 'absolute')) bad.push([e, `cuts +${over}`]);
+    else if (r.right > W + 1 && r.left < W && c.position !== 'fixed' && !moved(e, document.body) && !e.closest('[aria-hidden="true"]')) bad.push([e, `past the screen +${Math.round(r.right - W)}`]);
+  }
+  for (const [e, w] of bad) if (!bad.some(([k]) => k !== e && e.contains(k))) out.push(`${w} ${name(e)}`);
+  return [...new Set(out)].slice(0, 12);
+}
 async function open(url, { signedIn = false, init } = {}) {
   drafts = []; draftsDown = false;   // no test starts with a form another one left half filled in
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
@@ -5200,6 +5222,25 @@ console.log('\nphotographs the clinic takes: by equipment and view, visit by vis
   [docPatients, docClinic, joinOn, asRole, marks, ups] = keep; asRole = 'admin';
 }
 
+console.log('\nnothing runs off the side: a record, its forms and a ticket, with long words, on phones, a tablet and a desk');
+{
+  const keep = [docPatients, docClinic, joinOn, asRole, marks, ups, myExtra]; const LONG = 'Test Binti Verylongname Alessandra-Constantinople The Third', CREAM = 'Test Barrier Repair Intensive Cream SPF50 With A Long Name';
+  const INS = ['itch_nrs', 'mmasi', 'melasma_grade', 'iga', 'signs', 'm_hydration', 'tolerance', 'reaction', 'self_moist', 'change'], M = (k, rater, scores, total) => ({ id: 'w' + k, visit: 0, instrument: k, rater, scores, total, note: 'A note in words', done_on: '2026-12-02', updated_at: '2026-12-02T00:00:00Z' });
+  const PT = (n, over) => ({ id: 'en' + n, ticket: 'FX-TEST-000' + n, study_id: 'st' + n, study_code: 'FXA', study_title: n > 1 ? 'A second case study with quite a long title for a phone' : 'Barrier repair study', visits: [0, 14, 28, 56, 84], instruments: INS, full_name: LONG, phone: '0100000000', birth_year: 1990, gender: 'female', state: 'Negeri Sembilan', skin_type: 'combination', concerns: ['dryness', 'pigmentation'], concern_note: 'x'.repeat(60), current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: UID, products: [CREAM, 'Test Cream'], ...over });
+  const SAVED = [M('itch_nrs', 'patient', { itch: 10 }, 10), M('melasma_grade', 'assessor', { grade: 3 }, 3), M('tolerance', 'assessor', { grade: 1 }, 1), M('signs', 'assessor', { dryness: 3 }, 3), M('change', 'patient', { change: 1 }, 1)];
+  const run = async (role, hash, box, start) => {
+    docPatients = [PT(1), PT(2)]; docClinic = 'cl1'; marks = [...SAVED]; ups = []; asRole = role; joinOn = role === 'public'; myExtra = { visits: [0, 14, 28, 56, 84], instruments: INS, products: [CREAM], study_title: 'A case study with quite a long title for a phone' };
+    const x = await open('/portal/#/', { signedIn: true, init: () => { try { localStorage.setItem('fx.forms.all', '0'); localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {} } }); await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' });
+    const bad = []; const look = async tag => { for (const w of [320, 390, 768, 1280]) { await x.p.setViewportSize({ width: w, height: 844 }); await sleep(130); const o = await x.p.evaluate(spillOf); if (o.length) bad.push([tag, w, o.slice(0, 3)]); } await x.p.setViewportSize({ width: 390, height: 844 }); };
+    await start(x, look); const F = box + ' [data-form]'; await until(() => x.p.locator(F).count().then(n => n > 0)); await sleep(400); await look('closed'); let forms = 0;
+    for (const k of await x.p.$$eval(F, l => l.map(e => e.dataset.form))) { const f = x.p.locator(`${box} [data-form="${k}"]`), b = f.locator('button.btn:visible, button.btn-ghost:visible').first(); if (!await b.count()) continue; await b.click(); if (!await until(() => f.locator('form').count().then(n => n > 0), 2000).then(() => f.locator('form').count())) continue; forms++; await look(k); await f.locator('[data-testid="form-close"]').click(); await sleep(120); }
+    chk(`${role}: every form opened and closed, nothing past the edge at 320, 390, 768 or 1280 pixels`, bad.length === 0 && forms > 2, bad.length ? bad.slice(0, 6) : forms); if (process.env.SHOTS) await x.p.screenshot({ path: `${process.env.SHOTS}edge-${role}.png` }); chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  };
+  await run('doctor', '#/doctor/patients', '[data-testid="doctor-record"]', async (x, look) => { await until(() => x.p.locator('[data-patient]').count().then(n => n > 0)); await look('the table'); await x.p.locator('[data-patient]').first().click(); });
+  await run('public', '#/my', 'main', async () => undefined);
+  [docPatients, docClinic, joinOn, asRole, marks, ups, myExtra] = keep; asRole = 'admin';
+}
+
 console.log('\nevery staff and admin page reads in Chinese');
 {
   /* The words the pages show that are not the pages' own: whatever the stand-in database answered with. A word that has
@@ -5226,7 +5267,6 @@ console.log('\nevery staff and admin page reads in Chinese');
     const cut = t => { for (const s of known) if (s.length > 2 && t.includes(s)) t = t.split(s).join(' '); return t; };
     /* either way round: a stored word may sit inside a code name, and a code name inside a stored one */
     for (const l of lines) if (/[A-Za-z]{3,}/.test(plain(cut(l))) && /[A-Za-z]{3,}/.test(cut(plain(l)))) bad.push(l); return bad; };
-  const side = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   const pages = async (role, list, w) => {
     asRole = role; const x = await open('/portal/', { signedIn: true, init: `try { localStorage.setItem('fx.portal.lang', 'zh'); } catch (e) {}` }); await x.p.setViewportSize({ width: w, height: 900 });
     x.p.on('dialog', d => d.dismiss());
@@ -5236,7 +5276,7 @@ console.log('\nevery staff and admin page reads in Chinese');
     const left = [], dash = [], wide = []; let n = 0;
     for (const [name, hash, act] of list) {
       await x.p.goto(BASE + '/portal/?z=' + (++n) + '#' + hash, { waitUntil: 'load' }); await until(() => x.p.evaluate(() => !document.querySelector('main .animate-spin') && (document.querySelector('main')?.textContent || '').length > 20), 9000); await sleep(350);
-      const look = async tag => { const { lines: L, typed } = await read(x.p); typed.forEach(t => stored.add(t)); const e = english(L); if (e.length) left.push([tag, e.slice(0, 40)]); const d = L.filter(l => /[\u2013\u2014]/.test(l) && ![...stored].some(s => /[\u2013\u2014]/.test(s) && l.includes(s))); if (d.length) dash.push([tag, d[0]]); const o = await side(x.p); if (o > 1) wide.push([tag, o]);
+      const look = async tag => { const { lines: L, typed } = await read(x.p); typed.forEach(t => stored.add(t)); const e = english(L); if (e.length) left.push([tag, e.slice(0, 40)]); const d = L.filter(l => /[\u2013\u2014]/.test(l) && ![...stored].some(s => /[\u2013\u2014]/.test(s) && l.includes(s))); if (d.length) dash.push([tag, d[0]]); const o = await x.p.evaluate(spillOf); if (o.length) wide.push([tag, o]);
         if (process.env.SHOTS) await x.p.screenshot({ path: `${process.env.SHOTS}zh-${role}-${w}-${tag.replace(/\W+/g, '-')}.png`, fullPage: true }); };
       await look(name); if (act) await act(x.p, look);
     }

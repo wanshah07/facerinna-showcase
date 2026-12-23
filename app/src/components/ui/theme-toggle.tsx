@@ -30,7 +30,7 @@ export function ThemeToggle({ className }: { className?: string }) {
             const Icon = t.icon
             const on = prefs.mode === t.value
             return (
-              <div key={t.value} className={cn("flex items-end justify-center overflow-hidden rounded-xl border px-1.5 pt-3 transition", on ? "border-brand ring-2 ring-brand/40" : "border-line", t.value === "light" ? "bg-slate-50" : "bg-slate-800")}>
+              <div key={t.value} data-spill-ok className={cn("flex items-end justify-center overflow-hidden rounded-xl border px-1.5 pt-3 transition", on ? "border-brand ring-2 ring-brand/40" : "border-line", t.value === "light" ? "bg-slate-50" : "bg-slate-800")}>
                 <RadioGroupItem value={t.value} id={`theme-${t.value}`} className="sr-only" />
                 <label htmlFor={`theme-${t.value}`} className="relative cursor-pointer">
                   <span className="block overflow-hidden rounded-t-sm border border-b-0 border-black/10 shadow-xl shadow-black/20"><Icon /></span>

@@ -16,7 +16,7 @@ export function DeepBlue({ children }: { children: ReactNode }) {
       <ShaderBackground className="!fixed inset-0" />
       <div className="relative z-10 flex min-h-screen flex-col">
         <header className="flex items-center justify-between gap-3 px-4 py-3 sm:px-8">
-          <Link to="/" aria-label="FACERINNA Portal" className="rounded-xl bg-white/90 px-3 py-1.5 shadow-sm"><Wordmark /></Link>
+          <Link to="/" aria-label="FACERINNA Portal" className="rounded-xl bg-white/90 px-3 py-1.5 shadow-sm"><Wordmark compact="xs" /></Link>
           <div className="flex items-center gap-2"><LangToggle />
             <a href="/" className="hidden items-center gap-1.5 rounded-full border border-white/30 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10 sm:inline-flex"><ArrowLeft className="h-4 w-4" aria-hidden />{t('backToSite')}</a></div>
         </header>

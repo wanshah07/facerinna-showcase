@@ -159,6 +159,11 @@ A list of people is a `DataTable` (`components/ui/table-2.tsx`, TanStack Table 9
 day has passed without all its forms is marked "!", not ticked. The common questions are in `pages/Faq.tsx`, open without an account: like the guides,
 an answer changes with the page it describes. On the main page, full screen and the language are the two icons of `.nav-tools` in the header.
 
+**Nothing runs off the side.** A `grid` with no columns named is one column as wide as its box (`index.css`, base layer); a column is written
+`minmax(0,1fr)`, not `1fr`; a row of a name and its buttons has `min-w-0` and `flex-wrap`. `spillOf` in `tools/site-editor.test.mjs` looks inside open
+windows and boxes, not only at the page: use it for a new screen, with long words, at 320 and 390 pixels, in Bahasa Malaysia. A strip meant to be
+swiped says so with `overflow-x-auto`.
+
 **Clinical data sheets** (section `sheets` of the main page editor, `siteSheets` in `home/site.ts`, migration `0062_fx_lab_reports.sql`). `CLIN` and
 `INCI` in `home/main.ts` are the page's own; once an admin saves the section and shows it, the saved list replaces both. Every figure comes from a
 laboratory's report. Its PDF goes to the private bucket `fx-lab-reports` under a random name; a PDF for visitors is a second upload, on purpose.

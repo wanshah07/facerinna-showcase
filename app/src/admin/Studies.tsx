@@ -84,7 +84,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
     <form onSubmit={save} className="segs grid grid-cols-1 gap-4">
       <RequiredHint />
       <section className="seg" data-testid="study-basics"><h3>{tt('Basics', 'Asas')}</h3>
-        <div className="grid gap-3 sm:grid-cols-[8.125rem_1fr]">
+        <div className="grid gap-3 sm:grid-cols-[8.125rem_minmax(0,1fr)]">
         <div><label className="label" htmlFor="st-code">{tt('Ticket code', 'Kod tiket')}</label><input id="st-code" className="field uppercase" required pattern="[A-Za-z]{2,6}" maxLength={6} placeholder="FCS" value={f.code} onChange={set('code')} aria-describedby="st-code-h" /><p id="st-code-h" className="mt-1 text-xs text-ink-mute">{tt('2 to 6 letters. Tickets read', '2 hingga 6 huruf. Tiket berbunyi')} {(f.code || 'FCS').toUpperCase()}-{String(new Date().getFullYear()).slice(2)}-0001</p></div>
         <div><label className="label" htmlFor="st-title">{tt('Title', 'Tajuk')}</label><input id="st-title" className="field" required minLength={3} maxLength={160} placeholder={tt('e.g. Ceramide B5 Moisturiser, four-week use study', 'cth. Ceramide B5 Moisturiser, kajian penggunaan empat minggu')} value={f.title} onChange={set('title')} /></div>
         <div className="sm:col-span-2"><label className="label" htmlFor="st-sum">{tt('One-line summary', 'Ringkasan satu baris')}</label><input id="st-sum" className="field" maxLength={300} placeholder={tt('e.g. Use the moisturiser twice a day for four weeks and tell us how your skin feels', 'cth. Gunakan pelembap dua kali sehari selama empat minggu dan beritahu kami keadaan kulit anda')} value={f.summary} onChange={set('summary')} /></div>
@@ -154,7 +154,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
-  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_1fr] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
+  const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_minmax(0,1fr)] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   return (
     <Window label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClose={onClose} testid="patient-window">{close => <div ref={root}><NoteOpened id={e.id} />
         <div className="flex items-start justify-between gap-3">
@@ -172,7 +172,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           {row(tt('Consent', 'Persetujuan'), tt('PDPA, sensitive data, photos for assessment: yes', 'PDPA, data sensitif, gambar untuk penilaian: ya'))}
           {/* the optional permissions: each its own answer, never implied by another or by taking part. A yes from before
               the three were set apart is shown with the wording it was given under, and is never read as the new one. */}
-          <div className="grid grid-cols-[8.125rem_1fr] gap-2 border-b border-line/70 py-1.5 text-sm sm:col-span-2" data-testid="patient-consents">
+          <div className="grid gap-2 border-b border-line/70 py-1.5 text-sm sm:col-span-2 sm:grid-cols-[8.125rem_minmax(0,1fr)]" data-testid="patient-consents">
             <dt className="text-ink-soft">{tt('Optional permissions', 'Kebenaran pilihan')}</dt>
             <dd className="grid min-w-0 gap-1">
               <span data-consent="testimonial" data-on={Boolean(e.consent_testimonial)}><Badge tone={e.consent_testimonial ? 'green' : 'slate'}>{tt('Testimonial', 'Testimoni')}: {e.consent_testimonial ? tt('yes', 'ya') : tt('no', 'tidak')}</Badge>{' '}
@@ -212,7 +212,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
         </div>
         <div className="seg"><h3 className="mb-2 font-semibold">{tt('Feedback from the patient', 'Maklum balas daripada pesakit')}</h3><Feedback enrolmentId={e.id} canWrite={false} /></div>
         <div className="seg" data-jump={tt('Photos', 'Gambar')}><h3 className="mb-2 font-semibold">{tt('Photos and results', 'Gambar dan keputusan')}</h3><Uploads enrolmentId={e.id} canAdd={false} use={use} staff /></div>
-        <div className="seg" data-jump={tt('Status', 'Status')}><h3>{tt('Status and staff note', 'Status dan nota kakitangan')}</h3><div className="grid gap-3 sm:grid-cols-[11.25rem_1fr]">
+        <div className="seg" data-jump={tt('Status', 'Status')}><h3>{tt('Status and staff note', 'Status dan nota kakitangan')}</h3><div className="grid gap-3 sm:grid-cols-[11.25rem_minmax(0,1fr)]">
           <div><label className="label" htmlFor="pt-status">{tt('Status', 'Status')}</label>
             <select id="pt-status" className="field" value={status} disabled={e.status === 'withdrawn'} onChange={ev => setStatus(ev.target.value as EnrolStatus)}>
               {ENROL_STATUSES.map(s => <option key={s} value={s}>{s === 'withdrawn' && e.status !== 'withdrawn' ? tt('withdrawn (the patient asked)', 'ditarik balik (atas permintaan pesakit)') : st(s)}</option>)}
@@ -283,7 +283,7 @@ function Invited({ study }: { study: Study }) {
             </li>))}</ul>
         </div>}
         <p className="text-sm text-ink-soft">{tt('Every member sees this study\'s card (title and summary) while it is open. Only the people listed here can open it, read what taking part involves and join. Type a patient\'s e-mail address below and press Invite; they must sign up with that same address. A patient can also ask for access from the card, and you give it above.', 'Setiap ahli melihat kad kajian ini (tajuk dan ringkasan) selagi ia dibuka. Hanya orang yang disenaraikan di sini boleh membukanya, membaca apa yang terlibat dan menyertai. Taip alamat e-mel pesakit di bawah dan tekan Jemput; mereka mesti mendaftar dengan alamat yang sama. Pesakit juga boleh meminta akses daripada kad, dan anda memberikannya di atas.')}</p>
-        <form onSubmit={add} className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <form onSubmit={add} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className="sr-only" htmlFor={`inv-${study.code}`}>{tt('E-mail addresses to invite', 'Alamat e-mel untuk dijemput')}</label>
           <textarea id={`inv-${study.code}`} className="field !py-2 text-sm" rows={2} placeholder={tt('patient@example.com, one or several', 'patient@example.com, satu atau beberapa')} value={text} onChange={e => setText(e.target.value)} />
           <button className="btn !py-2 self-start" disabled={busy || !text.trim()}>{tt('Invite', 'Jemput')}</button>

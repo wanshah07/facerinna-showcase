@@ -410,7 +410,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
                   {glance.map(g => row[g.k] ? <span key={g.k} className="block truncate text-xs text-ink-soft">{show(g, row[g.k])}</span> : null)}
                 </button>
               </div>
-              <div className="mt-auto flex items-center justify-between">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-1">
                 <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-brand-deep hover:bg-page" onClick={() => setOpen(o => (o === i ? null : i))}><Pencil size={13} aria-hidden />{open === i ? tt('Close', 'Tutup') : tt('Edit', 'Sunting')}</button>
                 {tools(i)}
               </div>

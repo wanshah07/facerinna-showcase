@@ -51,7 +51,7 @@ export function Compare({ view, ms, onPick }: { view: VaultView; ms: boolean; on
                 <span className="block h-[1.125rem] min-w-0 flex-1 rounded-r bg-page"><span data-bar className="block h-full min-w-[2px] rounded-r bg-brand-deep motion-safe:transition-[width] motion-safe:duration-500" style={{ width: `${c.max ? (r.value / c.max) * 100 : 0}%` }} /></span>
                 <span className="w-8 shrink-0 text-right text-sm font-bold tabular-nums text-ink">{r.value}</span>
               </span></>);
-            const cls = 'grid w-full grid-cols-1 items-center gap-1 rounded-lg px-1 py-1.5 text-left sm:grid-cols-[minmax(10rem,22rem)_1fr] sm:gap-3';
+            const cls = 'grid w-full grid-cols-1 items-center gap-1 rounded-lg px-1 py-1.5 text-left sm:grid-cols-[minmax(10rem,22rem)_minmax(0,1fr)] sm:gap-3';
             return <li key={r.key} data-compare-row={r.name} data-value={r.value}>{r.itemKey
               ? <button type="button" className={`${cls} hover:bg-page focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-deep`} onClick={() => onPick(r.itemKey)} aria-label={`${r.name}: ${reports(r.value)}`}>{inner}</button>
               : <div className={cls}>{inner}</div>}</li>;

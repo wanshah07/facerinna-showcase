@@ -62,6 +62,10 @@
 .font-aptos { --font: 'Aptos', 'Aptos Display', 'Segoe UI Variable', 'Segoe UI', 'Inter', system-ui, sans-serif; }
 .font-calibri { --font: 'Calibri', 'Carlito', 'Segoe UI', 'Inter', system-ui, sans-serif; }
 
+/* A grid that names no columns has one, as wide as its box and no wider. The browser's own answer is a column as wide as the widest
+   thing in it: one long line in a list then pushed the whole list past the edge of a phone. Any grid-cols-* class still wins. */
+@layer base { :where(.grid:not([class*='grid-flow-col'], [class*='place-content'], [class*='justify-center'])) { grid-template-columns: minmax(0, 1fr); } }
+
 @layer components {
   /* The backdrop behind every page: soft colour washes of the theme, and the person's picture if they chose one. */
   .app-bg {
@@ -81,6 +85,8 @@
     -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.2); backdrop-filter: blur(var(--glass-blur)) saturate(1.2);
   }
   .field { @apply w-full rounded-xl border border-line bg-white px-3 py-2.5 text-[0.9375rem] text-ink placeholder:text-ink-mute focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/25; }
+  /* Safari on an iPhone gives a date field a width of its own, wider than a narrow box: it is told to keep to the box */
+  .field:is([type='date'], [type='datetime-local'], [type='month'], [type='time']) { min-width: 0; max-width: 100%; min-height: 2.875rem; -webkit-appearance: none; appearance: none; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-deep px-4 py-2.5 text-[0.9375rem] font-semibold text-white transition hover:bg-brand disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-[0.9375rem] font-semibold text-ink transition hover:border-brand hover:text-brand-deep disabled:opacity-50; }
   .card { @apply rounded-2xl border border-line shadow-card; }

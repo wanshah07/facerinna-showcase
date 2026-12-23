@@ -82,7 +82,7 @@ export default function Scripts() {
         'Portal bergantung pada dua Google Apps Script. Skrip yang ditinggalkan pada versi lama ialah sebab biasa ciri baharu tidak berfungsi: tampal fail yang dinamakan di bawah ke atasnya, kemudian Deploy > Manage deployments > edit > New version.')}</p>
       <ul className="grid gap-3" data-testid="scripts">{(Object.keys(NAMES) as ScriptKey[]).map(k => { const p = res[k]; return (
         <li key={k} className="card flex flex-wrap items-start gap-x-4 gap-y-2 p-4" data-script={k} data-state={p?.state ?? 'checking'}>
-          <div className="min-w-0 flex-1"><h2 className="flex flex-wrap items-center gap-2 font-semibold">{tt(NAMES[k][0], NAMES[k][1])}{badge(p)}</h2>
+          <div className="min-w-0 flex-1 basis-56"><h2 className="flex flex-wrap items-center gap-2 font-semibold">{tt(NAMES[k][0], NAMES[k][1])}{badge(p)}</h2>
             <p className="text-sm text-ink-soft">{tt(NAMES[k][2], NAMES[k][3])}</p>
             {p?.state === 'old' && <p className="mt-1 text-sm text-amber-800">{tt(`Paste ${SCRIPT_FILES[k]} over it and deploy a new version.`, `Tampal ${SCRIPT_FILES[k]} ke atasnya dan deploy versi baharu.`)}</p>}
             {p?.state === 'down' && <p className="mt-1 text-sm text-rose-700">{tt('It did not answer within 20 seconds. Check the deployment is set to "Anyone", then check again.', 'Ia tidak menjawab dalam 20 saat. Pastikan deployment ditetapkan kepada "Anyone", kemudian semak semula.')}</p>}</div>
@@ -108,7 +108,7 @@ export default function Scripts() {
         <h3 className="mt-4 font-semibold">{tt('Deployed functions', 'Fungsi yang dideploy')}</h3>
         <ul className="mt-2 grid grid-cols-1 gap-2 [&>*]:min-w-0">{FUNCTIONS.map(fn => { const p = fnRes[fn]; return (
           <li key={fn} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-fn={fn} data-state={!p ? 'idle' : p === 'trying' ? 'trying' : p.state}>
-            <div className="min-w-0 flex-1"><h4 className="flex flex-wrap items-center gap-2 font-mono font-semibold">{fn}{fnBadge(p)}</h4><p className="text-ink-soft">{tt(FN_NOTE[fn][0], FN_NOTE[fn][1])}</p>
+            <div className="min-w-0 flex-1 basis-52"><h4 className="flex flex-wrap items-center gap-2 font-mono font-semibold">{fn}{fnBadge(p)}</h4><p className="text-ink-soft">{tt(FN_NOTE[fn][0], FN_NOTE[fn][1])}</p>
               {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${FUNCTION_VERSION}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${FUNCTION_VERSION}. Deploy semula.`)}</p>}
               {p && p !== 'trying' && p.state === 'down' && <p className="mt-1 text-rose-700">{tt('No answer. Deploy it (see app/supabase/functions/README.md), then try again.', 'Tiada jawapan. Deploy (lihat app/supabase/functions/README.md), kemudian cuba lagi.')}</p>}</div>
             <dl className="grid grid-cols-[auto_auto] gap-x-3"><dt className="text-ink-mute">{tt('Version', 'Versi')}</dt><dd className="font-mono">{p && p !== 'trying' ? p.version ?? '-' : '-'}</dd>
@@ -166,7 +166,7 @@ function Backups({ bk, tt }: { bk: BackupSummary | { why: string } | null; tt: (
   const badge = state === 'ok' ? <Badge tone="green">{tt('completed', 'selesai')}</Badge> : state === 'failed' ? <Badge tone="red">{tt('did not complete', 'tidak selesai')}</Badge>
     : state === 'stale' ? <Badge tone="amber">{tt('older than two days', 'lebih dua hari')}</Badge> : state === 'none' ? <Badge tone="slate">{tt('none yet', 'belum ada')}</Badge> : null;
   const row = (r: BackupRow) => (
-    <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 sm:grid-cols-[auto_1fr_auto_1fr]">
+    <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
       <dt className="text-ink-mute">{tt('Last run', 'Larian terakhir')}</dt><dd>{when(r.at)}{r.backup_date && <span className="text-ink-mute"> ({r.backup_date})</span>}</dd>
       <dt className="text-ink-mute">{tt('Size written', 'Saiz ditulis')}</dt><dd className="font-mono" data-testid="backup-size">{humanBytes(r.bytes)}</dd>
       <dt className="text-ink-mute">{tt('Tables', 'Jadual')}</dt><dd className="font-mono">{r.tables ?? '-'}</dd>
@@ -230,7 +230,7 @@ function DailyMail({ dg, tt, reload }: { dg: DigestState | { why: string } | nul
         : <>
           {known.on === null ? <p className="mt-2 text-amber-800" data-testid="digest-unset">{tt('The setting is not there yet: run migration 0047, then check again.', 'Tetapan belum ada: jalankan migrasi 0047, kemudian semak semula.')}</p>
             : <label className="mt-3 flex items-center gap-2 font-semibold"><input type="checkbox" checked={shown ?? known.on} disabled={saving} onChange={e => void flip(e.target.checked)} data-testid="digest-switch" />{tt('Send the daily mail', 'Hantar e-mel harian')}</label>}
-          <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
             <dt className="text-ink-mute">{tt('Last digest sent', 'Ringkasan terakhir dihantar')}</dt>
             <dd data-testid="digest-last">{known.last ? <>{when(known.last.at)} <span className="text-ink-mute">({known.last.kind === 'alert' ? tt('alert only', 'amaran sahaja') : tt(`${known.last.total} waiting`, `${known.last.total} menunggu`)}, {known.last.via === 'manual' ? tt('sent by an admin', 'dihantar oleh admin') : tt('daily', 'harian')})</span></> : tt('never', 'belum pernah')}</dd>
             <dt className="text-ink-mute">{tt('Mails that failed in the last 24 hours', 'E-mel gagal dalam 24 jam lepas')}</dt>
