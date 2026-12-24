@@ -319,7 +319,6 @@ export const ZH_STAFF: Record<string, string> = {
   '# new tickets are waiting to be looked at.': '有 # 个新参与编号等待查看。',
   '# patient says they are thinking of stopping a case study. Get in touch before they drop out.': '有 # 位病人表示正考虑退出个案研究。请在其退出前与其联系。',
   '# patients say they are thinking of stopping a case study. Get in touch before they drop out.': '有 # 位病人表示正考虑退出个案研究。请在其退出前与其联系。',
-  'Work': '工作',
   'Work by area': '各范围的工作',
   '# open, # done, # stopped': '# 项进行中，# 项已完成，# 项已停止',
   'Due dates calendar': '截止日期日历',
@@ -1464,6 +1463,8 @@ export const ZH_STAFF: Record<string, string> = {
   'people': '人',
   'submitted': '已提交',
   'accepted': '已接受',
+/* what the search can start (components/QuickSearch.tsx) */
+  'Add a project': '添加项目', 'Add an event': '添加活动', 'Add training or slides': '添加培训或简报', 'New case study': '新建个案研究', 'Invite somebody to the portal': '邀请某人加入门户',
   'open': '开放',
   'by': '操作者',
   'pending': '等待中',

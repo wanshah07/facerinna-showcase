@@ -14,7 +14,7 @@ import LoginSafety, { TwoStepBadge, useTwoStepOn } from './LoginSafety';
 import DataRights, { DataLog, NoAccountLookup } from './DataRights';
 import { useUnsaved } from './unsaved';
 import { Chips, Tabs } from '../components/ui/dash';
-import { store, stored, useAddressTab } from '../lib/addressTab';
+import { store, stored, useAddressTab, useAskedTo } from '../lib/addressTab';
 import { CopyText } from './words';
 import { memberInviteText } from '../lib/doctorInvite';
 import { saidSaved } from '../lib/toast';
@@ -168,6 +168,7 @@ export default function Members() {
   const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: [] as Area[] }); const [invBusy, setInvBusy] = useState(false);
   const [added, setAdded] = useState(''); const [copied, setCopied] = useState(false); const [stale, setStale] = useState(false); const [logKey, setLogKey] = useState(0); const [inviting, setInviting] = useState(false); const [asksIn, setAsksIn] = useState(0); const box = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useAddressTab<Tab>(TABS, () => (stored(KEY) === 'all' ? 'all' : 'people'), t => store(KEY, t));
+  const openInvite = () => { setInviting(true); setTimeout(() => box.current?.focus(), 30); }; useAskedTo('invite', openInvite);
   const signupLink = `${PORTAL_URL}#/signup`;
 
   const load = useCallback(async () => {
@@ -219,7 +220,7 @@ export default function Members() {
       <section className="grid grid-cols-1 gap-3 [&>*]:min-w-0" aria-label={tt('Members', 'Ahli')}>
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-0 flex-1 basis-full sm:basis-64"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input type="search" className="field !py-2 !pl-9" placeholder={tt('Search name, e-mail or phone', 'Cari nama, e-mel atau telefon')} aria-label={tt('Search members', 'Cari ahli')} value={q} onChange={e => setQ(e.target.value)} /></label>
-          <button type="button" className="btn min-h-[2.75rem] max-sm:w-full" aria-expanded={inviting} onClick={() => { setInviting(v => !v); if (!inviting) setTimeout(() => box.current?.focus(), 30); }} data-testid="invite-open"><UserPlus className="h-4 w-4" aria-hidden />{tt('Invite', 'Jemput')}</button>
+          <button type="button" className="btn min-h-[2.75rem] max-sm:w-full" aria-expanded={inviting} onClick={() => { if (inviting) setInviting(false); else openInvite(); }} data-testid="invite-open"><UserPlus className="h-4 w-4" aria-hidden />{tt('Invite', 'Jemput')}</button>
         </div>
         {err && <Note tone="error">{err}</Note>}
         {inviting && <>

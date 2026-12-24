@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
+import { useAskedTo } from '../lib/addressTab';
 import { ExternalLink, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { AvatarGroup } from '@/components/ui/avatar';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -134,6 +135,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
   /* a link that names a record (Overview) opens it, once: the name is taken out of the address */
   const [address, setAddress] = useSearchParams(); const wanted = address.get('open');
   useEffect(() => { if (!wanted || !rows) return; const r = rows.find(x => x.id === wanted); if (r) setOpen(r); setAddress(o => { const n = new URLSearchParams(o); n.delete('open'); return n; }, { replace: true }); }, [wanted, rows, setAddress]);
+  useAskedTo('add', () => setEdit('new'));   // after the lines above, which close what was open when the list changes
 
   /* cards or a table, remembered per segment; a phone starts on cards */
   /* each segment remembers its own view; a page that opens on the flow (Projects) keeps that apart too */

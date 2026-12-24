@@ -19,7 +19,7 @@ const ts = createRequire(path.join(app, 'package.json'))('typescript');
 const only = process.argv.slice(2).filter(a => !a.startsWith('--'));
 
 /* Rightly the same in every language: names, codes, forms of a date, addresses to copy. Keep this short. */
-const SAME = new Set(['FACERINNA', 'FACERINNA Portal', 'FACERINNA Malaysia', 'English', 'Bahasa Malaysia', '中文', 'EN', 'BM', 'Aptos', 'Calibri', 'SKU', 'SKUs', 'CSV', 'DD/MM/YYYY', 'FCS', 'px', '/start', 'tools/case-photos.gs', 'site key', 'secret key',
+const SAME = new Set(['FACERINNA', 'FACERINNA Portal', 'FACERINNA Malaysia', 'English', 'Bahasa Malaysia', '中文', 'EN', 'BM', 'Aptos', 'Calibri', 'SKU', 'SKUs', 'CSV', 'DD/MM/YYYY', 'FCS', 'px', '/start', 'tools/case-photos.gs', 'site key', 'secret key', 'Ctrl+K',
   'Portal' /* under the FACERINNA mark */, 'Tab' /* the key */,
   'you@example.com', 'name@example.com', 'name@company.com', 'doctor@clinic.com', 'https://', 'https://script.google.com/macros/s/…/exec', 'https://api.example.com/v1', '0x4AAAAAAA…']);
 /* Not words of a page: shown to nobody, or part of a file that is in English on purpose. */

@@ -276,6 +276,11 @@ the owner at once, and a key must be replaced where it was issued.
   `lib/workFigures.ts`, for both. While "Do this now" is there, Home does not count the same forms again.
 - **The main page** has one `<main>` around its sections. The deck lays them out as if they stood in `<body>` (`display:contents`, and
   `:where(main)` in `2-page.css`): add a section inside `<main>`, or it is no slide.
+- **Quick search** (Ctrl+K, `components/QuickSearch.tsx`) is made of the menu (`useItems` in `components/menu.ts`), so a new page is in it by itself.
+  Add what a page can start, or a part of a long page, to `useCommands`, behind the same permission as the page. A link that opens a form
+  is `?do=...` read by `useAskedTo` (`lib/addressTab.ts`), with `?tab=` beside it where the page has parts. It never searches patients,
+  participants or members. Its results are real links, so a page with unsaved changes asks first. The bar over the page is full: whatever is
+  added there has to pass the widths in the suite, with five colleagues online.
 - **Members** opens on the people, one line each; pressing one opens what can be changed. Its other parts are behind `?tab=` (`people`, `clinics`,
   `access`), all of them mounted (`lib/addressTab.ts`, shared with Case studies). In the suite use `openMember` and `openInvite`.
 - **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.
