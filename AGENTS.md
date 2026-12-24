@@ -280,6 +280,7 @@ the owner at once, and a key must be replaced where it was issued.
   `access`), all of them mounted (`lib/addressTab.ts`, shared with Case studies). In the suite use `openMember` and `openInvite`.
 - **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.
   Every part stays mounted, so a half-filled form is not lost. The suite opens it on "All on one page" (`ALLPARTS`).
+  A study is one line until it is pressed (`openStudy` in the suite); archiving and removing it stand behind a line of their own at its end.
 - **Do this now** (`components/DoNow.tsx`) names one job of the latest visit that is due and opens it through `/my?do=...`, which is taken
   out of the address once it is used. Stopping and withdrawing are the last part of a ticket.
 - **Home screen:** `/portal.webmanifest` belongs to the portal; the main page and the booth keep their own.

@@ -27,6 +27,9 @@ export function Reminders() {
     setBusy(false);
   }
   if (!due) return null;
+  const how = tt('An e-mail asks them to log in and fill in their forms. Nobody is reminded of the same visit twice in three days, or more than twice in all. They are also sent once a day when someone who manages case studies opens the admin overview.', 'E-mel meminta mereka log masuk dan mengisi borang. Tiada sesiapa diingatkan tentang lawatan yang sama dua kali dalam tiga hari, atau lebih daripada dua kali kesemuanya. Peringatan juga dihantar sekali sehari apabila orang yang mengurus kajian kes membuka gambaran keseluruhan admin.');
+  /* nobody to remind: one line, and the patients under it */
+  if (!due.length && !msg) return <details className="card px-4 py-1.5 text-sm" data-testid="reminders"><summary className="flex min-h-[2.75rem] cursor-pointer flex-wrap items-center gap-x-2"><span className="font-semibold">{tt('Visit reminders', 'Peringatan lawatan')}</span><span className="text-ink-soft">{tt('Nobody is due a reminder now.', 'Tiada sesiapa perlu diingatkan sekarang.')}</span></summary><p className="pb-2 text-xs text-ink-mute">{how}</p></details>;
   return (
     <div className="card p-4" data-testid="reminders">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -34,7 +37,7 @@ export function Reminders() {
           <p className="text-sm text-ink-soft">{due.length === 0 ? tt('Nobody is due a reminder now.', 'Tiada sesiapa perlu diingatkan sekarang.') : `${tt(`${due.length} ${due.length === 1 ? 'participant has' : 'participants have'} a visit day that has come and forms not filled in:`, `${due.length} peserta mempunyai hari lawatan yang sudah tiba dan borang yang belum diisi:`)} ${due.slice(0, 6).map(d => `${d.ticket} (${vName(d.visit)})`).join(', ')}${due.length > 6 ? ', ...' : ''}`}</p></div>
         <button type="button" className="btn !py-2" disabled={busy || due.length === 0} onClick={send}><Send className="h-4 w-4" aria-hidden />{busy ? tt('Sending…', 'Menghantar…') : tt('Send reminders', 'Hantar peringatan')}</button>
       </div>
-      <p className="mt-2 text-xs text-ink-mute">{tt('An e-mail asks them to log in and fill in their forms. Nobody is reminded of the same visit twice in three days, or more than twice in all. They are also sent once a day when someone who manages case studies opens the admin overview.', 'E-mel meminta mereka log masuk dan mengisi borang. Tiada sesiapa diingatkan tentang lawatan yang sama dua kali dalam tiga hari, atau lebih daripada dua kali kesemuanya. Peringatan juga dihantar sekali sehari apabila orang yang mengurus kajian kes membuka gambaran keseluruhan admin.')}</p>
+      <p className="mt-2 text-xs text-ink-mute">{how}</p>
       {msg && <div className="mt-3"><Note tone={msg.ok ? 'info' : 'error'}>{msg.text}</Note></div>}
     </div>
   );

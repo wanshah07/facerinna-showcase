@@ -12,7 +12,7 @@ import { NoteOpened, noteView } from '../lib/recordTrail';
 import { WhoOpened } from './RecordViews';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
-import { Download, Plus, X, Printer } from 'lucide-react';
+import { ChevronDown, Download, Plus, X, Printer } from 'lucide-react';
 import { supabase, message, PORTAL_URL } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
@@ -260,8 +260,8 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
 }
 
 /** Who may see and join this case study. It is private: nobody else is shown it, signed in or not. */
-function Invited({ study }: { study: Study }) {
-  const [rows, setRows] = useState<{ email: string; created_at: string }[] | null>(null); const [open, setOpen] = useState(true);
+function Invited({ study, open, onAsks }: { study: Study; /** the study's line is open; what is typed here stays when it is closed */ open: boolean; onAsks: (n: number) => void }) {
+  const [rows, setRows] = useState<{ email: string; created_at: string }[] | null>(null);
   const [asks, setAsks] = useState<{ user_id: string; email: string; full_name: string; created_at: string }[]>([]);
   const [text, setText] = useState(''); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const { ms, tt } = useTt();
@@ -269,8 +269,8 @@ function Invited({ study }: { study: Study }) {
     const { data, error } = await supabase.from('fx_study_access').select('email,created_at').eq('study_id', study.id).order('email');
     if (error) setMsg({ ok: false, text: message(error) }); else setRows(data as { email: string; created_at: string }[]);
     const q = await supabase.from('fx_study_requests').select('user_id,email,full_name,created_at').eq('study_id', study.id).order('created_at');
-    if (!q.error) setAsks(q.data as typeof asks);
-  }, [study.id]);
+    if (!q.error) { setAsks(q.data as typeof asks); onAsks(Array.isArray(q.data) ? q.data.length : 0); }
+  }, [study.id, onAsks]);
   useEffect(() => { load(); }, [load]);
   async function add(e: FormEvent) {
     e.preventDefault(); setMsg(null);
@@ -289,11 +289,12 @@ function Invited({ study }: { study: Study }) {
     const { error } = await supabase.from('fx_study_access').delete().eq('study_id', study.id).eq('email', email);
     if (error) setMsg({ ok: false, text: message(error) }); else load();
   }
+  if (!open) return null;
+  const list = rows && rows.length > 0 && <ul className="grid gap-1">{rows.map(r => <li key={r.email} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-sm"><span className="min-w-0 break-all">{r.email}</span><button type="button" className="shrink-0 text-rose-700 hover:underline" onClick={() => remove(r.email)}>{tt('Remove', 'Buang')}</button></li>)}</ul>;
   return (
-    <div className="mt-3 border-t border-line pt-3" data-invited={study.code}>
-      <button type="button" className="inline-flex items-center gap-2 text-sm font-semibold text-brand-deep hover:underline" aria-expanded={open} onClick={() => setOpen(v => !v)}>
-        {tt('Who can open this study', 'Siapa boleh membuka kajian ini')} ({rows ? rows.length : '…'}){asks.length > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{asks.length} {tt('asking', 'meminta')}</span>}<span aria-hidden>{open ? '▾' : '▸'}</span></button>
-      {open && <div className="mt-2 grid gap-2">
+    <div className="mt-4 border-t border-line pt-3" data-invited={study.code}>
+      <h3 className="text-sm font-semibold">{tt('Who can open this study', 'Siapa boleh membuka kajian ini')} ({rows ? rows.length : '…'})</h3>
+      <div className="mt-2 grid gap-2">
         {asks.length > 0 && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3" data-testid="access-asks">
           <p className="mb-2 text-sm font-semibold text-amber-900">{tt('Asking for access', 'Meminta akses')}</p>
           <ul className="grid gap-1.5">{asks.map(a => (
@@ -305,7 +306,7 @@ function Invited({ study }: { study: Study }) {
               </span>
             </li>))}</ul>
         </div>}
-        <p className="text-sm text-ink-soft">{tt('Every member sees this study\'s card (title and summary) while it is open. Only the people listed here can open it, read what taking part involves and join. Type a patient\'s e-mail address below and press Invite; they must sign up with that same address. A patient can also ask for access from the card, and you give it above.', 'Setiap ahli melihat kad kajian ini (tajuk dan ringkasan) selagi ia dibuka. Hanya orang yang disenaraikan di sini boleh membukanya, membaca apa yang terlibat dan menyertai. Taip alamat e-mel pesakit di bawah dan tekan Jemput; mereka mesti mendaftar dengan alamat yang sama. Pesakit juga boleh meminta akses daripada kad, dan anda memberikannya di atas.')}</p>
+        <p className="text-sm text-ink-soft">{tt('Only these people can open the study and join. Type an e-mail address and press Invite; they must sign up with that same address.', 'Hanya orang ini boleh membuka kajian dan menyertainya. Taip alamat e-mel dan tekan Jemput; mereka mesti mendaftar dengan alamat yang sama.')}</p>
         <form onSubmit={add} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <label className="sr-only" htmlFor={`inv-${study.code}`}>{tt('E-mail addresses to invite', 'Alamat e-mel untuk dijemput')}</label>
           <textarea id={`inv-${study.code}`} className="field !py-2 text-sm" rows={2} placeholder={tt('patient@example.com, one or several', 'patient@example.com, satu atau beberapa')} value={text} onChange={e => setText(e.target.value)} />
@@ -313,8 +314,9 @@ function Invited({ study }: { study: Study }) {
         </form>
         {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
         {rows && rows.length > 0 && <CopyText text={studyInviteText(`${PORTAL_URL}#/signup`)} label={tt('Copy a message to send them', 'Salin mesej untuk dihantar kepada mereka')} />}
-        {rows && rows.length > 0 && <ul className="grid gap-1">{rows.map(r => <li key={r.email} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-1.5 text-sm"><span className="min-w-0 break-all">{r.email}</span><button type="button" className="shrink-0 text-rose-700 hover:underline" onClick={() => remove(r.email)}>{tt('Remove', 'Buang')}</button></li>)}</ul>}
-      </div>}
+        {/* a long list is folded: the box to invite and the people asking stay in sight */}
+        {rows && rows.length > 6 ? <details><summary className="flex min-h-[2.75rem] cursor-pointer items-center text-sm font-semibold text-brand-deep">{tt('Show the people invited', 'Tunjukkan orang yang dijemput')} ({rows.length})</summary>{list}</details> : list}
+      </div>
     </div>
   );
 }
@@ -329,7 +331,9 @@ export default function Studies() {
   const dirty = useRef(false); const [unsaved, setUnsaved] = useState(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; setUnsaved(d); }, []); useUnsaved(unsaved);
   const [tab, setTab] = useCaseTab(); const seenDash = useRef(false); const [toDo, setToDo] = useState<number | null>(0); const [stamp, setStamp] = useState(0);
   const [refused, setRefused] = useState<{ id: string; why: string } | null>(null); const [address, setAddress] = useSearchParams(); const asked = address.get('ticket');
-  const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
+  const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false); const [opened, setOpened] = useState<Record<string, boolean>>({}); const [asking, setAsking] = useState<Record<string, number>>({});
+  /* the same function for a study each time, or its list would be asked for again and again */
+  const tellers = useRef<Record<string, (n: number) => void>>({}); const askers = (id: string) => (tellers.current[id] ??= n => setAsking(o => (o[id] === n ? o : { ...o, [id]: n })));
   function openForm(s: Study | 'new') {
     if (editing && (editing === 'new' ? 'new' : editing.id) === (s === 'new' ? 'new' : s.id)) return;
     if (editing && dirty.current && !confirm(tt('The form that is open has changes you have not saved. Leave them and open the other one?', 'Borang yang dibuka mempunyai perubahan yang belum disimpan. Tinggalkannya dan buka yang lain?'))) return;
@@ -377,26 +381,37 @@ export default function Studies() {
     && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'publish' ? Boolean(r.consent_publish) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_publish && r.consent_media) : !r.consent_testimonial && !r.consent_publish && !r.consent_media))
     && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => Number(Boolean(a.is_test)) - Number(Boolean(b.is_test))), [rows, q, st, perm]);
 
-  const card = (s: Study) => (
-      <li key={s.id} className={`rounded-2xl border border-line bg-white p-4 ${s.id === sel ? 'ring-2 ring-brand/40' : ''} ${editing && editing !== 'new' && editing.id === s.id ? 'col-span-full' : ''}`} data-study={s.code}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" className="min-h-[2.75rem] min-w-0 text-left" onClick={() => { setSel(s.id); if (tab !== 'all') setTab('patients'); }}><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></button>
-          <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge>
+  /* one line for each study; pressing it opens what can be done with it. The only study there is stands open. */
+  const live = studies?.filter(s => s.status !== 'archived') ?? [];
+  const isOpen = (s: Study) => opened[s.id] ?? ((live.length === 1 && live[0].id === s.id) || Boolean(editing && editing !== 'new' && editing.id === s.id));
+  const card = (s: Study) => { const on = isOpen(s), mine = Boolean(editing && editing !== 'new' && editing.id === s.id); return (
+      <li key={s.id} data-study={s.code} data-open={on || undefined}>
+        <button type="button" className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition hover:bg-brand-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" aria-expanded={on} onClick={() => setOpened(o => ({ ...o, [s.id]: !on }))} data-testid="study-row">
+          <span className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-4">
+            <span className="block min-w-0"><span className="block break-words"><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></span>
+              <span className="block break-words text-sm text-ink-soft" data-visits>{tt('Visits', 'Lawatan')}: {(s.visits?.length ? s.visits : [0]).map(d => visitName(d, lang === 'ms')).join(', ')}</span></span>
+            <span className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-0 sm:shrink-0 sm:justify-end">{(asking[s.id] ?? 0) > 0 && <span data-testid="study-asking"><Badge tone="amber">{asking[s.id]} {tt('asking for access', 'meminta akses')}</Badge></span>}{mine && !on && <Badge tone="amber">{tt('being edited', 'sedang disunting')}</Badge>}
+              <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge></span></span>
+          <ChevronDown className={`h-5 w-5 shrink-0 text-ink-mute transition-transform ${on ? 'rotate-180' : ''}`} aria-hidden />
+        </button>
+        <div className={on ? 'border-t border-line bg-page/40 px-4 py-3' : 'hidden'} data-testid="study-body">
+          {s.summary && <p className="mb-3 text-sm text-ink-soft">{s.summary}</p>}
+          <div className="flex flex-wrap gap-2">
+            {s.status !== 'open' && s.status !== 'archived' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</button>}
+            <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => { setSel(s.id); if (tab !== 'all') setTab('patients'); }} data-testid="study-patients-go">{tt('See the patients', 'Lihat pesakit')}</button>
+            <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => openForm(s)}>{tt('Edit', 'Sunting')}</button>
+            {s.status === 'open' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'closed')}>{tt('Close', 'Tutup')}</button>}
+            {s.status === 'closed' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'draft')}>{tt('Back to draft', 'Kembali ke draf')}</button>}
+            {ready && <PutAway study={s} part="back" onDone={loadStudies} />}
+          </div>
+          {(s.visits?.length ?? 1) < 2 && <p className="mt-2 text-sm font-semibold text-amber-800">{tt('One visit only, so no next visit is shown.', 'Satu lawatan sahaja, jadi tiada lawatan seterusnya ditunjukkan.')}</p>}
+          {refused?.id === s.id && <div className="mt-2" data-testid="study-refused"><Note tone="error">{refused.why}</Note></div>}
+          {mine && <div className="mt-3"><FormFrame title={`${tt('Edit', 'Sunting')} ${s.code}`}><StudyForm key={s.id} study={editing as Study} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
+          {s.status !== 'archived' && <Invited study={s} open={on} onAsks={askers(s.id)} />}
+          {ready && <PutAway study={s} part="away" onDone={loadStudies} />}
         </div>
-        {s.summary && <p className="mt-1 text-sm text-ink-soft">{s.summary}</p>}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {s.status !== 'open' && s.status !== 'archived' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</button>}
-          {s.status === 'open' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'closed')}>{tt('Close', 'Tutup')}</button>}
-          {s.status === 'closed' && <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => setStatus(s, 'draft')}>{tt('Back to draft', 'Kembali ke draf')}</button>}
-          <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => openForm(s)}>{tt('Edit', 'Sunting')}</button>
-          {ready && <PutAway study={s} onDone={loadStudies} />}
-        </div>
-        {refused?.id === s.id && <div className="mt-2" data-testid="study-refused"><Note tone="error">{refused.why}</Note></div>}
-        <p className="mt-2 break-words text-sm text-ink-soft" data-visits>{tt('Visits', 'Lawatan')}: {(s.visits?.length ? s.visits : [0]).map(d => visitName(d, lang === 'ms')).join(', ')}{(s.visits?.length ?? 1) < 2 && <> · <span className="font-semibold text-amber-800">{tt('one visit only, so no next visit is shown', 'satu lawatan sahaja, jadi tiada lawatan seterusnya ditunjukkan')}</span></>}</p>
-        {editing && editing !== 'new' && editing.id === s.id && <div className="mt-3"><FormFrame title={`${tt('Edit', 'Sunting')} ${s.code}`}><StudyForm key={s.id} study={editing} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
-        {s.status !== 'archived' && <Invited study={s} />}
       </li>
-  );
+  ); };
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
@@ -424,11 +439,11 @@ export default function Studies() {
             'Setiap ahli melihat kad kajian yang dibuka: tajuk dan ringkasan satu barisnya, tidak lebih. Hanya pesakit yang mempunyai akses boleh membukanya dan menyertai. Di bawah {a} pesakit boleh menambah, mengubah dan membuang maklum balas mereka, serta menambah atau membuang gambar mereka. Mereka tidak boleh melihat pesakit, tiket, gambar atau nota lain, dan tidak melihat apa-apa daripada ruang kerja atau admin.'), { a: <b>{tt('My tickets', 'Tiket saya')}</b> })}</p>
         </details>
         {studies && studies.length === 0 && !editing && <Empty>{tt('No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.', 'Belum ada kajian kes. Tambah satu: ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
-        <ul className="fill [--least:36rem] [&>*]:min-w-0">{studies?.filter(s => s.status !== 'archived').map(card)}</ul>
+        {live.length > 0 && <ul className="card grid grid-cols-1 divide-y divide-line overflow-hidden [&>*]:min-w-0" data-testid="study-list">{live.map(card)}</ul>}
         {studies?.some(s => s.status === 'archived') && <details className="mt-3 rounded-xl border border-line bg-page/50 p-3" data-testid="archived-studies" open={putOpen} onToggle={e => setPutOpen((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="cursor-pointer font-semibold">{tt('Archived', 'Diarkibkan')} ({studies.filter(s => s.status === 'archived').length})</summary>
-          <p className="mb-2 mt-1 text-sm text-ink-soft">{tt('Members do not see these. Participants still read their own tickets. Press a title to see who joined.', 'Ahli tidak melihatnya. Peserta masih membaca tiket mereka sendiri. Tekan tajuk untuk melihat siapa yang menyertai.')}</p>
-          <ul className="grid grid-cols-1 gap-3 [&>*]:min-w-0">{studies.filter(s => s.status === 'archived').map(card)}</ul>
+          <p className="mb-2 mt-1 text-sm text-ink-soft">{tt('Members do not see these. Participants still read their own tickets. Press one to bring it back or to see who joined.', 'Ahli tidak melihatnya. Peserta masih membaca tiket mereka sendiri. Tekan satu untuk mengembalikannya atau melihat siapa yang menyertai.')}</p>
+          <ul className="card grid grid-cols-1 divide-y divide-line overflow-hidden [&>*]:min-w-0">{studies.filter(s => s.status === 'archived').map(card)}</ul>
         </details>}
       </section>
 

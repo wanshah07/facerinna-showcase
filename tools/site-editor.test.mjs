@@ -322,6 +322,9 @@ const b = await chromium.launch();
 const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (!localStorage.getItem('fx.members.tab')) localStorage.setItem('fx.members.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
 /* on Members a person is one line until it is pressed, and the invitation is behind its button */
 const openMember = async (p, sel) => { await p.locator(sel).first().waitFor(); if (!await p.locator(sel + '[data-open]').count()) await p.click(sel + ' [data-testid="member-open"]'); };
+/* on Case studies a study is one line until it is pressed, and archiving or removing it is behind "Archive or remove this study" */
+const openStudy = async (p, sel) => { await p.locator(sel).first().waitFor({ state: 'attached' }); if (!await p.locator(sel + '[data-open]').count()) await p.click(sel + ' [data-testid="study-row"]'); };
+const openAway = async (p, sel) => { await openStudy(p, sel); if (!await p.locator(sel + ' [data-testid="study-away"][open]').count()) await p.click(sel + ' [data-testid="study-away"] > summary'); };
 const openInvite = async p => { await p.locator('[data-testid="invite-open"]').waitFor(); if (!await p.locator('[data-testid="invite"]').count()) await p.click('[data-testid="invite-open"]'); };
 /* the day's reminder comes up once a day, over the corner of the page: here it has been, except where it is what is looked at */
 const REMINDED = () => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('fx.reminded.') ? new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) : get.call(this, k); }; };
@@ -870,8 +873,8 @@ console.log('\ncase study cards for everyone, details only with access; inviting
   await c.c.close(); joinOn = false;
 
   const a = await open('/portal/#/admin/case-studies', { signedIn: true });
-  await until(() => a.p.locator('[data-invited="FXA"] textarea').count().then(n => n > 0));
-  chk('the invite box is open on the study, not behind a link', await a.p.locator('[data-invited="FXA"] textarea').isVisible());
+  await openStudy(a.p, 'li[data-study="FXA"]'); await until(() => a.p.locator('[data-invited="FXA"] textarea').count().then(n => n > 0));
+  chk('the invite box is open on the study, once it is pressed', await a.p.locator('[data-invited="FXA"] textarea').isVisible());
   await a.p.fill('[data-invited="FXA"] textarea', 'Patient@Test.Invalid'); await a.p.click('[data-invited="FXA"] form button.btn');
   await until(() => writes.some(w => w[0] === 'invite'));
   chk('typing an address and pressing Invite adds it to that study', (writes.find(w => w[0] === 'invite') || [])[1]?.[0]?.email === 'patient@test.invalid');
@@ -942,7 +945,7 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   const a2 = writes.filter(w => w[0] === 'assess')[1][1];
   chk('...and saved as the assessor\'s, under that visit', a2.rater === 'assessor' && a2.instrument === 'mmasi' && a2.total === 3.7 && a2.visit === 0, a2);
   await a.p.keyboard.press('Escape'); await a.p.click('[role="dialog"] button:has-text("Close")').catch(() => {}); await sleep(300);
-  await a.p.click('button:has-text("Edit")'); await until(() => a.p.locator('#st-obj').count().then(n => n > 0));
+  await openStudy(a.p, 'li[data-study="FXA"]'); await a.p.click('li[data-study="FXA"] button:text-is("Edit")'); await until(() => a.p.locator('#st-obj').count().then(n => n > 0));
   await a.p.fill('#st-obj', 'To measure dryness.'); await a.p.fill('#st-vis', '0, 7, 14'); await a.p.fill('#st-eth', 'Ref 123'); await a.p.fill('#st-spon', 'Clinic A, UKM'); await a.p.fill('#st-ass', 'Dr Test'); await a.p.fill('#st-prod', 'Test cream');
   await a.p.check('[data-testid="study-forms"] input[data-form="iga"]');
   chk('a study has boxes for objective, product, duration, visits, methodology, ethics, sponsor, assessors, and attachments', await a.p.locator('#st-meth, #st-dur, [data-testid="study-files"]').count() === 3);
@@ -3950,16 +3953,16 @@ console.log('\ncase study tools: edit in place, own grades, clinics, the join fo
   /* ── Edit opens at its own study, and switches ── */
   const a = await mount('#/admin/case-studies'); const card = c => `li[data-study="${c}"]`;
   await until(() => a.p.locator(card('ZQB')).count().then(n => n > 0));
-  await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await until(() => a.p.locator('#st-title').count().then(n => n === 1));
+  await openStudy(a.p, card('ZQA')); await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await until(() => a.p.locator('#st-title').count().then(n => n === 1));
   chk('Edit opens the form inside that study\'s own card', await a.p.locator(`${card('ZQA')} #st-title`).inputValue() === 'First test study');
-  await a.p.click(`${card('ZQB')} button:has-text("Edit")`); await until(() => a.p.locator(`${card('ZQB')} #st-title`).count().then(n => n === 1));
+  await openStudy(a.p, card('ZQB')); await a.p.click(`${card('ZQB')} button:has-text("Edit")`); await until(() => a.p.locator(`${card('ZQB')} #st-title`).count().then(n => n === 1));
   chk('Edit on another study while one is open switches to that study\'s form', await a.p.inputValue('#st-title') === 'Second test study' && await a.p.locator('#st-title').count() === 1 && !a.said.length, a.said);
   await sleep(700);
   chk('...and brings it into view with the focus on its heading', await a.p.evaluate(() => { const r = document.querySelector('[data-testid="study-form-frame"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight / 2 && document.activeElement.textContent.includes('ZQB'); }));
   await a.p.fill('#st-title', 'Changed and not saved'); a.yes = false;
-  await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await sleep(200);
+  await openStudy(a.p, card('ZQA')); await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await sleep(200);
   chk('with unsaved changes it asks first, and stays when the answer is no', a.said.length === 1 && /not saved/.test(a.said[0]) && await a.p.inputValue('#st-title') === 'Changed and not saved', a.said);
-  a.yes = true; await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await until(() => a.p.locator(`${card('ZQA')} #st-title`).count().then(n => n === 1));
+  a.yes = true; await openStudy(a.p, card('ZQA')); await a.p.click(`${card('ZQA')} button:has-text("Edit")`); await until(() => a.p.locator(`${card('ZQA')} #st-title`).count().then(n => n === 1));
 
   /* ── the form: visit template, clinics, focus, own questions, own grades ── */
   chk('the study form says what the star means, once', await a.p.locator('[data-testid="study-form-frame"] [data-testid="required-hint"]').count() === 1);
@@ -4002,12 +4005,12 @@ console.log('\ncase study tools: edit in place, own grades, clinics, the join fo
   /* ── archive, bring back, remove ── */
   chk('an archived study is out of the list, in a closed group of its own', await a.p.locator(card('ZQC')).isVisible() === false && /Archived \(1\)/.test(await a.p.textContent('[data-testid="archived-studies"] summary')));
   chk('an open study cannot be removed, only archived', await a.p.locator(`${card('ZQA')} [data-testid="study-remove"]`).count() === 0 && await a.p.locator(`${card('ZQA')} [data-testid="study-archive"]`).count() === 1);
-  await a.p.click(`${card('ZQB')} [data-testid="study-archive"]`); await until(() => studies.find(s => s.id === 's2').status === 'archived');
+  chk('archiving and removing are not beside the everyday buttons', await a.p.locator(`${card('ZQB')} [data-testid="study-archive"]`).isVisible() === false); await openAway(a.p, card('ZQB')); await a.p.click(`${card('ZQB')} [data-testid="study-archive"]`); await until(() => studies.find(s => s.id === 's2').status === 'archived');
   await until(() => a.p.textContent('[data-testid="archived-studies"] summary').then(t => /\(2\)/.test(t)));
   chk('Archive asks, then puts the study away', /Archive this case study/.test(a.said.at(-1)) && /Archived \(2\)/.test(await a.p.textContent('[data-testid="archived-studies"] summary')));
-  await a.p.click('[data-testid="archived-studies"] summary'); await a.p.click(`${card('ZQB')} [data-testid="study-restore"]`); await until(() => studies.find(s => s.id === 's2').status === 'closed');
+  await a.p.click('[data-testid="archived-studies"] summary'); await openStudy(a.p, card('ZQB')); await a.p.click(`${card('ZQB')} [data-testid="study-restore"]`); await until(() => studies.find(s => s.id === 's2').status === 'closed');
   chk('...and Bring back returns it, closed', studies.find(s => s.id === 's2').status === 'closed');
-  S.tickets = [{ x: 1 }]; await a.p.click(`${card('ZQC')} [data-testid="study-remove"]`);
+  S.tickets = [{ x: 1 }]; await openAway(a.p, card('ZQC')); await a.p.click(`${card('ZQC')} [data-testid="study-remove"]`);
   const rm = `${card('ZQC')} [data-testid="study-remove-form"]`;
   await a.p.fill(`${rm} input`, 'WRONG'); chk('Remove permanently needs the code typed', await a.p.locator(`${rm} button.btn`).isDisabled());
   await shot(a.p, 'remove-1280');
@@ -4092,7 +4095,7 @@ console.log('\ncase study tools: edit in place, own grades, clinics, the join fo
   /* ── before the migration has run, nothing new is offered and everything old still works ── */
   reset(); S.ready = false; const o = await mount('#/admin/case-studies'); await until(() => o.p.locator(card('ZQB')).count().then(n => n > 0));
   chk('without the new tables: no own grades, no archive or remove', await o.p.locator('[data-testid="own-forms"], [data-testid="study-archive"], [data-testid="study-remove"], [data-testid="archived-studies"]').count() === 0);
-  await o.p.click(`${card('ZQB')} button:has-text("Edit")`); await until(() => o.p.locator('#st-title').count().then(n => n > 0)); await o.p.fill('#st-title', 'Second test study, renamed'); await o.p.click('form button.btn:has-text("Save changes")'); await until(() => S.sent.some(x => x[1] === 'fx_studies'));
+  await openStudy(o.p, card('ZQB')); await o.p.click(`${card('ZQB')} button:has-text("Edit")`); await until(() => o.p.locator('#st-title').count().then(n => n > 0)); await o.p.fill('#st-title', 'Second test study, renamed'); await o.p.click('form button.btn:has-text("Save changes")'); await until(() => S.sent.some(x => x[1] === 'fx_studies'));
   const od = S.sent.find(x => x[1] === 'fx_studies')?.[2]; chk('...and saving a study sends none of the new columns', od && !('focus' in od) && !('join_form' in od) && od.title === 'Second test study, renamed' && await o.p.locator('[data-testid="join-form-editor"], [data-testid="study-clinics"]').count() === 0, od);
   await o.c.close(); joinOn = true;
   const oj = await mount('#/case-studies/s1/join', { role: 'public' }); await until(() => oj.p.locator('#j-skin').count().then(n => n > 0)); await sleep(300);
@@ -4202,12 +4205,12 @@ console.log('\ngifts and content shooting, approving from a phone, Telegram');
   const ticked = () => x.p.$$eval('[data-testid="study-journey"] input:checked', l => l.map(e => e.dataset.step).join());
   chk('a new study starts with no gift and no shooting ticked', await ticked() === '', await ticked());
   await shot(x, 'journey-form-1280', '[data-testid="study-journey"]'); await x.p.click('form button:has-text("Cancel")');
-  st.studyJourney = {}; await x.p.reload(); await until(() => x.p.locator('[data-testid="journey-table"]').count().then(v => v > 0)); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await until(() => x.p.locator('[data-testid="study-journey"]').count().then(v => v > 0));
+  st.studyJourney = {}; await x.p.reload(); await until(() => x.p.locator('[data-testid="journey-table"]').count().then(v => v > 0)); await openStudy(x.p, 'li[data-study="FXA"]'); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await until(() => x.p.locator('[data-testid="study-journey"]').count().then(v => v > 0));
   chk('a study from before has nothing ticked by itself', await ticked() === '', await ticked());
   await x.p.click('[data-testid="study-journey"] [data-step="gift:28"]'); await x.p.click('button:has-text("Save changes")'); await until(() => st.saved.length > 0);
   chk('...and saves only what was ticked', JSON.stringify(st.saved[0][1].journey) === '{"gifts":[28],"complete_gift":false,"shooting":false}', st.saved[0]);
   chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
-  st = S(); st.journey = false; x = await mk(); await x.p.goto(BASE + '/portal/#/admin/case-studies', { waitUntil: 'load' }); await until(() => x.p.locator('[data-study="FXA"]').count().then(v => v > 0)); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await sleep(500);
+  st = S(); st.journey = false; x = await mk(); await x.p.goto(BASE + '/portal/#/admin/case-studies', { waitUntil: 'load' }); await until(() => x.p.locator('[data-study="FXA"]').count().then(v => v > 0)); await openStudy(x.p, 'li[data-study="FXA"]'); await x.p.click('[data-study="FXA"] button:has-text("Edit")'); await sleep(500);
   chk('before the migration the form and the page say nothing about it, and saving a study sends no unknown column', await x.p.locator('[data-testid="study-journey"], [data-testid="journey-table"], [data-testid="journey-off"]').count() === 0);
   await x.p.click('button:has-text("Save changes")'); await until(() => st.saved.length > 0); chk('...', !('journey' in st.saved[0][1])); await x.c.close(); st = S();
 
@@ -4792,7 +4795,7 @@ console.log('\nparts that can be told apart, the next visit, the clinic\'s remin
   const a = await mount('#/admin/case-studies', 'admin'); await until(() => a.p.locator('[data-testid="study-patients"] input').count().then(n => n > 0)); await a.p.setViewportSize({ width: 1280, height: 900 }); await sleep(250);
   chk('the patients list has its title on a line of its own, and a search box wide enough to read', await a.p.evaluate(() => { const s = document.querySelector('[data-testid="study-patients"]'), h = s.querySelector('h2').getBoundingClientRect(), i = s.querySelector('input').getBoundingClientRect(); return h.bottom <= i.top && i.width >= 240; }));
   chk('a study\'s card names its visits', /Visits: Day 0, Day 14, Day 28/.test(await txt(a.p, '[data-visits]')), await txt(a.p, '[data-visits]'));
-  await a.p.click('[data-study] button:text-is("Edit")'); await until(() => a.p.locator('#st-vis').count().then(n => n > 0));
+  await openStudy(a.p, 'li[data-study]'); await a.p.click('[data-study] button:text-is("Edit")'); await until(() => a.p.locator('#st-vis').count().then(n => n > 0));
   chk('the study form is in parts, each with its heading', await a.p.locator('form.segs > .seg').count() >= 5, await a.p.locator('form.segs > .seg').count());
   await a.p.fill('#st-vis', '0'); chk('one visit only: the form says no next visit will be shown', await a.p.locator('[data-testid="one-visit"]').count() === 1); await a.p.fill('#st-vis', '0, 14'); chk('...and stops saying it once there are two', await a.p.locator('[data-testid="one-visit"]').count() === 0);
   chk('the page fits a phone', await wide(a) <= 1); chk('no errors', a.errs.length === 0, a.errs[0]);
@@ -4894,7 +4897,7 @@ console.log('\nthe portal by hand: a phone, a tablet, a desk and a TV');
   await there(c, '[data-testid="reactions-bar"]'); chk('a reaction nobody has followed up is said on every part', /1 reaction has not been followed up/.test(await txt(c.p, '[data-testid="reactions-bar"]')));
   await c.p.click('[data-testid="reactions-bar"]'); await until(() => showing().then(z => z.length > 0 && z.every(y => y === 'reactions'))); chk('...one press leads to it', (await showing()).every(z => z === 'reactions') && /tab=reactions/.test(await c.p.evaluate(() => location.hash)));
   await c.p.goBack(); await until(() => showing().then(z => z.includes('studies'))); chk('Back returns to the part before', (await showing()).every(z => z === 'studies'), await showing());
-  await c.p.click('[data-study] button'); await until(() => showing().then(z => z.includes('patients'))); chk('pressing a study leads to its patients', (await showing()).every(z => z === 'patients'));
+  await openStudy(c.p, 'li[data-study]'); await c.p.click('[data-testid="study-patients-go"]'); await until(() => showing().then(z => z.includes('patients'))); chk('"See the patients" of a study leads to its patients', (await showing()).every(z => z === 'patients'));
   await c.p.goto('about:blank'); await c.p.goto(BASE + '/portal/#/admin/case-studies'); await until(() => showing().then(z => z.length > 0)); chk('the part is remembered', (await showing()).every(z => z === 'patients'), await showing());
   await c.p.click(T + ' [data-tab="all"]'); await until(() => showing().then(z => z.length > 4)); chk('all of it on one page can still be chosen', (await showing()).includes('reactions') && (await showing()).includes('studies') && (await showing()).includes('patients'), await showing());
   await c.p.click(T + ' [data-tab="patients"]'); await c.p.setViewportSize({ width: PHONE[0], height: PHONE[1] }); const PC = '[data-testid="patient-cards"]'; await until(() => c.p.locator(PC + ' button').first().isVisible());
@@ -5200,7 +5203,7 @@ console.log('\nstudy reports: the new forms, the draft beside its figures, the s
   /* the team, a trial with test tickets, and who is kept out */
   const a = await mount('#/admin/case-studies?tab=reports', 'admin'); await there(a, C); chk('the team finds the report by clinic, with where it stands', /Test Clinic A/.test(await txt(a.p, C)) && /final/.test(await txt(a.p, C)), await txt(a.p, C));
   await a.p.click(C + ' a.btn-ghost'); await there(a, '[data-testid="study-report"]'); const A = a.p.frameLocator('[data-testid="report-preview"]'); await until(() => A.locator('body').innerText().then(x => /End of report/.test(x), () => false)); chk('a trial with test tickets has TEST in its number, and the team cannot sign', /TEST-FXA/.test(await A.locator('.cover').innerText()) && await a.p.locator('[data-testid="report-sign"]').count() === 0 && /A doctor or assessor of this clinic signs/.test(await txt(a.p, '[data-testid="study-report"]'))); chk('no errors', a.errs.length === 0, a.errs[0]); await a.c.close();
-  const e = await mount('#/admin/case-studies?tab=studies', 'admin'); await there(e, 'button:has-text("Edit")'); await e.p.click('button:has-text("Edit")'); await there(e, '[data-testid="report-sets"]'); const had = await e.p.locator('[data-testid="study-forms"] input:checked').count(); await e.p.click('[data-set="moist"]');
+  const e = await mount('#/admin/case-studies?tab=studies', 'admin'); await there(e, 'li[data-study]'); await openStudy(e.p, 'li[data-study]'); await e.p.click('li[data-study] button:text-is("Edit")'); await there(e, '[data-testid="report-sets"]'); const had = await e.p.locator('[data-testid="study-forms"] input:checked').count(); await e.p.click('[data-set="moist"]');
   chk('one press ticks the forms a moisturiser report needs, and takes none away', await e.p.isChecked('input[data-form="m_hydration"]') && await e.p.isChecked('input[data-form="self_moist"]') && await e.p.locator('[data-testid="study-forms"] input:checked').count() > had && await e.p.locator('[data-set="moist"]').isDisabled()); await e.c.close();
   const m = await mount('#/study-report/st1/cl1', 'public'); sent = []; await sleep(900); chk('a participant is sent away, and nothing is asked for', await m.p.locator('[data-testid="study-report"]').count() === 0 && !sent.some(s => s[0] === 'fx_report_data')); await m.c.close();
   [docPatients, docClinic, joinOn, asRole, marks, ups] = keep; asRole = 'admin';
@@ -5546,7 +5549,7 @@ console.log('\nevery staff and admin page reads in Chinese');
     ['inbox', '/admin/inbox'], ['activity', '/admin/activity'], ['subscribers', '/admin/subscribers'], ['testimonials to review', '/admin/testimonials'], ['content', '/admin/content'], ['booth', '/admin/booth'],
     ['scripts', '/admin/scripts'], ['team', '/team'], ['guide', '/guide'],
     ['case studies', '/admin/case-studies', async (p, look) => { await p.locator('[data-testid="study-how"] summary').click(); await sleep(200); await look('how to invite');
-      await p.locator('[data-study="FXA"] button', { hasText: '编辑' }).first().click(); await until(() => p.locator('#st-code').count().then(v => v > 0)); await look('study form');
+      await openAway(p, 'li[data-study="FXA"]'); await look('one study'); await p.locator('[data-study="FXA"] button', { hasText: '编辑' }).first().click(); await until(() => p.locator('#st-code').count().then(v => v > 0)); await look('study form');
       await p.locator('td button:visible, [data-testid="patient-cards"] button:visible', { hasText: 'FX-TEST-0001' }).first().click(); await until(() => p.locator('[data-testid="patient-consents"]').count().then(v => v > 0)); await sleep(400); await look('a patient'); }],
     ['members', '/admin/members', async (p, look) => { await press(p, '[data-testid="invite-open"]'); await look('invitation'); await press(p, '[data-testid="member-open"]'); await look('one person'); await press(p, '[data-testid="member-rights-toggle"]'); await look('data rights'); }],
     ['main page', '/admin/site', async (p, look) => { for (const k of ['events', 'range', 'heroes', 'evidence', 'sheets', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra', 'lock']) { await press(p, `[data-key="${k}"]`); await look('main page ' + k); } }],
@@ -5682,16 +5685,19 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
   x = await desk('staff', { areas: ['case_studies'] }); await x.go('/', unread); chk('...and are told when it could not be read', /could not be read/.test(await x.text(unread))); await x.c.close();
 
   /* 5, 6, 20, 26: a study that is running */
-  fresh(); x = await desk(); const FXA = '[data-study="FXA"]', btn = (box, name) => x.p.locator(`${box} button`, { hasText: new RegExp('^\\s*' + name + '\\s*$') }).first(); await x.go(CASES + 'studies', FXA);
-  await btn(FXA, 'Edit').click(); await x.has('#st-vis'); await x.p.fill('#st-vis', '0, 28'); x.yes = false; await btn('main', 'Save changes').click(); await until(() => x.said.length);
+  fresh(); x = await desk(); const FXA = '[data-study="FXA"]', btn = (box, name) => x.p.locator(`${box} button`, { hasText: new RegExp('^\\s*' + name + '\\s*$') }).first(); await x.go(CASES + 'studies', FXA); const FXB = 'li[data-study="FXB"]';
+  chk('the studies are a list, one line each, with their visits and where they stand', await x.p.locator('[data-testid="study-list"] > li').count() === 2 && !await x.p.locator('[data-study] textarea').count() && /Barrier repair study[^]*Day 0, Day 14, Day 28[^]*open to invited patients/i.test(await x.text(FXA)), await x.text(FXA)); await shot(x, 'cs-1280');
+  await openStudy(x.p, FXB); await x.p.fill(FXB + ' textarea', 'somebody@test.invalid'); await x.p.click(FXB + ' [data-testid="study-row"]'); chk('closed again, it is one line', !await x.p.locator(FXB + ' textarea').count()); await openStudy(x.p, FXB); chk('...and what was typed is still there', await x.p.inputValue(FXB + ' textarea') === 'somebody@test.invalid'); chk('removing for good is not among the everyday buttons', !await x.p.locator(FXB + ' [data-testid="study-remove"]').isVisible()); await openAway(x.p, FXB); chk('...but behind a line of its own at the end', await x.p.locator(FXB + ' [data-testid="study-remove"]').isVisible()); await shot(x, 'cs-open');
+  await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); chk('an open study fits a phone', await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); await shot(x, 'cs-390'); await x.p.click(FXB + ' [data-testid="study-row"]'); await shot(x, 'cs-390-closed'); await x.p.setViewportSize({ width: 1280, height: 900 });
+  await openStudy(x.p, 'li' + FXA); await btn(FXA, 'Edit').click(); await x.has('#st-vis'); await x.p.fill('#st-vis', '0, 28'); x.yes = false; await btn('main', 'Save changes').click(); await until(() => x.said.length);
   chk('taking a visit off a running study says how many filled-in forms go with it, and asks', /no longer be shown: 3 \(Day 14\)/.test(x.last()) && !D.log.length, x.said);
   await x.p.click('a[href="#/admin/members"]'); chk('a menu link from a changed study form asks first, and Cancel stays', /changes on this page that are not saved/.test(x.last()) && x.p.url().includes('case-studies') && await x.p.inputValue('#st-vis') === '0, 28', x.said);
   let n = x.said.length; await btn('main', 'Cancel').click(); chk('...and so does its Cancel', x.said.length === n + 1 && await x.p.locator('#st-vis').count() === 1);
   x.yes = true; await btn('main', 'Save changes').click(); chk('said yes to, it is saved', await until(() => D.log.some(l => l[0] === 'fx_studies' && JSON.stringify(l[2].visits) === '[0,28]')), D.log); await x.gone('#st-vis');
-  await btn(FXA, 'Edit').click(); await x.has('#st-vis'); n = x.said.length; await btn('main', 'Cancel').click(); await x.gone('#st-vis'); await x.p.click('a[href="#/admin/members"]'); await sleep(300); chk('a form nobody changed closes without a word', x.said.length === n && x.p.url().includes('/admin/members'));
-  await x.go(CASES + 'studies', FXA); x.yes = false; await btn(FXA, 'Close').click(); await until(() => x.said.length > n); chk('Close says what stops, and asks', /reminders stop/.test(x.last()) && D.fx_studies[0].status === 'open', x.last());
-  x.yes = true; D.refuse = 'This study cannot be closed today.'; await btn(FXA, 'Close').click(); chk('why the database refused stands on the card of that study', await x.has(FXA + ' [data-testid="study-refused"]') && /cannot be closed today/.test(await x.text(FXA)), await x.text(FXA)); D.refuse = null;
-  await btn(FXA, 'Close').click(); chk('...and goes once it works', await until(() => D.fx_studies[0].status === 'closed') && await x.gone('[data-testid="study-refused"]'));
+  await openStudy(x.p, 'li' + FXA); await btn(FXA, 'Edit').click(); await x.has('#st-vis'); n = x.said.length; await btn('main', 'Cancel').click(); await x.gone('#st-vis'); await x.p.click('a[href="#/admin/members"]'); await sleep(300); chk('a form nobody changed closes without a word', x.said.length === n && x.p.url().includes('/admin/members'));
+  await x.go(CASES + 'studies', FXA); x.yes = false; await openStudy(x.p, 'li' + FXA); await btn(FXA, 'Close').click(); await until(() => x.said.length > n); chk('Close says what stops, and asks', /reminders stop/.test(x.last()) && D.fx_studies[0].status === 'open', x.last());
+  x.yes = true; D.refuse = 'This study cannot be closed today.'; await openStudy(x.p, 'li' + FXA); await btn(FXA, 'Close').click(); chk('why the database refused stands on the card of that study', await x.has(FXA + ' [data-testid="study-refused"]') && /cannot be closed today/.test(await x.text(FXA)), await x.text(FXA)); D.refuse = null;
+  await openStudy(x.p, 'li' + FXA); await btn(FXA, 'Close').click(); chk('...and goes once it works', await until(() => D.fx_studies[0].status === 'closed') && await x.gone('[data-testid="study-refused"]'));
   await x.p.locator('main button', { hasText: 'New study' }).first().click(); await x.has('#st-code'); chk('a new study has no gift, and no shooting, that nobody chose', await x.has('[data-testid="study-journey"] input') && await x.p.locator('[data-testid="study-journey"] input:checked').count() === 0); await x.c.close();
 
   /* 22, the Save bar, 23: a record, and an invitation */
@@ -5700,7 +5706,7 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
   chk('...and in view as soon as something is', await inView('[data-testid="patient-save"]') && /Not saved yet/.test(await x.text('[data-testid="patient-save"]')));
   const before = await x.text(row); await x.p.locator('[data-testid="patient-save"] button').first().click(); await x.gone(REC); chk('after Save the row in To follow up is read again', /Day 28, /.test(before) && await until(async () => !/Day 28, /.test(await x.text(row))), [before, await x.text(row)]); await sleep(200);
   const was = x.p.url(); await x.p.evaluate(() => { location.hash = '/admin/inbox'; }); await x.has('[data-testid="inbox"]'); await x.p.goBack(); await x.has(DB); await sleep(200); chk('...and one press of Back goes back one page: the window left no step behind', x.p.url() === was && await x.p.evaluate(() => !history.state?.fxWindow), x.p.url());
-  await x.go(CASES + 'studies', FXA); await x.p.fill('#inv-FXA', 'new.person@test.invalid'); await btn(FXA, 'Invite').click();
+  await x.go(CASES + 'studies', FXA); await openStudy(x.p, 'li[data-study="FXA"]'); await x.p.fill('#inv-FXA', 'new.person@test.invalid'); await btn(FXA, 'Invite').click();
   chk('inviting says that no mail was sent, and has the message to send', await x.says(FXA, /No mail was sent/) && await x.has(FXA + ' [data-testid="copy-text"]'), await x.text(FXA)); await x.c.close();
 
   /* 7: the legal texts, and only what was changed is sent */

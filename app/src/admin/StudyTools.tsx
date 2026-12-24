@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { pick, two } from '../lib/i18n';
@@ -132,7 +132,9 @@ export async function saveClinics(study: string, before: string[], after: string
 }
 
 /* ── putting a study away, and removing it for good ── */
-export function PutAway({ study, onDone }: { study: Study; onDone: () => void }) {
+/** `back`: the one press that returns an archived study, among its everyday buttons. `away`: archiving it, and removing it for good,
+    behind a line of their own at the end of the study. */
+export function PutAway({ study, part, onDone }: { study: Study; part: 'back' | 'away'; onDone: () => void }) {
   const { tt } = useTt(); const { isAdmin } = useAuth(); const [ask, setAsk] = useState(false); const [code, setCode] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   async function put(status: Study['status']) {
     if (status === 'archived' && !confirm(tt('Archive this case study? It leaves the list, the members\' cards, the reminders and the join form, and anyone still asking for access is cleared. Nothing is deleted, participants keep their tickets, and you can bring it back.', 'Arkibkan kajian kes ini? Ia keluar daripada senarai, kad ahli, peringatan dan borang penyertaan, dan sesiapa yang masih meminta akses dikosongkan. Tiada apa-apa dipadam, peserta mengekalkan tiket mereka, dan anda boleh mengembalikannya.'))) return;
@@ -154,11 +156,14 @@ export function PutAway({ study, onDone }: { study: Study; onDone: () => void })
     if (left) alert(tt('The case study is removed, but its attachments could not be deleted. Tell whoever looks after the storage.', 'Kajian kes telah dibuang, tetapi lampirannya tidak dapat dipadam. Beritahu orang yang menjaga storan.'));
     refreshInbox(); onDone();
   }
+  const old = study.status === 'archived', gone = isAdmin && study.status !== 'open';
+  if (part === 'back') return old ? <><button type="button" className="btn-ghost !py-1.5 text-sm" disabled={busy} onClick={() => void put('closed')} data-testid="study-restore"><ArchiveRestore className="h-4 w-4" aria-hidden />{tt('Bring back', 'Kembalikan')}</button>{err && <div className="w-full"><Note tone="error">{err}</Note></div>}</> : null;
+  if (old && !gone) return null;
   return (
-    <>
-      {study.status !== 'archived' ? <button type="button" className="btn-ghost !py-1.5 text-sm" disabled={busy} onClick={() => void put('archived')} data-testid="study-archive"><Archive className="h-4 w-4" aria-hidden />{tt('Archive', 'Arkibkan')}</button>
-        : <button type="button" className="btn-ghost !py-1.5 text-sm" disabled={busy} onClick={() => void put('closed')} data-testid="study-restore"><ArchiveRestore className="h-4 w-4" aria-hidden />{tt('Bring back', 'Kembalikan')}</button>}
-      {isAdmin && study.status !== 'open' && !ask && <button type="button" className="btn-ghost !py-1.5 text-sm text-rose-700" onClick={() => { setAsk(true); setErr(''); }} data-testid="study-remove"><Trash2 className="h-4 w-4" aria-hidden />{tt('Remove permanently', 'Buang selama-lamanya')}</button>}
+    <details className="group/away mt-4 border-t border-line pt-1" data-testid="study-away"><summary className="flex min-h-[2.75rem] cursor-pointer list-none items-center gap-1 text-sm font-semibold text-ink-soft [&::-webkit-details-marker]:hidden"><ChevronDown className="h-4 w-4 -rotate-90 transition-transform group-open/away:rotate-0" aria-hidden />{old ? tt('Remove this study', 'Buang kajian ini') : gone ? tt('Archive or remove this study', 'Arkibkan atau buang kajian ini') : tt('Archive this study', 'Arkibkan kajian ini')}</summary>
+      <div className="flex flex-wrap gap-2 pb-1">
+      {!old && <button type="button" className="btn-ghost !py-1.5 text-sm" disabled={busy} onClick={() => void put('archived')} data-testid="study-archive"><Archive className="h-4 w-4" aria-hidden />{tt('Archive', 'Arkibkan')}</button>}
+      {gone && !ask && <button type="button" className="btn-ghost !py-1.5 text-sm text-rose-700" onClick={() => { setAsk(true); setErr(''); }} data-testid="study-remove"><Trash2 className="h-4 w-4" aria-hidden />{tt('Remove permanently', 'Buang selama-lamanya')}</button>}
       {ask && <form onSubmit={remove} className="grid w-full gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm" data-testid="study-remove-form">
         <p className="font-semibold text-rose-900">{tt('Remove this case study for good?', 'Buang kajian kes ini selama-lamanya?')}</p>
         <p className="text-rose-900">{tt('Its protocol, invitations, requests and attachments are deleted and cannot be brought back. Only a study nobody has joined can be removed: with tickets, archive it, or erase each ticket under Personal data rights first.', 'Protokol, jemputan, permintaan dan lampirannya dipadam dan tidak boleh dikembalikan. Hanya kajian yang belum disertai sesiapa boleh dibuang: jika ada tiket, arkibkan, atau padam setiap tiket di bawah Hak data peribadi dahulu.')}</p>
@@ -167,6 +172,7 @@ export function PutAway({ study, onDone }: { study: Study; onDone: () => void })
         <div className="flex flex-wrap gap-2"><button className="btn !bg-rose-700 !text-white !py-2 text-sm" disabled={busy || code.trim().toUpperCase() !== study.code}>{tt('Remove for good', 'Buang selama-lamanya')}</button><button type="button" className="btn-ghost !py-2 text-sm" onClick={() => { setAsk(false); setCode(''); setErr(''); }}>{tt('Cancel', 'Batal')}</button></div>
       </form>}
       {err && <div className="w-full"><Note tone="error">{err}</Note></div>}
-    </>
+      </div>
+    </details>
   );
 }
