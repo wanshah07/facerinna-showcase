@@ -1767,4 +1767,5 @@ export const ZH_STAFF: Record<string, string> = {
   'No open work has your name on it.': '没有由您负责的进行中工作。',
   'Open my calendar': '打开我的日历',
   'Shown on Home to a visitor who is not logged in. Somebody who is logged in is greeted by the time of day instead.': '显示在首页，给未登录的访客看。已登录的人看到的是按时间的问候。',
+  'Open the list': '打开列表',
 };
