@@ -161,7 +161,7 @@ has it. A form that reports a reaction shows `Advice` in its own card and the pa
 (`bring` in `lib/inView.ts`). A visit whose day has not come can be filled in, after a question; it is never offered as the thing to do now. A grade a colleague
 of the clinic saved cannot be changed by a doctor (`fx_assessments_doctor_change`, 0035): the page says whose it is. What a page shows about which forms are in
 comes from `useMarks` (`lib/formMarks.ts`), which reads again when a form is saved; a visit is ticked only when every form of it is in.
-A list of people is a `DataTable` (`components/ui/table-2.tsx`, TanStack Table 9, pinned). `CaseTracking.tsx` is where one ticket stands; a visit whose
+A list of people is a `DataTable` (`components/ui/table-2.tsx`, TanStack Table 9, pinned). `CaseTracking.tsx` is where one ticket stands, for the clinic and the team; a visit whose
 day has passed without all its forms is marked "!", not ticked. The common questions are in `pages/Faq.tsx`, open without an account: like the guides,
 an answer changes with the page it describes. On the main page, full screen and the language are the two icons of `.nav-tools` in the header.
 
@@ -263,6 +263,11 @@ the owner at once, and a key must be replaced where it was issued.
   first when a field touched in it is still there. A control that only changes what is shown carries `data-nosave`; close it with the
   `close` it hands its children, never with the parent's own function.
 - **The jump menu** (`components/ui/jump.tsx`) lists the parts that carry `data-jump="Short name"`, in the reader's language. Nothing else to keep in step.
+- **A participant's ticket** (`pages/MyTickets.tsx`) is a line of visits from joining to the end of the study: `Assessments` draws it when it is
+  given `line`, and the clinic and the team keep the row of visits. Everything else on the ticket is a part behind a button
+  (`components/TicketParts.tsx`): it stays mounted while it is closed, and a part that draws nothing has no button. To lead to one from
+  elsewhere on the page call `openPart` (`lib/ticketParts.ts`), never scroll to it: it may be closed. "Report a reaction" is never put behind
+  a button. In the suite `part(page, 'photos')` opens one.
 - **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.
   Every part stays mounted, so a half-filled form is not lost. The suite opens it on "All on one page" (`ALLPARTS`).
 - **Do this now** (`components/DoNow.tsx`) names one job of the latest visit that is due and opens it through `/my?do=...`, which is taken

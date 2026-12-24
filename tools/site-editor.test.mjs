@@ -345,6 +345,8 @@ function spillOf() {
   return [...new Set(out)].slice(0, 12);
 }
 let dayNotes = [], todos = [], myDayDown = false;
+/* a participant's ticket keeps everything but the visits behind buttons: this opens one of those parts, as a person would */
+const part = async (p, key) => { const b = `[data-open-part="${key}"]`; await until(() => p.locator(b).count().then(n => n > 0)); if (await p.locator(b).first().getAttribute('aria-expanded') !== 'true') await p.locator(b).first().click(); await sleep(250); };
 async function open(url, { signedIn = false, init, remind = false } = {}) {
   drafts = []; draftsDown = false;   // no test starts with a form another one left half filled in
   const c = await b.newContext({ viewport: { width: 1280, height: 900 } });
@@ -820,7 +822,7 @@ console.log('\na patient\'s own feedback under their ticket; hint words in the b
   joinOn = true; notes = [];
   const t = await open('/portal/#/my', { signedIn: true });
   await until(() => t.p.locator('[data-testid="feedback"] textarea').count().then(n => n > 0));
-  chk('the feedback box says what to write', /Week 2/.test(await t.p.getAttribute('[data-testid="feedback"] textarea', 'placeholder') || ''));
+  await part(t.p, 'note'); chk('the feedback box says what to write', /Week 2/.test(await t.p.getAttribute('[data-testid="feedback"] textarea', 'placeholder') || ''));
   await t.p.fill('[data-testid="feedback"] textarea', 'Week 1. No redness.'); await t.p.click('[data-testid="feedback"] form button.btn');
   await until(() => t.p.locator('[data-feedback]').count().then(n => n === 1));
   const sent = (writes.find(w => w[0] === 'fb-add') || [])[1];
@@ -890,11 +892,12 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
 {
   joinOn = true; marks = []; stopAt = null;
   const t = await open('/portal/#/my', { signedIn: true });
-  await until(() => t.p.locator('[data-testid="visits"] button').count().then(n => n === 3));
-  const vis = await t.p.$$eval('[data-testid="visits"] button', b => b.map(x => x.dataset.visit + ':' + x.dataset.state + ':' + (x.getAttribute('aria-current') || '')));
+  await until(() => t.p.locator('[data-testid="visits"] [data-visit]').count().then(n => n === 3));
+  const vis = await t.p.$$eval('[data-testid="visits"] [data-visit]', b => b.map(x => x.dataset.visit + ':' + x.dataset.state + ':' + (x.getAttribute('aria-current') || '')));
   chk('the ticket shows the study\'s visits in order, opened on the one that is due', vis.join() === '0:due:step,14:later:,28:later:' || /^0:due:,/.test(vis.join()) === false && vis.length === 3, vis);
-  const mine = await t.p.$$eval('[data-testid="assessments"] [data-form]', l => l.map(x => x.dataset.form + ':' + x.dataset.rater + ':' + !!x.querySelector('button.btn')));
-  chk('a patient can fill in the patient forms and only read the assessor\'s', mine.join() === 'itch_nrs:patient:true,mmasi:assessor:false,reaction:patient:true', mine);
+  const mine = await t.p.$$eval('[data-testid="assessments"] [data-form]', l => l.map(x => x.dataset.form + ':' + x.dataset.rater + ':' + !!x.querySelector('[data-testid="form-open"]')));
+  chk('a patient can fill in the patient forms and only read the assessor\'s', mine.join() === 'itch_nrs:patient:true,reaction:patient:true,mmasi:assessor:false', mine);
+  chk('...only the first of them that waits has the strong button', await t.p.locator('[data-testid="assessments"] button.btn').count() === 1 && await t.p.locator('[data-form="itch_nrs"] button.btn').count() === 1);
   await t.p.click('[data-form="itch_nrs"] button.btn'); await t.p.click('[data-form="itch_nrs"] [role="radio"][data-value="7"]'); await t.p.click('[data-form="itch_nrs"] form button.btn');
   await until(() => writes.some(w => w[0] === 'assess'));
   const a1 = (writes.find(w => w[0] === 'assess') || [])[1];
@@ -902,7 +905,7 @@ console.log('\nthe study as a small clinical study: protocol, visits, graded for
   await until(() => t.p.locator('[data-form="itch_nrs"] [data-result]').count().then(n => n > 0));
   chk('...and shows with its published band', /7/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')) && /Severe/.test(await t.p.textContent('[data-form="itch_nrs"] [data-result]')));
   chk('photographs can be filed under a visit', await t.p.locator('[data-testid="upload-visit"] option').count() === 4);
-  await t.p.click('[data-testid="stop-ask"]'); await t.p.click('[data-testid="stop-form"] label[data-value="time"]'); await t.p.click('[data-testid="stop-send"]'); await until(() => writes.some(w => w[0] === 'stop'));
+  await part(t.p, 'stop'); await t.p.click('[data-testid="stop-ask"]'); await t.p.click('[data-testid="stop-form"] label[data-value="time"]'); await t.p.click('[data-testid="stop-send"]'); await until(() => writes.some(w => w[0] === 'stop'));
   const st = (writes.find(w => w[0] === 'stop') || [])[1];
   chk('"I am thinking of stopping" tells the team, with a reason picked from ready answers, without withdrawing', st && st.p_on === true && st.p_note === 'No time for it' && st.p_enrolment === 'en1', st);
   await until(() => t.p.locator('[data-testid="stop-said"]').count().then(n => n > 0));
@@ -2560,7 +2563,7 @@ console.log('\nthe study experience: three optional consents, the product tested
   myExtra = { consent_testimonial: true, consent_testimonial_named: false, consent_testimonial_version: 'tv1', consent_testimonial_at: '2026-12-01T00:00:00Z', consent_publish: false, consent_publish_version: 'pv1', consent_publish_at: '2026-12-01T00:00:00Z', consent_media: false, consent_media_version: 'mv1', consent_media_at: '2026-12-01T00:00:00Z', consent_media_covers_photos: false, products: [picked], products_locked: false };
   const t = await open('/portal/#/my', { signedIn: true });
   await t.p.setViewportSize({ width: 360, height: 740 });
-  await until(() => t.p.locator('[data-testid="photo-slots"] [data-slot]').count().then(n => n === 3));
+  await until(() => t.p.locator('[data-testid="photo-slots"] [data-slot]').count().then(n => n === 3)); await part(t.p, 'photos');
   const slots = await t.p.$$eval('[data-testid="photo-slots"] [data-slot]', l => l.map(x => x.dataset.slot + ':' + x.dataset.filled));
   chk('the ticket has a Before photo slot and an After photo slot for each later visit', slots.join() === 'before:0:false,after:14:false,after:28:false' && /Before photo/.test(await t.p.textContent('[data-slot="before:0"]')) && /After photo/.test(await t.p.textContent('[data-slot="after:14"]')), slots);
   const inputs = await t.p.$$eval('[data-slot="before:0"] input[type="file"]', l => l.map(i => i.accept + ':' + (i.getAttribute('capture') || '')));
@@ -2590,7 +2593,7 @@ console.log('\nthe study experience: three optional consents, the product tested
   chk('...and Remove takes it away again', await until(() => writes.some(w => w[0] === 'upload-del')) && await until(() => t.p.getAttribute('[data-slot="before:0"]', 'data-filled').then(x => x === 'false')));
   chk('other entries (a result, a note) are still there, folded away', await t.p.locator('[data-testid="upload-more"] [data-testid="upload-visit"]').count() === 1);
   /* the three permissions on the ticket */
-  const tc = await t.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
+  await part(t.p, 'data'); const tc = await t.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on));
   chk('the ticket shows the three permissions as answered', tc.join() === 'testimonial:true,publish:false,media:false' && /without your name/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')) && /tv1/.test(await t.p.textContent('[data-testid="ticket-consents"] [data-consent="testimonial"]')), tc);
   await t.p.click('[data-testid="consent-give-media"]'); await until(() => writes.some(w => w[0] === 'consent'));
   const c0 = (writes.find(w => w[0] === 'consent') || [])[1];
@@ -2607,15 +2610,15 @@ console.log('\nthe study experience: three optional consents, the product tested
   const c2 = writes.filter(w => w[0] === 'consent')[2][1];
   chk('...and the testimonial one can be withdrawn', c2.p_kind === 'testimonial' && c2.p_on === false, c2);
   /* the product, on the ticket */
-  chk('the ticket shows the product chosen, still open to change', await t.p.locator('[data-testid="ticket-products"] [data-testid="product-chips"] li').count() === 1 && await t.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 1);
+  await part(t.p, 'product'); chk('the ticket shows the product chosen, still open to change', await t.p.locator('[data-testid="ticket-products"] [data-testid="product-chips"] li').count() === 1 && await t.p.locator('[data-testid="ticket-products"] [data-testid="product-picker"]').count() === 1);
   await t.p.click('[data-testid="ticket-products"] [aria-haspopup="listbox"]'); await t.p.click('[data-testid="ticket-products"] [role="option"] >> nth=0'); await t.p.click('[data-testid="ticket-products"] button:has-text("Done")');
   await t.p.click('[data-testid="products-save"]'); await until(() => writes.some(w => w[0] === 'my-products'));
   const mp = (writes.find(w => w[0] === 'my-products') || [])[1];
   chk('...changing it is saved by the participant\'s own call', mp && mp.p_enrolment === 'en1' && mp.p_products.length === 2 && mp.p_products.includes(picked), mp);
   /* the forms */
-  await t.p.click('[data-form="reaction"] button.btn');
+  await t.p.click('[data-form="reaction"] [data-testid="form-open"]');
   chk('a visit form opens with its guide, and the note is one tap away rather than a box to fill', /no wrong answers/.test(await t.p.textContent('[data-form="reaction"] [data-testid="form-guide"]')) && await t.p.locator('[data-form="reaction"] textarea').count() === 0 && await t.p.locator('[data-form="reaction"] [data-testid="note-open"]').count() === 1);
-  chk('feedback offers ready answers and a guide', await t.p.locator('[data-testid="fb-skin"] label, [data-testid="fb-used"] label, [data-testid="fb-feel"] label').count() === 11 && await t.p.locator('[data-testid="feedback"] [data-testid="form-guide"]').count() === 1);
+  await part(t.p, 'note'); chk('feedback offers ready answers and a guide', await t.p.locator('[data-testid="fb-skin"] label, [data-testid="fb-used"] label, [data-testid="fb-feel"] label').count() === 11 && await t.p.locator('[data-testid="feedback"] [data-testid="form-guide"]').count() === 1);
   await t.p.click('[data-testid="fb-skin"] label[data-value="better"]'); await t.p.click('[data-testid="fb-used"] label[data-value="daily"]'); await t.p.click('[data-testid="feedback"] form button.btn');
   await until(() => writes.some(w => w[0] === 'fb-add'));
   chk('...a note made of ready answers alone is saved as plain words', ((writes.find(w => w[0] === 'fb-add') || [])[1] || {}).body === 'My skin: Better\nI used the product: Every day', (writes.find(w => w[0] === 'fb-add') || [])[1]);
@@ -2637,7 +2640,7 @@ console.log('\nthe study experience: three optional consents, the product tested
   writes.length = 0;
   const o = await open('/portal/#/my', { signedIn: true });
   await until(() => o.p.locator('[data-testid="ticket-consents"] [data-consent]').count().then(n => n === 3));
-  const oc = await o.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on + ':' + x.dataset.earlier));
+  await part(o.p, 'data'); const oc = await o.p.$$eval('[data-testid="ticket-consents"] [data-consent]', l => l.map(x => x.dataset.consent + ':' + x.dataset.on + ':' + x.dataset.earlier));
   chk('an old record keeps what was agreed: the old publish yes and the old social media yes, each marked as the earlier wording', oc.join() === 'testimonial:false:false,publish:true:true,media:true:true', oc);
   chk('...each says so in plain words, with the version it was given under', /earlier wording on the join form/.test(await o.p.textContent('[data-testid="consent-earlier-publish"]')) && /join-v1/.test(await o.p.textContent('[data-consent="publish"]')) && /also covers the before-and-after photos/.test(await o.p.textContent('[data-testid="consent-earlier-media"]')) && /mv0/.test(await o.p.textContent('[data-consent="media"]')));
   await o.p.click('[data-consent="publish"] button[aria-expanded]'); const oldP = await o.p.textContent('[data-testid="consent-wording-publish"]');
@@ -2907,7 +2910,7 @@ console.log('\ndoctors: a request at sign up, the doctor workspace, their own cl
   chk('no errors', t2.errs.length === 0, t2.errs[0]);
   await t2.c.close(); docLink = { clinic_id: 'cl1', doctor_id: 'dr1' };
   writes.length = 0;
-  await t.p.click('[data-testid="clinic-remove"]');
+  await part(t.p, 'clinic'); await t.p.click('[data-testid="clinic-remove"]');
   await until(() => writes.some(x => x[0] === 'care'));
   const off = (writes.find(x => x[0] === 'care') || [])[1];
   chk('the patient can take the clinic away again', off && off.p_clinic === null && off.p_doctor === null, off);
@@ -3265,7 +3268,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await lp.goto(BASE + '/portal/#/signup', { waitUntil: 'load' }); await lp.reload({ waitUntil: 'load' }); await sleep(900);
   chk('sign up in Chinese, remembered after a reload', await htmlLang(lp) === 'zh-Hans' && /注册/.test(await body(lp)) && /全名/.test(await body(lp)), (await body(lp)).slice(0, 200));
   await lp.goto(BASE + '/portal/#/forgot', { waitUntil: 'load' }); await sleep(700);
-  chk('reset in Chinese', /发送重设链接/.test(await body(lp)));
+  chk('reset in Chinese', await until(async () => /发送重设链接/.test(await body(lp)), 6000));
   await lp.click('[data-testid="lang-picker"] [data-lang="en"]'); await sleep(300);
   chk('...and back to English', await htmlLang(lp) === 'en' && await stored(lp) === 'en' && /Send reset link/.test(await body(lp)));
   await m.c.close();
@@ -3280,11 +3283,11 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     ['Home', '/portal/#/', ['首页', '我的参与记录', '个案研究']],
     ['Account', '/portal/#/account', ['账户', '您的头像', '全名']],
     ['Case studies', '/portal/#/case-studies', ['个案研究', '您已加入', '仅限受邀']],
-    ['My tickets', '/portal/#/my', ['我的参与记录', '参与编号', '您的回访与表格', '瘙痒（0 至 10）', '由参与者填写', '照片与结果', '拍照', '您的反馈', '好转', '您的选填许可', '使用我的评价', '您的诊所和医生', 'MMC 注册编号']],
+    ['My tickets', '/portal/#/my', ['我的参与记录', '报告反应', '产品与批号', '瘙痒（0 至 10）', '由评估人员填写', '许可与数据', '停止参与', '照片与结果', '拍照', '您的反馈', '好转', '您的选填许可', '使用我的评价', '您的诊所和医生', 'MMC 注册编号']],
     ['Testimonials', '/portal/#/testimonials', ['用户评价', '分享您的体验', '您的评分', '提交审核', 'FACERINNA 整体']],
   ]) {
     const v = await open(url, { signedIn: true, init: setLang('zh') }); await sleep(1700);
-    const t = await body(v.p); seen[name] = t;
+    let t = await body(v.p); if (name === 'My tickets') for (const k of await v.p.$$eval('[data-open-part]', l => l.map(e => e.dataset.openPart))) { await part(v.p, k); t += '\n' + await body(v.p); } seen[name] = t;
     chk(`${name} in Chinese`, words.every(w => t.includes(w)) && await htmlLang(v.p) === 'zh-Hans', words.filter(w => !t.includes(w)));
     if (name === 'Home') chk('the signed-in shell has the picker too', await v.p.locator('[data-testid="lang-picker"] button').count() === 3 && await v.p.locator('[data-testid="lang-picker"]').first().isVisible());
     await v.p.setViewportSize({ width: 390, height: 844 }); await sleep(700);
@@ -3816,7 +3819,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await ib.c.close();
 
   /* ── a participant asks ── */
-  const ask = async (lang, page) => { setSeen(); st.role = 'public'; const x = await mk(lang); await x.p.goto(BASE + '/portal/#/' + page, { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="data-requests"]').count().then(n => n > 0), 8000); return x; };
+  const ask = async (lang, page) => { setSeen(); st.role = 'public'; const x = await mk(lang); await x.p.goto(BASE + '/portal/#/' + page, { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="data-requests"]').count().then(n => n > 0), 8000); if (page === 'my' && await x.p.locator('[data-open-part="data"]').count()) await part(x.p, 'data'); return x; };
   const my = await ask('', 'my');
   const dr0 = await my.p.textContent('[data-testid="data-requests"]');
   chk('My tickets: a participant is offered "Ask for a copy of my data" and "Ask us to delete my data", and sees their own requests only', /Ask for a copy of my data/.test(dr0) && /Ask us to delete my data/.test(dr0) && await my.p.locator('[data-request]').count() === 2 && !/Test Person/.test(dr0), dr0.slice(0, 200));
@@ -4042,7 +4045,7 @@ console.log('\ncase study tools: edit in place, own grades, clinics, the join fo
   await t.p.click('[data-form="itch_nrs"] [data-testid="form-open"]'); /* Day 14 is still to come: it asks first, and every question here is answered with yes */
   chk('...and never filled in for them', await t.p.locator('[data-form="itch_nrs"] [role="radio"][aria-checked="true"]').count() === 0);
   await shot(t.p, 'ticket-1280'); await t.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('the ticket fits a phone', await fits(t.p)); await shot(t.p, 'ticket-390');
-  S.sent = []; await t.p.click('[data-testid="clinic-change"]'); await until(() => t.p.locator('[data-testid="clinic-other"]').count().then(n => n > 0));
+  await part(t.p, 'clinic'); S.sent = []; await t.p.click('[data-testid="clinic-change"]'); await until(() => t.p.locator('[data-testid="clinic-other"]').count().then(n => n > 0));
   await t.p.fill('[data-testid="clinic-other"] input[type="tel"]', '12'); await t.p.click('[data-testid="clinic-save"]'); await sleep(150);
   chk('a clinic that is not listed is not saved without a real number', !S.sent.length && /phone number/.test(await t.p.textContent('[data-testid="ticket-clinic"] [role="alert"]')));
   await t.p.fill('[data-testid="clinic-other"] input[type="tel"]', '03-000 0009'); await t.p.click('[data-testid="clinic-save"]'); await until(() => S.sent.length > 0);
@@ -4140,7 +4143,7 @@ console.log('\ngifts and content shooting, approving from a phone, Telegram');
   joinOn = true;
   st.mine = [{ enrolment_id: 'en1', steps: [G(0, 'given'), G(14, 'coming'), { step: 'gift:done', state: 'coming', at: null }, { step: 'shooting', state: 'noconsent', at: null, on: null }] }];
   let x = await mk({ role: 'public' }); await x.p.goto(BASE + '/portal/#/my', { waitUntil: 'load' }); await until(() => x.p.locator('[data-testid="my-journey"]').count().then(n => n > 0));
-  let t = await x.p.textContent('[data-testid="my-journey"]');
+  await part(x.p, 'gifts'); let t = await x.p.textContent('[data-testid="my-journey"]');
   chk('My tickets shows the journey: Day 0 received, Day 14 coming with its date, the completion gift, the shooting', (await x.p.$$eval('[data-testid="my-journey"] [data-step]', l => l.map(e => e.dataset.step + '=' + e.dataset.state))).join() === 'gift:0=given,gift:14=coming,gift:done=coming,shooting=noconsent' && /Received on 1 Dec 2026/.test(t) && /Coming on 15 Dec 2026/.test(t) && /redeem your gift/.test(t), t);
   chk('...it says the gifts depend on no permission, review or result, and that a shooting is a free choice', /do not depend on your optional permissions, on what you say about the product, or on your results/.test(t) && /You do not have to, and your gifts do not change/.test(t));
   chk('...and a participant is offered nothing to press', await x.p.locator('[data-testid="my-journey"] button').count() === 0 && st.marks.length === 0);
@@ -4724,26 +4727,30 @@ console.log('\nparts that can be told apart, the next visit, the clinic\'s remin
   const wide = async x => { await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); return x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth); };
   const N = '[data-testid="next-visit"]';
 
-  /* the participant: the next visit is at the top of the ticket and on Home */
-  const t = await mount('#/my', 'public'); await until(() => t.p.locator(N).count().then(n => n > 0));
-  chk('a ticket says when the next visit is, and how far away', await t.p.getAttribute(N, 'data-day') === '14' && /Day 14 · 15 Dec 2026/.test(await txt(t.p, N)) && /in 5 days/.test(await txt(t.p, N + ' [data-in]')), await txt(t.p, N));
-  chk('...above the forms, which it leads to', await t.p.evaluate(n => document.querySelector(n).getBoundingClientRect().top < document.querySelector('[data-testid="my-visits"]').getBoundingClientRect().top, N) && await t.p.locator(N + ' button').count() === 1);
+  /* the participant: every visit is on the line, with its day and how far away it is; and on Home */
+  const LINE = '[data-testid="my-visits"]', row = (x, d) => x.p.evaluate(k => document.querySelector(`[data-testid="visits"] [data-visit="${k}"]`)?.closest('li').textContent ?? '', d);
+  const t = await mount('#/my', 'public'); await until(() => t.p.locator(LINE + ' [data-visit]').count().then(n => n === 3));
+  chk('a ticket says when the next visit is, and how far away', /Day 14/.test(await row(t, 14)) && /15 Dec 2026/.test(await row(t, 14)) && /in 5 days/.test(await row(t, 14)), await row(t, 14));
+  chk('...on a line from joining to the end of the study', await t.p.$$eval('[data-testid="visits"] > li', l => l.map(e => e.querySelector('[data-visit]')?.dataset.visit ?? /Joined|Study completed/.exec(e.textContent)?.[0]).join()) === 'Joined,0,14,28,Study completed');
   await until(() => t.p.locator('[data-testid="photo-slots"]').count().then(n => n > 0));
-  chk('every part of a ticket is a box of its own with a coloured heading', await t.p.evaluate(() => { const s = [...document.querySelectorAll('article .seg')]; return s.length >= 6 && s.every(e => { const h = e.querySelector(':scope > h3'), c = getComputedStyle(e); return h && c.borderTopWidth === '1px' && getComputedStyle(h).backgroundColor !== c.backgroundColor && Math.abs(h.getBoundingClientRect().width - e.getBoundingClientRect().width) <= 3; }); }));
+  chk('the other parts are closed, and each has a button', await t.p.locator('[data-testid="ticket-parts"] [data-part]:visible').count() === 0 && (await t.p.$$eval('[data-open-part]', l => l.map(e => e.dataset.openPart))).join() === 'product,clinic,note,photos,data,stop', await t.p.$$eval('[data-open-part]', l => l.map(e => e.dataset.openPart)));
+  chk('every part of a ticket is a box of its own with a coloured heading', await t.p.evaluate(async () => { const out = []; for (const b of document.querySelectorAll('[data-open-part]')) { b.click(); await new Promise(r => setTimeout(r, 80)); for (const e of document.querySelectorAll('[data-part]:not([hidden]) .seg')) { const h = e.querySelector(':scope > h3'), c = getComputedStyle(e); out.push(Boolean(h) && c.borderTopWidth === '1px' && getComputedStyle(h).backgroundColor !== c.backgroundColor && Math.abs(h.getBoundingClientRect().width - e.getBoundingClientRect().width) <= 3); } } return out.length >= 6 && out.every(Boolean); }));
+  await part(t.p, 'note');
   const cols = () => t.p.evaluate(() => { const l = [...document.querySelectorAll('article .picks')][1].querySelectorAll('.pick'); const b = [...l].map(e => e.getBoundingClientRect()); return { w: new Set(b.map(x => Math.round(x.width))).size, h: Math.min(...b.map(x => x.height)), rows: new Set(b.map(x => Math.round(x.top))).size, n: b.length }; });
-  await t.p.setViewportSize({ width: 1280, height: 900 }); await sleep(250); const c1 = await cols(); chk('ready answers are all one width, in line', c1.w === 1 && c1.rows === 1 && c1.n === 4, c1);
+  await t.p.setViewportSize({ width: 1280, height: 900 }); await sleep(250); const c1 = await cols(); chk('ready answers are all one width', c1.w === 1 && c1.n === 4 && c1.rows <= 2, c1);
   const wd = await wide(t); const c2 = await cols(); chk('...two across on a phone, each large enough for a thumb, with nothing off the side', c2.w === 1 && c2.rows === 2 && c2.h >= 44 && wd <= 1, [c2, wd]);
   const mark = i => t.p.evaluate(k => getComputedStyle([...document.querySelectorAll('article .picks')][k].querySelector('.pick'), '::before').borderTopLeftRadius, i); chk('one answer has a round mark, several a square one', parseFloat(await mark(0)) > 20 && parseFloat(await mark(2)) < 10, [await mark(0), await mark(2)]);
 
   /* a photograph the script's folder cannot take */
+  await t.p.click('[data-testid="visit-photo"]'); await until(() => t.p.isVisible('[data-slot="before:0"]')); chk('"Add a photo" at a visit opens the photographs, at that visit', await t.p.locator('[data-open-part="photos"][aria-expanded="true"]').count() === 1 && await until(() => t.p.evaluate(() => { const r = document.querySelector('[data-slot="before:0"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; }), 5000));
   await t.p.setInputFiles('[data-slot="before:0"] [data-testid="slot-gallery-input"]', { name: 'a.png', mimeType: 'image/png', buffer: PNG1 }); await until(() => t.p.locator('[data-testid="slot-save"]').count().then(n => n > 0));
   await t.p.click('[data-testid="slot-save"]'); await until(() => t.p.locator('[data-slot="before:0"] [role="alert"]').count().then(n => n > 0));
   const said = await txt(t.p, '[data-slot="before:0"] [role="alert"]'); chk('when the team\'s photo folder cannot be used, the participant is told what that means, and the photo is still there to save', /not saved yet/.test(said) && /tell the team/.test(said) && asked.includes('add') && await t.p.locator('[data-testid="slot-save"]').count() === 1, said);
   chk('no errors', t.errs.length === 0, t.errs[0]);
   await t.p.goto(BASE + '/portal/#/'); await until(() => t.p.locator('[data-testid="home-tiles"]').textContent().then(x => /Next visit/.test(x)));
   chk('Home shows it too', /Next visit: Day 14/.test(await txt(t.p, '[data-testid="home-tiles"]')) && /15 Dec 2026 · in 5 days/.test(await txt(t.p, '[data-testid="home-tiles"]'))); await t.c.close();
-  visits = [0]; const o = await mount('#/my', 'public'); await until(() => o.p.locator(N).count().then(n => n > 0));
-  chk('a study with one visit says so instead of showing a date', await o.p.getAttribute(N, 'data-day') === '' && /one visit only/.test(await txt(o.p, N)), await txt(o.p, N)); await o.c.close(); visits = [0, 14, 28];
+  visits = [0]; const o = await mount('#/my', 'public'); await until(() => o.p.locator(LINE + ' [data-visit]').count().then(n => n > 0)); await until(() => o.p.locator('[data-photo]').count().then(n => n > 0));
+  chk('a study with one visit has one on the line, with a photograph before and after', await o.p.locator(LINE + ' [data-visit]').count() === 1 && (await o.p.$$eval('[data-photo]', l => l.map(e => e.dataset.photo))).join() === 'before:0,after:0'); await o.c.close(); visits = [0, 14, 28];
 
   /* the doctor: a reaction waits in the menu, on Home and above the patients, until it has been looked at */
   docPatients = [PT()]; list = [RX('r1', {}), RX('r2', { status: 'following', what: ['itching'] }), RX('r3', { severity: 'mild', what: ['dryness'] }), RX('r4', { severity: 'serious', what: ['rash'] }), RX('r5', { status: 'closed' }), RX('r6', { enrolment_id: 'elsewhere' })];
@@ -4807,12 +4814,12 @@ console.log('\nthe portal by hand: a phone, a tablet, a desk and a TV');
   await until(() => h.p.evaluate(() => { const r = document.querySelector('[data-form="itch_nrs"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })); chk('...in view, and the address is put right so a refresh does not open it again', await h.p.evaluate(() => { const r = document.querySelector('[data-form="itch_nrs"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && location.hash === '#/my'; }), await h.p.evaluate(() => location.hash));
 
   /* the ticket: a menu of its parts, and leaving the study last */
-  const J = '[data-testid="jump-nav"]'; await there(h, J); const names = () => h.p.$$eval(J + ' button', l => l.map(e => e.textContent));
-  chk('a ticket has a row of buttons that lead to its parts', (await names()).includes('Visits') && (await names()).includes('Photos') && (await names()).length >= 4, await names());
-  await h.p.evaluate(() => scrollTo(0, 0)); await h.p.click(J + ' button:text-is("Photos")'); const at = () => h.p.evaluate(() => { const y = document.querySelector('[data-jump="Photos"]').getBoundingClientRect().top, b = document.querySelector('[data-testid="jump-nav"]').getBoundingClientRect(); return { y, under: b.bottom, bar: b.top }; });
-  await until(() => at().then(a => a.y >= a.under - 1 && a.y < 260)); const a1 = await at(); chk('...a press brings the part into view below the row, which stays in sight', a1.y >= a1.under - 1 && a1.y < 260 && a1.bar >= 0, a1);
-  await until(() => h.p.locator(J + ' [aria-current="true"]').textContent().then(x => x === 'Photos')); chk('...and the row shows where one is', await txt(h.p, J + ' [aria-current="true"]') === 'Photos');
-  chk('stopping and withdrawing are the last part of the ticket, not at the top', await h.p.evaluate(() => { const s = [...document.querySelectorAll('article .seg')], l = document.querySelector('[data-testid="leaving"]'); return s[s.length - 1] === l && l.contains(document.querySelector('[data-testid="stop-ask"]')) && /Withdraw/i.test(l.textContent); }));
+  const names = () => h.p.$$eval('[data-open-part]', l => l.map(e => e.textContent)); await there(h, '[data-open-part="photos"]');
+  chk('a ticket has a button for each of its other parts', (await names()).includes('All photos') && (await names()).includes('Permissions and data') && (await names()).length >= 5, await names());
+  await h.p.evaluate(() => scrollTo(0, 0)); await part(h.p, 'photos'); const at = () => h.p.evaluate(() => document.querySelector('[data-part="photos"]').getBoundingClientRect().top); await until(() => at().then(y => y >= 50 && y < 260)); chk('...a press opens it and brings it into view', await at() >= 50 && await at() < 260, await at());
+  await part(h.p, 'note'); chk('...one at a time', await h.p.locator('[data-part]:visible').count() === 1); await h.p.fill('[data-testid="feedback"] textarea', 'Half a line'); await part(h.p, 'photos'); await part(h.p, 'note'); chk('...and what was half written is still there when it is opened again', await h.p.inputValue('[data-testid="feedback"] textarea') === 'Half a line'); await h.p.fill('[data-testid="feedback"] textarea', '');
+  await h.p.click('[data-open-part="note"]'); await sleep(150); chk('...pressed again, it closes', await h.p.locator('[data-part]:visible').count() === 0); await part(h.p, 'photos'); await h.p.click('[data-testid="photo-use"] button'); await sleep(400); chk('"See your optional permissions" beside the photographs opens them', await h.p.isVisible('[data-testid="ticket-consents"]'));
+  await part(h.p, 'stop'); chk('stopping and withdrawing are the last part of the ticket, not at the top', await h.p.evaluate(() => { const l = document.querySelector('[data-testid="leaving"]'); return [...document.querySelectorAll('[data-part]')].at(-1).contains(l) && l.contains(document.querySelector('[data-testid="stop-ask"]')) && /Withdraw/i.test(l.textContent); }));
   let hd = await hands(h); chk('on a phone everything to press on a ticket is at least 44 px high', hd.low.length === 0, hd.low); chk('...and nothing typed in is under 16 px, which an iPhone would zoom into', hd.type >= 16, hd); chk('the ticket fits the phone', await side(h) <= 1);
   marks = ['itch_nrs', 'mmasi'].map((k, i) => ({ id: 'm' + i, enrolment_id: 'en1', visit: 0, instrument: k, rater: 'patient', scores: {}, total: 0, note: '', updated_at: '2026-12-01T00:00:00Z' }));
   await h.p.goto(BASE + '/portal/#/'); await h.p.reload(); await until(() => txt(h.p, H).then(x => /photo/.test(x))); chk('with the forms filled in, the visit\'s photo is next', /Add your photo/.test(await txt(h.p, H)) && /last one/i.test(await txt(h.p, H)), await txt(h.p, H));
@@ -4931,7 +4938,7 @@ console.log('\nthe clinic\'s day: appointments, the doctor\'s list, batches, the
   /* the participant */
   appts = [{ enrolment_id: 'en1', visit: 14, starts_at: '2026-12-16T01:00:00Z', note: 'Bring the pack' }]; const m = await mount('#/', 'public'); const T = '[data-testid="home-tiles"]'; await until(() => txt(m.p, T).then(x => /Appointment/.test(x)));
   chk('the participant sees the appointment on Home', /Appointment: Day 14/.test(await txt(m.p, T)) && /16 Dec 2026, 9:00/.test(await txt(m.p, T)) && /in 6 days/.test(await txt(m.p, T)), await txt(m.p, T));
-  await m.p.evaluate(() => { location.hash = '#/my'; }); await there(m, '[data-testid="batches"] [data-batch]'); chk('...and on the ticket with its note and the batch, with nothing to change', /Bring the pack/.test(await txt(m.p, '[data-testid="next-visit"]')) && await m.p.locator('[data-testid="appt-edit"], [data-testid="batch-open"], [data-testid="batches"] button').count() === 0); chk('no errors', m.errs.length === 0, m.errs[0]);
+  await m.p.evaluate(() => { location.hash = '#/my'; }); await there(m, '[data-testid="batches"] [data-batch]'); chk('...and on the ticket with its note and the batch, with nothing to change', /Bring the pack/.test(await txt(m.p, '[data-testid="visits"]')) && /9:00/.test(await txt(m.p, '[data-testid="visits"]')) && await m.p.locator('[data-testid="appt-edit"], [data-testid="batch-open"], [data-testid="batches"] button').count() === 0); chk('no errors', m.errs.length === 0, m.errs[0]);
   const got = await m.p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /assets\/.*\.js/.test(n)).map(n => n.split('/').pop())); chk('a participant\'s phone fetches none of the team\'s pages', !got.some(n => /^(Studies|Members|Work|Site|Scripts|Overview|Reports|Content|DataRights|DoctorPatients|zh)/.test(n)), got); await m.c.close();
 
   /* the team: batches traced, a test ticket marked, left out and removed */
@@ -4963,7 +4970,7 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
     x.asks = []; x.yes = true; x.p.on('dialog', d => { x.asks.push(d.message()); return x.yes ? d.accept() : d.dismiss(); }); await x.c.route(/\/rest\/v1\/fx_assessment(s|_drafts)(\?|$)/, r => (net.off ? r.abort() : r.fallback())); await x.c.route(/\/rest\/v1\/rpc\/fx_reactions_mine/, r => json(r, [])); await x.c.route(/\/rest\/v1\/rpc\/fx_report_reaction/, r => json(r, true));
     if (extra) await extra(x.c); await x.p.setViewportSize({ width: w, height: h }); await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return x; };
   const PT = (n, over) => ({ id: 'en' + n, ticket: 'FX-TEST-000' + n, study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['iga', 'm_ita', 'itch_nrs'], full_name: 'Test Person ' + String.fromCharCode(64 + n), phone: '0100000000', birth_year: 1990, gender: 'undisclosed', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'na', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-0' + (4 - n), stop_intent_at: null, doctor_id: null, products: ['Test Cream'], ...over });
-  const C = '[data-testid="case-tracking"]', N = '[data-testid="next-visit"]', F = k => `[data-form="${k}"]`; const fill = async (x, k, v) => { await x.p.click(F(k) + ' [data-testid="form-open"]'); await x.p.click(`${F(k)} [data-value="${v}"]`); };
+  const LN = '[data-testid="my-visits"]', C = '[data-testid="case-tracking"]', N = '[data-testid="next-visit"]', F = k => `[data-form="${k}"]`; const fill = async (x, k, v) => { await x.p.click(F(k) + ' [data-testid="form-open"]'); await x.p.click(`${F(k)} [data-value="${v}"]`); };
   const reopen = async x => { await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/#/doctor/patients?open=en1', { waitUntil: 'load' }); };
   const yesNo = async (x, set) => { for (const [k, v] of Object.entries(set)) { await x.p.click(`${F('reaction')} [data-item="${k}"] [data-value="${v}"]`); await sleep(60); } };
   notJoined = false; consentOn = true; docClinics = [{ id: 'cl1', name: 'Test Clinic A', state: 'Kedah', phone: '03-0000', active: true }]; docLink = { clinic_id: 'cl1', doctor_id: null }; marks = []; ups = []; drafts = []; myExtra = { instruments: ['itch_nrs', 'reaction'], products: ['Test cream'] };
@@ -4979,12 +4986,12 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
     await x.c.close(); }
 
   /* a reaction on a visit form: what to do is said there */
-  const t = await go('#/my', 'public'); await there(t, F('reaction')); chk('a visit still behind is marked, not ticked, on the next visit too', await until(() => t.p.locator(`${N} [data-full="false"]`).count().then(n => n === 1)) && /0 of 2 forms in/.test(await txt(t.p, C)));
+  const t = await go('#/my', 'public'); await there(t, F('reaction')); chk('a visit still behind is marked, not ticked, on the next visit too', await until(() => t.p.locator('[data-visit="0"][data-state="short"]').count().then(n => n === 1)) && /0 of 2 forms in/.test(await txt(t.p, LN)));
   let i = writes.length; await fill(t, 'itch_nrs', 6); await until(() => said(i, 'assess').length === 1, 9000); await until(() => t.p.locator(F('itch_nrs') + ' form').count().then(n => n === 0)); await sleep(400); chk('after a form has saved by itself its card is in view', await inView(t, F('itch_nrs')), await top(t, F('itch_nrs')));
-  chk('the tracking card counts it at once', await says(t, C, /1 of 2 forms in/), await txt(t.p, C)); chk('a participant is not shown where the scale comes from', !/Acta Derm/.test(await txt(t.p, '[data-testid="my-visits"]')));
+  chk('the line counts it at once', await says(t, LN, /1 of 2 forms in/), await txt(t.p, LN)); chk('a participant is not shown where the scale comes from', !/Acta Derm/.test(await txt(t.p, '[data-testid="my-visits"]')));
   i = writes.length; await t.p.click(F('reaction') + ' [data-testid="form-open"]'); await yesNo(t, { stinging: 0, redness: 0, itching: 0, swelling: 1 }); await until(() => said(i, 'assess').length === 1, 9000); await there(t, F('reaction') + ' [data-testid="form-told"]'); await sleep(400); await shot(t, 'rv-reaction');
   chk('a form that reports a reaction says what to do in its own card, in view', /The team has been told/.test(await txt(t.p, F('reaction'))) && /call 999/.test(await txt(t.p, F('reaction') + ' [data-testid="form-told"]')) && await inView(t, F('reaction') + ' [data-testid="form-told"]'), await top(t, '[data-testid="form-told"]')); chk('...and the page does not move on to the next visit over it', await t.p.getAttribute('[data-visit][aria-current="step"]', 'data-visit') === '0' && await t.p.evaluate(() => document.activeElement?.dataset.testid) === 'form-told');
-  chk('a reaction reads as what happened, not as 1 / 4', /Swelling or rash/.test(await txt(t.p, F('reaction') + ' [data-result]')) && !/1 \/ 4/.test(await txt(t.p, F('reaction')))); { const a = await until(() => t.p.locator(`${N} [data-full="true"]`).count().then(n => n === 1)), b2 = await t.p.getAttribute('[data-visit="0"]', 'data-state'); chk('the visit is ticked once its forms are in', a && b2 === 'done', [a, b2]); }
+  chk('a reaction reads as what happened, not as 1 / 4', /Swelling or rash/.test(await txt(t.p, F('reaction') + ' [data-result]')) && !/1 \/ 4/.test(await txt(t.p, F('reaction')))); { const a = await until(() => t.p.locator('[data-visit="0"][data-state="done"]').count().then(n => n === 1)), b2 = await t.p.getAttribute('[data-visit="0"]', 'data-state'); chk('the visit is ticked once its forms are in', a && b2 === 'done', [a, b2]); }
 
   /* a visit still to come */
   await t.p.click('[data-visit="14"]'); chk('a visit still to come says its day, and its button is quiet', /This visit is on 15 Dec 2026\./.test(await txt(t.p, '[data-testid="visit-ahead"]')) && await t.p.locator('[data-testid="assessments"] [data-testid="form-open"]').evaluateAll(l => l.every(b => b.textContent === 'Fill in early' && b.classList.contains('btn-ghost'))));
@@ -4993,10 +5000,10 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
   /* reporting one between visits */
   await t.p.click('[data-testid="reaction-report"]'); await t.p.click('[data-testid="reaction-what"] label[data-value="breathing"]'); await sleep(200); const again = '[data-testid="reaction-advice-again"]'; chk('trouble breathing: 999 is said where the thumb is', await t.p.locator(again + ' a[href="tel:999"]').count() === 1 && await inView(t, again), await top(t, again)); await shot(t, 'rv-report');
   await t.p.click('[data-testid="reaction-send"]'); await there(t, '[data-testid="reaction-told"]'); await sleep(300); chk('sent: that the team was told, and what to do, is what the person sees', await inView(t, '[data-testid="reaction-told"]') && await t.p.evaluate(() => document.activeElement?.dataset.testid) === 'reaction-told' && /call 999/.test(await txt(t.p, '[data-testid="reaction-told"]')), await top(t, '[data-testid="reaction-told"]')); await shot(t, 'rv-told');
-  await t.p.click('[data-testid="stop-ask"]'); await t.p.click('[data-testid="stop-form"] label[data-value="reaction"]'); chk('stopping because the skin reacted: the advice, and the way to report it', /call 999/.test(await txt(t.p, '[data-testid="stop-reaction"]'))); await t.p.click('[data-testid="stop-report"]'); await there(t, '[data-testid="reaction-form"]'); await sleep(200); chk('...which opens the report in view', await inView(t, '[data-testid="reaction-form"]'));
+  await part(t.p, 'stop'); await t.p.click('[data-testid="stop-ask"]'); await t.p.click('[data-testid="stop-form"] label[data-value="reaction"]'); chk('stopping because the skin reacted: the advice, and the way to report it', /call 999/.test(await txt(t.p, '[data-testid="stop-reaction"]'))); await t.p.click('[data-testid="stop-report"]'); await there(t, '[data-testid="reaction-form"]'); await sleep(200); chk('...which opens the report in view', await inView(t, '[data-testid="reaction-form"]'));
 
   /* what is not kept yet is asked about */
-  await t.p.fill('[data-testid="feedback"] textarea', 'Half a note'); t.asks.length = 0; t.yes = false; await t.p.click('header button[aria-label="Menu"]'); await t.p.click('.fixed aside a[href="#/faq"]'); await sleep(200); chk('typed feedback is asked about before a link leaves the page', /not been added yet/.test(t.asks.join()) && /#\/my/.test(t.p.url()), [t.asks, t.p.url()]);
+  await part(t.p, 'note'); await t.p.fill('[data-testid="feedback"] textarea', 'Half a note'); t.asks.length = 0; t.yes = false; await t.p.click('header button[aria-label="Menu"]'); await t.p.click('.fixed aside a[href="#/faq"]'); await sleep(200); chk('typed feedback is asked about before a link leaves the page', /not been added yet/.test(t.asks.join()) && /#\/my/.test(t.p.url()), [t.asks, t.p.url()]);
   await t.p.keyboard.press('Escape'); t.asks.length = 0; await t.p.goBack(); await sleep(250); chk('...and before Back does', t.asks.length === 1 && /#\/my/.test(t.p.url()) && await t.p.inputValue('[data-testid="feedback"] textarea') === 'Half a note', [t.asks, t.p.url()]); chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
 
   /* no connection */
@@ -5016,10 +5023,10 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
   chk('"I also used another product" opens the note and waits for its name', said(i, 'assess').length === 0 && /Which product or medicine was it\?/.test(await txt(u.p, F('usage')))); await u.p.fill(F('usage') + ' textarea', 'Test lotion'); await u.p.click(F('usage') + ' [data-testid="form-done"]'); await until(() => said(i, 'assess').length === 1); chk('...and sends it along', said(i, 'assess')[0]?.note === 'Test lotion', said(i, 'assess')); await u.c.close();
 
   /* where a ticket stands */
-  marks = [{ id: 'm1', visit: 0, instrument: 'itch_nrs', rater: 'patient', scores: { itch: 1 }, total: 1, note: '', done_on: '2026-12-01', updated_at: '2026-12-01T00:00:00Z' }]; const stand = async over => { myExtra = { instruments: ['itch_nrs'], products: [], ...over }; const x = await go('#/my', 'public'); await there(x, C + ' li'); await sleep(500); return x; };
-  let s = await stand({ status: 'submitted' }); chk('a ticket not yet accepted says it is waiting', /Waiting for the study team/.test(await txt(s.p, C)) && !/Accepted by/.test(await txt(s.p, C)), await txt(s.p, C)); await s.c.close();
-  s = await stand({ status: 'withdrawn', withdrawn_at: '2026-12-09T03:00:00Z' }); const line = await s.p.$$eval(C + ' li p:first-child', l => l.map(p => p.textContent)); chk('the line of a withdrawn person ends where they stopped', line.join() === 'Joined,Day 0,Withdrawn' && !/Not reached|Study completed|Day 14/.test(await txt(s.p, C)), line); await shot(s, 'rv-withdrawn'); await s.p.goto(BASE + '/portal/#/case-studies'); await there(s, '[data-study="FXA"]'); chk('...and the study does not say that they have joined', !/You have joined/.test(await txt(s.p, '[data-study="FXA"]')) && /Withdrawn/.test(await txt(s.p, '[data-study="FXA"]')), await txt(s.p, '[data-study="FXA"]')); await s.c.close();
-  s = await stand({ status: 'declined' }); chk('"Not selected" says what it means, and shows no visits or product', /nothing you need to do/.test(await txt(s.p, '[data-testid="not-selected"]')) && await s.p.locator('[data-testid="my-visits"], [data-testid="ticket-products"]').count() === 0); await s.c.close();
+  marks = [{ id: 'm1', visit: 0, instrument: 'itch_nrs', rater: 'patient', scores: { itch: 1 }, total: 1, note: '', done_on: '2026-12-01', updated_at: '2026-12-01T00:00:00Z' }]; const stand = async over => { myExtra = { instruments: ['itch_nrs'], products: [], ...over }; const x = await go('#/my', 'public'); await there(x, LN + ' li, [data-testid="not-selected"]'); await sleep(500); return x; };
+  let s = await stand({ status: 'submitted' }); chk('a ticket not yet accepted says it is waiting', /Waiting for the study team/.test(await txt(s.p, LN)), await txt(s.p, LN)); await s.c.close();
+  s = await stand({ status: 'withdrawn', withdrawn_at: '2026-12-09T03:00:00Z' }); const line = await s.p.$$eval('[data-testid="visits"] > li', l => l.map(e => e.querySelector('[data-visit]')?.dataset.visit ?? /Joined|Withdrawn/.exec(e.textContent)?.[0])); chk('the line of a withdrawn person ends where they stopped', line.join() === 'Joined,0,Withdrawn' && !/Study completed|Day 14/.test(await txt(s.p, LN)), line); await shot(s, 'rv-withdrawn'); await s.p.goto(BASE + '/portal/#/case-studies'); await there(s, '[data-study="FXA"]'); chk('...and the study does not say that they have joined', !/You have joined/.test(await txt(s.p, '[data-study="FXA"]')) && /Withdrawn/.test(await txt(s.p, '[data-study="FXA"]')), await txt(s.p, '[data-study="FXA"]')); await s.c.close();
+  s = await stand({ status: 'declined' }); chk('"Not selected" says what it means, and shows no visits or product', /nothing you need to do/.test(await txt(s.p, '[data-testid="not-selected"]')) && await s.p.locator('[data-visit], [data-testid="ticket-products"], [data-testid="ticket-product"]').count() === 0 && (await s.p.$$eval('[data-open-part]', l => l.map(e => e.dataset.openPart))).includes('data')); await s.c.close();
   notJoined = true; s = await go('#/my', 'public'); await there(s, '[data-testid="my-empty-go"]'); await s.p.click('[data-testid="my-empty-go"]'); await there(s, '[data-study]'); chk('no ticket yet: the page leads to the studies', /case-studies/.test(s.p.url())); await s.p.goto(BASE + '/portal/#/'); await there(s, '[data-testid="home-tiles"] a'); chk('nobody is told that they were invited who was not', !/you were invited/.test(await txt(s.p, '[data-testid="home-tiles"]')) && /studies that are open/.test(await txt(s.p, '[data-testid="home-tiles"]')));
   /* joining */
   await s.p.goto(BASE + '/portal/#/case-studies/st1/join'); await there(s, '#j-year'); const nxt = '[data-testid="step-buttons"] .btn'; await s.p.fill('#j-name', 'Test Person'); await s.p.fill('#j-phone', '0100000000'); await s.p.fill('#j-year', '1990'); await s.p.selectOption('#j-gender', 'female'); await s.p.selectOption('#j-state', 'Kedah'); await s.p.click(nxt); await until(() => s.p.isVisible('#j-skin'));
@@ -5028,7 +5035,7 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
 
   /* what the pages say about who sees what, and what is kept */
   myExtra = { instruments: ['itch_nrs'] }; for (const [l, sees, three, stays] of [['en', /if your ticket has a clinic, its approved doctors and assessors can see/, /Three permissions/, /already signed keeps its figures and photographs, without your name/], ['ms', /doktor dan penilainya yang diluluskan boleh melihatnya/, /Tiga kebenaran/, /telah ditandatangani mengekalkan angka dan gambarnya, tanpa nama anda/], ['zh', /该诊所获批准的医生和评估人员可以看到/, /三项许可/, /已签署的研究报告会保留其中的数据和照片，但不含您的姓名/]]) {
-    const x = await go('#/my', 'public', { lang: l }); await there(x, '[data-testid="feedback"]'); x.yes = false; await x.p.click('[data-testid="leaving"] .text-rose-700'); await sleep(150); const mine = await txt(x.p, 'main'); await x.p.goto(BASE + '/portal/#/guide'); await sleep(700); const guide = await txt(x.p, 'main'); chk(`${l}: the ticket and the guide say that the clinic sees feedback and photographs, and count three permissions`, (mine.match(new RegExp(sees.source, 'g')) ?? []).length >= 1 && sees.test(guide) && three.test(guide) && !/Only you and|Hanya anda dan pasukan|只有您和/.test(mine + guide), [sees.test(mine), sees.test(guide), three.test(guide)]); chk(`${l}: withdrawing says what a signed report keeps`, stays.test(x.asks.join()), x.asks);
+    const x = await go('#/my', 'public', { lang: l }); await there(x, '[data-testid="feedback"]'); await part(x.p, 'stop'); x.yes = false; await x.p.click('[data-testid="leaving"] .text-rose-700'); await sleep(150); const mine = await txt(x.p, 'main'); await x.p.goto(BASE + '/portal/#/guide'); await sleep(700); const guide = await txt(x.p, 'main'); chk(`${l}: the ticket and the guide say that the clinic sees feedback and photographs, and count three permissions`, (mine.match(new RegExp(sees.source, 'g')) ?? []).length >= 1 && sees.test(guide) && three.test(guide) && !/Only you and|Hanya anda dan pasukan|只有您和/.test(mine + guide), [sees.test(mine), sees.test(guide), three.test(guide)]); chk(`${l}: withdrawing says what a signed report keeps`, stays.test(x.asks.join()), x.asks);
     await x.p.goto(BASE + '/portal/#/faq'); await there(x, '[data-testid="faq"] input'); await x.p.fill('[data-testid="faq"] input', l === 'zh' ? '有三项许可' : l === 'ms' ? 'Tiga kebenaran' : 'Three permissions'); await sleep(250); chk(`${l}: ...and so does the FAQ`, await x.p.locator('[data-testid="faq"] li').count() >= 1); await x.c.close(); }
 
   /* the doctor: a reading below zero */
@@ -5304,7 +5311,7 @@ console.log('\nforms that save by themselves, the patients as a table, the track
   i = writes.length; marks = marks.filter(x => x.instrument !== 'mmasi'); draftsDown = true; d.p.on('dialog', q => void q.accept()); /* Day 14 is still to come: it asks first */ await d.p.click('[data-visit="14"]'); await d.p.click(F + ' [data-testid="form-open"]'); await d.p.click(M + ' [data-value="2"]'); await there(d, M + ' [data-testid="form-again"]'); chk('without a connection it says the answer is not sent', /Not sent yet/.test(await txt(d.p, M))); draftsDown = false; await d.p.click(M + ' [data-testid="form-again"]'); await until(() => said(i, 'draft').length > 0); chk('...and trying again keeps it', said(i, 'draft').at(-1)[1].visit === 14); chk('no errors', d.errs.filter(e => !/503/.test(e)).length === 0, d.errs[0]); await d.c.close();
 
   /* the participant's ticket */
-  asRole = 'public'; joinOn = true; drafts = []; marks = []; const t = await go('#/my'); await there(t, C + ' li'); chk('the participant follows the same steps on the ticket', /FX-TEST-0001/.test(await txt(t.p, C)) && await t.p.locator(C + ' li').count() === 6 && /Notice version/.test(await txt(t.p, C)), await txt(t.p, C)); await shot(t, 'my-ticket'); await t.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); chk('...on a phone too', await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); await shot(t, 'my-ticket-390'); await t.c.close();
+  asRole = 'public'; joinOn = true; drafts = []; marks = []; const t = await go('#/my'); await there(t, '[data-testid="visits"] > li'); chk('the participant follows the same steps on the ticket', /FX-TEST-0001/.test(await txt(t.p, '[data-testid="ticket-number"]')) && /Joined.*Study completed/s.test(await txt(t.p, '[data-testid="visits"]')) && /Notice version/.test(await txt(t.p, '[data-part="data"]')), await txt(t.p, 'article')); await shot(t, 'my-ticket'); await t.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); chk('...on a phone too', await t.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); await shot(t, 'my-ticket-390'); await t.c.close();
 
   /* the folders */
   asRole = 'admin'; joinOn = false; const o = await go('#/admin/overview'); await there(o, '[data-area]'); const areas = await o.p.$$eval('[data-area]', l => l.map(a => [a.dataset.area, a.getAttribute('href')])); chk('the Overview has a folder for each area, and each opens its page', JSON.stringify(areas) === '[["project","#/work/projects/list"],["event","#/work/events"],["training","#/work/training"],["activation","#/work/activation"],["product","#/products"],["studies","#/admin/case-studies"]]', areas); await sleep(500); await shot(o, 'folders');

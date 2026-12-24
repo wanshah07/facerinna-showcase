@@ -61,7 +61,7 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
         <div className="mt-3 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
           <div className="grid content-start gap-0"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" enrolmentId={p.id} instruments={p.instruments ?? []} canSet={open} />
             <PatientReactions enrolmentId={p.id} canReport={open} /></div>
-          <CaseTracking who="clinic" person={{ name: p.full_name, role: ms ? 'Peserta' : z('Participant'), phone: p.phone || undefined }} of={{ id: p.id, ticket: p.ticket, study: p.study_title, status: p.status, visits: p.visits ?? [0], instruments: p.instruments ?? [], consentedAt: p.consented_at, startedOn: p.started_on, products: p.products ?? [] }} /></div>
+          <CaseTracking person={{ name: p.full_name, role: ms ? 'Peserta' : z('Participant'), phone: p.phone || undefined }} of={{ id: p.id, ticket: p.ticket, study: p.study_title, status: p.status, visits: p.visits ?? [0], instruments: p.instruments ?? [], consentedAt: p.consented_at, startedOn: p.started_on, products: p.products ?? [] }} /></div>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
         {/* the work of the clinic beside what it is about; on a phone the work comes first */}
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] [&>*]:min-w-0">

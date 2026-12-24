@@ -20,17 +20,17 @@ export function inDays(n: number, ms: boolean): string {
 /** the mark of a visit with a form missing, as on the tracking card */
 export const Missing = () => <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 border-amber-500 text-[0.625rem] font-bold leading-none text-amber-700" role="img" aria-label={two(['a form is missing', 'ada borang yang belum diisi'])}>!</span>;
 
-/** The next visit of one ticket, where it cannot be missed: the day, the date, how far away it is, and every visit in
+/** The next visit of one ticket, for the clinic and the team (the participant's own page draws the visits as a line, MyTickets): the day, the date, how far away it is, and every visit in
     order. It works itself out from the days of the study and Day 0 of the ticket, so nobody has to add it; a time the clinic or
     the team agreed with the participant takes the place of the worked-out date. When a study has a single visit there is no
     next one, and the team is told how to add more. With `enrolmentId` the times are read; `canSet` lets the clinic and the team set one.
-    With `instruments` a visit behind is ticked when its forms are in (a participant: their own) and marked when one is missing; without them
+    With `instruments` a visit behind is ticked when its forms are in and marked when one is missing; without them
     nothing is claimed about it. */
-export default function NextVisit({ visits, startedOn, status, who, jump, enrolmentId, instruments, canSet = false }: { /** the forms of the study */ instruments?: string[]; visits: number[] | null | undefined; startedOn: string; status: string; who: 'participant' | 'clinic' | 'team'; jump?: string; enrolmentId?: string; canSet?: boolean }) {
+export default function NextVisit({ visits, startedOn, status, who, jump, enrolmentId, instruments, canSet = false }: { /** the forms of the study */ instruments?: string[]; visits: number[] | null | undefined; startedOn: string; status: string; who: 'clinic' | 'team'; jump?: string; enrolmentId?: string; canSet?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const times = useAppointments(enrolmentId, Boolean(enrolmentId)); const [edit, setEdit] = useState(false); const { forms } = useForms(); const marks = useMarks(instruments ? enrolmentId : undefined);
   if (status === 'withdrawn' || status === 'declined' || status === 'completed') return null;
   const days = [...new Set(visits?.length ? visits : [0])].sort((a, b) => a - b); const today = todayHere(); const nv = nextVisit(days, startedOn, today, times); const last = days[days.length - 1];
-  const allIn = (d: number): boolean | null => (instruments && marks ? forms.filter(f => instruments.includes(f.key) && formAt(f, d, days) && (who !== 'participant' || f.rater === 'patient')).every(f => marks.some(m => m.visit === d && m.instrument === f.key && m.rater === f.rater)) : null);
+  const allIn = (d: number): boolean | null => (instruments && marks ? forms.filter(f => instruments.includes(f.key) && formAt(f, d, days)).every(f => marks.some(m => m.visit === d && m.instrument === f.key && m.rater === f.rater)) : null);
   return (
     <section className={`min-w-0 rounded-2xl border-2 p-4 ${nv ? 'border-brand bg-brand-soft' : 'border-line bg-page'}`} data-testid="next-visit" data-day={nv ? nv.day : ''} data-at={nv?.at ?? ''} aria-label={tt('Next visit', 'Lawatan seterusnya')}>
       <p className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-brand-deep"><CalendarClock className="h-5 w-5 shrink-0" aria-hidden />{nv?.at ? tt('Appointment', 'Temu janji') : tt('Next visit', 'Lawatan seterusnya')}</p>
@@ -38,7 +38,7 @@ export default function NextVisit({ visits, startedOn, status, who, jump, enrolm
         <p className="mt-1 break-words font-display text-2xl font-semibold text-ink">{visitName(nv.day, ms)} · {fmtDate(nv.on)}{nv.at ? `, ${apptTime(nv.at)}` : ''}</p>
         <p className="mt-0.5 font-semibold text-ink" data-in>{inDays(nv.days, ms)}</p>
         {nv.note && <p className="mt-1 whitespace-pre-wrap break-words text-ink" data-testid="appt-note">{nv.note}</p>}
-        <p className="mt-1 text-sm text-ink-soft">{nv.days === 0 ? (who === 'participant' ? tt('Fill in your forms and add your photo on this ticket today.', 'Isi borang anda dan tambah gambar anda pada tiket ini hari ini.') : tt('Fill in the assessor forms on this record today.', 'Isi borang penilai pada rekod ini hari ini.')) : who === 'participant' ? tt('On that day, fill in your forms and add your photo on this ticket.', 'Pada hari itu, isi borang anda dan tambah gambar anda pada tiket ini.') : tt('On that day, fill in the assessor forms on this record.', 'Pada hari itu, isi borang penilai pada rekod ini.')}</p>
+        <p className="mt-1 text-sm text-ink-soft">{nv.days === 0 ? tt('Fill in the assessor forms on this record today.', 'Isi borang penilai pada rekod ini hari ini.') : tt('On that day, fill in the assessor forms on this record.', 'Pada hari itu, isi borang penilai pada rekod ini.')}</p>
       </> : <p className="mt-1 text-ink" data-none>{days.length === 1
         ? tt('This study has one visit only, so there is no next one.', 'Kajian ini mempunyai satu lawatan sahaja, jadi tiada lawatan seterusnya.')
         : `${tt('The last visit day has passed', 'Hari lawatan terakhir telah berlalu')}: ${visitName(last, ms)}, ${fmtDate(visitOn(startedOn, last, times) ?? startedOn)}.`}</p>}
