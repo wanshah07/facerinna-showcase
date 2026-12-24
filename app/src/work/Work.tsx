@@ -1,7 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAskedTo } from '../lib/addressTab';
-import { ExternalLink, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
+import { ExternalLink, FolderPlus, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
+import { InteractiveHoverButton } from '@/components/ui/interactive-hover-button';
 import { AvatarGroup } from '@/components/ui/avatar';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Steps, stepValid } from '../components/ui/steps';
@@ -217,7 +218,8 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
           const edges: FlowEdge[] = [...main.slice(1).map((x, i) => ({ from: main[i], to: x })), ...cfg.stopped.map((x, i) => ({ from: main[Math.min(main.length - 2, 1 + i)], to: x, label: L(x).toLowerCase() }))];
           return <div><p className="mb-2 text-sm text-ink-soft">{ms ? `Aliran ${L(cfg.one)}. Tekan satu langkah untuk senaraikan apa yang ada di situ.` : z(`The flow of ${/^[aeiou]/.test(cfg.one) ? 'an' : 'a'} ${cfg.one}. Press a step to list what stands there.`)}</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
         })()}
-        {shown.length === 0 ? <Empty>{all.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`Nothing here yet. Use "Add ${cfg.one}".`, `Belum ada apa-apa. Gunakan "Tambah ${L(cfg.one)}".`)}</Empty> : view === 'timeline' ? (
+        {shown.length === 0 ? (all.length ? <Empty icon={Search} title={tt('Nothing matches.', 'Tiada yang sepadan.')}>{tt('Try another word, or clear the filters.', 'Cuba perkataan lain, atau kosongkan penapis.')}</Empty>
+          : <Empty icon={FolderPlus} title={tt(`Add your first ${cfg.one}`, `Tambah ${L(cfg.one)} pertama anda`)} action={<InteractiveHoverButton data-testid="work-empty-add" onClick={() => setEdit('new')}>{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</InteractiveHoverButton>}>{tt('Nothing here yet. What you add shows on this page, on the timeline and on the board.', 'Belum ada apa-apa. Apa yang anda tambah dipaparkan di halaman ini, pada garis masa dan pada papan.')}</Empty>) : view === 'timeline' ? (
           <ProjectTimeline today={today()} title={ms ? `Garis masa ${L(cfg.title)}` : z(`${cfg.title} timeline`)} description={tt('From start to due date. A dashed bar has no due date yet. Press a bar to open it.', 'Dari mula hingga tarikh akhir. Bar putus-putus belum ada tarikh akhir. Tekan bar untuk membukanya.')} onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
             items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
               return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, stepsFor(cfg, kind, r.category)), status: L(r.status), accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />

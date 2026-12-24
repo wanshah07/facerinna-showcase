@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarClock, CalendarHeart, ClipboardList, FileSearch, FlaskConical, FolderKanban, FolderPlus, HeartPulse, ShieldCheck, Ticket, UserRound } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarHeart, ClipboardList, FileSearch, FlaskConical, FolderKanban, HeartPulse, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
@@ -15,6 +15,7 @@ import { visitName } from '../lib/instruments';
 import { inDays } from '../components/NextVisit';
 import { useWish } from '../lib/greeting';
 import { FyTile } from '../components/ui/fernly-dashboard';
+import { InteractiveHoverLink } from '@/components/ui/interactive-hover-button';
 import { Wait, later } from '../lib/later';
 import DoNow from '../components/DoNow';
 import { apptTime, useAppointments } from '../lib/clinicDay';
@@ -30,6 +31,9 @@ const ClinicToDo = later(() => import('../components/ClinicToDo'));
 const HomeWork = later(() => import('../admin/HomeWork'));
 const Today = later(() => import('../components/Today'));
 const GetStarted = later(() => import('../components/GetStarted'));
+const HomeCalendar = later(() => import('../components/HomeCalendar'));
+const MyStudyDay = later(() => import('../components/MyStudyDay'));
+const ProductShelf = later(() => import('../components/ProductShelf'));
 
 export default function Home() {
   const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready, isDoctor } = useDoctor(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
@@ -65,13 +69,15 @@ export default function Home() {
         <h1 className="break-words font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
         {session && <p className="mt-2 text-lg text-ink-soft" data-testid="home-wish">{wish}</p>}</div>
         {session && <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none" data-testid="home-actions">
-          {isStaff && <Link to="/work/projects/list?do=add" className="btn !rounded-full !px-5"><FolderPlus className="h-4 w-4" aria-hidden />{ms ? 'Tambah projek' : z('Add a project')}</Link>}
-          {isDoctor && !isStaff && <Link to="/doctor/patients" className="btn !rounded-full !px-5"><ClipboardList className="h-4 w-4" aria-hidden />{ms ? 'Pesakit saya' : z('My patients')}</Link>}
+          {isStaff && <InteractiveHoverLink to="/work/projects/list?do=add">{ms ? 'Tambah projek' : z('Add a project')}</InteractiveHoverLink>}
+          {isDoctor && !isStaff && <InteractiveHoverLink to="/doctor/patients">{ms ? 'Pesakit saya' : z('My patients')}</InteractiveHoverLink>}
           <Link to="/calendar" className="btn-ghost !rounded-full !px-5"><CalendarHeart className="h-4 w-4" aria-hidden />{ms ? 'Kalendar' : z('Calendar')}</Link></div>}</header>
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4"><StaffAccess waitingOnly /></div>}
       <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
       {invited && mine.length > 0 && <DoNow tickets={mine} onLeft={setJobs} />}
+      {/* a participant's day, laid out as the clinic's is */}
+      {invited && !isStaff && mine.length > 0 && <Wait quiet><MyStudyDay tickets={mine} times={times} next={next} todo={jobs} /></Wait>}
       {/* a clinician's day comes first: a reaction, then who comes today */}
       {isDoctor && toLook > 0 && <Link to="/doctor/patients?show=reactions" className="mt-6 flex min-h-[2.75rem] items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm transition hover:border-rose-400" data-testid="home-to-look">
         <HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden /><span className="min-w-0 flex-1"><span className="block font-semibold text-rose-700">{ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`)}</span><span className="block text-ink-soft">{ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.')}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-rose-700" aria-hidden /></Link>}
@@ -81,6 +87,8 @@ export default function Home() {
       {/* the team's work, with the person's own list of today among it */}
       {isStaff && <Wait><HomeWork today={today} /></Wait>}
       {isStaff && <div className="mt-6 empty:hidden"><Wait quiet><GetStarted /></Wait></div>}
+      {/* everybody's month */}
+      {session && <Wait quiet><HomeCalendar /></Wait>}
       <div className="fill mt-6 sm:!gap-4 [--least:14rem]" data-testid="home-tiles">
         {next && <FyTile hero to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${next.at ? (ms ? 'Temu janji' : z('Appointment')) : ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(next.day, ms)}`} note={`${fmtDate(next.on)}${next.at ? `, ${apptTime(next.at)}` : ''} · ${inDays(next.days, ms)}`} />}
         {session && invited && !isStaff && <FyTile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
@@ -94,6 +102,8 @@ export default function Home() {
         {isAdmin && <FyTile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Ahli dan akses' : z('Members and access')} note={ms ? 'Siapa kakitangan, siapa admin, apa yang boleh dibuka' : z('Who is staff, who is admin, what each can open')} />}
         {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="col-span-full"><Note>{ms ? 'Anda log masuk sebagai kakitangan, tetapi belum ada bahagian yang dibuka untuk anda. Admin menetapkannya di bawah Ahli.' : z('You are signed in as staff, with no area switched on yet. An admin sets that under Members.')}</Note></div>}
       </div>
+      {/* the products, at the foot of the page */}
+      {session && <Wait quiet><ProductShelf /></Wait>}
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { MailCheck } from 'lucide-react';
+import { CircleCheck, MailCheck } from 'lucide-react';
+import { CodeBoxes } from '@/components/ui/reset-password-form';
+import { InteractiveHoverButton } from '@/components/ui/interactive-hover-button';
+import { getContent } from '../lib/content';
 import { supabase, PORTAL_URL, message } from '../lib/supabase';
 import { useAuth } from './AuthProvider';
 import { useLang, z } from '../lib/i18n';
@@ -240,36 +243,66 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
 export function Login() { return <AuthPage initial="in" />; }
 export function Signup() { return <AuthPage initial="up" />; }
 
+/** Whether the reset e-mail shows a 6-digit code (Admin > Content): off until an admin says the e-mail carries one. */
+function useResetCode() {
+  const [on, setOn] = useState(false);
+  useEffect(() => { let live = true; getContent(['auth.reset_code']).then(v => { if (live) setOn(v['auth.reset_code'] === true); }, () => { /* cannot be read: the link only */ }); return () => { live = false; }; }, []);
+  return on;
+}
 export function Forgot() {
-  const { t } = useLang();
+  const { t, lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [email, setEmail] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false); const [err, setErr] = useState('');
-  const siteKey = useTurnstileKey(); const [token, setToken] = useState(''); const [reset, setReset] = useState(0); const { lang } = useLang();
+  const siteKey = useTurnstileKey(); const [token, setToken] = useState(''); const [reset, setReset] = useState(0);
+  const withCode = useResetCode(); const [code, setCode] = useState(''); const [bad, setBad] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (siteKey && !token) { setErr(t('captchaWait')); return; }
     setBusy(true); setErr('');
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: PORTAL_URL, ...(token ? { captchaToken: token } : {}) });
     setBusy(false);
-    if (error) { setErr(message(error)); if (siteKey) setReset(n => n + 1); } else setDone(true);
+    if (error) { setErr(message(error)); if (siteKey) setReset(n => n + 1); } else { setDone(true); setCode(''); setBad(''); setToken(''); }
   }
+  /* the right code logs the person in for one thing only, choosing a new password: the portal then shows that page by itself */
+  async function check(e: FormEvent) {
+    e.preventDefault(); if (code.length < 6) return; setBusy(true); setBad('');
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'recovery' });
+    setBusy(false);
+    if (error) { setBad(tt('That code is not right, or it has run out. Check the e-mail, or ask for a new one.', 'Kod itu tidak betul, atau sudah tamat tempoh. Semak e-mel itu, atau minta yang baharu.')); setCode(''); }
+  }
+  if (done && withCode) return (
+    <Card title={tt('Check your e-mail', 'Semak e-mel anda')}>
+      <form onSubmit={check} className="space-y-5" data-testid="reset-code">
+        <div className="flex items-start gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-brand-deep" aria-hidden><MailCheck className="h-5 w-5" /></span>
+          <p className="min-w-0 text-[0.9375rem] text-ink-soft">{tt('If that e-mail has an account, a 6-digit code is on its way to', 'Jika e-mel itu mempunyai akaun, kod 6 digit sedang dihantar ke')} <b className="break-words text-ink">{email.trim()}</b>. {tt('Type the code here, or open the link in the same e-mail.', 'Taip kod itu di sini, atau buka pautan dalam e-mel yang sama.')}</p></div>
+        <CodeBoxes value={code} onChange={v => { setCode(v); setBad(''); }} label={tt('6-digit code', 'Kod 6 digit')} each={n => (ms ? `Digit ${n} daripada 6` : z(`Digit ${n} of 6`))} disabled={busy} invalid={Boolean(bad)} autoFocus id="fg-code" />
+        {bad && <Note tone="error">{bad}</Note>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" className="min-h-[2.75rem] text-sm font-semibold text-brand-deep hover:underline" onClick={() => { setDone(false); setReset(n => n + 1); }} data-testid="reset-again">{tt('Send a new code', 'Hantar kod baharu')}</button>
+          <span className="flex flex-wrap gap-2"><Link to="/login" className="btn-ghost !rounded-full">{tt('Cancel', 'Batal')}</Link>
+            <InteractiveHoverButton type="submit" disabled={busy || code.length < 6} data-testid="reset-code-go">{tt('Continue', 'Teruskan')}</InteractiveHoverButton></span>
+        </div>
+      </form>
+    </Card>);
   return (
     <Card title={t('forgot')}>
       {done ? <Note tone="ok">{t('resetSent')}</Note> : (
         <form onSubmit={submit} className="space-y-4">
+          <p className="text-[0.9375rem] text-ink-soft">{withCode ? tt('Type the e-mail of your account. We send a 6-digit code and a link to choose a new password.', 'Taip e-mel akaun anda. Kami menghantar kod 6 digit dan pautan untuk memilih kata laluan baharu.') : tt('Type the e-mail of your account. We send a link to choose a new password.', 'Taip e-mel akaun anda. Kami menghantar pautan untuk memilih kata laluan baharu.')}</p>
           <div><label className="label" htmlFor="fg-email">{t('email')}</label><input id="fg-email" className="field" type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></div>
           {siteKey && <Turnstile siteKey={siteKey} onToken={setToken} resetKey={reset} lang={lang} />}
           {err && <Note tone="error">{err}</Note>}
-          <button className="btn w-full" disabled={busy}>{t('sendReset')}</button>
+          <div className="flex flex-wrap justify-end gap-2"><Link to="/login" className="btn-ghost !rounded-full">{tt('Cancel', 'Batal')}</Link>
+            <InteractiveHoverButton type="submit" disabled={busy} data-testid="reset-send">{withCode ? tt('Send the code', 'Hantar kod') : t('sendReset')}</InteractiveHoverButton></div>
         </form>
       )}
-      <Link to="/login" className="mt-4 inline-block text-sm font-semibold text-brand-deep hover:underline">{t('login')}</Link>
+      {done && <Link to="/login" className="mt-4 inline-block text-sm font-semibold text-brand-deep hover:underline">{t('login')}</Link>}
     </Card>
   );
 }
 
-/** Shown when a password-reset link has just signed the person in. */
+/** Shown when a password-reset link, or the code of the same e-mail, has just signed the person in. */
 export function NewPassword() {
-  const { doneRecovering } = useAuth(); const { t, lang } = useLang(); const nav = useNavigate();
+  const { doneRecovering, signOut } = useAuth(); const { t, lang } = useLang(); const nav = useNavigate(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -280,12 +313,16 @@ export function NewPassword() {
     if (error) { setErr(message(error)); return; }
     doneRecovering(); nav('/', { replace: true });
   }
+  /* not now: the old password stays, and nobody is left logged in by a link alone */
+  async function cancel() { setBusy(true); await signOut(); doneRecovering(); nav('/login', { replace: true }); }
   return (
-    <Card title={t('newPassword')}>
-      <form onSubmit={submit} className="space-y-4">
+    <Card title={tt('Reset password', 'Tetapkan semula kata laluan')}>
+      <form onSubmit={submit} className="space-y-4" data-testid="new-password">
+        <p className="flex items-start gap-2 text-[0.9375rem] text-ink-soft"><CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden />{tt('Your e-mail is confirmed. Choose a new password for your account.', 'E-mel anda telah disahkan. Pilih kata laluan baharu untuk akaun anda.')}</p>
         <div><label className="label" htmlFor="np-pass">{t('newPassword')}</label><PasswordField id="np-pass" className="field" autoComplete="new-password" required value={password} onChange={e => setPassword(e.target.value)} aria-describedby="np-pass-hint" /><PasswordStrength id="np-pass-hint" className="mt-2" value={password} rules={passwordRules(lang === 'ms')} words={strengthWords(lang === 'ms')} /></div>
         {err && <Note tone="error">{err}</Note>}
-        <button className="btn w-full" disabled={busy}>{t('savePassword')}</button>
+        <div className="flex flex-wrap justify-end gap-2"><button type="button" className="btn-ghost !rounded-full" disabled={busy} onClick={() => void cancel()} data-testid="np-cancel">{tt('Cancel', 'Batal')}</button>
+          <InteractiveHoverButton type="submit" disabled={busy} data-testid="np-save">{tt('Reset password', 'Tetapkan semula kata laluan')}</InteractiveHoverButton></div>
       </form>
     </Card>
   );

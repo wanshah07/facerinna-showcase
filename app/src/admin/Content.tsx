@@ -14,16 +14,18 @@ const LEGAL = [['version', ['en', 'ms', 'zh'], 'ct-ver'], ['tv', ['ten', 'tms', 
 /* the same value, whatever order the database keeps its parts in */
 const flat = (x: unknown) => JSON.stringify(x ?? '', (_, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)), same = (a: unknown, b: unknown) => flat(a) === flat(b);
 
+/* what the log in service's e-mail template calls the code: a name of theirs, the same in every language */
+const TOKEN: string = '{{ .Token }}';
 /** What an admin (or staff with the Content area) can change without touching code. */
 export default function Content() {
   const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
   const tt = (en: string, my: string) => (ms ? my : z(en));
-  const [c, setC] = useState<null | { version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; pv: string; pen: string; pms: string; mv: string; men: string; mms: string; zh: string; tzh: string; pzh: string; mzh: string; hasZh: boolean; hasP: boolean }>(null);
+  const [c, setC] = useState<null | { version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; pv: string; pen: string; pms: string; mv: string; men: string; mms: string; zh: string; tzh: string; pzh: string; mzh: string; hasZh: boolean; hasP: boolean; code: boolean; hasCode: boolean }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   /* as it was read: what is compared with it is what this person changed. `raw` is the same, as the database gave it */
   const [was, setWas] = useState<typeof c>(null); const raw = useRef<Record<string, unknown>>({}); useUnsaved(Boolean(c && was && JSON.stringify(c) !== JSON.stringify(was)));
   useEffect(() => {
-    getContent(['pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => { raw.current = v; const first = {
+    getContent(['pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'auth.reset_code', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => { raw.current = v; const first = {
       /* the Chinese wordings have a place only once the database has been given their rows (migration 0041) */
       zh: String(v['pdpa.notice_zh'] ?? ''), tzh: String(v['consent.testimonial_zh'] ?? ''), mzh: String(v['consent.media_zh'] ?? ''), hasZh: 'pdpa.notice_zh' in v && 'consent.testimonial_zh' in v && 'consent.media_zh' in v,
       /* the third permission (photos and results without the name) has a place only once the database has its rows (migration 0043) */
@@ -31,7 +33,7 @@ export default function Content() {
       tv: String(v['consent.testimonial_version'] ?? ''), ten: String(v['consent.testimonial_en'] ?? ''), tms: String(v['consent.testimonial_ms'] ?? ''), mv: String(v['consent.media_version'] ?? ''), men: String(v['consent.media_en'] ?? ''), mms: String(v['consent.media_ms'] ?? ''),
       version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
-      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
+      en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), code: v['auth.reset_code'] === true, hasCode: 'auth.reset_code' in v, keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
     }; setC(first); setWas(first); }).catch(e => setMsg({ ok: false, text: message(e) }));
   }, []);
   if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label={tt('Loading content', 'Memuatkan kandungan')} />;
@@ -57,7 +59,7 @@ export default function Content() {
       { key: 'consent.media_version', value: c.mv.trim() }, { key: 'consent.media_en', value: c.men.trim() }, { key: 'consent.media_ms', value: c.mms.trim() },
       ...(c.hasP ? [{ key: 'consent.publish_version', value: c.pv.trim() }, { key: 'consent.publish_en', value: c.pen.trim() }, { key: 'consent.publish_ms', value: c.pms.trim() }, ...(c.hasZh ? [{ key: 'consent.publish_zh', value: c.pzh.trim() }] : [])] : []),
       ...(c.hasZh ? [{ key: 'pdpa.notice_zh', value: c.zh.trim() }, { key: 'consent.testimonial_zh', value: c.tzh.trim() }, { key: 'consent.media_zh', value: c.mzh.trim() }] : []),
-      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c.drive.trim() }, { key: 'auth.turnstile_site_key', value: c.turnstile.trim() }] : []),
+      ...(isAdmin ? [{ key: 'uploads.drive_url', value: c.drive.trim() }, { key: 'auth.turnstile_site_key', value: c.turnstile.trim() }, ...(c.hasCode ? [{ key: 'auth.reset_code', value: c.code }] : [])] : []),
     ];
     /* only what was changed is sent, so that saving an address never puts an old legal text back over a colleague's; and if somebody else
        changed the very same thing in the meantime, that is asked about */
@@ -133,6 +135,12 @@ export default function Content() {
         <p className="text-sm text-ink-soft">{fill(tt('Paste the widget\'s {a} here (it starts with 0x and is public). Then, and only then, switch on CAPTCHA protection in Supabase (Authentication, Attack protection, provider Turnstile) with the widget\'s {b}. The secret key never goes here. Empty: no check is shown.',
           'Tampal {a} widget di sini (ia bermula dengan 0x dan bersifat awam). Selepas itu sahaja, hidupkan perlindungan CAPTCHA dalam Supabase (Authentication, Attack protection, provider Turnstile) dengan {b} widget. Secret key tidak sekali-kali dimasukkan di sini. Kosong: tiada semakan ditunjukkan.'), { a: <b>site key</b>, b: <b>secret key</b> })}</p>
         <div><label className="label" htmlFor="ct-ts">{tt('Turnstile site key', 'Site key Turnstile')}</label><input id="ct-ts" className="field font-mono !text-sm" maxLength={90} placeholder="0x4AAAAAAA…" value={c.turnstile} onChange={e => setC(v => v && ({ ...v, turnstile: e.target.value }))} /></div>
+      </section>}
+      {isAdmin && c.hasCode && <section className="card grid gap-3 p-4" data-testid="reset-code-edit">
+        <h2 className="font-semibold">{tt('Resetting a password with a code', 'Menetapkan semula kata laluan dengan kod')}</h2>
+        <p className="text-sm text-ink-soft">{fill(tt('The reset e-mail always carries a link. It can show a 6-digit code as well: in Supabase (Authentication, Emails, Reset password) add {a} to the e-mail. Then, and only then, switch this on: the "Forgot password" page shows six boxes for the code. Off: the link only.',
+          'E-mel tetapan semula sentiasa membawa pautan. Ia boleh menunjukkan kod 6 digit juga: dalam Supabase (Authentication, Emails, Reset password) tambah {a} pada e-mel itu. Selepas itu sahaja, hidupkan tetapan ini: halaman "Lupa kata laluan" menunjukkan enam kotak untuk kod itu. Mati: pautan sahaja.'), { a: <code className="rounded bg-page px-1 font-mono text-[0.8125rem]">{TOKEN}</code> })}</p>
+        <label className="flex min-h-[2.75rem] items-center gap-2 text-[0.9375rem] font-semibold"><input type="checkbox" className="h-4 w-4 accent-brand-deep" checked={c.code} onChange={e => setC(v => v && ({ ...v, code: e.target.checked }))} data-testid="reset-code-on" />{tt('The reset e-mail shows a 6-digit code', 'E-mel tetapan semula menunjukkan kod 6 digit')}</label>
       </section>}
       {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
       <div><button className="btn" disabled={busy}>{tt('Save content', 'Simpan kandungan')}</button></div>

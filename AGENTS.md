@@ -282,6 +282,23 @@ the owner at once, and a key must be replaced where it was issued.
   `lib/greeting.ts` (Malaysian time); there is no welcome line to edit any more, only the welcome screen under Content.
 - **Study cards** (`components/ui/notched-project-card.tsx`): the cover shows the packs a study's own words name (`packsFor`), and none when it names
   none; never a guessed product and never a picture from elsewhere.
+- **Every Home ends the same way**: the month (`components/HomeCalendar.tsx`, the same dates as the Calendar page through `useMyDates`), the
+  tiles, then the products as a carousel (`components/ProductShelf.tsx`, `ui/3-d-coverflow-carousel.tsx`). The carousel reads the main page's own
+  list (`useAllProducts`) and writes nothing about a product itself. A participant's Home has the clinic's layout too (`components/MyStudyDay.tsx`):
+  four figures and every visit with its day, all from their own tickets; "to do now" is the count "Do this now" hands up, never a second count.
+- **A form line of a visit** (`components/Assessments.tsx`) is one line: name over one truncated line, the result, then the buttons. "Change" is a
+  pencil with the word kept for screen readers (`data-testid="form-open"`). Answers of a filled form hang over the page while a mouse rests on the
+  line (`form-peek`, never for touch, never opens a form to fill) and are pinned by a press. Bars of `PillBars` open the same way.
+- **An empty page says the first step**: `Empty` takes `title`, `icon` and `action` (the round `InteractiveHoverButton`/`Link`); `Note` is the
+  pasted alert (`ui/alert-1.tsx`) with a mark per tone. The main action of a page uses the hover button, one per page.
+- **Testimonials are written in a dialog** (`pages/Testimonials.tsx`, `ui/rating-dialog.tsx`): a joined 1 to 5 scale (`[data-star]`, arrow keys),
+  the same fields, agreement and moderation as before. Nothing about the table changed.
+- **Resetting a password** (`auth/AuthPages.tsx`, `ui/reset-password-form.tsx`, migration `0066_fx_reset_code.sql`): the link always works. The six
+  code boxes show only when `auth.reset_code` is true (Admin > Content, admin only, public yes/no), which an admin switches on after adding
+  `{{ .Token }}` to the reset e-mail in Supabase. The code is checked with `verifyOtp(type: 'recovery')`, which leads to the same new-password page.
+- **The newsletter in the footer** is a banner (`app/home/page.html` `#subscribe`, `css/2-page.css`, `site.ts` `subscribeForm`): a button (`#subOpen`,
+  the editor's "Button" text) opens the e-mail capsule and the consent tick; the envelopes are decoration and are sealed (`.done`) once the address
+  is on the list. Ids, the honeypot, the consent rule and `fx_subscribe` are unchanged, and it still fits the TV footer slide.
 - **The line of a form opens** (`components/Assessments.tsx`): a filled one shows its answers, one to do opens to be filled in. Its buttons lie above it.
 - **Waiting for Google.** The two Apps Scripts need 1.5 to 4.5 seconds to answer, so no page waits for one. The main page starts from the last
   booth settings the browser had, or from the ones it was published with (`tools/booth-seed.mjs`, run by the Pages workflow; only what hides a

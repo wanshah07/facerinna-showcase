@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Star, Trash2 } from 'lucide-react';
+import { MessageSquareHeart, Pencil, Star, Trash2 } from 'lucide-react';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { InteractiveHoverButton } from '@/components/ui/interactive-hover-button';
+import { RatingScale } from '@/components/ui/rating-dialog';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
@@ -63,7 +66,7 @@ export default function Testimonials() {
   const { session, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const uid = session?.user.id; const products = useSiteProducts();
   const [rows, setRows] = useState<Testimonial[] | null>(null); const [err, setErr] = useState(''); const [ok, setOk] = useState(''); const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState(EMPTY); const [editing, setEditing] = useState<string | null>(null); const [seen, setSeen] = useState(0);
+  const [form, setForm] = useState(EMPTY); const [editing, setEditing] = useState<string | null>(null); const [seen, setSeen] = useState(0); const [open, setOpen] = useState(false);
   const load = useCallback(async () => {
     if (!uid) return;
     const { data, error } = await supabase.from('fx_testimonials').select(COLUMNS).eq('user_id', uid).order('created_at', { ascending: false });
@@ -88,9 +91,9 @@ export default function Testimonials() {
     setBusy(false);
     if (error) { setErr((error as { code?: string }).code === '23505' ? tt('You already have a testimonial for this product. Withdraw it first, or choose another product.', 'Anda sudah ada testimoni untuk produk ini. Tarik balik dahulu, atau pilih produk lain.') : message(error)); return; }
     setOk(editing ? tt('Saved. It is still waiting for review.', 'Disimpan. Ia masih menunggu semakan.') : tt('Thank you. Your testimonial is waiting for review by the FACERINNA team. It is not public until they approve it.', 'Terima kasih. Testimoni anda sedang menunggu semakan pasukan FACERINNA. Ia tidak dipaparkan kepada umum sehingga diluluskan.'));
-    setForm(EMPTY); setEditing(null); void load();
+    setOpen(false); setForm(EMPTY); setEditing(null); void load();
   }
-  function edit(r: Testimonial) { setEditing(r.id); setOk(''); setErr(''); setForm({ rating: r.rating, product: r.product, body: r.body, show_as: r.show_as, agreed: false }); document.getElementById('testi-form')?.scrollIntoView({ block: 'start' }); }
+  function edit(r: Testimonial) { setEditing(r.id); setOk(''); setErr(''); setForm({ rating: r.rating, product: r.product, body: r.body, show_as: r.show_as, agreed: false }); setOpen(true); }
   async function withdraw(r: Testimonial) {
     if (!confirm(r.status === 'approved' ? tt('Withdraw this testimonial? It comes off the website and is removed.', 'Tarik balik testimoni ini? Ia akan dikeluarkan dari laman web dan dibuang.') : tt('Withdraw this testimonial? It is removed.', 'Tarik balik testimoni ini? Ia akan dibuang.'))) return;
     setErr(''); setOk('');
@@ -103,54 +106,57 @@ export default function Testimonials() {
   return (
     <Page title={tt('Testimonials', 'Testimoni')} eyebrow="FACERINNA">
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2 [&>*]:min-w-0" data-testid="testimonials">
-        <form id="testi-form" onSubmit={submit} className="card grid gap-4 bg-white p-4 sm:p-5" data-testid="testi-form">
-          <div>
-            <h2 className="text-lg font-semibold">{editing ? tt('Change your testimonial', 'Ubah testimoni anda') : tt('Share your experience', 'Kongsi pengalaman anda')}</h2>
-            <p className="mt-1 text-sm text-ink-soft">{tt('Tell us in your own words how FACERINNA has been for you. The FACERINNA team reads every testimonial before it is published. Please describe your own experience only: we cannot publish a statement that a product treats, cures or prevents a disease.', 'Ceritakan dengan kata-kata anda sendiri pengalaman anda bersama FACERINNA. Pasukan FACERINNA membaca setiap testimoni sebelum ia diterbitkan. Sila ceritakan pengalaman anda sendiri sahaja: kami tidak boleh menerbitkan kenyataan bahawa sesuatu produk merawat, menyembuhkan atau mencegah penyakit.')}</p>
+        <section className="card min-w-0 bg-white p-5 sm:p-6" aria-labelledby="testi-write" data-testid="testi-start">
+          <div className="grid justify-items-start gap-3">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-soft text-brand-deep" aria-hidden><MessageSquareHeart className="h-6 w-6" /></span>
+            <h2 id="testi-write" className="font-display text-xl font-semibold">{tt('Share your experience', 'Kongsi pengalaman anda')}</h2>
+            <p className="max-w-prose text-sm text-ink-soft">{tt('Rate FACERINNA from 1 to 5 and tell us in your own words how it has been for you. The FACERINNA team reads every testimonial before it is published.', 'Nilai FACERINNA dari 1 hingga 5 dan ceritakan dengan kata-kata anda sendiri pengalaman anda. Pasukan FACERINNA membaca setiap testimoni sebelum ia diterbitkan.')}</p>
+            <InteractiveHoverButton data-testid="testi-open" disabled={full} onClick={() => { setEditing(null); setForm(EMPTY); setErr(''); setOk(''); setOpen(true); }}>{tt('Write a testimonial', 'Tulis testimoni')}</InteractiveHoverButton>
+            {full && <Note>{tt('You have written about every product. Withdraw one to write it again.', 'Anda telah menulis tentang setiap produk. Tarik balik satu untuk menulisnya semula.')}</Note>}
+            {!open && err && <Note tone="error">{err}</Note>}
+            {ok && <Note tone="ok" onClose={() => setOk('')}>{ok}</Note>}
           </div>
-          <fieldset>
-            <legend className="label">{tt('Your rating', 'Penilaian anda')}</legend>
-            <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={tt('Your rating, 1 to 5 stars', 'Penilaian anda, 1 hingga 5 bintang')}>
-              {[1, 2, 3, 4, 5].map(n => (
-                <button key={n} type="button" role="radio" aria-checked={form.rating === n} data-star={n} onClick={() => setForm(f => ({ ...f, rating: n }))}
-                  aria-label={ms ? `${n} bintang` : z(`${n} ${n === 1 ? 'star' : 'stars'}`)}
-                  className="grid h-11 w-11 place-items-center rounded-xl hover:bg-page focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-                  <Star className={`h-7 w-7 ${n <= form.rating ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} aria-hidden />
-                </button>))}
-              <span className="ml-2 text-sm text-ink-soft" aria-hidden>{form.rating ? tt(`${form.rating} out of 5`, `${form.rating} daripada 5`) : tt('Tap a star', 'Ketik bintang')}</span>
-            </div>
-          </fieldset>
-          <div>
-            <label className="label" htmlFor="testi-product">{tt('Which product is it about? (optional)', 'Tentang produk yang mana? (pilihan)')}</label>
-            <select id="testi-product" className="field" value={form.product} onChange={e => setForm(f => ({ ...f, product: e.target.value }))} disabled={full}>
-              {choices.map(p => <option key={p} value={p}>{p || tt('FACERINNA in general', 'FACERINNA secara umum')}</option>)}
-            </select>
-            <p className="mt-1 text-xs text-ink-mute">{tt('One testimonial for each product, and one for FACERINNA in general.', 'Satu testimoni bagi setiap produk, dan satu untuk FACERINNA secara umum.')}</p>
-          </div>
-          <div>
-            <label className="label" htmlFor="testi-body">{tt('Your feedback', 'Maklum balas anda')}</label>
-            <textarea id="testi-body" className="field" rows={4} maxLength={BODY_MAX} value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))}
-              placeholder={tt('For example: how it felt on your skin, how you use it, what you like about it.', 'Contohnya: rasanya pada kulit anda, cara anda menggunakannya, apa yang anda suka.')} />
-            <p className="mt-1 text-xs text-ink-mute" data-testid="testi-count">{words.length} / {BODY_MAX}{words.length > 0 && words.length < BODY_MIN ? tt(` · at least ${BODY_MIN} characters`, ` · sekurang-kurangnya ${BODY_MIN} aksara`) : ''}</p>
-          </div>
-          <fieldset>
-            <legend className="label">{tt('How your name is shown', 'Cara nama anda dipaparkan')}</legend>
-            <div className="grid gap-1.5">
-              {([['full', tt('My full name', 'Nama penuh saya')], ['initial', tt('My first name and an initial', 'Nama pertama saya dan satu huruf awal')], ['anon', tt('Anonymous', 'Tanpa nama')]] as [ShowAs, string][]).map(([v, label]) => (
-                <label key={v} className="flex items-center gap-2 text-[0.9375rem]"><input type="radio" name="testi-show" value={v} checked={form.show_as === v} onChange={() => setForm(f => ({ ...f, show_as: v }))} className="h-4 w-4 accent-brand-deep" />{label}</label>))}
-            </div>
-            <p className="mt-1.5 text-xs text-ink-mute" data-testid="testi-name">{tt('It will read: ', 'Ia akan dipaparkan sebagai: ')}<span className="font-semibold text-ink-soft">{name || tt('Anonymous', 'Tanpa nama')}</span></p>
-          </fieldset>
-          <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.agreed} onChange={e => setForm(f => ({ ...f, agreed: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-deep" data-testid="testi-agree" />
-            <span>{tt('I agree that FACERINNA may publish this testimonial on its website, shown as I chose above, and I confirm it is my own honest experience. I can withdraw it at any time.', 'Saya bersetuju FACERINNA boleh menerbitkan testimoni ini di laman webnya, dipaparkan seperti yang saya pilih di atas, dan saya mengesahkan ia pengalaman saya sendiri yang jujur. Saya boleh menarik baliknya pada bila-bila masa.')}</span></label>
-          {full && <Note>{tt('You have written about every product. Withdraw one to write it again.', 'Anda telah menulis tentang setiap produk. Tarik balik satu untuk menulisnya semula.')}</Note>}
-          {err && <Note tone="error">{err}</Note>}
-          {ok && <Note tone="ok">{ok}</Note>}
-          <div className="flex flex-wrap gap-2">
-            <button className="btn" disabled={busy || !ready} data-testid="testi-send">{editing ? tt('Save changes', 'Simpan perubahan') : tt('Send for review', 'Hantar untuk semakan')}</button>
-            {editing && <button type="button" className="btn-ghost" onClick={() => { setEditing(null); setForm(EMPTY); }}>{tt('Cancel', 'Batal')}</button>}
-          </div>
-        </form>
+        </section>
+        <Dialog open={open} onOpenChange={o => { setOpen(o); if (!o) { setEditing(null); setForm(EMPTY); } }}>
+          <DialogContent className="sm:max-w-xl">
+            <form id="testi-form" onSubmit={submit} className="grid gap-4" data-testid="testi-form">
+              <div className="pr-8">
+                <DialogTitle className="font-display text-xl font-semibold">{editing ? tt('Change your testimonial', 'Ubah testimoni anda') : tt('Share your experience', 'Kongsi pengalaman anda')}</DialogTitle>
+                <DialogDescription className="mt-1 text-sm text-ink-soft">{tt('Please describe your own experience only: we cannot publish a statement that a product treats, cures or prevents a disease.', 'Sila ceritakan pengalaman anda sendiri sahaja: kami tidak boleh menerbitkan kenyataan bahawa sesuatu produk merawat, menyembuhkan atau mencegah penyakit.')}</DialogDescription>
+              </div>
+              <RatingScale value={form.rating} onChange={n => setForm(f => ({ ...f, rating: n }))} label={tt('Your rating, 1 to 5 stars', 'Penilaian anda, 1 hingga 5 bintang')} low={tt('Not for me', 'Tidak sesuai')} high={tt('Love it', 'Sangat suka')}
+                hint={form.rating ? tt(`${form.rating} out of 5`, `${form.rating} daripada 5`) : undefined} say={n => (ms ? `${n} bintang` : z(`${n} ${n === 1 ? 'star' : 'stars'}`))} />
+              <div>
+                <label className="label" htmlFor="testi-product">{tt('Which product is it about? (optional)', 'Tentang produk yang mana? (pilihan)')}</label>
+                <select id="testi-product" className="field" value={form.product} onChange={e => setForm(f => ({ ...f, product: e.target.value }))} disabled={full}>
+                  {choices.map(p => <option key={p} value={p}>{p || tt('FACERINNA in general', 'FACERINNA secara umum')}</option>)}
+                </select>
+                <p className="mt-1 text-xs text-ink-mute">{tt('One testimonial for each product, and one for FACERINNA in general.', 'Satu testimoni bagi setiap produk, dan satu untuk FACERINNA secara umum.')}</p>
+              </div>
+              <div>
+                <label className="label" htmlFor="testi-body">{tt('Your feedback', 'Maklum balas anda')}</label>
+                <textarea id="testi-body" className="field" rows={4} maxLength={BODY_MAX} value={form.body} onChange={e => setForm(f => ({ ...f, body: e.target.value }))}
+                  placeholder={tt('For example: how it felt on your skin, how you use it, what you like about it.', 'Contohnya: rasanya pada kulit anda, cara anda menggunakannya, apa yang anda suka.')} />
+                <p className="mt-1 text-xs text-ink-mute" data-testid="testi-count">{words.length} / {BODY_MAX}{words.length > 0 && words.length < BODY_MIN ? tt(` · at least ${BODY_MIN} characters`, ` · sekurang-kurangnya ${BODY_MIN} aksara`) : ''}</p>
+              </div>
+              <fieldset>
+                <legend className="label">{tt('How your name is shown', 'Cara nama anda dipaparkan')}</legend>
+                <div className="grid gap-0.5">
+                  {([['full', tt('My full name', 'Nama penuh saya')], ['initial', tt('My first name and an initial', 'Nama pertama saya dan satu huruf awal')], ['anon', tt('Anonymous', 'Tanpa nama')]] as [ShowAs, string][]).map(([v, label]) => (
+                    <label key={v} className="flex min-h-[2.75rem] items-center gap-2 text-[0.9375rem] sm:min-h-[2rem]"><input type="radio" name="testi-show" value={v} checked={form.show_as === v} onChange={() => setForm(f => ({ ...f, show_as: v }))} className="h-4 w-4 accent-brand-deep" />{label}</label>))}
+                </div>
+                <p className="mt-1.5 text-xs text-ink-mute" data-testid="testi-name">{tt('It will read: ', 'Ia akan dipaparkan sebagai: ')}<span className="font-semibold text-ink-soft">{name || tt('Anonymous', 'Tanpa nama')}</span></p>
+              </fieldset>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={form.agreed} onChange={e => setForm(f => ({ ...f, agreed: e.target.checked }))} className="mt-0.5 h-4 w-4 shrink-0 accent-brand-deep" data-testid="testi-agree" />
+                <span>{tt('I agree that FACERINNA may publish this testimonial on its website, shown as I chose above, and I confirm it is my own honest experience. I can withdraw it at any time.', 'Saya bersetuju FACERINNA boleh menerbitkan testimoni ini di laman webnya, dipaparkan seperti yang saya pilih di atas, dan saya mengesahkan ia pengalaman saya sendiri yang jujur. Saya boleh menarik baliknya pada bila-bila masa.')}</span></label>
+              {err && <Note tone="error">{err}</Note>}
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <DialogClose className="btn-ghost">{tt('Cancel', 'Batal')}</DialogClose>
+                <InteractiveHoverButton type="submit" disabled={busy || !ready} data-testid="testi-send">{editing ? tt('Save changes', 'Simpan perubahan') : tt('Send for review', 'Hantar untuk semakan')}</InteractiveHoverButton>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
 
         <section aria-labelledby="testi-mine">
           <h2 id="testi-mine" className="mb-2 text-lg font-semibold">{tt('Your testimonials', 'Testimoni anda')}</h2>
