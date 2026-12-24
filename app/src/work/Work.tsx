@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { ExternalLink, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { AvatarGroup } from '@/components/ui/avatar';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Steps, stepValid } from '../components/ui/steps';
 import { Tracker } from '@/components/ui/tracker';
 import { ProjectTimeline, type TimelineAccent } from '@/components/ui/project-timeline';
@@ -60,6 +60,13 @@ const CONFIG: Record<Kind, Config> = {
   activation: { title: 'Brand activation', one: 'entry', intro: 'CME and public events, clinic activation and the other brand activation work.', statuses: ['Planned', 'Ongoing', 'Done', 'On hold', 'Cancelled'], done: ['Done'], stopped: ['On hold', 'Cancelled'], categoryLabel: 'Sheet', ownerLabel: 'Person in charge', dates: 'range', place: true },
   product: { title: 'Products', one: 'product', intro: 'Each product range with its images and reference files.', statuses: ['Active', 'Coming', 'Discontinued'], done: [], stopped: ['Discontinued'], categoryLabel: 'Range', ownerLabel: 'Person in charge', dates: 'none', place: false },
 };
+/** The steps a record goes through: those of its own segment where it has some, or a CME evening that was held would read "Planned"
+    on the page of all brand activation. */
+function stepsFor(cfg: Config, kind: Kind, category: string): Config {
+  const flow = kind === 'activation' ? SEGMENTS.find(g => g.cats.includes(category))?.flow : undefined;
+  return flow ? { ...cfg, statuses: [...flow.steps.map(x => x[0]), ...flow.stopped], done: ['Done'], stopped: flow.stopped } : cfg;
+}
+const flowStatus = (kind: Kind, category: string, status: string) => { const flow = kind === 'activation' ? SEGMENTS.find(g => g.cats.includes(category))?.flow : undefined; return flow ? stepOf(flow, status) : status; };
 const TONE: Record<string, Tone> = { Idea: 'slate', Planning: 'blue', 'In progress': 'amber', Review: 'purple', Done: 'green', 'On hold': 'slate', Cancelled: 'red', Planned: 'blue', Confirmed: 'purple', Ongoing: 'amber', Draft: 'slate', Final: 'green', Archived: 'slate', Active: 'green', Coming: 'blue', Discontinued: 'red',
   Proposed: 'slate', 'Speaker and materials': 'blue', 'Checks and approval': 'purple', 'Logistics and payment': 'amber', 'Event held': 'amber', Lead: 'slate', Contacted: 'blue', 'Meeting arranged': 'blue', Accepted: 'purple', 'Agreement signed': 'purple', 'Samples and materials sent': 'amber', Declined: 'red',
   'Protocol and costing': 'slate', 'Internal approval': 'blue', 'Ethics approval': 'purple', Recruitment: 'amber', 'Study visits': 'amber', 'Analysis and report': 'amber', Publication: 'purple' };
@@ -118,11 +125,14 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_items').select('*').eq('kind', kind).order('starts_on', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false });
     if (error) { setErr(message(error)); return; }
-    const flow = segment?.flow;
-    const mine = segment ? (data as Item[]).filter(x => segment.cats.includes(x.category)).map(x => flow ? { ...x, status: stepOf(flow, x.status) } : x) : data as Item[];
+    const mine = (data as Item[]).filter(x => !segment || segment.cats.includes(x.category)).map(x => ({ ...x, status: flowStatus(kind, x.category, x.status) }));
     setRows(mine); setOpen(o => o ? mine.find(x => x.id === o.id) ?? null : null);
   }, [kind, segment]);
   useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); load(); }, [load]);
+
+  /* a link that names a record (Overview) opens it, once: the name is taken out of the address */
+  const [address, setAddress] = useSearchParams(); const wanted = address.get('open');
+  useEffect(() => { if (!wanted || !rows) return; const r = rows.find(x => x.id === wanted); if (r) setOpen(r); setAddress(o => { const n = new URLSearchParams(o); n.delete('open'); return n; }, { replace: true }); }, [wanted, rows, setAddress]);
 
   /* cards or a table, remembered per segment; a phone starts on cards */
   /* each segment remembers its own view; a page that opens on the flow (Projects) keeps that apart too */
@@ -136,16 +146,19 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
   const cats = useMemo(() => segment ? (segment.cats.length > 1 ? segment.cats : []) : [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows, segment]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
     && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
-    && (!undated || (!r.ends_on && !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status)))
+    && (!undated || (!dueOf(r, cfg) && isPending(r, cfg)))
     && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category, names(r.assignees, dir)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat, who, me, dir, undated, cfg]);
   if (!isStaff) return <Navigate to="/" replace />;
 
-  const pending = (r: Item) => !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status);
-  const overdue = (r: Item) => pending(r) && !!r.ends_on && r.ends_on < today();
-  const all = rows ?? [];
+  const pending = (r: Item) => isPending(r, cfg);
+  const overdue = (r: Item) => pending(r) && (dueOf(r, cfg) ?? '9999') < today();
+  const all = rows ?? []; const held = kind === 'event' || segment?.key === 'cme';   // these are held on a day; the rest is work that is open until it is done
+  const statuses = [...cfg.statuses, ...new Set(all.map(r => r.status).filter(x => x && !cfg.statuses.includes(x)))];
   const tiles = kind === 'project'
     ? [['Open', all.filter(pending).length, 'In progress or not yet started'], ['Overdue', all.filter(overdue).length, 'Past the due date'], ['On hold', all.filter(r => r.status === 'On hold').length, 'Waiting on something'], ['Done', all.filter(r => r.status === 'Done').length, 'Completed projects']] as const
-    : kind === 'event' || kind === 'activation'
+    : kind === 'activation' && !held
+      ? [['Open', all.filter(pending).length, 'In progress or not yet started'], ['Overdue', all.filter(overdue).length, 'Past the due date'], ['Done', all.filter(r => cfg.done.includes(r.status)).length, 'Completed'], ['All', all.length, 'Every entry']] as const
+    : held
       ? [['Coming', all.filter(r => pending(r) && (!r.starts_on || r.starts_on >= today())).length, 'Not yet held'], ['Pending', all.filter(pending).length, 'Not marked done'], ['Done', all.filter(r => cfg.done.includes(r.status)).length, 'Completed'], ['All', all.length, 'Every entry']] as const
       : null;
 
@@ -177,9 +190,9 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
         </div>}
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative min-w-[12.5rem] flex-1"><span className="sr-only">{tt('Search', 'Cari')}</span><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input className="field !py-2 !pl-9" placeholder={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} /></label>
-          <select className="field !w-auto max-w-full !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
+          <select className="field !w-auto max-w-full !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
           {kind === 'project' && <select className="field !w-auto max-w-full !py-2" aria-label={tt('Whose work', 'Kerja siapa')} value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
-          {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !r.ends_on).length})</button>}
+          {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !dueOf(r, cfg)).length})</button>}
           {cats.length > 0 && <select className="field !w-auto max-w-full !py-2" aria-label={L(cfg.categoryLabel)} value={cat} onChange={e => setCat(e.target.value)}><option value="">{pickOf(`Every ${cfg.categoryLabel.toLowerCase()}`, `Semua ${L(cfg.categoryLabel).toLowerCase()}`, `所有${L(cfg.categoryLabel)}`)}</option>{cats.map(s => <option key={s} value={s}>{catName(s)}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {all.length}</span>
           <div className="ml-auto inline-flex max-w-full rounded-xl border border-line bg-white p-0.5 max-sm:w-full" role="group" aria-label={tt('Show as', 'Tunjukkan sebagai')} data-testid="view-toggle">
@@ -204,16 +217,16 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
         {shown.length === 0 ? <Empty>{all.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt(`Nothing here yet. Use "Add ${cfg.one}".`, `Belum ada apa-apa. Gunakan "Tambah ${L(cfg.one)}".`)}</Empty> : view === 'timeline' ? (
           <ProjectTimeline today={today()} title={ms ? `Garis masa ${L(cfg.title)}` : z(`${cfg.title} timeline`)} description={tt('From start to due date. A dashed bar has no due date yet. Press a bar to open it.', 'Dari mula hingga tarikh akhir. Bar putus-putus belum ada tarikh akhir. Tekan bar untuk membukanya.')} onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
             items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
-              return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, cfg), status: L(r.status), accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
+              return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, stepsFor(cfg, kind, r.category)), status: L(r.status), accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
         ) : view === 'cards' || view === 'flow' ? (
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2000px]:grid-cols-5" data-testid="work-cards">
             {shown.map(r => {
               const date = cfg.dates === 'none' ? '' : (cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r));
               const who = kind === 'project' ? (r.assignees.length ? names(r.assignees, dir, ms) : '') : r.owner_name;
               return (
-                <li key={r.id} className="min-w-0">
+                <li key={r.id} className="flex min-w-0 flex-col">
                   <button type="button" onClick={() => setOpen(r)} data-item={r.title}
-                    className="card flex h-full w-full flex-col gap-2 p-4 text-left transition hover:border-brand focus:border-brand focus:outline-none">
+                    className="card relative z-[1] flex w-full flex-1 flex-col gap-2 p-4 text-left transition hover:border-brand focus:border-brand focus:outline-none">
                     <div className="flex items-start justify-between gap-2">
                       <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
                       {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge>}
@@ -229,7 +242,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
                   </button>
                   {cfg.dates !== 'none' && pending(r) && <div className="-mt-2 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-line bg-page/60 px-4 pb-2.5 pt-4 text-sm" data-quick={r.title}>
                     <label className="inline-flex items-center gap-1.5 text-ink-soft">{cfg.dates === 'due' || kind === 'project' ? tt('Due', 'Tarikh akhir') : tt('Ends', 'Tamat')}
-                      <input type="date" className="field !w-auto !py-1 text-sm" value={r.ends_on ?? ''} aria-label={tt(`Due date of ${r.title}`, `Tarikh akhir ${r.title}`)} onChange={ev => void quick(r, { ends_on: ev.target.value || null })} /></label>
+                      <DueBox value={r.ends_on ?? ''} from={cfg.dates === 'range' ? r.starts_on ?? '' : ''} label={tt(`Due date of ${r.title}`, `Tarikh akhir ${r.title}`)} onSet={v => void quick(r, { ends_on: v || null })} /></label>
                     {kind === 'project' && !r.assignees.includes(me) && me && <button type="button" className="ml-auto font-semibold text-brand-deep hover:underline" onClick={() => void quick(r, { assignees: [...r.assignees, me] })}>{tt('Take it', 'Saya ambil')}</button>}
                   </div>}
                 </li>
@@ -258,10 +271,28 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
             </table>
           </div>)}
       </div>}
-      {open && !edit && <Detail dir={dir} item={open} cfg={cfg} canRemove={isAdmin || open.created_by === session?.user.id} isAdmin={isAdmin} me={session?.user.id ?? ''} onClose={() => setOpen(null)} onEdit={() => setEdit(open)} onGone={() => { setOpen(null); load(); }} />}
+      {open && !edit && <Detail dir={dir} item={open} cfg={cfg} canRemove={isAdmin || open.created_by === session?.user.id} isAdmin={isAdmin} me={session?.user.id ?? ''} onClose={() => setOpen(null)} onEdit={() => setEdit(open)} onMoved={load} onGone={() => { setOpen(null); load(); }} />}
       {edit && <Editor dir={dir} me={me} kind={kind} cfg={cfg} item={edit === 'new' ? null : edit} cats={segment ? segment.cats : cats} fixedCats={!!segment} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
     </Page>
   );
+}
+
+/** The day a record is due: its last day, or, for what is held on a single day, that day. */
+const dueOf = (r: Item, cfg: Config) => r.ends_on ?? (cfg.dates === 'range' ? r.starts_on : null);
+/* a clinic that declined is as finished as one that is done, on the page of all brand activation too */
+const isPending = (r: Item, cfg: Config) => !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status) && r.status !== 'Declined';
+const YEARS = { min: '2000-01-01', max: '2099-12-31' };
+/** A due date on a card. It is saved when the box is left, or with Enter: while a date is being typed the browser hands out one half-typed
+    date after another (the year 0002, then nothing), and each of them used to be saved. */
+function DueBox({ value, from, label, onSet }: { value: string; from: string; label: string; onSet: (v: string) => void }) {
+  const box = useRef<HTMLInputElement>(null); const [v, setV] = useState(value); const [n, setN] = useState(0); useEffect(() => { setV(value); }, [value]);
+  function put() {
+    const e = box.current; if (!e) return; const d = e.value;
+    /* half typed, or not a day that can be: the box goes back to what is saved */
+    if (e.validity.badInput || (d && (d < (from || YEARS.min) || d > YEARS.max))) { setV(value); setN(k => k + 1); return; }
+    if (d !== value) onSet(d);
+  }
+  return <input key={n} ref={box} type="date" {...YEARS} min={from || YEARS.min} className="field !w-auto !py-1 text-sm" value={v} aria-label={label} onChange={e => setV(e.target.value)} onBlur={put} onKeyDown={e => { if (e.key === 'Enter') put(); }} />;
 }
 
 function Shellbox({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
@@ -279,7 +310,8 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
   const [f, setF] = useState({ title: item?.title ?? '', category: item?.category ?? (fixedCats ? cats[0] ?? '' : ''), status: item?.status || cfg.statuses[0], starts_on: item?.starts_on ?? '', ends_on: item?.ends_on ?? '', when_note: item?.when_note ?? '', place: item?.place ?? '', owner_name: item?.owner_name ?? '', summary: item?.summary ?? '' });
   const [by, setBy] = useState(item?.assigned_by ?? me); const [to, setTo] = useState<string[]>(item?.assignees ?? []); const [pick, setPick] = useState('');
   const [links, setLinks] = useState<LinkRow[]>(item?.links ?? []); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const { ms, L, tt } = useWorkLang(); const heading = item ? tt(`Edit ${cfg.one}`, `Sunting ${L(cfg.one)}`) : tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`);
+  const { ms, L, tt } = useWorkLang(); const own = stepsFor(cfg, kind, f.category), status = flowStatus(kind, f.category, f.status);   // the steps follow the group chosen beside them
+  const heading = item ? tt(`Edit ${cfg.one}`, `Sunting ${L(cfg.one)}`) : tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(v => ({ ...v, [k]: e.target.value }));
   /* a new entry is taken in three short steps; editing one shows everything at once */
   const stepped = !item; const [step, setStep] = useState(0); const parts = useRef<(HTMLElement | null)[]>([]);
@@ -290,7 +322,8 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
     if (stepped && step < 2) { next(); return; }
     const clean = links.map(l => ({ label: l.label.trim(), url: l.url.trim() })).filter(l => l.url);
     if (clean.some(l => !/^https:\/\/\S+$/.test(l.url))) { setErr(tt('A link must start with https://', 'Pautan mesti bermula dengan https://')); return; }
-    const row = { ...f, title: f.title.trim(), starts_on: f.starts_on || null, ends_on: f.ends_on || null, links: clean, ...(kind === 'project' ? { assignees: to, assigned_by: to.length ? (by || me) : null } : {}) };
+    if (cfg.dates === 'range' && f.starts_on && f.ends_on && f.ends_on < f.starts_on) { setErr(tt('The last day is before the first day.', 'Hari terakhir lebih awal daripada hari pertama.')); if (stepped) setStep(1); return; }
+    const row = { ...f, status, title: f.title.trim(), starts_on: f.starts_on || null, ends_on: f.ends_on || null, links: clean, ...(kind === 'project' ? { assignees: to, assigned_by: to.length ? (by || me) : null } : {}) };
     setBusy(true);
     const { error } = item ? await supabase.from('fx_items').update(row).eq('id', item.id) : await supabase.from('fx_items').insert({ ...row, kind });
     setBusy(false); if (error) { setErr(message(error)); return; } onSaved();
@@ -298,14 +331,14 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
   return (
     <Shellbox label={heading} onClose={onClose}>
       <form onSubmit={save} noValidate={stepped} className="grid gap-3 sm:grid-cols-2">
-        <div className="flex items-start justify-between gap-3 sm:col-span-2"><h2 className="text-lg font-semibold">{heading}</h2><button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button></div>
+        <div className="flex items-start justify-between gap-3 sm:col-span-2"><h2 className="text-lg font-semibold">{heading}</h2><DialogClose aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></DialogClose></div>
         {stepped && <div className="sm:col-span-2"><Steps labels={[tt('The basics', 'Asas'), kind === 'project' ? tt('When and who', 'Bila dan siapa') : tt('When and where', 'Bila dan di mana'), tt('Details and links', 'Butiran dan pautan')]} current={step} /></div>}
         <div {...part(0)}>
         <div className="sm:col-span-2"><label className="label" htmlFor="w-title">{tt('Title', 'Tajuk')}</label><input id="w-title" className="field" required maxLength={300} placeholder={ms ? `cth. ${kind === 'event' ? 'Hari terbuka klinik, Kuala Lumpur' : kind === 'training' ? 'Latihan produk untuk kakitangan klinik' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talker untuk kaunter klinik'}` : z(`e.g. ${kind === 'event' ? 'Clinic open day, Kuala Lumpur' : kind === 'training' ? 'Product training for clinic staff' : kind === 'product' ? 'Ceramide B5 Moisturiser' : 'Shelf talkers for clinic counters'}`)} value={f.title} onChange={set('title')} autoFocus /></div>
         <div><label className="label" htmlFor="w-cat">{L(cfg.categoryLabel)}</label>{fixedCats
           ? <select id="w-cat" className="field" value={f.category} onChange={set('category')}>{cats.map(c => <option key={c} value={c}>{catName(c)}</option>)}</select>
           : <><input id="w-cat" className="field" maxLength={120} placeholder={tt('Type, or choose one used before', 'Taip, atau pilih yang pernah digunakan')} list="w-cats" value={f.category} onChange={set('category')} /><datalist id="w-cats">{cats.map(c => <option key={c} value={c} />)}</datalist></>}</div>
-        <div><label className="label" htmlFor="w-status">{tt('Status', 'Status')}</label><select id="w-status" className="field" value={f.status} onChange={set('status')}>{cfg.statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select></div>
+        <div><label className="label" htmlFor="w-status">{tt('Status', 'Status')}</label><select id="w-status" className="field" value={status} onChange={set('status')}>{(own.statuses.includes(status) ? own.statuses : [status, ...own.statuses]).map(s => <option key={s} value={s}>{L(s)}</option>)}</select></div>
         </div>
         <div {...part(1)}>
         {cfg.dates === 'range' && <div><label className="label" htmlFor="w-start">{tt('Date (or first day)', 'Tarikh (atau hari pertama)')}</label><input id="w-start" type="date" className="field" value={f.starts_on} onChange={set('starts_on')} /></div>}
@@ -343,10 +376,10 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
   );
 }
 
-function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGone }: { dir: Dir; item: Item; cfg: Config; canRemove: boolean; isAdmin: boolean; me: string; onClose: () => void; onEdit: () => void; onGone: () => void }) {
+function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGone, onMoved }: { dir: Dir; item: Item; cfg: Config; canRemove: boolean; isAdmin: boolean; me: string; onClose: () => void; onEdit: () => void; onGone: () => void; onMoved: () => void }) {
   const [posts, setPosts] = useState<Post[] | null>(null); const [urls, setUrls] = useState<Record<string, string>>({});
   const [body, setBody] = useState(''); const [file, setFile] = useState<File | null>(null); const [key, setKey] = useState(0);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { ms, L, tt } = useWorkLang();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { ms, L, tt } = useWorkLang(); const own = stepsFor(cfg, item.kind, item.category);
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('fx_item_posts').select('*').eq('item_id', item.id).order('created_at');
     if (error) { setErr(message(error)); return; }
@@ -375,6 +408,10 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
     const { error } = await supabase.from('fx_item_posts').delete().eq('id', p.id); if (error) { setErr(message(error)); return; }
     if (p.file_path) await supabase.storage.from('fx-work').remove([p.file_path]); load();
   }
+  async function move(status: string) {
+    setBusy(true); setErr(''); const { error } = await supabase.from('fx_items').update({ status }).eq('id', item.id);
+    setBusy(false); if (error) setErr(message(error)); else onMoved();
+  }
   async function removeItem() {
     if (!confirm(ms ? `Buang ${L(cfg.one)} ini dan perbincangannya? Ini tidak boleh dibatalkan.` : z(`Remove this ${cfg.one} and its discussion? This cannot be undone.`))) return;
     const paths = (posts ?? []).map(p => p.file_path).filter(Boolean) as string[];
@@ -387,14 +424,16 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><div className="mb-1 flex flex-wrap items-center gap-2">{item.status && <Badge tone={TONE[item.status] ?? 'slate'}>{L(item.status)}</Badge>}{item.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{catName(item.category)}</span>}</div>
           <h2 className="break-words text-lg font-semibold">{item.title}</h2></div>
-        <button type="button" onClick={onClose} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
+        <DialogClose aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></DialogClose>
       </div>
-      {(() => { const main = cfg.statuses.filter(x => !cfg.stopped.includes(x)); const at = main.indexOf(item.status); const halted = cfg.stopped.includes(item.status);
+      {(() => { const main = own.statuses.filter(x => !own.stopped.includes(x)); const at = main.indexOf(item.status); const halted = own.stopped.includes(item.status);
         return <Tracker className="mt-3" current={halted ? 0 : Math.max(0, at)} stopped={halted ? L(item.status) : undefined}
           steps={main.map((x, i) => ({ label: L(x), note: i === 0 ? tt('Added', 'Ditambah') : i === at ? tt('Where it stands now', 'Kedudukan sekarang') : undefined, when: i === 0 ? day(item.created_at.slice(0, 10)) : i === at ? `${tt('since', 'sejak')} ${day(item.updated_at.slice(0, 10))}` : i === main.length - 1 && item.ends_on ? `${pickOf('due', 'tarikh akhir', '截止')} ${day(item.ends_on)}` : undefined }))} />; })()}
       <dl className="mt-3">{fact(cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh'), cfg.dates === 'due' ? [day(item.ends_on), item.when_note].filter(Boolean).join(' · ') : when(item))}{fact(tt('Place', 'Tempat'), item.place)}{item.kind === 'project' ? <>{fact(tt('Assigned to', 'Diberikan kepada'), names(item.assignees, dir, ms))}{fact(tt('Assigned by', 'Diberikan oleh'), item.assigned_by ? names([item.assigned_by], dir, ms) : '')}</> : fact(L(cfg.ownerLabel), item.owner_name)}{fact(tt('Details', 'Butiran'), item.summary)}{fact(tt('Last changed', 'Kali terakhir diubah'), fmtDate(item.updated_at))}</dl>
       {item.links.length > 0 && <ul className="mt-3 grid gap-1.5" data-testid="links">{item.links.map((l, i) => <li key={i}><a href={l.url} target="_blank" rel="noreferrer noopener" className="inline-flex max-w-full items-center gap-1.5 text-sm font-semibold text-brand-deep hover:underline"><ExternalLink className="h-4 w-4 shrink-0" aria-hidden /><span className="truncate">{l.label || l.url}</span></a></li>)}</ul>}
-      <div className="mt-4 flex flex-wrap gap-2"><button type="button" className="btn-ghost !py-2" onClick={onEdit}>{tt('Edit', 'Sunting')}</button>{canRemove && <button type="button" className="btn-ghost !py-2 !text-rose-700" onClick={removeItem}>{tt('Remove', 'Buang')}</button>}</div>
+      {/* moving it along is what is done most: one choice, saved at once, without the form */}
+      <div className="mt-4 flex flex-wrap items-end gap-2"><label className="min-w-0"><span className="label">{tt('Move it to', 'Gerakkan ke')}</span><select className="field !w-auto max-w-full !py-2" value={item.status} disabled={busy} onChange={e => void move(e.target.value)} data-nosave data-testid="move-to">{(own.statuses.includes(item.status) ? own.statuses : [item.status, ...own.statuses]).map(s => <option key={s} value={s}>{L(s) || '-'}</option>)}</select></label>
+        <button type="button" className="btn-ghost !py-2" onClick={onEdit}>{tt('Edit', 'Sunting')}</button>{canRemove && <button type="button" className="btn-ghost !py-2 !text-rose-700" onClick={removeItem}>{tt('Remove', 'Buang')}</button>}</div>
       <section className="mt-5 border-t border-line pt-4" data-testid="discussion">
         <h3 className="mb-2 font-semibold">{tt('Discussion and attachments', 'Perbincangan dan lampiran')}</h3>
         {err && <div className="mb-2"><Note tone="error">{err}</Note></div>}

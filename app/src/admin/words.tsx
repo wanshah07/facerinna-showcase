@@ -1,5 +1,8 @@
+import { useState } from 'react';
+import { Copy } from 'lucide-react';
 import { useLang, z } from '../lib/i18n';
 import type { Words } from '../lib/forms';
+import { Note } from '../components/ui';
 
 /** English and Bahasa Malaysia side by side, Chinese from the table (lib/zh.ts, lib/zh-staff.ts), for the case study admin. */
 export function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, lang, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
@@ -20,4 +23,20 @@ export function Words3({ id, label, value, onChange, max = 200, need = true, are
       {hint && <p className="mt-1 text-xs text-ink-mute">{hint}</p>}
     </fieldset>
   );
+}
+
+/** A list that could not be read: said, with the reason, never shown as an empty list or a nought. */
+export function Unread({ what, why, again }: { what: string; why: string; again: () => void }) {
+  const { tt } = useTt();
+  return <Note tone="error"><span data-testid="unread"><b>{what}</b> {why} <button type="button" className="font-semibold underline" onClick={again}>{tt('Try again', 'Cuba lagi')}</button></span></Note>;
+}
+
+/** A ready message to send by hand, where the portal sends nothing itself. A browser that does not let a page copy shows the text to select. */
+export function CopyText({ text, label }: { text: string; label: string }) {
+  const { tt } = useTt(); const [did, setDid] = useState<'' | 'ok' | 'show'>('');
+  async function copy() { try { await navigator.clipboard.writeText(text); setDid('ok'); } catch { setDid('show'); } }
+  return (
+    <div className="grid gap-2" data-testid="copy-text"><div className="flex flex-wrap items-center gap-2"><button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => void copy()}><Copy className="h-4 w-4" aria-hidden />{label}</button>
+      {did === 'ok' && <span className="text-sm font-semibold text-emerald-700" role="status">{tt('Copied. Paste it into WhatsApp or an e-mail.', 'Disalin. Tampal ke dalam WhatsApp atau e-mel.')}</span>}</div>
+      {did === 'show' && <textarea readOnly className="field h-48 text-sm" value={text} aria-label={label} data-nosave onFocus={e => e.currentTarget.select()} />}</div>);
 }

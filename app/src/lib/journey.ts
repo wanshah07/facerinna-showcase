@@ -1,10 +1,12 @@
 import { supabase } from './supabase';
+import { notThere } from './every';
 
 /* The gift journey of a case study (migration 0051): gifts at chosen visits, a gift to redeem on completion, and a content
    shooting after it. The database works out where each step stands (fx__journey_steps) and decides who may mark it; this
    only asks and draws. Before the migration every read here fails, and the pages show nothing about it. */
 export interface JourneySet { gifts: number[]; complete_gift: boolean; shooting: boolean }
-export const PRESET: JourneySet = { gifts: [0, 14], complete_gift: true, shooting: true };
+/** what a new study starts with: nothing is promised to a participant that nobody ticked */
+export const PRESET: JourneySet = { gifts: [], complete_gift: false, shooting: false };
 export type GiftState = 'coming' | 'waiting' | 'ready' | 'given' | 'closed';
 export type ShootState = 'coming' | 'noconsent' | 'earlier' | 'notasked' | 'invited' | 'booked' | 'done' | 'declined';
 export interface Step { step: string; day?: number; due?: string; state: GiftState | ShootState; at?: string | null; on?: string | null; mine?: boolean; note?: string; by?: string | null; was?: string; was_on?: string | null }
@@ -29,9 +31,10 @@ async function byTicket(fn: 'fx_journey_mine' | 'fx_journey_clinic', id: string)
 }
 export const mySteps = (id: string) => byTicket('fx_journey_mine', id);
 export const clinicSteps = (id: string) => byTicket('fx_journey_clinic', id);
-/** Every ticket of a study, for staff who manage case studies. Null when the function is not there. */
+/** Every ticket of a study, for staff who manage case studies. Null when the function is not there; a read that failed is thrown. */
 export async function studyJourney(study: string): Promise<StudyRow[] | null> {
   const { data, error } = await supabase.rpc('fx_journey_study', { p_study: study });
+  if (error && !notThere(error)) throw error;
   if (error || !Array.isArray(data)) return null;
   return (data as StudyRow[]).filter(r => r && typeof r.enrolment_id === 'string').map(r => ({ ...r, steps: steps(r.steps) }));
 }

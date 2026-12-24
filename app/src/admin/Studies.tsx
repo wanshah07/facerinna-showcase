@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
 import ReactionsCard from './ReactionsCard';
@@ -12,14 +13,14 @@ import { WhoOpened } from './RecordViews';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
 import { Download, Plus, X, Printer } from 'lucide-react';
-import { supabase, message } from '../lib/supabase';
+import { supabase, message, PORTAL_URL } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
 import StudyFiles, { type StudyFile } from '../components/StudyFiles';
-import { dateLocale, fill, two, useLang, z } from '../lib/i18n';
+import { curLang, dateLocale, fill, two, useLang, z } from '../lib/i18n';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { answersLine, concernText, skinEn, skinText } from '../lib/joinForm';
 import TicketAnswers from '../components/TicketExtra';
@@ -35,6 +36,9 @@ import { CaseTabs, Part, useCaseTab } from './CaseTabs';
 import JumpNav from '../components/ui/jump';
 import { typedDays } from '../lib/visits';
 import { visitName } from '../lib/instruments';
+import { studyInviteText } from '../lib/doctorInvite';
+import { unsavedAsk, useUnsaved } from './unsaved';
+import { CopyText } from './words';
 import JourneyTable from './JourneyTable';
 import ProductBatches from '../components/Batches';
 import SummaryButton from '../components/SummaryButton';
@@ -54,6 +58,15 @@ const word = (x: string | null | undefined) => (x && Object.prototype.hasOwnProp
 
 const blank = { code: '', title: '', summary: '', details: '', objective: '', duration: '', methodology: '', ethics: '', sponsors: '', assessors: '', products: '', visits: '0, 14, 28' };
 
+/** Visits or forms taken off a study that already has answers for them: what they are, and how many answers would no longer be shown
+    (null: could not be counted). The database keeps them all; only what the study names is drawn. */
+async function wouldVanish(study: Study, days: number[], keys: string[], name: (key: string) => string): Promise<{ what: string; n: number | null } | null> {
+  const visits = (study.visits?.length ? study.visits : [0]).filter(v => !days.includes(v)), forms = (study.instruments ?? []).filter(k => !keys.includes(k)); if (!visits.length && !forms.length) return null;
+  const { count, error } = await supabase.from('fx_assessments').select('id, fx_enrolments!inner(study_id)', { count: 'exact', head: true }).eq('fx_enrolments.study_id', study.id)
+    .or([visits.length && `visit.in.(${visits.join()})`, forms.length && `instrument.in.(${forms.join()})`].filter(Boolean).join());
+  return { what: [...visits.map(v => visitName(v, curLang() === 'ms')), ...forms.map(name)].join(', '), n: error || typeof count !== 'number' ? null : count };
+}
+
 function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: () => void; onDirty: (d: boolean) => void }) {
   const [f, setF] = useState(study ? { code: study.code, title: study.title, summary: study.summary, details: study.details, objective: study.objective ?? '', duration: study.duration ?? '', methodology: study.methodology ?? '',
     ethics: study.ethics ?? '', sponsors: study.sponsors ?? '', assessors: study.assessors ?? '', products: study.products ?? '', visits: (study.visits ?? [0]).join(', ') } : blank);
@@ -72,6 +85,10 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
     if (!days.length || days.some(d => !Number.isInteger(d) || d < 0 || d > 730)) { setBusy(false); setErr(tt('Visits are days from the start, for example: 0, 14, 28.', 'Lawatan ialah hari dari permulaan, contohnya: 0, 14, 28.')); return; }
     const row = { code: f.code.trim().toUpperCase(), title: f.title.trim(), summary: f.summary.trim(), details: f.details.trim(), objective: f.objective.trim(), duration: f.duration.trim(), methodology: f.methodology.trim(),
       ethics: f.ethics.trim(), sponsors: f.sponsors.trim(), assessors: f.assessors.trim(), products: f.products.trim(), visits: days, instruments: forms, files: files.map(x => ({ label: x.label.trim() || 'Attachment', path: x.path })), ...(ready ? joinRow(join) : {}), ...(journey ? { journey } : {}) };
+    const lost = study && await wouldVanish(study, days, forms, k => { const f = all.find(x => x.key === k); return f ? two(f.title) : k; });
+    if (lost && lost.n !== 0 && !confirm(lost.n === null
+      ? tt(`Filled-in forms may no longer be shown (${lost.what}): they could not be counted just now. Save all the same?`, `Borang yang telah diisi mungkin tidak lagi ditunjukkan (${lost.what}): ia tidak dapat dikira buat masa ini. Simpan juga?`)
+      : tt(`Filled-in forms that would no longer be shown: ${lost.n} (${lost.what}). They leave the patients' records, the results, the file and the report. Nothing is deleted: put them back on the study and they are shown again. Save all the same?`, `Borang yang telah diisi dan tidak lagi akan ditunjukkan: ${lost.n} (${lost.what}). Ia keluar daripada rekod pesakit, keputusan, fail dan laporan. Tiada apa-apa dipadam: kembalikan pada kajian dan ia ditunjukkan semula. Simpan juga?`))) { setBusy(false); return; }
     let id = study?.id ?? ''; let error;
     if (study) ({ error } = await supabase.from('fx_studies').update(row).eq('id', study.id));
     else if (ready && clinics?.length) { const r = await supabase.from('fx_studies').insert(row).select('id').single(); error = r.error; id = (r.data as { id?: string } | null)?.id ?? ''; }
@@ -122,7 +139,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
         {study ? <StudyFiles studyId={study.id} files={files} onChange={setFiles} /> : <p className="text-sm text-ink-soft">{tt('Add the study as a draft first, then open Edit to attach files.', 'Tambah kajian sebagai draf dahulu, kemudian buka Sunting untuk melampirkan fail.')}</p>}
         <p className="mt-1 text-xs text-ink-mute">{tt('Kept privately. Only your study team and the people with access to this study can open them. Press Save changes after adding or removing one.', 'Disimpan secara peribadi. Hanya pasukan kajian anda dan orang yang mempunyai akses kepada kajian ini boleh membukanya. Tekan Simpan perubahan selepas menambah atau membuang lampiran.')}</p></section>
       {err && <div><Note tone="error">{err}</Note></div>}
-      <div className="flex flex-wrap gap-2"><button className="btn" disabled={busy}>{study ? tt('Save changes', 'Simpan perubahan') : tt('Add as a draft', 'Tambah sebagai draf')}</button><button type="button" className="btn-ghost" onClick={onDone}>{tt('Cancel', 'Batal')}</button></div>
+      <div className="flex flex-wrap gap-2"><button className="btn" disabled={busy}>{study ? tt('Save changes', 'Simpan perubahan') : tt('Add as a draft', 'Tambah sebagai draf')}</button><button type="button" className="btn-ghost" onClick={() => { if (now === start || unsavedAsk()) onDone(); }}>{tt('Cancel', 'Batal')}</button></div>
     </form>
   );
 }
@@ -154,14 +171,15 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
     setBusy(false);
     if (error) setErr(message(error)); else onSaved();
   }
+  const changed = status !== e.status || note !== e.staff_note || day0 !== (e.started_on ?? '') || stop !== e.stop_intent_at || lock !== Boolean(e.products_locked) || prods.join('|') !== (e.products ?? []).join('|');
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_minmax(0,1fr)] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
   return (
-    <Window label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClose={onClose} testid="patient-window">{close => <div ref={root}><NoteOpened id={e.id} />
+    <Window label={tt(`Ticket ${e.ticket}`, `Tiket ${e.ticket}`)} onClose={onClose} testid="patient-window">{close => <div ref={root} className="group/rec"><NoteOpened id={e.id} />
         <div className="flex items-start justify-between gap-3">
           <div><div className="font-display text-2xl font-semibold tracking-wide text-brand-deep">{e.ticket}</div><div className="font-semibold">{e.full_name}</div>{test && <Badge tone="amber">{tt('test ticket', 'tiket ujian')}</Badge>}</div>
           <button type="button" onClick={close} aria-label={tt('Close', 'Tutup')} className="rounded-lg p-1.5 text-ink-soft hover:bg-page"><X className="h-5 w-5" /></button>
         </div>
-        <div className="mt-3"><NextVisit visits={study?.visits} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" enrolmentId={e.id} canSet={e.status !== 'withdrawn' && e.status !== 'declined'} /></div>
+        <div className="mt-3"><NextVisit visits={study?.visits} instruments={study?.instruments ?? []} startedOn={day0 || e.consented_at.slice(0, 10)} status={status} who="team" jump="patient-visits" enrolmentId={e.id} canSet={e.status !== 'withdrawn' && e.status !== 'declined'} /></div>
         <JumpNav root={root} inWindow />
         <PatientReactions enrolmentId={e.id} canReport={e.status !== 'withdrawn' && e.status !== 'declined'} team />
         <div className="seg" data-jump={tt('Details', 'Butiran')}><h3>{tt('Patient details', 'Butiran pesakit')}</h3>
@@ -228,10 +246,14 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
           <button type="button" className="text-sm font-semibold text-brand-deep hover:underline" aria-expanded={rights} onClick={() => setRights(v => !v)} data-testid="patient-rights-toggle">{rights ? tt('Hide personal data rights (PDPA)', 'Sembunyikan hak data peribadi (PDPA)') : tt('Personal data rights (PDPA): copy or erase', 'Hak data peribadi (PDPA): salinan atau padam')}</button>
           {rights && <div className="mt-2"><DataRights subject={{ userId: e.user_id, email: e.email, ticket: e.ticket }} name={e.ticket} onDone={() => { setGone(true); onErased?.(); }} /></div>}
         </div>}
-        <div className="mt-4 flex flex-wrap items-center gap-2"><button type="button" className="btn" disabled={busy || gone} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={close}>{tt('Close', 'Tutup')}</button>
-          <span className="ml-auto inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm" data-nosave><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />{tt('Include name and contact', 'Sertakan nama dan hubungan')}</label>
+        <div className="mt-4 flex justify-end">
+          <span className="inline-flex flex-wrap items-center gap-2" data-testid="patient-print"><label className="inline-flex items-center gap-1.5 text-sm" data-nosave><input type="checkbox" checked={withName} onChange={ev => setWithName(ev.target.checked)} />{tt('Include name and contact', 'Sertakan nama dan hubungan')}</label>
             <button type="button" className="btn-ghost" onClick={print}><Printer className="h-4 w-4" aria-hidden />{tt('Print or PDF', 'Cetak atau PDF')}</button>
             <SummaryButton of={{ id: e.id, ticket: e.ticket, study: study?.title ?? '', name: e.full_name, visits: study?.visits ?? [0], instruments: study?.instruments ?? [], startedOn: e.started_on ?? e.consented_at.slice(0, 10), products: e.products ?? [], team: true }} withName={withName} /></span></div>
+        {/* Day 0, the product, the status and the note wait for Save, and stand far apart: once one is changed the bar stays in view. While a
+            form is being filled in, that form's own bar has the edge of the window. */}
+        <div className={`mt-4 flex flex-wrap items-center gap-2 ${changed ? 'sticky -bottom-4 z-10 -mx-4 border-t border-line bg-white px-4 py-3 group-has-[[data-testid=form-buttons]]/rec:static sm:-bottom-5 sm:-mx-5 sm:px-5' : ''}`} data-testid="patient-save"><button type="button" className="btn" disabled={busy || gone} onClick={save}>{tt('Save', 'Simpan')}</button><button type="button" className="btn-ghost" onClick={close}>{tt('Close', 'Tutup')}</button>
+          {changed && <span className="text-sm font-semibold text-amber-800" role="status">{tt('Not saved yet', 'Belum disimpan')}</span>}</div>
       </div>}</Window>
   );
 }
@@ -259,7 +281,7 @@ function Invited({ study }: { study: Study }) {
     const { error } = fresh.length ? await supabase.from('fx_study_access').insert(fresh.map(email => ({ study_id: study.id, email }))) : { error: null };
     setBusy(false);
     if (error) { setMsg({ ok: false, text: message(error) }); return; }
-    setText(''); setMsg({ ok: true, text: fresh.length ? (ms ? `${fresh.length} dijemput. Mereka akan melihat kajian kes ini sebaik sahaja log masuk dengan alamat itu.` : z(`Invited ${fresh.length}. They see this case study once they log in with that address.`)) : tt('Already invited.', 'Sudah dijemput.') }); load();
+    setText(''); setMsg({ ok: true, text: fresh.length ? (ms ? `${fresh.length} dijemput. Tiada e-mel dihantar: hantar sendiri mesej di bawah kepada mereka. Mereka melihat kajian kes ini sebaik sahaja log masuk dengan alamat itu.` : z(`Invited ${fresh.length}. No mail was sent: send them the message below yourself. They see this case study once they log in with that address.`)) : tt('Already invited.', 'Sudah dijemput.') }); load();
   }
   async function remove(email: string) {
     if (!confirm(ms ? `Buang jemputan untuk ${email}? Tiket yang sudah mereka pegang dikekalkan.` : z(`Remove the invitation for ${email}? A ticket they already hold is kept.`))) return;
@@ -289,6 +311,7 @@ function Invited({ study }: { study: Study }) {
           <button className="btn !py-2 self-start" disabled={busy || !text.trim()}>{tt('Invite', 'Jemput')}</button>
         </form>
         {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
+        {rows && rows.length > 0 && <CopyText text={studyInviteText(`${PORTAL_URL}#/signup`)} label={tt('Copy a message to send them', 'Salin mesej untuk dihantar kepada mereka')} />}
         {rows && rows.length > 0 && <ul className="grid gap-1">{rows.map(r => <li key={r.email} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-1.5 text-sm"><span className="min-w-0 break-all">{r.email}</span><button type="button" className="shrink-0 text-rose-700 hover:underline" onClick={() => remove(r.email)}>{tt('Remove', 'Buang')}</button></li>)}</ul>}
       </div>}
     </div>
@@ -302,8 +325,9 @@ export default function Studies() {
   const [q, setQ] = useState(''); const [st, setSt] = useState<'all' | EnrolStatus>('all'); const [perm, setPerm] = useState<'all' | 'testimonial' | 'publish' | 'media' | 'both' | 'none'>('all');
   const { tt, st: stName } = useTt(); const { lang } = useLang();
   /* one study form is open at a time: opening another asks first when the open one holds changes */
-  const dirty = useRef(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
-  const [tab, setTab] = useCaseTab(); const seenDash = useRef(false); const [toDo, setToDo] = useState(0);
+  const dirty = useRef(false); const [unsaved, setUnsaved] = useState(false); const onDirty = useCallback((d: boolean) => { dirty.current = d; setUnsaved(d); }, []); useUnsaved(unsaved);
+  const [tab, setTab] = useCaseTab(); const seenDash = useRef(false); const [toDo, setToDo] = useState<number | null>(0); const [stamp, setStamp] = useState(0);
+  const [refused, setRefused] = useState<{ id: string; why: string } | null>(null); const [address, setAddress] = useSearchParams(); const asked = address.get('ticket');
   const { ready } = useForms(); const [putOpen, setPutOpen] = useState(false);
   function openForm(s: Study | 'new') {
     if (editing && (editing === 'new' ? 'new' : editing.id) === (s === 'new' ? 'new' : s.id)) return;
@@ -327,19 +351,27 @@ export default function Studies() {
   useEffect(() => { loadRows(sel); }, [sel, loadRows]);
 
   async function setStatus(s: Study, status: Study['status']) {
-    setErr('');
+    if (status === 'closed' && !confirm(tt('Close this case study? Nobody new can join, and its card leaves the members\' pages. For those already in it, the visit reminders stop and their Home no longer says that a form is waiting. They can still fill in their forms, and nothing is deleted. Opening it again brings all of this back.', 'Tutup kajian kes ini? Tiada sesiapa baharu boleh menyertai, dan kadnya keluar daripada halaman ahli. Bagi mereka yang sudah menyertai, peringatan lawatan berhenti dan Laman utama mereka tidak lagi menyatakan ada borang yang menunggu. Mereka masih boleh mengisi borang, dan tiada apa-apa dipadam. Membukanya semula mengembalikan semua ini.'))) return;
+    setErr(''); setRefused(null);
     const { error } = await supabase.from('fx_studies').update({ status }).eq('id', s.id);
-    if (error) setErr(message(error)); else loadStudies();
+    if (error) setRefused({ id: s.id, why: message(error) }); else loadStudies();
   }
   /* from the list of reactions: that patient, over their own study */
   async function openTicket(id: string, study: string) {
     const { data, error } = await supabase.from('fx_enrolments').select('*').eq('id', id).maybeSingle();
     if (error || !data) throw error ?? new Error('Not found');
-    if (study) setSel(study); setOpen(data as Enrolment);
+    setSel(study || (data as Enrolment).study_id); setOpen(data as Enrolment);
   }
+  /* a link that names a ticket (Waiting for you) opens it, once: the name is taken out of the address */
+  useEffect(() => {
+    if (!asked) return; setAddress(o => { const n = new URLSearchParams(o); n.delete('ticket'); return n; }, { replace: true });
+    openTicket(asked, '').catch(e => setErr(message(e)));
+  }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = studies?.find(s => s.id === sel) ?? null;
   /* a ticket made to try things out stays on the list, marked and last, and is left out of every count, file and result */
   const real = useMemo(() => rows?.filter(r => !r.is_test) ?? null, [rows]);
+  /* what somebody answered before withdrawing is no longer used: not in the results, nor in the file of them */
+  const kept = useMemo(() => real?.filter(r => r.status !== 'withdrawn' && r.status !== 'declined') ?? null, [real]);
   const shown = useMemo(() => (rows ?? []).filter(r => (st === 'all' || r.status === st)
     && (perm === 'all' || (perm === 'testimonial' ? Boolean(r.consent_testimonial) : perm === 'publish' ? Boolean(r.consent_publish) : perm === 'media' ? Boolean(r.consent_media) : perm === 'both' ? Boolean(r.consent_testimonial && r.consent_publish && r.consent_media) : !r.consent_testimonial && !r.consent_publish && !r.consent_media))
     && (!q.trim() || `${r.ticket} ${r.full_name} ${r.phone} ${r.email}`.toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => Number(Boolean(a.is_test)) - Number(Boolean(b.is_test))), [rows, q, st, perm]);
@@ -358,6 +390,7 @@ export default function Studies() {
           <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => openForm(s)}>{tt('Edit', 'Sunting')}</button>
           {ready && <PutAway study={s} onDone={loadStudies} />}
         </div>
+        {refused?.id === s.id && <div className="mt-2" data-testid="study-refused"><Note tone="error">{refused.why}</Note></div>}
         <p className="mt-2 break-words text-sm text-ink-soft" data-visits>{tt('Visits', 'Lawatan')}: {(s.visits?.length ? s.visits : [0]).map(d => visitName(d, lang === 'ms')).join(', ')}{(s.visits?.length ?? 1) < 2 && <> · <span className="font-semibold text-amber-800">{tt('one visit only, so no next visit is shown', 'satu lawatan sahaja, jadi tiada lawatan seterusnya ditunjukkan')}</span></>}</p>
         {editing && editing !== 'new' && editing.id === s.id && <div className="mt-3"><FormFrame title={`${tt('Edit', 'Sunting')} ${s.code}`}><StudyForm key={s.id} study={editing} onDone={closeForm} onDirty={onDirty} /></FormFrame></div>}
         {s.status !== 'archived' && <Invited study={s} />}
@@ -366,10 +399,10 @@ export default function Studies() {
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
       {err && <Note tone="error">{err}</Note>}
-      <CaseTabs tab={tab} onTab={setTab} counts={{ reactions: toDo, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: real?.length ?? 0 }} />
+      <CaseTabs tab={tab} onTab={setTab} unread={toDo === null} counts={{ reactions: toDo ?? 0, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: real?.length ?? 0 }} />
       {(tab === 'patients' || tab === 'gifts' || tab === 'results' || tab === 'reports') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
         <select id="case-study" className="field" value={sel} onChange={ev => setSel(ev.target.value)}>{studies.map(x => <option key={x.id} value={x.id}>{x.title} ({x.code})</option>)}</select></div>}
-      <Part name="dashboard" tab={tab}>{studies && (tab === 'dashboard' || tab === 'all' || seenDash.current) && (seenDash.current = true) && <StudyDashboard studies={studies} onOpen={openTicket} onStudy={id => { setSel(id); setTab('patients'); }} />}</Part>
+      <Part name="dashboard" tab={tab}>{studies && (tab === 'dashboard' || tab === 'all' || seenDash.current) && (seenDash.current = true) && <StudyDashboard studies={studies} stamp={stamp} onOpen={openTicket} onStudy={id => { setSel(id); setTab('patients'); }} />}</Part>
       <Part name="reactions" tab={tab}><ReactionsCard onOpen={openTicket} onCount={setToDo} /><BatchesCard onOpen={openTicket} /></Part>
       <Part name="studies" tab={tab}>
       <section className="sect">
@@ -444,10 +477,10 @@ export default function Studies() {
       )}
       </Part>
       <Part name="gifts" tab={tab}>{current && real && real.length > 0 ? <JourneyTable study={current} enrolments={real} skip={rows?.filter(r => r.is_test).map(r => r.id)} /> : tab === 'gifts' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
-      <Part name="results" tab={tab}>{current && real && real.length > 0 ? <StudyResults study={current} enrolments={real} /> : tab === 'results' && <Empty>{tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
+      <Part name="results" tab={tab}>{current && kept && kept.length > 0 ? <StudyResults study={current} enrolments={kept} left={real!.length - kept.length} /> : tab === 'results' && <Empty>{real?.length ? tt('Everybody who joined has withdrawn or was declined, so there are no results to show.', 'Semua yang menyertai telah menarik diri atau ditolak, jadi tiada keputusan untuk ditunjukkan.') : tt('Nobody has joined yet.', 'Belum ada sesiapa menyertai.')}</Empty>}</Part>
       <Part name="reports" tab={tab}>{current && (tab === 'reports' || tab === 'all') && <StudyReports studies={[{ id: current.id, title: current.title }]} />}</Part>
       <Part name="grades" tab={tab}><OwnForms /></Part>
-      {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); }} onErased={() => loadRows(sel)} />}
+      {open && <Patient e={open} study={current} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); loadRows(sel); setStamp(n => n + 1); refreshInbox(); }} onErased={() => { loadRows(sel); setStamp(n => n + 1); }} />}
     </div>
   );
 }

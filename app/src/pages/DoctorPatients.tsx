@@ -46,6 +46,8 @@ interface Patient {
 function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
   const { t, lang } = useLang(); const ms = lang === 'ms'; const root = useRef<HTMLDivElement>(null); const site = useSiteProducts(p.study_products);
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_minmax(0,1fr)] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;
+  /* an answer of the join form, in the reader's words */
+  const said = (v: string, keys: Key[]) => (keys.includes(v as Key) ? t(v as Key) : v);
   const open = p.status !== 'declined' && p.status !== 'withdrawn';
   return (
     <Window label={`${ms ? 'Tiket' : z('Ticket')} ${p.ticket}`} onClose={onClose} testid="doctor-record">{close => <div ref={root}><NoteOpened id={p.id} />
@@ -57,7 +59,7 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
         <JumpNav root={root} inWindow />
         {/* what comes next and any reaction beside where the study stands */}
         <div className="mt-3 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-          <div className="grid content-start gap-0"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" enrolmentId={p.id} canSet={open} />
+          <div className="grid content-start gap-0"><NextVisit visits={p.visits} startedOn={p.started_on ?? p.consented_at.slice(0, 10)} status={p.status} who="clinic" jump="doctor-visits" enrolmentId={p.id} instruments={p.instruments ?? []} canSet={open} />
             <PatientReactions enrolmentId={p.id} canReport={open} /></div>
           <CaseTracking who="clinic" person={{ name: p.full_name, role: ms ? 'Peserta' : z('Participant'), phone: p.phone || undefined }} of={{ id: p.id, ticket: p.ticket, study: p.study_title, status: p.status, visits: p.visits ?? [0], instruments: p.instruments ?? [], consentedAt: p.consented_at, startedOn: p.started_on, products: p.products ?? [] }} /></div>
         {p.stop_intent_at && <div className="mt-3"><Note tone="warn">{ms ? 'Pesakit ini memberitahu bahawa mereka mungkin berhenti' : z('This patient said they may stop')} ({fmtDate(p.stop_intent_at)}).</Note></div>}
@@ -71,9 +73,9 @@ function Record({ p, onClose }: { p: Patient; onClose: () => void }) {
         </div>
         <div className="segs grid grid-cols-1 content-start gap-4 [&>*]:min-w-0">
         <div className="seg" data-jump={ms ? 'Butiran' : z('Details')}><h3>{ms ? 'Butiran pesakit' : z('Patient details')}</h3><dl className="sm:grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-1">
-          {row(ms ? 'Status' : z('Status'), t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : z('Phone'), p.phone)}{row(ms ? 'Tahun lahir' : z('Born'), p.birth_year)}{row(ms ? 'Jantina' : z('Gender'), p.gender)}{row(ms ? 'Negeri' : z('State'), p.state)}
+          {row(ms ? 'Status' : z('Status'), t(`s_${p.status}` as Key))}{row(ms ? 'Telefon' : z('Phone'), p.phone)}{row(ms ? 'Tahun lahir' : z('Born'), p.birth_year)}{row(ms ? 'Jantina' : z('Gender'), said(p.gender, ['female', 'male', 'undisclosed']))}{row(ms ? 'Negeri' : z('State'), p.state)}
           {row(ms ? 'Jenis kulit' : z('Skin type'), skinText(p.skin_type))}{row(ms ? 'Masalah kulit' : z('Concerns'), (p.concerns ?? []).map(concernText).join(', '))}{row(ms ? 'Lagi' : z('More'), p.concern_note)}{row(ms ? 'Sedang guna' : z('Now using'), p.current_treatment)}{row(ms ? 'Alahan' : z('Allergies'), p.allergies)}
-          {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), p.pregnant_or_nursing)}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
+          {row(ms ? 'Hamil / menyusu' : z('Pregnant / nursing'), said(p.pregnant_or_nursing, ['yes', 'no', 'na']))}{row(ms ? 'Menyertai pada' : z('Joined on'), fmtDate(p.consented_at))}
         </dl></div>
         <TicketAnswers enrolmentId={p.id} />
         <div className="seg" data-jump={ms ? 'Produk' : z('Product')} data-testid="doctor-products"><h3 className="mb-2 font-semibold">{ms ? 'Produk yang diuji' : z('Product being tested')}</h3>

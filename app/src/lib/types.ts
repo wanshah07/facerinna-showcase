@@ -1,9 +1,9 @@
 export type Role = 'admin' | 'staff' | 'booth' | 'public';
 export type Area = 'case_studies' | 'content' | 'products' | 'booth_counter' | 'booth_games' | 'booth_media';
 export const AREAS: { key: Area; label: readonly [string, string]; note: readonly [string, string] }[] = [
-  { key: 'case_studies', label: ['Case studies', 'Kajian kes'], note: ['Open a study, see who joined, move a ticket along', 'Buka kajian, lihat siapa yang menyertai, gerakkan tiket'] },
-  { key: 'content', label: ['Content', 'Kandungan'], note: ['The welcome line and the PDPA notice', 'Baris alu-aluan dan notis PDPA'] },
-  { key: 'products', label: ['Products', 'Produk'], note: ['Product information and pictures (coming next)', 'Maklumat dan gambar produk (akan datang)'] },
+  { key: 'case_studies', label: ['Case studies', 'Kajian kes'], note: ['Every case study: the patients with their names, contacts, forms and photographs, their reactions, invitations and results', 'Setiap kajian kes: pesakit bersama nama, maklumat hubungan, borang dan gambar mereka, tindak balas, jemputan dan keputusan'] },
+  { key: 'content', label: ['Content', 'Kandungan'], note: ['The public main page and its clinical data sheets, with the laboratory reports; approving testimonials; the PDPA notice, the permissions and the welcome lines', 'Laman utama awam dan helaian data klinikalnya, bersama laporan makmal; kelulusan testimoni; notis PDPA, kebenaran dan baris alu-aluan'] },
+  { key: 'products', label: ['Products', 'Produk'], note: ['Opens nothing yet: all staff already read the product list, and only an admin changes it', 'Belum membuka apa-apa: semua kakitangan sudah boleh membaca senarai produk, dan hanya admin mengubahnya'] },
   { key: 'booth_counter', label: ['Booth counter', 'Kaunter booth'], note: ['Scan gift codes at the counter and spin the wheel', 'Imbas kod hadiah di kaunter dan putar roda'] },
   { key: 'booth_games', label: ['Booth games and gifts', 'Permainan dan hadiah booth'], note: ['Games on or off, tournament, gift rules, stock and claims', 'Permainan hidup atau mati, kejohanan, peraturan hadiah, stok dan tuntutan'] },
   { key: 'booth_media', label: ['Booth QR, posters, documents', 'QR, poster, dokumen booth'], note: ['QR codes and posters, documents to sign, visitors', 'Kod QR dan poster, dokumen untuk ditandatangani, pelawat'] },

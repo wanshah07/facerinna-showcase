@@ -5,11 +5,13 @@
    patient detail, ever. No em dash. */
 
 export const INBOX_URL = 'https://my.facerinna.com/portal/#/admin/inbox';
-/** The seven things Admin > Waiting for you lists, in its order, with its words. */
-export const KINDS = ['reaction', 'staff', 'doctor', 'clinic', 'testimonial', 'study', 'report'] as const;
+/** What Admin > Waiting for you lists, in its order, with its words. */
+export const KINDS = ['reaction', 'ticket', 'data', 'staff', 'doctor', 'clinic', 'testimonial', 'study', 'report'] as const;
 export type Kind = typeof KINDS[number];
 export const LABELS: Record<Kind, [string, string]> = {
   reaction: ['Reactions to follow up', 'Tindak balas untuk susulan'],
+  ticket: ['New participants to accept', 'Peserta baharu untuk diterima'],
+  data: ['Requests about personal data', 'Permohonan tentang data peribadi'],
   staff: ['Staff access', 'Akses kakitangan'],
   doctor: ['Doctor and assessor requests', 'Permohonan doktor dan penilai'],
   clinic: ['Proposed clinics', 'Klinik yang dicadangkan'],
@@ -31,8 +33,8 @@ export function readCounts(v: unknown): Counts | null {
   const o = v as Record<string, unknown>;
   const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : null);
   const out: Record<string, number> = {};
-  /* a database from before migration 0055 does not count reactions: none, not a broken answer */
-  for (const k of [...KINDS, 'failures']) { if (k === 'reaction' && o[k] === undefined) { out[k] = 0; continue; } const n = num(o[k]); if (n === null) return null; out[k] = n; }
+  /* a database from before migration 0055 does not count reactions, one from before 0064 no tickets or data requests: none, not a broken answer */
+  for (const k of [...KINDS, 'failures']) { if ((k === 'reaction' || k === 'ticket' || k === 'data') && o[k] === undefined) { out[k] = 0; continue; } const n = num(o[k]); if (n === null) return null; out[k] = n; }
   const b = o.backup_hours === null || o.backup_hours === undefined ? null : num(o.backup_hours);
   if (o.backup_hours !== null && o.backup_hours !== undefined && b === null) return null;
   return { ...out, backup_hours: b } as Counts;

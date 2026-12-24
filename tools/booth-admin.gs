@@ -598,10 +598,11 @@ function portal_(b) {
   var user = JSON.parse(u.getContentText() || '{}');
   var email = String(user.email || '').trim().toLowerCase();
   if (!email || !user.email_confirmed_at || !/^[0-9a-f-]{36}$/.test(String(user.id || ''))) return json_({ ok: false, error: 'signed out' });
-  var p = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/fx_profiles?select=role,status,areas&id=eq.' + user.id, { headers: head, muteHttpExceptions: true });
-  var rows = p.getResponseCode() === 200 ? JSON.parse(p.getContentText() || '[]') : [];
-  var me = rows && rows[0];
-  if (!me || me.status !== 'active' || (me.role !== 'admin' && me.role !== 'staff' && me.role !== 'booth'))
+  /* the portal itself says what this sign-in may do (migration 0064): nothing for an account that is switched off, and
+     nothing for one that has two-step login on and has only given the password */
+  var p = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_booth_pass', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
+  var me = p.getResponseCode() === 200 ? JSON.parse(p.getContentText() || 'null') : null;
+  if (!me || (me.role !== 'admin' && me.role !== 'staff' && me.role !== 'booth'))
     return json_({ ok: false, reason: 'noaccess', error: 'Your portal account has no booth access. An admin gives it under Members in the portal.' });
   var kind = 'portal-admin', held = PERM_KEYS.slice();
   if (me.role !== 'admin') {
@@ -2594,7 +2595,7 @@ function visitorsCsv_(b) {
 }
 
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-14';
+var SCRIPT_VERSION = '2026-12-23';
 
 function doPost(e) {
   try {

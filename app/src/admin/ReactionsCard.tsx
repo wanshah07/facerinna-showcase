@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, HeartPulse } from 'lucide-react';
+import { Download, HeartPulse, Phone } from 'lucide-react';
 import { message } from '../lib/supabase';
 import { z } from '../lib/i18n';
 import { useAuth } from '../auth/AuthProvider';
 import { refreshInbox } from '../lib/inbox';
-import { ACTION, SEVERITY, byNeed, onReaction, reactionsCsv, safetyMailOn, sendSafetyTest, setSafetyMail, staffReactions, word, type Reaction } from '../lib/reactions';
+import { ACTION, SEVERITY, byNeed, onReaction, reactionsCsv, readReactions, safetyMailOn, sendSafetyTest, setSafetyMail, word, type Reaction } from '../lib/reactions';
+import { everyOf } from '../lib/every';
 import { FollowForm, ReactionLine } from '../components/Reactions';
 import { Badge, Note, fmtDate } from '../components/ui';
-import { useTt } from './words';
+import { Unread, useTt } from './words';
 
 /* Admin > Case studies: every reaction, across the studies, what is not dealt with first. `onOpen` opens the patient.
-   Draws nothing before migration 0055, or for somebody who may not read the case studies. */
-export default function ReactionsCard({ onOpen, onCount }: { onOpen: (enrolment: string, study: string) => Promise<void>; onCount?: (n: number) => void }) {
+   Draws nothing before migration 0055, or for somebody who may not read the case studies. A read that failed is said, here and to
+   the page (`onCount(null)`). Beside each one stands who to call: only case study staff read this list, and the name and the number
+   come from the ticket under the same rules as the patients' list. */
+export default function ReactionsCard({ onOpen, onCount }: { onOpen: (enrolment: string, study: string) => Promise<void>; onCount?: (n: number | null) => void }) {
   const { ms, tt } = useTt(); const { isAdmin } = useAuth();
   const [rows, setRows] = useState<Reaction[] | null>(null); const [show, setShow] = useState<'todo' | 'open' | 'following' | 'closed' | 'all'>('todo'); const [study, setStudy] = useState(''); const [sev, setSev] = useState('');
-  const [edit, setEdit] = useState(''); const [err, setErr] = useState(''); const [more, setMore] = useState(false);
-  const load = useCallback(() => staffReactions().then(setRows), []);
+  const [edit, setEdit] = useState(''); const [err, setErr] = useState(''); const [more, setMore] = useState(false); const [lost, setLost] = useState(''); const [who, setWho] = useState<Map<string, { full_name: string; phone: string }>>(new Map());
+  const load = useCallback(() => readReactions().then(l => { setLost(''); setRows(l); }, e => setLost(message(e))), []);
+  const ids = [...new Set((rows ?? []).filter(r => r.status !== 'closed').map(r => r.enrolment_id))].sort().join();
+  useEffect(() => { if (!ids) return; let live = true; everyOf<{ id: string; full_name: string; phone: string }>('fx_enrolments', 'id,full_name,phone', 'id', 'id', ids.split(',')).then(l => { if (live) setWho(new Map(l.map(x => [x.id, x]))); }, () => undefined); return () => { live = false; }; }, [ids]);
   useEffect(() => { void load(); return onReaction(() => { void load(); refreshInbox(); }); }, [load]);
   const studies = useMemo(() => [...new Map((rows ?? []).filter(r => r.study_id).map(r => [r.study_id!, r.study_code ?? ''])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [rows]);
-  useEffect(() => { onCount?.((rows ?? []).filter(r => r.status === 'open').length); }, [rows, onCount]);
-  if (!rows) return null;
+  useEffect(() => { onCount?.(lost ? null : (rows ?? []).filter(r => r.status === 'open').length); }, [rows, lost, onCount]);
+  const unread = lost && <Unread what={tt('The reactions could not be read, so nobody can say here that there are none.', 'Tindak balas tidak dapat dibaca, jadi tidak boleh dikatakan di sini bahawa tiada langsung.')} why={lost} again={() => void load()} />;
+  if (!rows) return unread || null;
   const list = rows.filter(r => (show === 'all' || (show === 'todo' ? r.status !== 'closed' : r.status === show)) && (!study || r.study_id === study) && (!sev || (sev === 'none' ? !r.severity : r.severity === sev))).sort(byNeed);
   const open = rows.filter(r => r.status === 'open').length; const seen = more ? list : list.slice(0, 20);
   function csv() {
@@ -34,6 +40,7 @@ export default function ReactionsCard({ onOpen, onCount }: { onOpen: (enrolment:
           <p className="mt-0.5 text-sm text-ink-soft">{tt('What participants, clinics and the visit forms reported, in every study. Call the participant first, then record it here.', 'Apa yang dilaporkan oleh peserta, klinik dan borang lawatan, dalam semua kajian. Hubungi peserta dahulu, kemudian rekodkan di sini.')}</p></div>
         {rows.length > 0 && <button type="button" className="btn-ghost min-h-[2.75rem] !py-1.5 text-sm" disabled={!list.length} onClick={csv} data-testid="reactions-csv"><Download className="h-4 w-4" aria-hidden />CSV</button>}
       </div>
+      {unread}
       {rows.length === 0 ? <p className="text-sm text-ink-soft" data-testid="reactions-none">{tt('No reaction has been reported.', 'Tiada tindak balas dilaporkan.')}</p> : <>
         <div className="grid gap-2 sm:flex sm:flex-wrap">
           <select className="field max-w-full !py-2 sm:!w-auto" aria-label={tt('Show', 'Tunjukkan')} value={show} onChange={e => setShow(e.target.value as typeof show)} data-testid="reactions-show">
@@ -48,6 +55,7 @@ export default function ReactionsCard({ onOpen, onCount }: { onOpen: (enrolment:
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(9.5rem,max-content)_minmax(0,1fr)_auto] sm:items-start">
               <div className="min-w-0"><button type="button" className="min-h-[2.75rem] break-words text-left font-display font-semibold tracking-wide text-brand-deep underline-offset-2 hover:underline sm:min-h-0" onClick={() => { setErr(''); onOpen(r.enrolment_id, r.study_id ?? '').catch(e => setErr(message(e))); }} data-testid="reaction-ticket">{r.ticket}</button>
                 <p className="break-words text-xs text-ink-mute">{[r.study_code, r.clinic].filter(Boolean).join(' · ')}</p>
+                {(() => { const p = who.get(r.enrolment_id); return p && <p className="break-words text-sm" data-testid="reaction-who">{p.full_name}{p.phone && <><br /><a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} className="inline-flex min-h-[2.75rem] items-center gap-1.5 font-semibold text-brand-deep underline-offset-2 hover:underline sm:min-h-0"><Phone className="h-4 w-4 shrink-0" aria-hidden />{p.phone}</a></>}</p>; })()}
                 {(r.batches ?? []).length > 0 && <p className="break-words text-xs text-ink-soft" data-batches>{tt('Batch', 'Kelompok')}: {r.batches!.join(', ')}</p>}</div>
               <div className="min-w-0"><ReactionLine r={r} />
                 {r.action.length > 0 && <p className="mt-1 break-words text-sm">{r.action.map(a => word(ACTION, a)).join(', ')}</p>}

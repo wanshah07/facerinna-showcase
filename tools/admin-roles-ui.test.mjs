@@ -58,7 +58,7 @@ H.FETCH.answer = (url, opt) => {
   const u = PORTAL[String(((opt||{}).headers||{}).Authorization||'').replace('Bearer ','')];
   if(!u) return { code:401, text:'{"msg":"bad jwt"}' };
   if(/\/auth\/v1\/user$/.test(url)) return { code:200, text:JSON.stringify({ id:u.id, email:u.email, email_confirmed_at:'2026-01-01T00:00:00Z' }) };
-  if(/fx_profiles/.test(url)) return { code:200, text:JSON.stringify(url.includes(u.id) ? [{ role:u.role, status:u.status, areas:u.areas }] : []) };
+  if(/rpc\/fx_booth_pass$/.test(url)) return { code:200, text:JSON.stringify(u.status==='active' && u.role!=='public' ? { role:u.role, areas:u.areas||[] } : null) };
   return { code:404, text:'{}' };
 };
 const portalAuth = sb => ({ access_token:sb, refresh_token:'r', expires_at:Math.floor(Date.now()/1000)+3600 });

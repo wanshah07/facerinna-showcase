@@ -192,6 +192,7 @@ export const REPORT_FORMS: readonly Instrument[] = [
     items: [{ k: 'often', label: ['I used the product', 'Saya menggunakan produk'], type: 'choice', options: [
       [3, ['Every time, as I was told', 'Setiap kali, seperti yang diberitahu']], [2, ['Missed a few times', 'Tertinggal beberapa kali']], [1, ['Missed many times', 'Tertinggal banyak kali']], [0, ['Stopped using it', 'Berhenti menggunakannya']]] },
       { k: 'other', label: ['I also used another skin product or medicine on the same area', 'Saya juga menggunakan produk kulit atau ubat lain pada kawasan yang sama'], type: 'yesno' }],
+    tell: s => (s.other === 1 ? ['Which product or medicine was it?', 'Produk atau ubat yang mana?'] : null),
     says: s => (s.often === 3 && s.other === 0 ? ['green', ['As told', 'Seperti yang diberitahu']] : ['amber', ['Not always as told', 'Tidak selalu seperti yang diberitahu']]),
     source: 'Study-defined question on use. Another product should be named in the note.',
   },

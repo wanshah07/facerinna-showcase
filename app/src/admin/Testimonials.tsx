@@ -29,7 +29,9 @@ export default function TestimonialsAdmin() {
 
   async function decide(r: Testimonial, status: TStatus) {
     setBusy(r.id); setErr('');
-    const { error } = await supabase.from('fx_testimonials').update({ status, mod_note: noteOf(r).trim().slice(0, 500) }).eq('id', r.id);
+    /* only the words on this screen are decided: the member may have changed them since the list was read */
+    const { data, error } = await supabase.from('fx_testimonials').update({ status, mod_note: noteOf(r).trim().slice(0, 500) }).eq('id', r.id).eq('updated_at', r.updated_at).select('id');
+    if (!error && !data?.length) { setBusy(''); await load(); setErr(tt('The member changed this testimonial while you had it open. The new words are shown now: read them, then decide again.', 'Ahli mengubah testimoni ini semasa anda membukanya. Kata-kata baharu dipaparkan sekarang: baca, kemudian buat keputusan semula.')); return; }
     setBusy(''); if (error) setErr(message(error)); else { setNotes(n => { const c = { ...n }; delete c[r.id]; return c; }); refreshInbox(); void load(); }
   }
   async function remove(r: Testimonial) {

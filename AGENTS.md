@@ -155,6 +155,12 @@ drop-down. In a form of several questions an answered one folds into a line (`da
 question is answered, what there is goes to `fx_assessment_drafts`: the writer's own, read by nobody else, never counted anywhere. Once complete it goes
 to `fx_assessments` three seconds after the last touch (ten while something is being typed), with Done, or when the form or page is left; a trigger takes
 the draft away. A changed grade of an assessor waits for its reason. Never write a half-filled form to `fx_assessments`: reports and figures read it.
+An answer is written to the device first (`lib/formKeep.ts`, keys `fx.form.<person>.<ticket>.<visit>.<form>`) and taken away the moment the database
+has it: without a connection the form says "Not sent yet" and goes by itself later, and a deliberate log out clears it. Say "saved" only when the database
+has it. A form that reports a reaction shows `Advice` in its own card and the page stays there: never let a save move the emergency words off the screen
+(`bring` in `lib/inView.ts`). A visit whose day has not come can be filled in, after a question; it is never offered as the thing to do now. A grade a colleague
+of the clinic saved cannot be changed by a doctor (`fx_assessments_doctor_change`, 0035): the page says whose it is. What a page shows about which forms are in
+comes from `useMarks` (`lib/formMarks.ts`), which reads again when a form is saved; a visit is ticked only when every form of it is in.
 A list of people is a `DataTable` (`components/ui/table-2.tsx`, TanStack Table 9, pinned). `CaseTracking.tsx` is where one ticket stands; a visit whose
 day has passed without all its forms is marked "!", not ticked. The common questions are in `pages/Faq.tsx`, open without an account: like the guides,
 an answer changes with the page it describes. On the main page, full screen and the language are the two icons of `.nav-tools` in the header.
@@ -181,7 +187,19 @@ Chinese table is fetched only for a reader of Chinese (`main.tsx`). Do not impor
 **Record trail and login protection** (migration `0056_fx_record_trail.sql`). A trigger on `fx_assessments` keeps the values a form had
 before a real change in `fx_assessment_history`; send the reason as `change_reason` in the same write. Any page that shows, prints or
 downloads a participant's record calls `noteView()` (`app/src/lib/recordTrail.ts`): the log holds only what goes through the portal. With two-step login set up, `fx_is_admin`, `fx_is_staff`,
-`fx_can` and `fx_my_clinic` need a session at aal2: build new rules on these four, never on `fx_profiles.role` or `fx_doctors` directly.
+`fx_can` and `fx_my_clinic` need a session at aal2: build new rules on these four, never on `fx_profiles.role` or `fx_doctors` directly. Since 0064 `fx_can_vault`,
+`fx_can_products` and `fx_booth_pass` (what `tools/booth-admin.gs` asks) do too. A script or function outside the database asks one of these with the person's own sign-in, and never reads the profile row.
+
+The review of 23 December 2026 (migration `0064_fx_review_fixes.sql`): a study report is signed with `fx_doctors.published`, the copy an admin verified, never with what the
+credentials say at that moment, and nobody unverified signs. A form is dated by the database (`fx_guard_assessment`): `done_on` is the day it was first filled in, and a correction is in the history with its own time.
+`pdpa.*` and `consent.*` cannot be deleted. A decision on somebody's words (testimonial, credentials) is sent with the `updated_at` that was on the screen; no row back means they changed it: show the new words, decide nothing.
+A name from saved words is never put inside an inline handler: `data-…` and a listener. A public request that writes a row or sends a mail needs its own limit first. New tables and functions start closed to visitors:
+the migration that adds one says who may use it.
+
+**Nothing typed is lost, nothing unread looks empty** (the same review). A window (`ui/window.tsx`) and a dialog (`ui/dialog.tsx`) share `components/ui/guard.ts`: it asks before typed work is lost and is one step in the
+browser's history. A page with a form calls `useUnsaved(dirty)` from `admin/unsaved.ts`. A list is read whole with `every` / `everyOf` (`lib/every.ts`; the database answers at most 1,000 rows at a time), and a read that
+failed is shown with `Unread` (`admin/words.tsx`), never as 0 or as an empty list; `notThere` is only a table that does not exist yet. Withdrawn and declined tickets are in no result, file or chart. A legal text under
+Content cannot change without a new version.
 `security.idle_minutes` (0 = off) logs idle staff, doctors and admins out (`app/src/components/IdleGuard.tsx`); a new long upload that does
 not go through the Supabase client is wrapped in `during()` (`app/src/lib/idle.ts`). A lost phone: Supabase dashboard, Authentication,
 Users, the person, "Remove MFA factors".

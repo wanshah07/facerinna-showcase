@@ -2,6 +2,15 @@
    The database words these in English; a message not listed here is shown as it came. */
 export const ERRORS_MS: Record<string, string> = {
   'No connection. Check your internet and try again.': 'Tiada sambungan. Semak internet anda dan cuba lagi.',
+  /* the sign-in service, in the words of lib/supabase.ts */
+  'Wrong e-mail or password.': 'E-mel atau kata laluan salah.', 'Please wait # seconds, then try again.': 'Sila tunggu # saat, kemudian cuba lagi.',
+  'Too many e-mails were asked for. Please try again later.': 'Terlalu banyak e-mel telah diminta. Sila cuba lagi kemudian.', 'Too many tries. Please wait a few minutes, then try again.': 'Terlalu banyak percubaan. Sila tunggu beberapa minit, kemudian cuba lagi.',
+  'This e-mail address already has an account. Log in, or use "Forgot password?".': 'Alamat e-mel ini sudah mempunyai akaun. Log masuk, atau gunakan "Lupa kata laluan?".',
+  'Choose a password that is different from the old one.': 'Pilih kata laluan yang berbeza daripada yang lama.', 'This password is easy to guess. Please choose another one.': 'Kata laluan ini mudah diteka. Sila pilih yang lain.',
+  'The password needs at least 8 characters, with a letter, a number and a special character.': 'Kata laluan perlu sekurang-kurangnya 8 aksara, dengan huruf, nombor dan aksara khas.', 'Please check the e-mail address.': 'Sila semak alamat e-mel.',
+  'The check did not go through. Please do it again.': 'Semakan itu tidak berjaya. Sila buat sekali lagi.', 'Sign up is closed at the moment.': 'Pendaftaran ditutup buat masa ini.',
+  'You have been logged out. Please log in again.': 'Anda telah dilog keluar. Sila log masuk semula.',
+  'The e-mail could not be sent. Please try again later.': 'E-mel tidak dapat dihantar. Sila cuba lagi kemudian.', 'Something went wrong on our side. Please try again later.': 'Ada masalah di pihak kami. Sila cuba lagi kemudian.',
   'Choose the state you live in.': 'Pilih negeri tempat tinggal anda.',
   'Confirm your e-mail address first.': 'Sahkan alamat e-mel anda dahulu.',
   'Enter a phone number we can reach you on.': 'Masukkan nombor telefon yang boleh kami hubungi.',
@@ -199,6 +208,8 @@ export const ERRORS_MS: Record<string, string> = {
   'A final report is kept. Make a new version instead.': 'Laporan muktamad disimpan. Buat versi baharu sebagai ganti.',
   'This study has a signed report. Archive the study instead.': 'Kajian ini mempunyai laporan yang ditandatangani. Arkibkan kajian ini sebagai ganti.',
   'Only a doctor or assessor of this clinic can sign the report.': 'Hanya doktor atau penilai klinik ini boleh menandatangani laporan.',
+  'Your credentials are not verified yet. An admin does that under Members, then you can sign.': 'Kelayakan anda belum disahkan. Admin mengesahkannya di halaman Ahli, kemudian anda boleh menandatangani.',
+  'The privacy notice and the permissions cannot be removed. Change the wording instead.': 'Notis privasi dan kebenaran tidak boleh dibuang. Ubah kata-katanya sahaja.',
   'Add your qualification under My credentials first. It is printed on the report.': 'Isi kelayakan anda di Kelayakan saya dahulu. Ia dicetak pada laporan.',
   'Choose at least one volunteer, with a photograph at every visit.': 'Pilih sekurang-kurangnya seorang sukarelawan, dengan gambar pada setiap lawatan.',
   'A chosen volunteer has a visit without a photograph, or a photograph is no longer there. Look at the photographs again.': 'Sukarelawan yang dipilih mempunyai lawatan tanpa gambar, atau satu gambar sudah tiada. Semak gambar semula.',

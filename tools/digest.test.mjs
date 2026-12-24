@@ -44,7 +44,7 @@ const { runDigest } = await import(FN + 'digest.ts');
 const { recordFailure, noAddress } = await import(FN + 'failures.ts');
 const quiet = { log() {}, warn() {}, error() {} }; Object.assign(console, { warn: quiet.warn, error: quiet.error });
 
-const ZERO = { reaction: 0, staff: 0, doctor: 0, clinic: 0, testimonial: 0, study: 0, report: 0, failures: 0, backup_hours: 5 };
+const ZERO = { reaction: 0, ticket: 0, data: 0, staff: 0, doctor: 0, clinic: 0, testimonial: 0, study: 0, report: 0, failures: 0, backup_hours: 5 };
 const C = o => ({ ...ZERO, ...o });
 
 console.log('\nwhat the counts say');
@@ -52,6 +52,7 @@ console.log('\nwhat the counts say');
   chk('a good answer is read', text.readCounts(C({ staff: 2 })).staff === 2);
   chk('a missing or negative count is refused', text.readCounts({ ...ZERO, staff: undefined }) === null && text.readCounts(C({ study: -1 })) === null && text.readCounts('x') === null && text.readCounts(null) === null);
   chk('a database from before reactions were counted still gives its counts', text.readCounts({ ...ZERO, reaction: undefined, staff: 2 }).reaction === 0 && text.readCounts(C({ reaction: -1 })) === null);
+  chk('...and one from before tickets and personal data requests were', text.readCounts({ ...ZERO, ticket: undefined, data: undefined, staff: 2 }).ticket === 0 && text.readCounts(C({ data: -1 })) === null);
   chk('no backup ever (null hours) is read as such', text.readCounts(C({ backup_hours: null })).backup_hours === null);
   chk('hours that are not a number are refused', text.readCounts(C({ backup_hours: 'soon' })) === null);
   chk('nothing waiting and nothing wrong: no mail', text.composeDigest(C({})) === null);
@@ -67,6 +68,7 @@ console.log('\nthe mail');
   chk('each non-zero kind is listed with its count, the zero ones are not', /Staff access: 2/.test(m.text) && /Doctor and assessor requests: 1/.test(m.text) && /Test report access: 4/.test(m.text) && !/Case study access: 0/.test(m.text) && !/Proposed clinics/.test(m.text));
   chk('Bahasa Malaysia follows English, with the same counts', m.text.indexOf('Hello,') < m.text.indexOf('Helo,') && /Akses kakitangan: 2/.test(m.text) && /Akses laporan ujian: 4/.test(m.text));
   chk('a reaction to follow up is counted, in both languages', /1 waiting for you/.test(text.composeDigest(C({ reaction: 1 })).subject) && /Reactions to follow up: 1/.test(text.composeDigest(C({ reaction: 1 })).text) && /Tindak balas untuk susulan: 1/.test(text.composeDigest(C({ reaction: 1 })).text));
+  const w = text.composeDigest(C({ ticket: 2, data: 1 })); chk('new participants and personal data requests are counted, in both languages', /3 waiting for you/.test(w.subject) && /New participants to accept: 2/.test(w.text) && /Requests about personal data: 1/.test(w.text) && /Peserta baharu untuk diterima: 2/.test(w.text));
   chk('it carries the inbox link', m.text.includes('https://my.facerinna.com/portal/#/admin/inbox'));
   chk('no dash of the long kinds anywhere, no address, no Indonesian word for the language', !/[\u2013\u2014]/.test(m.subject + m.text) && !/@/.test(m.text) && !/Indonesia/i.test(m.text));
   chk('plain text: no markup', !/<[a-z/!]/i.test(m.text));

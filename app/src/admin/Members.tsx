@@ -12,6 +12,9 @@ import { refreshInbox } from '../lib/inbox';
 import AccessRequests from './AccessRequests';
 import LoginSafety, { TwoStepBadge, useTwoStepOn } from './LoginSafety';
 import DataRights, { DataLog, NoAccountLookup } from './DataRights';
+import { useUnsaved } from './unsaved';
+import { CopyText } from './words';
+import { memberInviteText } from '../lib/doctorInvite';
 
 /* Roles and areas stay stored in English; only their names are shown in the reader's language. */
 const ROLE: Record<Invite['role'], readonly [string, string]> = { admin: ['admin', 'admin'], staff: ['staff', 'kakitangan'], booth: ['booth', 'kru booth'] };
@@ -19,12 +22,13 @@ function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return 
 
 interface Invite { email: string; role: 'admin' | 'staff' | 'booth'; areas: Area[]; created_at: string }
 
+/** The areas to tick, each with what it opens written under it: on a phone there is no pointer to rest on a word. */
 function AreaTicks({ value, onChange, disabled, boothOnly }: { value: Area[]; onChange: (v: Area[]) => void; disabled?: boolean; boothOnly?: boolean }) {
   return (
-    <div className="picks picks-sm">
+    <div className="picks max-sm:!grid-cols-1">
       {AREAS.filter(a => !boothOnly || BOOTH_AREAS.includes(a.key)).map(a => { const on = value.includes(a.key); return (
-        <label key={a.key} title={two(a.note)} className={`pick ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
-          <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => onChange(on ? value.filter(x => x !== a.key) : [...value, a.key])} />{two(a.label)}
+        <label key={a.key} className={`pick !items-start ${disabled ? 'pointer-events-none opacity-40' : ''}`}>
+          <input type="checkbox" className="sr-only" checked={on} disabled={disabled} onChange={() => onChange(on ? value.filter(x => x !== a.key) : [...value, a.key])} /><span className="min-w-0">{two(a.label)}<span className="mt-0.5 block text-xs font-normal opacity-80" data-area-note={a.key}>{two(a.note)}</span></span>
         </label>); })}
     </div>
   );
@@ -42,6 +46,7 @@ export function repeats(rows: Profile[]): { by: 'email' | 'phone'; who: string[]
   return [...group('email', p => (p.email ? inbox(p.email) : '')), ...group('phone', p => phone(p.phone ?? ''))];
 }
 
+const adminAsk = (who: string, tt: (en: string, my: string) => string) => tt(`Make ${who} an admin? An admin sees every patient's record, changes the main page and the legal wordings, decides who is staff or admin, and can erase a person for good.`, `Jadikan ${who} admin? Admin melihat rekod setiap pesakit, mengubah laman utama dan teks undang-undang, menentukan siapa kakitangan atau admin, dan boleh memadam seseorang selama-lamanya.`);
 function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> | null; p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
   /* the category is what an admin sees and sets; a doctor's or assessor's stored role stays "public" (lib/doctor.ts) */
   const who = p.email || p.full_name || p.id; const was = categoryOf(p.role, d); const [cat, setCat] = useState<Category>(was); const clinical = cat === 'doctor' || cat === 'assessor';
@@ -50,7 +55,10 @@ function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> |
   const [clinic, setClinic] = useState(d?.clinic_id ?? wished); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true); const [products, setProducts] = useState(p.products === true);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt(); const [rights, setRights] = useState(false);
   const dirty = cat !== was || (clinical && clinic !== (d?.clinic_id ?? '')) || role !== p.role || status !== p.status || vault !== (p.vault === true) || products !== (p.products === true) || areas.slice().sort().join() !== p.areas.slice().sort().join();
+  useUnsaved(dirty);
   async function save() {
+    if (p.id === me && was === 'admin' && (cat !== 'admin' || status === 'disabled') && !confirm(tt('Give up your own admin right? You leave Members and everything else only an admin sees, and only another admin can give it back.', 'Lepaskan hak admin anda sendiri? Anda meninggalkan halaman Ahli dan semua yang hanya dilihat oleh admin, dan hanya admin lain boleh memberikannya semula.'))) return;
+    if (cat === 'admin' && was !== 'admin' && !confirm(adminAsk(who, tt))) return;
     if (clinical && !clinic) { setErr(tt('Choose the clinic first.', 'Pilih klinik dahulu.')); return; }
     const moved = (was === 'doctor' || was === 'assessor') && clinical && cat !== was;
     if (moved && !confirm(tt('Change between doctor and assessor? Their credentials will have to be verified again.', 'Tukar antara doktor dan penilai? Kelayakan mereka perlu disahkan semula.'))) return;
@@ -75,7 +83,7 @@ function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> |
         </div>
         <div className="flex flex-wrap gap-1.5">{two && !['public', 'booth'].includes(was) && <TwoStepBadge on={two.has(p.id)} />}<Badge tone={STATUS_TONE[was]}><span data-testid="member-category">{tt(...CATEGORY_WORDS[was])}</span></Badge>{d?.status === 'pending' && <Badge tone="amber">{tt('asks for doctor access', 'minta akses doktor')}</Badge>}{p.status === 'disabled' && <Badge tone="red">{tt('off', 'dimatikan')}</Badge>}</div>
       </div>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[11.875rem_minmax(0,1fr)_9.375rem_auto] sm:items-center [&>*]:min-w-0">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[11.875rem_minmax(0,1fr)_9.375rem_auto] sm:items-start [&>*]:min-w-0">
         <select className="field !py-2" aria-label={tt(`Category of ${who}`, `Kategori ${who}`)} value={cat} onChange={e => setCat(e.target.value as Category)}>
           <option value="public">{tt('Public user', 'Pengguna awam')}</option>
           {(p.id !== me || clinical) && <><option value="doctor">{tt('Doctor', 'Doktor')}</option><option value="assessor">{tt('Assessor', 'Penilai')}</option></>}
@@ -128,7 +136,7 @@ function Waiting({ p, onDone }: { p: Profile; onDone: () => void }) {
           <button type="button" className="btn-ghost !py-2 text-sm" disabled={busy} onClick={() => decide(false)}><X className="h-4 w-4" aria-hidden />{tt('Decline', 'Tolak')}</button>
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs font-semibold text-ink-soft">{tt('Areas to open with the approval (can be changed later):', 'Bahagian yang dibuka bersama kelulusan (boleh diubah kemudian):')}</span><AreaTicks value={areas} onChange={setAreas} disabled={busy} /></div>
+      <div className="mt-2 grid gap-2"><span className="text-xs font-semibold text-ink-soft">{tt('Areas to open with the approval (can be changed later):', 'Bahagian yang dibuka bersama kelulusan (boleh diubah kemudian):')}</span><AreaTicks value={areas} onChange={setAreas} disabled={busy} /></div>
       {err && <div className="mt-2"><Note tone="error">{err}</Note></div>}
     </li>
   );
@@ -139,8 +147,8 @@ export default function Members() {
   const [rows, setRows] = useState<Profile[] | null>(null); const [invites, setInvites] = useState<Invite[]>([]);
   const [docs, setDocs] = useState<Record<string, DoctorRow>>({}); const [clinics, setClinics] = useState<Clinic[]>([]); const [docKey, setDocKey] = useState(0);
   const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [kind, setKind] = useState<'all' | Category | 'asking'>('all');
-  const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: ['case_studies'] as Area[] }); const [invBusy, setInvBusy] = useState(false);
-  const [copied, setCopied] = useState(false); const [stale, setStale] = useState(false); const [logKey, setLogKey] = useState(0);
+  const [inv, setInv] = useState({ email: '', role: 'staff' as 'admin' | 'staff' | 'booth', areas: [] as Area[] }); const [invBusy, setInvBusy] = useState(false);
+  const [added, setAdded] = useState(''); const [copied, setCopied] = useState(false); const [stale, setStale] = useState(false); const [logKey, setLogKey] = useState(0);
   const signupLink = `${PORTAL_URL}#/signup`;
 
   const load = useCallback(async () => {
@@ -158,13 +166,14 @@ export default function Members() {
   useEffect(() => { load(); }, [load]);
 
   async function invite(e: FormEvent) {
-    e.preventDefault(); setErr('');
+    e.preventDefault(); setErr(''); setAdded('');
     const email = inv.email.trim().toLowerCase();
     if ((rows ?? []).some(p => (p.email ?? '').toLowerCase() === email)) { setErr(tt('That person already has an account. Change their category in the list below.', 'Orang itu sudah mempunyai akaun. Tukar kategorinya dalam senarai di bawah.')); setQ(email); return; }
+    if (inv.role === 'admin' && !confirm(adminAsk(email, tt))) return;
     setInvBusy(true);
     const { error } = await supabase.from('fx_invites').upsert({ email: inv.email.trim().toLowerCase(), role: inv.role, areas: inv.role === 'staff' ? inv.areas : inv.role === 'booth' ? inv.areas.filter(a => BOOTH_AREAS.includes(a)) : [], invited_by: profile?.id });
     setInvBusy(false);
-    if (error) setErr(message(error)); else { setInv(v => ({ ...v, email: '' })); load(); }
+    if (error) setErr(message(error)); else { setInv(v => ({ ...v, email: '' })); setAdded(email); load(); }
   }
   async function uninvite(email: string) { const { error } = await supabase.from('fx_invites').delete().eq('email', email); if (error) setErr(message(error)); else load(); }
 
@@ -182,14 +191,16 @@ export default function Members() {
         <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">{waiting.map(p => <Waiting key={p.id} p={p} onDone={load} />)}</ul>
       </section>}
       <section className="card p-4" data-testid="invite">
-        <h2 className="font-semibold">{tt('Invite by e-mail', 'Jemput melalui e-mel')}</h2>
-        <p className="mb-3 text-sm text-ink-soft">{tt('Type the e-mail address and choose what they will be. When that person signs up with that address and confirms it, they are staff, booth crew or admin on their first log in, with nothing left for you to approve.', 'Taip alamat e-mel dan pilih kategorinya. Apabila orang itu mendaftar dengan alamat tersebut dan mengesahkannya, mereka terus menjadi kakitangan, kru booth atau admin pada log masuk pertama, tanpa perlu kelulusan anda lagi.')}</p>
+        <h2 className="font-semibold">{tt('Invite an e-mail address', 'Jemput satu alamat e-mel')}</h2>
+        <p className="mb-3 text-sm text-ink-soft">{tt('Type the e-mail address and choose what they will be. When that person signs up with that address and confirms it, they are staff, booth crew or admin on their first log in, with nothing left for you to approve. No mail is sent from here: send them the message below yourself.', 'Taip alamat e-mel dan pilih kategorinya. Apabila orang itu mendaftar dengan alamat tersebut dan mengesahkannya, mereka terus menjadi kakitangan, kru booth atau admin pada log masuk pertama, tanpa perlu kelulusan anda lagi. Tiada e-mel dihantar dari sini: hantar sendiri mesej di bawah kepada mereka.')}</p>
         <form onSubmit={invite} className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_11.875rem_auto] sm:items-center [&>*]:min-w-0">
           <input className="field !py-2" type="email" required placeholder="name@company.com" aria-label={tt('E-mail to invite', 'E-mel untuk dijemput')} value={inv.email} onChange={e => setInv(v => ({ ...v, email: e.target.value }))} />
           <select className="field !py-2" aria-label={tt('Invite as', 'Jemput sebagai')} value={inv.role} onChange={e => setInv(v => ({ ...v, role: e.target.value as 'admin' | 'staff' | 'booth' }))}><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')}</option><option value="booth">{tt('Booth crew', 'Kru booth')}</option><option value="admin">{tt('Admin', 'Admin')}</option></select>
           <button className="btn !py-2" disabled={invBusy}>{tt('Add', 'Tambah')}</button>
           {inv.role !== 'admin' && <div className="sm:col-span-3"><AreaTicks value={inv.areas} onChange={areas => setInv(v => ({ ...v, areas }))} boothOnly={inv.role === 'booth'} /></div>}
         </form>
+        {added && <div className="mt-3" data-testid="invite-added"><Note tone="ok">{tt(`${added} is invited. No mail was sent.`, `${added} telah dijemput. Tiada e-mel dihantar.`)}</Note></div>}
+        <div className="mt-3"><CopyText text={memberInviteText(signupLink)} label={tt('Copy a message to send them', 'Salin mesej untuk dihantar kepada mereka')} /></div>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-ink-soft">
           <span>{tt('Send them this sign up link:', 'Hantar pautan pendaftaran ini kepada mereka:')}</span>
           <code className="min-w-0 break-all rounded-lg bg-page px-2 py-1 text-xs text-ink" data-testid="signup-link">{signupLink}</code>
