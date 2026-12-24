@@ -281,6 +281,10 @@ the owner at once, and a key must be replaced where it was issued.
   is `?do=...` read by `useAskedTo` (`lib/addressTab.ts`), with `?tab=` beside it where the page has parts. It never searches patients,
   participants or members. Its results are real links, so a page with unsaved changes asks first. The bar over the page is full: whatever is
   added there has to pass the widths in the suite, with five colleagues online.
+- **The main page on a phone** (640px and below, never the slides) is `home/phone.ts` and `home/css/5-phone.css`: one row of products with a
+  button for each series and the hero products first, the tests as lines that open, the posters in the row of documents, the message form on
+  request. `#heroes` and `#publications` are inside `#range` and `#gallery` there; links to them still land. What is drawn on a phone only has
+  the class `ph-only`. A wider screen keeps the full page. `tools/phone-page.test.mjs` holds it to six screens: a new section needs its phone shape.
 - **Members** opens on the people, one line each; pressing one opens what can be changed. Its other parts are behind `?tab=` (`people`, `clinics`,
   `access`), all of them mounted (`lib/addressTab.ts`, shared with Case studies). In the suite use `openMember` and `openInvite`.
 - **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.

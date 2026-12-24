@@ -185,13 +185,16 @@ console.log('\n── phone 390×844');
   const {c,p,errs}=await open_(390,844,{isMobile:true,hasTouch:true,deviceScaleFactor:3});
   await toContact(p); await sleep(600);
   chk('no sideways scroll', await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  chk('one column: card below the globe', await p.evaluate(()=>{
+  /* a phone opens the form when it is asked for, and does not draw the globe (phone.ts) */
+  await p.click('.ph-write'); await sleep(400);
+  chk('one column: the form below the details', await p.evaluate(()=>{
     const a=document.querySelector('.ct-side').getBoundingClientRect(),f=document.getElementById('ctForm').getBoundingClientRect();
     return f.top>=a.bottom-1 && Math.abs(f.left-a.left)<2;}));
   chk('every field inside the card', await p.evaluate(()=>{const f=document.getElementById('ctForm').getBoundingClientRect();
     return [...document.querySelectorAll('#ctForm input,#ctForm textarea,#ctForm button')].every(e=>{const r=e.getBoundingClientRect();return r.left>=f.left-1&&r.right<=f.right+1;});}));
   chk('email link does not overflow', await p.evaluate(()=>[...document.querySelectorAll('.ct-links li')].every(li=>li.scrollWidth<=li.clientWidth+1)));
-  chk('canvas backing store capped at 2x', await p.evaluate(()=>{const cv=document.getElementById('ctGlobe');return cv.width<=Math.round(cv.getBoundingClientRect().width*2)+1;}));
+  { const t=await open_(768,1024,{isMobile:true,hasTouch:true,deviceScaleFactor:3}); await toContact(t.p); await sleep(600);
+    chk('canvas backing store capped at 2x', await t.p.evaluate(()=>{const cv=document.getElementById('ctGlobe'),w=cv.getBoundingClientRect().width;return w>0&&cv.width<=Math.round(w*2)+1;})); await t.c.close(); }
   chk('no page errors', errs.length===0, errs);
   await c.close();
 }

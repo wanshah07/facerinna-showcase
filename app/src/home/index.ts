@@ -20,6 +20,7 @@ import type { Page } from './islands';
 import publications from './publications';
 import backdrop from './backdrop';
 import main from './main';
+import phone from './phone';
 import orientation from './orientation';
 import serviceWorker from './service-worker';
 import guide from './guide';
@@ -50,7 +51,7 @@ function lateLoad(): () => void {
   return () => { window.addEventListener = own; };
 }
 
-const MODULES: (() => void)[] = [publications, backdrop, main, orientation, serviceWorker, guide, booth, contact, events, islands];
+const MODULES: (() => void)[] = [publications, backdrop, main, phone, orientation, serviceWorker, guide, booth, contact, events, islands];
 
 loadSite().then(() => {
   const restore = lateLoad();

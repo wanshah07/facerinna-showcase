@@ -53,7 +53,7 @@ async function measure([name, w, h, mobile, dsf]) {
   return { name, errs, ...r, share: r.card / r.vw };
 }
 const SCREENS = [
-  ['phone 360x640', 360, 640, true, 2], ['phone 390x844', 390, 844, true, 2], ['phone 430x932', 430, 932, true, 2],
+  ['narrow 660x900', 660, 900, true, 2],   /* a phone has a row of products in place of the carousel, measured below */
   ['tablet 820x1180', 820, 1180, true, 2], ['laptop 1366x768', 1366, 768, false, 1], ['desktop 1920x1080', 1920, 1080, false, 1],
   ['QHD 2560x1440', 2560, 1440, false, 1], ['kiosk 1080x1920', 1080, 1920, false, 1], ['TV 3840x2160', 3840, 2160, false, 1] ];
 const R = {}; for (const s of SCREENS) R[s[0].split(' ')[0] + s[1]] = await measure(s);
@@ -63,7 +63,8 @@ for (const m of all) {
   chk(`${m.name}: nothing of the carousel is cut off by its stage, and the page does not scroll sideways`, !m.clipped && !m.sideways, { clipped: m.clipped, sideways: m.sideways, stage: m.stage, card: m.card });
   chk(`${m.name}: no page errors`, m.errs.length === 0, m.errs);
 }
-for (const k of ['phone360', 'phone390', 'phone430']) chk(`${R[k].name}: the front card is about half the phone's width (46-56%)`, R[k].share >= .46 && R[k].share <= .56, R[k].share);
+for (const [w, h] of [[360, 640], [390, 844], [430, 932]]) { const c = await b.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }), p = await c.newPage(); await p.goto(BASE + '/', { waitUntil: 'load' }); await p.waitForSelector('.ph-card img'); await sleep(800);
+  const r = await p.evaluate(() => { const e = document.querySelector('.ph-card'), i = e.querySelector('img').getBoundingClientRect(); return { share: e.offsetWidth / innerWidth, img: Math.round(i.height), inside: i.height < e.offsetHeight }; }); chk(`phone ${w}: a product card is 52-64% of the width, so that the next one shows, with its picture about 170px tall`, r.share >= .52 && r.share <= .64 && r.img >= 160 && r.img <= 180 && r.inside, r); await c.close(); }
 chk(`tablet 820: the front card is a modest share of the width (26-34%)`, R.tablet820.share >= .26 && R.tablet820.share <= .34, R.tablet820.share);
 chk(`kiosk 1080x1920: the front card is 24-32% of the width`, R.kiosk1080.share >= .24 && R.kiosk1080.share <= .32, R.kiosk1080.share);
 chk(`laptop 1366: a small card, about the size it always was (230-290px), the picture about 220px`, R.laptop1366.card >= 230 && R.laptop1366.card <= 290 && R.laptop1366.thumb >= 215 && R.laptop1366.thumb <= 225, [R.laptop1366.card, R.laptop1366.thumb]);
@@ -72,7 +73,7 @@ chk(`QHD 2560x1440: 320-460px`, R.QHD2560.card >= 320 && R.QHD2560.card <= 460, 
 chk(`TV 3840x2160: bigger than a laptop's but still a card (400-560px; it was 340)`, R.TV3840.card >= 400 && R.TV3840.card <= 560, R.TV3840.card);
 chk(`no screen's card takes more than 36% of its height, or more than 52% of its width`, all.every(m => m.card / m.vh <= .36 && m.share <= .52), all.map(m => [m.name, (m.card / m.vh).toFixed(2), m.share.toFixed(2)]));
 chk(`the stage is cut to the card (card x 1.45 + 80px), not a fixed 900px`, all.every(m => Math.abs(m.stage - Math.round(m.card * 1.45 + 80)) <= 3), all.map(m => [m.name, m.stage, m.card]));
-chk(`the product tiles are about 220px tall on a laptop and phone, and grow on a big screen (TV at least 1.4 times)`, R.laptop1366.thumb >= 215 && R.laptop1366.thumb <= 225 && R.phone390.thumb === R.laptop1366.thumb && R.desktop1920.thumb > R.laptop1366.thumb && R.TV3840.thumb >= 1.4 * R.laptop1366.thumb, [R.phone390.thumb, R.laptop1366.thumb, R.desktop1920.thumb, R.TV3840.thumb]);
+chk(`the product tiles are about 220px tall on a laptop and a narrow screen, and grow on a big screen (TV at least 1.4 times)`, R.laptop1366.thumb >= 215 && R.laptop1366.thumb <= 225 && R.narrow660.thumb === R.laptop1366.thumb && R.desktop1920.thumb > R.laptop1366.thumb && R.TV3840.thumb >= 1.4 * R.laptop1366.thumb, [R.narrow660.thumb, R.laptop1366.thumb, R.desktop1920.thumb, R.TV3840.thumb]);
 chk(`the hero products grow the same way (laptop and phone as they were, TV at least 1.4 times)`, R.laptop1366.hero >= 215 && R.laptop1366.hero <= 222 && R.desktop1920.hero > R.laptop1366.hero && R.TV3840.hero >= 1.4 * R.laptop1366.hero, [R.laptop1366.hero, R.desktop1920.hero, R.TV3840.hero]);
 
 srv.close(); await b.close();

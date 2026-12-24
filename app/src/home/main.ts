@@ -276,6 +276,11 @@ const SERIES = [
   {key:"Sunscreen",       desc:"Daily broad-spectrum UV defence",               accent:"#E8A13B"},
 ];
 siteList(SERIES, 'range', 'series', x => (x.key ? { ...x, accent: x.accent || '#4898D8' } : null));
+/* the line over the heading counts the series and the products there are, also in the words an editor wrote */
+{
+  const line=document.querySelector('[data-site="range.eyebrow"]');
+  if(line) line.textContent=line.textContent.replace(/\d+(?=\s+(?:Series|Siri)\b)/i, SERIES.length).replace(/\d+(?=\s+(?:Products?|Produk)\b)/i, PRODUCTS.length);
+}
 function thumbHTML(p, accent){
   return `<div class="thumb" tabindex="0" role="button" aria-label="${p.name} — view clinical data" data-name="${p.name}" style="--accent:${accent}">
     ${p.best?'<span class="tag-best">BEST-SELLER</span>':''}${spinFrames(p.spin).length?'<span class="tag-spin" aria-hidden="true">360°</span>':''}
@@ -2349,9 +2354,10 @@ function runCounter(el){
 const cIO=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){runCounter(e.target);cIO.unobserve(e.target);}});},{threshold:.6});
 document.querySelectorAll('[data-count]').forEach(el=>cIO.observe(el));
 
+/* a part that is not drawn (hidden, or shown inside another one on a phone) is nowhere, not at the top */
 const secs=['range','heroes','evidence','clinic','qrcore','talk','game','contact'].map(id=>document.getElementById(id));
 addEventListener('scroll',()=>{
-  let cur='';secs.forEach(s=>{if(s&&scrollY>=s.offsetTop-120)cur=s.id;});
+  let cur='';secs.forEach(s=>{if(s&&s.offsetHeight&&scrollY>=s.offsetTop-120)cur=s.id;});
   document.querySelectorAll('.nav-lk').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+cur));
 });
 
@@ -2641,6 +2647,12 @@ function openClin(name){
       <div class="ingr-lbl">Full ingredients (INCI)${ing.not?' · NPRA '+ing.not:''}</div>
       <p class="ingr-list">${ing.inci}</p>
     </div>`:'';
+  /* on a phone the hero products are cards of the row: what their own card says is said here */
+  const hero=document.documentElement.classList.contains('ph') ? HEROES.find(x=>x.name===name) : null;
+  const heroHTML=hero?`<div class="chero">
+      <div class="hp-benefits">${hero.benefits.map(b=>`<div><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${b}</div>`).join('')}</div>
+      ${hero.blurb?`<p>${hero.blurb}</p>`:''}${hero.kmsg?`<blockquote class="kmsg">“${hero.kmsg}”</blockquote>`:''}
+    </div>`:'';
   const studies=data?data.studies.map(studyHTML).join(''):
     `<div class="study"><div class="st-head"><div class="st-ic" style="background:var(--muted)">📄</div>
       <div><h4>Clinical dossier</h4><div class="st-sub">Available at the FACERINNA booth on request</div></div></div></div>`;
@@ -2651,6 +2663,7 @@ function openClin(name){
       <div class="cimg"><button type="button" class="cimg-zoom" aria-label="Look closer at ${name}"><img src="${img}" alt="${name}"></button>${spin.length?'<button type="button" class="cimg-spin" aria-label="Turn '+name+' round: 360 view">360° view</button>':''}</div>
       <div><div class="cat">${cat}</div><h3>${name}</h3><div class="active">${active}</div></div>
     </div>
+    ${heroHTML}
     ${ingHTML}
     <div class="eyebrow" style="margin-bottom:10px">Clinical Data Sheet</div>
     ${studies}`;

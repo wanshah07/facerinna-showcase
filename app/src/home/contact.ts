@@ -112,7 +112,9 @@ export default function run() {
   const f=document.getElementById('ctForm');
   if(!f) return;
   const st=document.getElementById('ctStatus');
-  const TO='infofacerinna@gmail.com';
+  /* the address shown beside the form: an editor can change it with the footer's (site.ts) */
+  const shown=document.querySelector('.ct-links a[href^="mailto:"]');
+  const TO=(shown&&shown.getAttribute('href').slice(7))||'infofacerinna@gmail.com';
   const val=n=>f.elements[n].value.trim();
   f.addEventListener('submit',e=>{
     e.preventDefault();

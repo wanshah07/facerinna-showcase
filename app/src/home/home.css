@@ -3,6 +3,7 @@
 @import './css/2-page.css';
 @import './css/3-audit.css';
 @import './css/4-device.css';
+@import './css/5-phone.css';
 
 /* Tailwind for new work on this page. Utilities carry the prefix "tw-" (tailwind.home.config.js) so that
    none of them can land on a class name the page already uses for something else. No reset is loaded. */

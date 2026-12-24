@@ -202,9 +202,10 @@ console.log('\nsliding from poster to poster inside the reader');
   await c.close();
 }
 
-console.log('\non a phone');
+/* a phone has the posters in the row of documents (phone.ts, phone-page.test.mjs): this is the narrowest screen with the filmstrip */
+console.log('\non a narrow screen');
 {
-  const {c,p,errs}=await open_(390,844,{isMobile:true,hasTouch:true});
+  const {c,p,errs}=await open_(660,900,{isMobile:true,hasTouch:true});
   await sleep(700);
   const r=await p.evaluate(()=>{
     const st=document.getElementById('pubStage').getBoundingClientRect();
