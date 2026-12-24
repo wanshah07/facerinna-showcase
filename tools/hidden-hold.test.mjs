@@ -122,8 +122,9 @@ for (const [name, opt] of [['desktop', { w: 1920, h: 1080 }], ['phone', { w: 390
     await sleep(400);
     await p.evaluate(() => { document.querySelector('footer a[href="#contact"], a[href="#contact"]').click(); });
     await sleep(4500);
-    const r = await p.evaluate(() => { const t = document.getElementById('contact'); return { top: Math.round(t.getBoundingClientRect().top), y: Math.round(scrollY), h: innerHeight }; });
-    chk(name + ': a tap on Contact during the wait still ends with Contact at the top of the screen', r.top >= -4 && r.top <= 90, r);
+    const r = await p.evaluate(() => { const t = document.getElementById('contact'); return { top: Math.round(t.getBoundingClientRect().top), y: Math.round(scrollY), h: innerHeight, end: Math.round(document.documentElement.scrollHeight - innerHeight - scrollY) }; });
+    /* or as near the top as the page goes: on a phone little stands below it */
+    chk(name + ': a tap on Contact during the wait still ends with Contact at the top of the screen', r.top >= -4 && (r.top <= 90 || (r.end <= 2 && r.top < r.h / 4)), r);
     chk(name + ': ...and the hidden segment is not on the page', !(await shown(p, '#talk')));
     await c.close();
   }
