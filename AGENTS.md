@@ -276,6 +276,8 @@ the owner at once, and a key must be replaced where it was issued.
   `lib/workFigures.ts`, for both. While "Do this now" is there, Home does not count the same forms again.
 - **The main page** has one `<main>` around its sections. The deck lays them out as if they stood in `<body>` (`display:contents`, and
   `:where(main)` in `2-page.css`): add a section inside `<main>`, or it is no slide.
+- **Members** opens on the people, one line each; pressing one opens what can be changed. Its other parts are behind `?tab=` (`people`, `clinics`,
+  `access`), all of them mounted (`lib/addressTab.ts`, shared with Case studies). In the suite use `openMember` and `openInvite`.
 - **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.
   Every part stays mounted, so a half-filled form is not lost. The suite opens it on "All on one page" (`ALLPARTS`).
 - **Do this now** (`components/DoNow.tsx`) names one job of the latest visit that is due and opens it through `/my?do=...`, which is taken

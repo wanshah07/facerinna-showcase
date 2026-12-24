@@ -319,7 +319,10 @@ async function db(route) {
 }
 
 const b = await chromium.launch();
-const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
+const ALLPARTS = () => { try { if (!localStorage.getItem('fx.cases.tab')) localStorage.setItem('fx.cases.tab', 'all'); if (!localStorage.getItem('fx.members.tab')) localStorage.setItem('fx.members.tab', 'all'); if (localStorage.getItem('fx.forms.all') === null) localStorage.setItem('fx.forms.all', '1'); } catch (e) {} };
+/* on Members a person is one line until it is pressed, and the invitation is behind its button */
+const openMember = async (p, sel) => { await p.locator(sel).first().waitFor(); if (!await p.locator(sel + '[data-open]').count()) await p.click(sel + ' [data-testid="member-open"]'); };
+const openInvite = async p => { await p.locator('[data-testid="invite-open"]').waitFor(); if (!await p.locator('[data-testid="invite"]').count()) await p.click('[data-testid="invite-open"]'); };
 /* the day's reminder comes up once a day, over the corner of the page: here it has been, except where it is what is looked at */
 const REMINDED = () => { const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return String(k).startsWith('fx.reminded.') ? new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10) : get.call(this, k); }; };
 /* What runs off the side: of the screen, of an open window, of its own box. Asked in the page. A strip that is meant to be swiped says so
@@ -684,7 +687,7 @@ console.log('\nthe dashboard, and sign up that is never cut off');
 
 console.log('\nbooth access from Members, the page lock under Main page, the sign up header and photo');
 {
-  const m = await open('/portal/#/admin/members', { signedIn: true }); await sleep(1500);
+  const m = await open('/portal/#/admin/members', { signedIn: true }); await openInvite(m.p);
   await until(() => m.p.locator('select[aria-label="Invite as"]').count().then(n => n > 0));
   const roles = await m.p.$$eval('select[aria-label="Invite as"] option', o => o.map(x => x.value));
   chk('Members offers the Booth crew category', roles.includes('booth'), roles);
@@ -1368,6 +1371,7 @@ fetch('https://stub.invalid/leak').then(function () { out.net = 'sent'; }, funct
   withGuest = true;
   const m = await open('/portal/#/admin/members', { signedIn: true });
   await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
+  await openMember(m.p, '[data-member="guest@test.invalid"]');
   chk('Members: an admin can allow a guest to open the test reports', await m.p.locator('[data-member="guest@test.invalid"] [data-testid="vault-tick"] input').count() === 1);
   await m.p.check('[data-member="guest@test.invalid"] [data-testid="vault-tick"] input');
   await m.p.click('[data-member="guest@test.invalid"] button:has-text("Save")');
@@ -1382,7 +1386,7 @@ console.log('\nMembers and the main page editor in BM');
   withGuest = true; writes.length = 0;
   const m = await open('/portal/#/admin/members', { signedIn: true, init: bmInit });
   await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
-  const mt = await m.p.textContent('main');
+  await openInvite(m.p); await openMember(m.p, '[data-member="guest@test.invalid"]'); const mt = await m.p.textContent('main');
   chk('in BM Members speaks BM: the invite box, the categories, the ticks, Save', /Jemput satu alamat e-mel/.test(mt) && /Pengguna awam/.test(mt) && /Kru booth/.test(mt) && /Boleh buka Laporan ujian dan tuntutan/.test(mt) && /Simpan/.test(mt) && !/Give access ahead of time/.test(mt), mt.slice(0, 300));
   const areas = await m.p.$$eval('form label:has(input[type="checkbox"])', l => l.map(x => (x.querySelector('[data-area-note]')?.previousSibling ?? x).textContent.trim()));
   chk('...the areas too', areas.includes('Kajian kes') && areas.includes('Kandungan'), areas);
@@ -1618,7 +1622,7 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   withGuest = true; writes.length = 0;
   const m = await open('/portal/#/admin/members', { signedIn: true });
   await until(() => m.p.locator('[data-member="guest@test.invalid"]').count().then(x => x > 0));
-  await m.p.check('[data-member="guest@test.invalid"] [data-testid="products-tick"] input');
+  await openMember(m.p, '[data-member="guest@test.invalid"]'); await m.p.check('[data-member="guest@test.invalid"] [data-testid="products-tick"] input');
   await m.p.click('[data-member="guest@test.invalid"] button:has-text("Save")');
   await until(() => writes.some(w => w[0] === 'member'));
   chk('Members: an admin allows a guest to open the Product list', (writes.find(w => w[0] === 'member') || [])[1]?.products === true, writes.find(w => w[0] === 'member'));
@@ -2447,8 +2451,8 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   chk('...and the overview note leads to Members', /2 people are waiting for you to approve/.test(await ap.textContent('[data-testid="asking-note"]')));
   await ap.goto(BASE + '/portal/#/admin/members');
   await until(() => ap.locator('[data-testid="waiting-staff"] li[data-waiting]').count().then(n => n === 2));
-  const firstCard = await ap.evaluate(() => { const w = document.querySelector('[data-testid="waiting-staff"]'), inv = document.querySelector('[data-testid="invite"]'); return w.getBoundingClientRect().top < inv.getBoundingClientRect().top; });
-  chk('Members opens with the people waiting, above the invite box and the list, each with what they wrote', firstCard && /Marketing team/.test(await ap.textContent('[data-waiting="asker1@test.invalid"]')) && /Medical affairs/.test(await ap.textContent('[data-waiting="asker2@test.invalid"]')));
+  const firstCard = await ap.evaluate(() => { const w = document.querySelector('[data-testid="waiting-staff"]'), inv = document.querySelector('[data-testid="member-list"]'); return w.getBoundingClientRect().top < inv.getBoundingClientRect().top; });
+  chk('Members opens with the people waiting, above the list, each with what they wrote', firstCard && /Marketing team/.test(await ap.textContent('[data-waiting="asker1@test.invalid"]')) && /Medical affairs/.test(await ap.textContent('[data-waiting="asker2@test.invalid"]')));
   if (process.env.SHOTS) await ap.screenshot({ path: process.env.SHOTS + 'members-waiting.png' });
   await ap.locator('[data-waiting="asker1@test.invalid"] label', { hasText: 'Case studies' }).click();
   await ap.click('[data-waiting="asker1@test.invalid"] button:has-text("Approve as staff")');
@@ -2460,11 +2464,11 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   await until(() => ap.locator('[data-testid="waiting-staff"]').count().then(n => n === 0));
   await until(() => ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').count().then(n => n === 0), 4000);
   chk('Decline leaves them a guest and takes them off the list, with no role given', patches.length === 2 && patches[1][1].wants_staff === false && patches[1][1].role === undefined && people2[2].role === 'public' && await ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').count() === 0, patches[1]);
-  await ap.fill('[data-testid="invite"] input[type="email"]', '  New.Staff@Test.Invalid '); await ap.click('[data-testid="invite"] button:has-text("Add")');
+  await openInvite(ap); await ap.fill('[data-testid="invite"] input[type="email"]', '  New.Staff@Test.Invalid '); await ap.click('[data-testid="invite"] button:has-text("Add")');
   await until(() => invited.length === 1, 4000);
   chk('inviting is an e-mail and a role: the address is kept lower case so it matches at sign-up', invited.length === 1 && invited[0].email === 'new.staff@test.invalid' && invited[0].role === 'staff', invited[0]);
-  await until(() => ap.textContent('[data-testid="invite"]').then(t => /Invited, not signed up yet/.test(t)), 4000);
-  chk('...and the page gives the sign up link to send them', /\/portal\/#\/signup$/.test(await ap.textContent('[data-testid="signup-link"]')) && /Invited, not signed up yet/.test(await ap.textContent('[data-testid="invite"]')));
+  await until(() => ap.locator('[data-testid="invited"]').count().then(n => n === 1), 4000);
+  chk('...and the page gives the sign up link to send them', /\/portal\/#\/signup$/.test(await ap.textContent('[data-testid="signup-link"]')) && /Invited, not signed up yet/.test(await ap.textContent('[data-testid="invited"]')));
   await ap.setViewportSize({ width: 390, height: 844 }); await sleep(300);
   chk('Members still fits a phone', await ap.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1);
   chk('the admin pages: no errors', aerrs.length === 0, aerrs[0]);
@@ -3202,7 +3206,7 @@ console.log('\ndoctors and assessors: their own profile and clinic, a proposed c
   await until(() => ib.p.locator('[data-inbox="clinic"]').count().then(n => n > 0), 8000);
   const badge = ib.p.locator('aside a[href="#/admin/inbox"] [data-testid="menu-count"]');
   await until(() => badge.first().textContent().then(t => (t || '').startsWith('2')).catch(() => false), 6000);
-  chk('Waiting for you lists the proposed clinic with who proposed it, and the doctor or assessor request, labelled', /Test Third Proposal, Kedah/.test(await txt(ib.p, '[data-inbox="clinic"]')) && /proposed 7 Dec 2026/.test(await txt(ib.p, '[data-inbox="clinic"]')) && await ib.p.getAttribute('[data-inbox="clinic"] li a', 'href') === '#/admin/members'
+  chk('Waiting for you lists the proposed clinic with who proposed it, and the doctor or assessor request, labelled', /Test Third Proposal, Kedah/.test(await txt(ib.p, '[data-inbox="clinic"]')) && /proposed 7 Dec 2026/.test(await txt(ib.p, '[data-inbox="clinic"]')) && await ib.p.getAttribute('[data-inbox="clinic"] li a', 'href') === '#/admin/members?tab=clinics'
     && /Assessor/.test(await txt(ib.p, '[data-inbox="doctor"]')) && (await ib.p.$$eval('[data-inbox]', l => l.map(x => x.dataset.inbox))).join() === 'doctor,clinic', await txt(ib.p, '[data-testid="inbox"]'));
   chk('...and the menu counts both', (await badge.first().textContent() || '').startsWith('2') && await ib.p.getAttribute('[data-testid="inbox"]', 'data-total') === '2', await badge.first().textContent().catch(() => ''));
   chk('no errors', ib.errs.length === 0, ib.errs[0]);
@@ -3487,7 +3491,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
     && /Test Asker/.test(rq) && /FXA · Barrier repair study/.test(rq) && /asked 5 Dec 2026/.test(rq), [st, dr, te, rq]);
   chk('...a long testimonial is cut short, and one with no name shown says Anonymous', te.length < 330 && /…/.test(te) && /Anonymous/.test(te2), [te.length, te2]);
   const goes = await a.p.$$eval('[data-inbox] li a', ls => ls.map(l => l.closest('[data-inbox]').dataset.inbox + '>' + l.getAttribute('href')));
-  chk('each row has a button to the page where it is decided', goes.join() === 'staff>#/admin/members,staff>#/admin/members,doctor>#/admin/members,testimonial>#/admin/testimonials,testimonial>#/admin/testimonials,study>#/admin/case-studies?tab=studies', goes);
+  chk('each row has a button to the page where it is decided', goes.join() === 'staff>#/admin/members?tab=people,staff>#/admin/members?tab=people,doctor>#/admin/members?tab=clinics,testimonial>#/admin/testimonials,testimonial>#/admin/testimonials,study>#/admin/case-studies?tab=studies', goes);
   chk('requests for the test reports are said to be kept by the reports script, with no count invented', /not listed here/.test(await a.p.textContent('[data-testid="inbox-reports"]')) && await a.p.locator('[data-testid="inbox-reports"] a[href="#/admin/members"]').count() === 1);
   chk('the inbox only reads: nothing is written from it', asked.every(x => x[0] === 'GET' || x[0] === 'HEAD'), asked.filter(x => x[0] !== 'GET' && x[0] !== 'HEAD'));
   chk('...and its page is titled in the admin area', /Waiting for you/.test(await a.p.textContent('h1')));
@@ -3503,7 +3507,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await until(() => a.p.getAttribute('[data-testid="inbox"]', 'data-total').then(t => t === '7'), 5000);
   const vr = await a.p.textContent('[data-inbox="report"] li');
   chk('a request to read the test reports, filed by the fx-vault-access function, is listed as a fifth group with who, where from and when, and goes to Members', await a.p.locator('[data-inbox="report"] li').count() === 1 && /Test Reader/.test(vr) && /reader@test\.invalid/.test(vr) && /Test Pharmacy/.test(vr) && /asked 6 Dec 2026/.test(vr)
-    && await a.p.getAttribute('[data-inbox="report"] li a', 'href') === '#/admin/members' && (await a.p.$$eval('[data-inbox]', ls => ls.map(l => l.dataset.inbox))).join() === 'staff,doctor,testimonial,study,report', vr);
+    && await a.p.getAttribute('[data-inbox="report"] li a', 'href') === '#/admin/members?tab=access' && (await a.p.$$eval('[data-inbox]', ls => ls.map(l => l.dataset.inbox))).join() === 'staff,doctor,testimonial,study,report', vr);
   await until(() => badge(a.p).first().textContent().then(t => (t || '').startsWith('7')), 4000);
   chk('...and the menu counts it', (await badge(a.p).first().textContent() || '').startsWith('7'));
   vaultRows = [];
@@ -3770,7 +3774,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   const mb = await mk();
   await mb.p.goto(BASE + '/portal/#/admin/members', { waitUntil: 'load' });
   await until(() => mb.p.locator('[data-member="person.one@test.invalid"]').count().then(n => n > 0), 8000);
-  await mb.p.click('[data-member="person.one@test.invalid"] [data-testid="member-rights-toggle"]'); await until(() => mb.p.locator('[data-member="person.one@test.invalid"] [data-testid="dr-export"]').count().then(n => n > 0));
+  await openMember(mb.p, '[data-member="person.one@test.invalid"]'); await mb.p.click('[data-member="person.one@test.invalid"] [data-testid="member-rights-toggle"]'); await until(() => mb.p.locator('[data-member="person.one@test.invalid"] [data-testid="dr-export"]').count().then(n => n > 0));
   await mb.p.click('[data-member="person.one@test.invalid"] [data-testid="dr-export"]'); await until(() => mb.dl.length >= 2, 8000);
   chk('Members: a member has the same export, asked for by their account id and e-mail address', st.calls.exp.length === 1 && st.calls.exp[0].p_user === PERSON.id && st.calls.exp[0].p_email === PERSON.email && mb.dl.length === 2, st.calls.exp);
   chk('Members: the Data rights log lists each export and erase with the admin, a reference and counts, and never a name', await mb.p.locator('[data-testid="data-log"] [data-log]').count() === 2 && /Test Editor/.test(await mb.p.textContent('[data-testid="data-log"]')) && /0123456789/.test(await mb.p.textContent('[data-testid="data-log"]')) && !/Test Person|test\.invalid/.test(await mb.p.textContent('[data-testid="data-log"]')));
@@ -4285,9 +4289,10 @@ console.log('\ndoctors and assessors as a category of their own: shown, set by a
   const row = n => `[data-member="cat${n}@test.invalid"]`;
   await until(() => p.locator(row(2)).count().then(n => n > 0)); await until(() => txt(p, row(2) + ' [data-testid="member-category"]').then(x => x === 'Doctor'));
   chk('Members names a doctor Doctor and an assessor Assessor, not public; a member stays Public user', await txt(p, row(2) + ' [data-testid="member-category"]') === 'Doctor' && await txt(p, row(3) + ' [data-testid="member-category"]') === 'Assessor' && await txt(p, row(1) + ' [data-testid="member-category"]') === 'Public user' && !/Own tickets only/.test(await txt(p, row(2))));
+  chk('a person is one line, with nothing to change until it is pressed', await p.locator('[data-member] select').count() === 0 && await p.getAttribute(row(1) + ' [data-testid="member-open"]', 'aria-expanded') === 'false'); await openMember(p, row(1));
   const opts = await p.$$eval(row(1) + ' select >> nth=0', l => [...l[0].options].map(o => o.value));
   chk('the category list offers doctor and assessor beside member, booth crew, staff and admin', opts.join() === 'public,doctor,assessor,booth,staff,admin', opts);
-  const filt = await p.$$eval('select[aria-label="Show"] option', l => l.map(o => o.textContent));
+  const filt = await p.$$eval('[data-testid="member-shows"] button', l => l.map(o => o.textContent.replace(/(\d+)$/, ' ($1)')));
   chk('the list can be narrowed to doctors or assessors, who are no longer counted as public users', filt.includes('Doctors (1)') && filt.includes('Assessors (1)') && filt.includes('Public users (1)'), filt);
   chk('the page says each e-mail address holds one account', /One account for each e-mail address: 4 accounts, none repeated/.test(await txt(p, '[data-testid="members-repeats"]')), await txt(p, '[data-testid="members-repeats"]'));
   /* a member becomes a doctor: the clinic is required, and the database function decides */
@@ -4300,11 +4305,11 @@ console.log('\ndoctors and assessors as a category of their own: shown, set by a
   chk('...with one, the category is set through the database function, and the stored role stays public', asked[0][0] === 'category' && asked[0][1].p_category === 'doctor' && asked[0][1].p_clinic === 'cq2' && asked[1][0] === 'profile' && asked[1][2].role === 'public', asked);
   /* a doctor becomes an ordinary member again */
   asked.length = 0; said.length = 0;
-  await p.selectOption(row(2) + ' select >> nth=0', 'public'); await p.click(row(2) + ' button.btn');
+  await openMember(p, row(2)); await p.selectOption(row(2) + ' select >> nth=0', 'public'); await p.click(row(2) + ' button.btn');
   await until(() => txt(p, row(2) + ' [data-testid="member-category"]').then(x => x === 'Public user'));
   chk('a doctor set back to public user is asked about first, and their workspace is closed', said.length === 1 && /Close this person's doctor workspace/.test(said[0]) && asked[0][1].p_category === 'member', [said, asked]);
   /* staff changed as before: no doctor call */
-  asked.length = 0; await p.selectOption(row(4) + ' select >> nth=0', 'booth'); await p.click(row(4) + ' button.btn'); await until(() => asked.length > 0);
+  asked.length = 0; await openMember(p, row(4)); await p.selectOption(row(4) + ' select >> nth=0', 'booth'); await p.click(row(4) + ' button.btn'); await until(() => asked.length > 0);
   chk('changing staff to booth crew is sent as before, with no doctor call', asked.length === 1 && asked[0][0] === 'profile' && asked[0][2].role === 'booth', asked);
   /* the same person twice */
   people = [person(1, { email: 'test.person@gmail.com', phone: '' }), person(2, { email: 'testperson+x@gmail.com', phone: '' }), person(3, { phone: '+60 12-345 6789' }), person(4, { phone: '012-3456789' })];
@@ -5543,7 +5548,7 @@ console.log('\nevery staff and admin page reads in Chinese');
     ['case studies', '/admin/case-studies', async (p, look) => { await p.locator('[data-testid="study-how"] summary').click(); await sleep(200); await look('how to invite');
       await p.locator('[data-study="FXA"] button', { hasText: '编辑' }).first().click(); await until(() => p.locator('#st-code').count().then(v => v > 0)); await look('study form');
       await p.locator('td button:visible, [data-testid="patient-cards"] button:visible', { hasText: 'FX-TEST-0001' }).first().click(); await until(() => p.locator('[data-testid="patient-consents"]').count().then(v => v > 0)); await sleep(400); await look('a patient'); }],
-    ['members', '/admin/members', async (p, look) => { await press(p, '[data-testid="member-rights-toggle"]'); await look('data rights'); }],
+    ['members', '/admin/members', async (p, look) => { await press(p, '[data-testid="invite-open"]'); await look('invitation'); await press(p, '[data-testid="member-open"]'); await look('one person'); await press(p, '[data-testid="member-rights-toggle"]'); await look('data rights'); }],
     ['main page', '/admin/site', async (p, look) => { for (const k of ['events', 'range', 'heroes', 'evidence', 'sheets', 'gallery', 'clinic', 'testimonials', 'subscribe', 'footer', 'extra', 'lock']) { await press(p, `[data-key="${k}"]`); await look('main page ' + k); } }],
     ['project flows', '/work/projects'], ['project list', '/work/projects/list', async (p, look) => { await views(p, look, 'projects'); await press(p, '[data-view="cards"]'); await press(p, '[data-testid="work-cards"] [data-item]', '[data-testid="discussion"]'); await look('a project'); await p.keyboard.press('Escape'); await sleep(300);
       await p.locator('main button.btn').first().click(); await until(() => p.locator('#w-title').count().then(v => v > 0)); await look('add a project'); }],
@@ -5707,12 +5712,22 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
   chk('a welcome line is only "Saved."', await until(async () => D.log.length === 2 && /Saved\./.test(await x.text('main form')) && !/sign this version/.test(await x.text('main form'))), D.log.at(-1));
 
   /* 9, 10, 11, 23: rights */
-  fresh(); await x.go('/admin/members', '[data-testid="invite"]'); const INV = '[data-testid="invite"]'; chk('an invitation starts with nothing ticked', await x.p.locator(INV + ' input[type="checkbox"]:checked').count() === 0);
+  fresh(); await x.go('/admin/members', '[data-testid="invite-open"]'); await openInvite(x.p); const INV = '[data-testid="invite"]'; chk('an invitation starts with nothing ticked', await x.p.locator(INV + ' input[type="checkbox"]:checked').count() === 0);
   chk('each right says what it opens, in print', await x.p.locator(INV + ' [data-area-note]').count() >= 5 && await x.p.locator(INV + ' [data-area-note="content"]').isVisible() && /main page/.test(await x.text(INV + ' [data-area-note="content"]')) && /laboratory/i.test(await x.text(INV + ' [data-area-note="content"]')) && /names/.test(await x.text(INV + ' [data-area-note="case_studies"]')), await x.text(INV));
   await x.p.fill(INV + ' input[type="email"]', 'new.staff@test.invalid'); await x.p.selectOption(INV + ' select', 'admin'); x.yes = false; n = x.said.length; await x.p.click(INV + ' button:text-is("Add")'); await until(() => x.said.length > n); chk('inviting an admin asks first', /admin/.test(x.last()) && x.said.length === n + 1, x.last());
-  const ME = `[data-member="editor@test.invalid"]`, ST = `[data-member="staff@test.invalid"]`; n = x.said.length; await x.p.selectOption(ST + ' select', 'admin'); await btn(ST, 'Save').click(); await until(() => x.said.length > n); chk('making somebody an admin asks first, and No writes nothing', x.said.length === n + 1 && /every/i.test(x.last()) && !D.log.length, x.last());
+  const ME = `[data-member="editor@test.invalid"]`, ST = `[data-member="staff@test.invalid"]`; n = x.said.length; await openMember(x.p, ST); await x.p.selectOption(ST + ' select', 'admin'); await btn(ST, 'Save').click(); await until(() => x.said.length > n); chk('making somebody an admin asks first, and No writes nothing', x.said.length === n + 1 && /every/i.test(x.last()) && !D.log.length, x.last());
   await x.p.click('a[href="#/admin/content"]'); chk('ticks that are not saved are asked about', /not saved/.test(x.last()) && x.p.url().includes('/admin/members'), x.last());
-  await x.p.selectOption(ST + ' select', 'staff'); n = x.said.length; await x.p.selectOption(ME + ' select', 'staff'); await btn(ME, 'Save').click(); await until(() => x.said.length > n); chk('giving up your own admin right asks first', /your own/i.test(x.last()) && !D.log.length, x.last()); await x.c.close();
+  await x.p.click(ST + ' [data-testid="member-open"]'); chk('...and a line closed over them says so, and still has them', /not saved/i.test(await x.text(ST + ' [data-testid="member-open"]')) && await x.p.locator(ST + ' select').count() === 0); await openMember(x.p, ST); chk('...', await x.p.locator(ST + ' select').first().inputValue() === 'admin');
+  await x.p.selectOption(ST + ' select', 'staff'); await openMember(x.p, ME); n = x.said.length; await x.p.selectOption(ME + ' select', 'staff'); await btn(ME, 'Save').click(); await until(() => x.said.length > n); chk('giving up your own admin right asks first', /your own/i.test(x.last()) && !D.log.length, x.last()); await x.c.close();
+
+  /* Members: the people first, the rest one press away */
+  fresh(); x = await desk(); await x.p.goto(BASE + '/portal/404'); await x.p.evaluate(() => localStorage.setItem('fx.members.tab', 'none')); await x.go('/admin/members', '[data-testid="member-list"]'); const TB = t => x.p.click(`[data-testid="member-tabs"] [data-dash-tab="${t}"]`), sees = async sel => x.p.locator(sel).first().isVisible().catch(() => false), comes = async sel => { await until(() => sees(sel), 3000); return sees(sel); };
+  chk('Members opens on the people, with the search and the list on the first screen', await x.p.evaluate(() => document.querySelector('[data-member]').getBoundingClientRect().bottom < innerHeight) && !await sees('[data-testid="doctors-admin"]') && !await sees('[data-testid="login-safety"]') && !await sees('[data-testid="invite"]')); await shot(x, 'mem-1280');
+  await x.p.click('[data-testid="member-shows"] [data-show="staff"]'); chk('the list is narrowed by category', (await x.p.$$eval('[data-member]', l => l.map(e => e.dataset.member))).join() === 'staff@test.invalid'); await x.p.click('[data-testid="member-shows"] [data-show="all"]');
+  await openMember(x.p, ST); await x.p.selectOption(ST + ' select', 'booth'); await TB('clinics'); chk('Doctors and clinics is a part of its own, in the address', await comes('[data-testid="doctors-admin"]') && !await sees('[data-testid="member-list"]') && /tab=clinics/.test(x.p.url())); await shot(x, 'mem-clinics');
+  await TB('access'); chk('...so are the access requests, login protection and the data of a person', await comes('[data-testid="login-safety"]') && await sees('[data-testid="data-by-email"]')); await TB('people'); chk('a change not saved yet is still there after looking at another part', await x.p.locator(ST + ' select').first().inputValue() === 'booth'); await x.p.selectOption(ST + ' select', 'staff');
+  await openInvite(x.p); chk('Invite opens the invitation, ready to type', await until(() => x.p.evaluate(() => document.activeElement?.type === 'email'), 2000)); await x.p.click('[data-testid="invite-doctor"]'); chk('...and leads to where a doctor is invited', await comes('[data-testid="doctor-invite"]')); await x.go('/admin/members', '[data-testid="member-list"]'); chk('the page opens on the people again', await sees('[data-testid="member-list"]'));
+  await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(250); chk('...with the first person on a phone\'s first screen, and nothing off the side', await x.p.evaluate(() => document.querySelector('[data-member]').getBoundingClientRect().top < innerHeight && document.documentElement.scrollWidth - innerWidth <= 1)); await shot(x, 'mem-390'); await openMember(x.p, ST); await shot(x, 'mem-390-open'); chk('...nor when one is open', await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); await x.c.close();
 
   /* 12, 13, 17, 26: the main page editor */
   const pdf = k => `${k}0000000-0000-4000-8000-000000000000.pdf`, sheets = [...Array.from({ length: 12 }, (_, i) => ({ name: 'Test product ' + (i + 1), studies: [] })), { name: 'Test serum', studies: [{ title: 'One', doc: pdf(1) }, { title: 'Two', doc: pdf(2) }] }];
