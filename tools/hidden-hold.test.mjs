@@ -7,9 +7,9 @@
    different segment.
 
    Now:
-   - no settings yet (or ones older than three minutes): everything an admin can hide waits, the
-     hero is there at once, and the rest follows with the answer
-   - settings seen a minute ago: what they hid is hidden from the first frame, nothing waits
+   - settings this browser saw before, however long ago, or the ones the page was published with: what they hid is hidden from the first
+     frame, nothing waits, and the live answer corrects it
+   - neither: the booth's own parts (the codes, the talk, the games) wait for the answer; the rest of the page is there at once
    - a header link tapped while the page was settling is landed on again once it has re-flowed
    - a page with no script address at all (a test, or a copy of the file) does not wait for ever */
 import pkg from 'playwright';
@@ -37,14 +37,14 @@ const CONFIG = {
   builtin_off: ['builtin-qr-whatsapp', 'builtin-poster-session-talk'], documents: [], media: [], segments: [], gift_needs: {}
 };
 const b = await chromium.launch();
-async function open({ w = 1440, h = 900, mobile = false, delay = 1500, cache = null, api = API }) {
+async function open({ w = 1440, h = 900, mobile = false, delay = 1500, cache = null, api = API, seed = null }) {
   const c = await b.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile });
   await c.route(u => !u.href.startsWith(BASE), r => r.abort());
   await c.route(API, async r => { await sleep(delay); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(CONFIG) }); });
-  await c.addInitScript(([api, cache]) => {
-    window.__BOOTH_API = api;
+  await c.addInitScript(([api, cache, seed]) => {
+    window.__BOOTH_API = api; if (seed) window.__BOOTH_SEED = seed;
     try { if (cache) localStorage.setItem('fx.booth.config', JSON.stringify({ at: Date.now() - cache.age, cfg: cache.cfg })); } catch (e) {}
-  }, [api, cache]);
+  }, [api, cache, seed]);
   const p = await c.newPage(); const errs = [];
   p.on('pageerror', e => errs.push(String(e.message)));
   await p.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
@@ -63,7 +63,7 @@ console.log('a first visit, the answer takes 1.5 s');
   /* the header is never held back: it is whole from the first paint, and a link to a hidden segment goes
      when the answer is in (checked below) */
   chk('the header keeps its links while the settings are unknown', await linkShown(p, 'range') && await linkShown(p, 'game'));
-  chk('the other segments wait too, so nothing can be hidden after being shown', !(await shown(p, '#range')) && !(await shown(p, '#game')));
+  chk('the booth\'s own parts wait, and the rest of the page does not', await shown(p, '#range') && await shown(p, '#evidence') && await shown(p, '#clinic') && !(await shown(p, '#game')) && !(await shown(p, '#qrcore')));
   await sleep(2200);
   chk('once the answer is in, the segments that stay are shown', await shown(p, '#range') && await shown(p, '#evidence') && await shown(p, '#game'));
   chk('...the hidden one is still not shown, nor its link, nor the built-in blocks', !(await shown(p, '#talk')) && !(await linkShown(p, 'talk')) && !(await shown(p, '[data-media="builtin-qr-whatsapp"]')));
@@ -84,15 +84,32 @@ console.log('\na return visit within three minutes: what was hidden is hidden fr
   await c.close();
 }
 
-console.log('\nsettings seen ten minutes ago: they hide what they hid, and the rest waits for the new answer');
+console.log('\nsettings seen ten days ago: they hide what they hid, and nothing waits');
 {
-  const { c, p } = await open({ delay: 2500, cache: { age: 600000, cfg: CONFIG } });
+  const { c, p } = await open({ delay: 2500, cache: { age: 864000000, cfg: CONFIG } });
   await sleep(700);
   chk('the hidden segment is not shown', !(await shown(p, '#talk')));
-  chk('the rest waits for the live answer', !(await shown(p, '#range')));
+  chk('the rest is there', await shown(p, '#range') && await shown(p, '#game'));
   await sleep(2800);
-  chk('...then it is shown', await shown(p, '#range') && !(await shown(p, '#talk')));
+  chk('...and still is once the live answer is in', await shown(p, '#range') && !(await shown(p, '#talk')));
   await c.close();
+}
+
+console.log('\na first visit to a page published with the settings in it (tools/booth-seed.mjs)');
+{
+  const seed = { settings: { page_mode: 'open', welcome: 'hide', games_off: '' }, section_states: [{ id: 'talk', mode: 'hidden' }, { id: 'game', mode: 'hidden' }], builtin_off: ['builtin-qr-whatsapp'], media: [], documents: [], segments: [], gift_needs: {} };
+  const { c, p, errs } = await open({ delay: 2500, seed });
+  await sleep(700);
+  chk('nothing waits: the page is there, and so are the booth parts that are on', await shown(p, '#range') && await shown(p, '#clinic') && await shown(p, '#qrcore'));
+  chk('what was hidden when it was published is hidden', !(await shown(p, '#talk')) && !(await shown(p, '#game')) && !(await shown(p, '[data-media="builtin-qr-whatsapp"]')));
+  await sleep(2800);
+  chk('...and the live answer corrects it: the games are on now', await shown(p, '#game') && !(await shown(p, '#talk')));
+  chk('no page errors', errs.length === 0, errs);
+  await c.close();
+  const { seedOf } = await import('./booth-seed-of.mjs');
+  const s = seedOf({ ok: true, settings: { page_mode: 'locked', lock_message: 'x', welcome: 'hide', games_off: 'uv-card,</script>' }, section_states: [{ id: 'talk', mode: 'hidden', message: 'm' }, { id: 'range', mode: 'locked' }, { id: '"><b', mode: 'hidden' }], builtin_off: ['builtin-a', '<x>'], media: [{ url: 'u' }] });
+  chk('only what hides a part is published: no lock, no message, no poster, and nothing that is not a plain name', JSON.stringify(s) === JSON.stringify({ settings: { page_mode: 'open', welcome: 'hide', games_off: 'uv-card' }, section_states: [{ id: 'talk', label: '', mode: 'hidden', message: '' }], builtin_off: ['builtin-a'], media: [], documents: [], segments: [], gift_needs: {} }), s);
+  chk('a strange answer publishes nothing', seedOf({ ok: false }) === null && seedOf(null) === null && seedOf({ ok: true }) === null);
 }
 
 console.log('\na header link tapped while the page is still settling');

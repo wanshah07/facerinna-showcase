@@ -5,7 +5,7 @@ import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
-import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
+import { VAULT_CHANGED, readRows, vaultPost } from '../lib/vault';
 import { Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import ReportAI from './ReportAI';
@@ -57,14 +57,10 @@ export default function ReportsEdit() {
   const [edit, setEdit] = useState<{ row: Row | null; f: Record<string, string>; ai?: string } | null>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const load = useCallback(async (fresh = false) => {
-    const v = await vaultOpen(uid, fresh);
-    if (v.state !== 'open') { setState(v.state === 'noaccess' ? 'noaccess' : 'down'); return; }
-    try {
-      const j = await vaultPost<{ ok?: boolean; reason?: string } & Partial<Data>>({ action: 'data', token: v.token });
-      if (j.ok !== true) { if (!fresh && j.reason === 'unknown') { await load(true); return; } setState('down'); return; }
-      setData({ reports: j.reports ?? [], series: j.series ?? [], skus: j.skus ?? [] }); setState('ready');
-    } catch { setState('down'); }
+  const load = useCallback(async () => {
+    /* always from the workbook itself: an edit is checked against the row as it is now */
+    const r = await readRows(uid, true); if (r.state !== 'open') { setState(r.state === 'noaccess' ? 'noaccess' : 'down'); return; }
+    const j = r.raw as Partial<Data>; setData({ reports: j.reports ?? [], series: j.series ?? [], skus: j.skus ?? [] }); setState('ready');
   }, [uid]);
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
 
@@ -87,7 +83,7 @@ export default function ReportsEdit() {
       }
       setEdit(null);
       setMsg({ ok: true, text: op === 'add' ? tt(`Added as No. ${j.no}.`, `Ditambah sebagai No. ${j.no}.`) : op === 'update' ? tt('Saved.', 'Disimpan.') : tt('Removed.', 'Dibuang.') });
-      await load(); window.dispatchEvent(new Event(VAULT_CHANGED));
+      window.dispatchEvent(new Event(VAULT_CHANGED)); await load();   // first forgotten, then read: the reports page then opens with the new rows
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
     setBusy(false);
   }
@@ -115,7 +111,7 @@ export default function ReportsEdit() {
         {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
         {state === 'loading' && <Spinner label={tt('Reading the reports', 'Membaca laporan')} />}
         {state === 'down' && <div><Note tone="error">{tt('The reports could not be read just now.', 'Laporan tidak dapat dibaca sekarang.')}</Note>
-          <button type="button" className="btn-ghost mt-3" onClick={() => { setState('loading'); void load(true); }}>{tt('Try again', 'Cuba lagi')}</button></div>}
+          <button type="button" className="btn-ghost mt-3" onClick={() => { setState('loading'); void load(); }}>{tt('Try again', 'Cuba lagi')}</button></div>}
         {state === 'noaccess' && <Note tone="warn">{tt(WHY.noaccess[0], WHY.noaccess[1])}</Note>}
         {state === 'ready' && (rows.length === 0 ? <Empty>{q ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt('No rows yet.', 'Belum ada baris.')}</Empty> : (
           <div className="card overflow-x-auto">

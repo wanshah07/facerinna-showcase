@@ -9,7 +9,7 @@ import { supabase, message } from '../lib/supabase';
 import { LABELS, REGISTRY, daily, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
 import { REPORT_CODES, linkReports, type Report, type SkuRow } from '../lib/reportLinks';
 import { registryChecks } from '../lib/registryChecks';
-import { vaultOpen, vaultPost } from '../lib/vault';
+import { keptRows, readRows, type VaultRows } from '../lib/vault';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { AnimatedRow, Table, TableBody, TableCell, TableHead, TableHeader } from '../components/ui/animated-table-rows';
@@ -63,8 +63,9 @@ export default function Products() {
   useEffect(() => { if (isAdmin) void dayLoad(); }, [isAdmin, dayLoad]);
   useEffect(() => {
     if (!allowed || !canReports || !profile?.id) return; let live = true;
-    (async () => { const v = await vaultOpen(profile.id); if (v.state !== 'open') return;
-      try { const j = await vaultPost<{ ok?: boolean; reports?: Report[]; skus?: SkuRow[] }>({ action: 'data', token: v.token }); if (live && j.ok === true) setVault({ reports: j.reports ?? [], skus: j.skus ?? [] }); } catch { /* the column stays away */ } })();
+    const show = (r: VaultRows) => setVault({ reports: (r.reports ?? []) as unknown as Report[], skus: (r.skus ?? []) as unknown as SkuRow[] });
+    const had = keptRows(profile.id); if (had) show(had.raw); if (had && !had.old) return;
+    void readRows(profile.id).then(r => { if (live && r.state === 'open') show(r.raw); });   // refused or down: the column stays away
     return () => { live = false; };
   }, [allowed, canReports, profile?.id]);
   const links = useMemo(() => vault && rows ? linkReports(rows, vault.reports, vault.skus) : null, [vault, rows]);

@@ -17,7 +17,7 @@ export default function ProjectFlows() {
   const sg = WITH_FLOW.find(s => s.key === key) ?? WITH_FLOW[0];
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-white/70 px-4 py-2 2xl:px-10" data-testid="project-flows">
+      <div className="flex flex-wrap items-center gap-2 px-4 pt-6 sm:px-6 sm:pt-8 2xl:px-10" data-testid="project-flows">
         <span className="mr-1 text-sm font-semibold">{ms ? 'Projek mengikut aliran' : z('Projects by flow')}</span>
         <div className="flex flex-wrap rounded-xl border border-line bg-white p-0.5" role="tablist">{WITH_FLOW.map(s => (
           <button key={s.key} type="button" role="tab" aria-selected={s.key === sg.key} data-seg-tab={s.key} onClick={() => pick(s.key)}

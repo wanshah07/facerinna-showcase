@@ -42,6 +42,9 @@ jobs:
           rm -rf .home-build
           test -s ../index.html
           ls ../home-js/*.js
+      # The booth's settings as they are now go into the page, so that a first visit need not wait for the booth script.
+      - name: Put the booth's settings in the page
+        run: node tools/booth-seed.mjs
       # The test reports and claims are read inside the portal now. Their old address is retired here, in the
       # tree about to be published: every page under facerinna-test-reports-claims/ becomes a small page that
       # sends the visitor to the portal. The synced files in the repository are left as they are.

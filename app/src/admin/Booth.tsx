@@ -34,7 +34,7 @@ export default function Booth() {
     <div className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-soft">
         <span>{ms ? 'Permainan, hadiah, kaunter, kod QR, poster, dokumen dan pelawat. Kunci halaman dan bahagian-bahagiannya ada di bawah Laman utama.' : z('Games, gifts, the counter, QR codes, posters, documents and visitors. The page lock and the sections are under Main page.')}</span>
-        <a href="/admin.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-brand-deep hover:underline">{ms ? 'Buka dalam tab baharu' : z('Open in its own tab')}<ExternalLink className="h-4 w-4" aria-hidden /></a>
+        <a href="/admin.html" target="_blank" rel="noreferrer" className="inline-flex min-h-[2.75rem] items-center gap-1.5 font-semibold text-brand-deep hover:underline">{ms ? 'Buka dalam tab baharu' : z('Open in its own tab')}<ExternalLink className="h-4 w-4" aria-hidden /></a>
       </div>
       <BoothFrame part="booth" title={ms ? 'Kawalan booth' : z('Booth controls')} />
     </div>

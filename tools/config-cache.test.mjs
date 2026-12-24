@@ -2,7 +2,7 @@
 
    What it has to do: answer repeat asks without going back to the sheet,
    give the next phone whatever an admin has just saved (not the old answer
-   for another twenty seconds), forget itself when it expires, never carry
+   for another five minutes), forget itself when it expires, never carry
    anything private, and still answer from the sheet if the cache is broken. */
 import { load, OWNER } from './booth-admin-harness.mjs';
 
@@ -41,10 +41,18 @@ check('deleting it drops it too: gone from the next ask', !cfg().segments.some(s
 console.log('\nexpiry');
 cfg(); check('kept again', H.CACHE.has('config.v1'));
 row('lock_message')[1] = 'second hand edit';
-H.CACHE.get('config.v1').exp = Date.now() - 1;               // the twenty seconds are up
+H.CACHE.get('config.v1').exp = Date.now() - 1;               // its time is up
 check('once it has expired the sheet is read again', cfg().settings.lock_message==='second hand edit', cfg().settings.lock_message);
 const kept = H.CACHE.get('config.v1');
-check('...and kept for about twenty seconds, no longer', kept && kept.exp-Date.now()<=20500 && kept.exp-Date.now()>15000, kept && kept.exp-Date.now());
+check('...and kept for about five minutes, no longer', kept && kept.exp-Date.now()<=300500 && kept.exp-Date.now()>295000, kept && kept.exp-Date.now());
+
+console.log('\na phone that began to ask before a save');
+{ /* its answer is of the sheet as it was: it must not be kept over the save */
+  H.CACHE.clear(); const real = H.CACHE.set; let once = false;
+  H.CACHE.set = function (k, v) { return real.call(this, k, v); };
+  const get = H.CACHE.get; H.CACHE.get = function (k) { const v = get.call(this, k); if (!once && k === 'config.v1.stamp') { once = true; H.call({ action: 'admin.settings', token: own.token, settings: { lock_message: 'saved meanwhile' } }); } return v; };
+  cfg(); H.CACHE.get = get; H.CACHE.set = real; check('the next phone gets what was saved, not the older answer', cfg().settings.lock_message === 'saved meanwhile', cfg().settings.lock_message);
+}
 
 console.log('\na cache that fails changes nothing');
 const g = H.CACHE.get, s = H.CACHE.set;

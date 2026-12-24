@@ -270,7 +270,7 @@ console.log('\n── the only way in: the portal account');
   await p.reload({waitUntil:'load'});
   await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)); await sleep(300);
   chk('a reload stays in on the session it kept, without asking the portal again', posted.slice(n).filter(x=>x.action==='portal').length===1
-    && posted.slice(n).some(x=>x.action==='whoami'), posted.slice(n).map(x=>x.action));
+    && posted.slice(n).some(x=>x.action==='admin.get'), posted.slice(n).map(x=>x.action));
   await p.click('#signOut');
   chk('Sign out goes back to the sign-in card and forgets the session', await until(()=>p.evaluate(()=>!document.getElementById('viewLogin').hidden && !sessionStorage.getItem('fx.admin.token'))));
   chk('no page errors', errs.length===0, errs);

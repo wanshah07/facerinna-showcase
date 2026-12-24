@@ -100,7 +100,7 @@ const UrlFetchApp = { fetch(url, opt) {
   if (/rpc\/fx_my_enrolments$/.test(url)) return reply(200, typeof u.enrol === 'function' ? u.enrol() : []);
   if (/rpc\/fx_booth_pass$/.test(url)) return reply(200, u.status === 'active' && u.role !== 'public' && !u.halfway ? { role: u.role, areas: u.areas || [] } : null);
   return reply(404, {});
-} };
+}, fetchAll(list) { return list.map(({ url, ...opt }) => UrlFetchApp.fetch(url, opt)); } };
 
 const m = eval(`(() => { const Date = Date_; ${src}
   return { doPost, doGet, setUp, preview, SETTING_KEYS }; })()`);
@@ -517,6 +517,9 @@ console.log('\nsigning in from the portal');
 {
   const a = call({action:'portal', sb:'tok.admin.x'});
   check('a portal admin gets a booth session with no code or link', a.ok===true && !!a.token && a.email==='boss@fx-test.invalid', a);
+{ const w = call({ action:'portal', sb:'tok.admin.x', get:true }), g = call({ action:'admin.get', token:w.token }), st = call({ action:'portal', sb:'tok.staff.x', get:true });
+  const same = o => JSON.stringify({ ...o, quota: 0 }); check('asked for, what the controls draw comes with the session, the same as admin.get gives', w.ok && same(w.data) === same(g), Object.keys(w.data || {}));
+  check('...and staff get only their own areas in it', st.ok && st.data.me.role === 'staff' && !('admins' in st.data) && !('media' in st.data), Object.keys(st.data || {})); }
   const w = call({action:'whoami', token:a.token});
   check('...and is a booth admin with every area', w.ok===true && w.role==='admin' && w.access.length>3, w);
   check('...that can open the admin', call({action:'admin.get', token:a.token}).ok===true);

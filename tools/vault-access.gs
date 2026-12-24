@@ -1,11 +1,11 @@
-/* OWNER: ONE SCRIPT PROPERTY TO ADD BEFORE YOU REDEPLOY THIS VERSION (2026-12-20b)
+/* OWNER: ONE SCRIPT PROPERTY TO ADD BEFORE YOU REDEPLOY (once, since 2026-12-20b; nothing to do if it is there)
  *   The pack-shot workbook id used to be written in this file. It is now read from Script Properties.
  *   1. script.google.com -> the vault access project -> Project Settings (gear) -> Script properties.
  *   2. Add script property:  name THUMBS_BOOK_ID   value = the id of the pack-shot workbook
  *      (the long text between /d/ and /edit in its address; pasting the whole address also works).
  *   3. Deploy -> Manage deployments -> pencil -> Version: New version -> Deploy.
  *   Until step 2 is done, reading the reports fails with "THUMBS_BOOK_ID is not set in Script Properties".
- *   Check: open the Scripts page in the portal; the vault script should say version 2026-12-20b, and the
+ *   Check: open the Scripts page in the portal; the vault script should say the version written at SCRIPT_VERSION below, and the
  *   Test reports page should load with its pack shots.
  */
 
@@ -121,7 +121,7 @@ function sheetId_() {
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-20b';
+var SCRIPT_VERSION = '2026-12-24';
 
 /* Where the reports are read: inside the portal, behind its sign-in. The approval mail sends people here.
    VAULT_URL is the old name for the same thing, kept so nothing that reads it breaks. */
@@ -345,7 +345,7 @@ function vaultData_(b) {
     var held = null; try { held = CacheService.getScriptCache().get('pv:' + token); } catch (e0) {}
     if (!held) return json_({ ok: false, reason: 'unknown' });
     var pd;
-    try { pd = readVault_(); }
+    try { pd = vaultRows_(b.fresh === true); }
     catch (err0) { console.error('vault read failed: ' + (err0 && err0.message || err0)); return json_({ ok: false, reason: 'readfail' }); }
     pd.ok = true; pd.who = held;
     return json_(pd);
@@ -372,7 +372,7 @@ function vaultData_(b) {
     }
 
     var d;
-    try { d = readVault_(); }
+    try { d = vaultRows_(b.fresh === true); }
     catch (err) {
       /* The detail stays in the execution log. It names workbooks, and those
          ids are exactly what the page must never carry. */
@@ -387,8 +387,8 @@ function vaultData_(b) {
 }
 
 /* ------------------------------------------------------ in from the portal
-   Body: {action:'portal', sb: <the portal sign-in>}
-   Back: {ok:true, token} when the portal says this person may read the reports: FACERINNA staff and admins
+   Body: {action:'portal', sb: <the portal sign-in>, data: true to be given the rows in the same answer}
+   Back: {ok:true, token, data?} when the portal says this person may read the reports: FACERINNA staff and admins
    always, anyone else only when an admin has allowed it for them under Members. The portal decides
    (its fx_can_vault, asked with the person's own sign-in); this script only asks. The session lasts
    PORTAL_HOURS and lives in the script's cache, not the sheet, so taking the permission away in the portal
@@ -401,16 +401,22 @@ function portalOpen_(b) {
   var sb = String((b && b.sb) || '');
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, reason: 'signedout' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
-  var u = UrlFetchApp.fetch(PORTAL_DB + '/auth/v1/user', { headers: head, muteHttpExceptions: true });
+  /* both questions at once: who this is, and whether they may read the reports. Each is answered for this sign-in only */
+  var two = UrlFetchApp.fetchAll([
+    { url: PORTAL_DB + '/auth/v1/user', headers: head, muteHttpExceptions: true },
+    { url: PORTAL_DB + '/rest/v1/rpc/fx_can_vault', method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true }]);
+  var u = two[0], r = two[1];
   if (u.getResponseCode() !== 200) return json_({ ok: false, reason: 'signedout' });
   var user; try { user = JSON.parse(u.getContentText() || '{}'); } catch (e) { user = {}; }
   var email = String(user.email || '').trim().toLowerCase();
   if (!email || !user.email_confirmed_at) return json_({ ok: false, reason: 'signedout' });
-  var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_can_vault', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200 || String(r.getContentText()).trim() !== 'true') return json_({ ok: false, reason: 'noaccess' });
   var token = 'pv-' + Utilities.getUuid();
   CacheService.getScriptCache().put('pv:' + token, email, PORTAL_HOURS * 3600);
-  return json_({ ok: true, token: token, hours: PORTAL_HOURS });
+  var out = { ok: true, token: token, hours: PORTAL_HOURS };
+  /* the rows with it, so that opening the page is one question and not two. If the books cannot be read the session still stands */
+  if (b.data === true) { try { out.data = vaultRows_(b.fresh === true); } catch (err) { console.error('vault read failed: ' + (err && err.message || err)); } }
+  return json_(out);
 }
 
 /* ------------------------------------------------- editing from the portal
@@ -508,6 +514,7 @@ function vaultEdit_(b) {
       if (op === 'add') sh.getRange(at + 1, 1).setValue(no);
     }
     SpreadsheetApp.flush();
+    dropRows_();
     try {
       var book = SpreadsheetApp.openById(SHEET_ID);
       var log = book.getSheetByName(EDITS_TAB);
@@ -1082,16 +1089,54 @@ function reportsBook_(fresh) {
    -- deleted, or replaced by a newer one -- the search runs again once. */
 function reportsTab_(name) {
   function read(id) {
-    var sh = SpreadsheetApp.openById(id).getSheetByName(name);
+    var sh = open_(id).getSheetByName(name);
     if (!sh) throw new Error('the reports book has no tab named "' + name + '"');
     return sh.getLastRow() ? sh.getDataRange().getDisplayValues() : [];
   }
   try { return read(reportsBook_(false)); }
   catch (first) {
-    PropertiesService.getScriptProperties().deleteProperty('reports-book');
+    PropertiesService.getScriptProperties().deleteProperty('reports-book'); BOOKS_ = {};
     return read(reportsBook_(true));
   }
 }
+
+/* ---- the rows, kept for a few minutes ----
+   Reading the workbooks takes the script several seconds, and they change a few times a month. So the rows are kept in the script's
+   own cache (private to this script) for ROWS_SECS, packed small and cut into pieces, because one cache value may not pass 100 KB. A
+   change made from the portal drops them at once; a cell typed by hand in the sheet shows within ROWS_SECS, or straight away when
+   somebody presses "Read again" (fresh). Whatever goes wrong with the cache, the workbooks are read as they always were. */
+var ROWS_KEY = 'rows.v1', ROWS_SECS = 600, ROWS_PIECE = 90000;
+function rowsCache_() { try { return CacheService.getScriptCache(); } catch (e) { return null; } }
+function rowsStamp_(c) { try { return c.get(ROWS_KEY + '.stamp') || '0'; } catch (e) { return '0'; } }
+/* a new stamp, not a removal: a reader who began before the change must not put the old rows back afterwards */
+function dropRows_() { var c = rowsCache_(); if (c) { try { c.put(ROWS_KEY + '.stamp', Utilities.getUuid(), 21600); } catch (e) {} } }
+function vaultRows_(fresh) {
+  var c = rowsCache_(), stamp = c ? rowsStamp_(c) : '';
+  if (c && !fresh) {
+    try {
+      var meta = JSON.parse(c.get(ROWS_KEY) || 'null');
+      if (meta && meta.stamp === stamp) {
+        var keys = []; for (var i = 0; i < meta.n; i++) keys.push(ROWS_KEY + '.' + meta.id + '.' + i);
+        var got = c.getAll(keys), text = keys.map(function (k) { return got[k] || ''; });
+        if (text.every(function (t) { return t; })) return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(text.join('')), 'application/x-gzip')).getDataAsString('UTF-8'));
+      }
+    } catch (e) {}
+  }
+  var d = readVault_();
+  if (c) {
+    try {
+      var packed = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(d), 'application/json')).getBytes());
+      var id = Utilities.getUuid(), put = {}, n = 0;
+      for (var at = 0; at < packed.length; at += ROWS_PIECE) put[ROWS_KEY + '.' + id + '.' + (n++)] = packed.slice(at, at + ROWS_PIECE);
+      c.putAll(put, ROWS_SECS); c.put(ROWS_KEY, JSON.stringify({ id: id, n: n, stamp: stamp }), ROWS_SECS);
+    } catch (e2) {}
+  }
+  return d;
+}
+
+/* one workbook is opened once in a run, however many of its tabs are read */
+var BOOKS_ = {};
+function open_(id) { return BOOKS_[id] || (BOOKS_[id] = SpreadsheetApp.openById(id)); }
 
 function readVault_() {
   var rep = bodyRows_(reportsTab_(REPORT_TABS.reports)).map(function (r) {
@@ -1145,6 +1190,7 @@ function readThumbs_() {
 /* ------------------------------------------------------------- the web app */
 
 function doPost(e) {
+  BOOKS_ = {};
   try {
     var b = {};
     try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
@@ -1301,6 +1347,7 @@ function preview_() {
 /* Reads the workbooks and reports what came back, without needing a token.
    Run this after setUp: if it cannot see the reports, nothing else will. */
 function checkWorkbooks_() {
+  BOOKS_ = {};
   var msg;
   try {
     var d = readVault_();

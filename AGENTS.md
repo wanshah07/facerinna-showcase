@@ -276,6 +276,14 @@ the owner at once, and a key must be replaced where it was issued.
   `lib/workFigures.ts`, for both. While "Do this now" is there, Home does not count the same forms again.
 - **The main page** has one `<main>` around its sections. The deck lays them out as if they stood in `<body>` (`display:contents`, and
   `:where(main)` in `2-page.css`): add a section inside `<main>`, or it is no slide.
+- **Waiting for Google.** The two Apps Scripts need 1.5 to 4.5 seconds to answer, so no page waits for one. The main page starts from the last
+  booth settings the browser had, or from the ones it was published with (`tools/booth-seed.mjs`, run by the Pages workflow; only what hides a
+  part, never the page lock), and the live answer corrects it. The test reports go through `readRows` and `keptRows` (`lib/vault.ts`): kept for
+  the tab, drawn at once, asked again behind the page after five minutes, and gone at log out. `ReportsEdit` always reads the workbook itself.
+  Both scripts keep what they read in their own cache and drop it on a save from the portal. A cell typed by hand in a sheet shows within ten
+  minutes (reports) or five (booth).
+- **One question at a time** (`lib/oneAsk.ts`): the same read asked twice at once goes to the database once. A read done with a POST has to be
+  named there. In the suite "on Home nothing is asked of the database twice" holds it.
 - **Quick search** (Ctrl+K, `components/QuickSearch.tsx`) is made of the menu (`useItems` in `components/menu.ts`), so a new page is in it by itself.
   Add what a page can start, or a part of a long page, to `useCommands`, behind the same permission as the page. A link that opens a form
   is `?do=...` read by `useAskedTo` (`lib/addressTab.ts`), with `?tab=` beside it where the page has parts. It never searches patients,

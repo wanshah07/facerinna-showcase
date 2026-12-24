@@ -7,6 +7,7 @@ import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import { TwoStepGate } from './TwoStep';
 import IdleGuard from './IdleGuard';
+import { aheadRows } from '../lib/vault';
 import { useItems, type Item } from './menu';
 import { SearchButton, useQuickSearch } from './QuickSearch';
 import { useLang, LANGS, type Key, two, z } from '../lib/i18n';
@@ -101,7 +102,7 @@ function Sidebar({ onNavigate, search }: { onNavigate?: () => void; /** on a pho
 
 /** Signed in: a sidebar on the left, the page on the right (a drawer on a phone). */
 function Workspace() {
-  const search = useQuickSearch();
+  const search = useQuickSearch(); useReportsAhead();
   const { profile, isAdmin, isStaff, signOut } = useAuth(); const { t } = useLang();
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -164,6 +165,19 @@ function Crumbs() {
       {sub && <><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{two(sub[1])}</BreadcrumbPage></BreadcrumbItem></>}
     </BreadcrumbList></Breadcrumb>
   );
+}
+
+/** The reports script needs a few seconds. For somebody who may read them it is asked before they arrive: a moment after Home has opened,
+    or when the pointer, the finger or the keyboard comes to a link that leads there. Asked once, and not again while the tab has them. */
+function useReportsAhead() {
+  const { profile, isStaff } = useAuth(); const { pathname } = useLocation(); const uid = profile && (isStaff || profile.vault === true) ? profile.id : '';
+  useEffect(() => {
+    if (!uid) return; const near = (e: Event) => { if ((e.target as Element | null)?.closest?.('a[href="#/reports"],a[href="#/products"]')) aheadRows(uid); };
+    const at = ['pointerover', 'focusin', 'touchstart'] as const; at.forEach(t => document.addEventListener(t, near, { passive: true })); return () => at.forEach(t => document.removeEventListener(t, near));
+  }, [uid]);
+  useEffect(() => {
+    if (!uid || pathname !== '/' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return; const t = setTimeout(() => { if (document.visibilityState === 'visible') aheadRows(uid); }, 2500); return () => clearTimeout(t);
+  }, [uid, pathname]);
 }
 
 /** Colleagues online now, other than yourself. Staff only: guests are not on the channel. */

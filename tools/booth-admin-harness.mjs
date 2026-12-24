@@ -109,7 +109,8 @@ export function load(opts){
      what the Worker should say and reads FETCH.calls for what was asked. */
   const FETCH = { calls: [], answer: { code: 200, text: '{"ok":true}' } };
   const UrlFetchApp = { fetch: (url, opts) => { FETCH.calls.push({ url, opts }); const a = typeof FETCH.answer === 'function' ? FETCH.answer(url, opts) : FETCH.answer;
-    return { getResponseCode: () => a.code, getContentText: () => a.text }; } };
+    return { getResponseCode: () => a.code, getContentText: () => a.text }; },
+    fetchAll: list => list.map(({ url, ...opts }) => UrlFetchApp.fetch(url, opts)) };
   const Logger = { log(){} };
   const m = eval(`(() => { ${src}
     return { doPost, doGet, setUp }; })()`);

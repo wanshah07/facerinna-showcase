@@ -1,10 +1,10 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, FileText, FlaskConical, Lock, Package, Search } from 'lucide-react';
+import { ArrowLeft, FileText, FlaskConical, Lock, Package, RefreshCw, Search } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
-import { VAULT_CHANGED, vaultOpen, vaultPost } from '../lib/vault';
-import { buildView, itemHas, parseList, reportHas, type VItem, type VReport, type VSeries, type VaultRaw, type VaultView } from '../lib/reportsView';
+import { keptRows, readRows, type VaultRows } from '../lib/vault';
+import { buildView, itemHas, parseList, reportHas, type VItem, type VReport, type VSeries, type VaultView } from '../lib/reportsView';
 import { Empty, Note, Page, Spinner } from '../components/ui';
 
 /* The test reports and claims, read inside the portal. FACERINNA staff and admins may always open them; anyone
@@ -25,33 +25,21 @@ const Benchmark = lazy(() => import('./ReportsBenchmark').then(m => ({ default: 
 type Tab = 'products' | 'compare' | 'glossary' | 'benchmark';
 
 type State = 'asking' | 'open' | 'noaccess' | 'old' | 'down';
-let kept: { uid: string; view: VaultView } | null = null;
-if (typeof window !== 'undefined') window.addEventListener(VAULT_CHANGED, () => { kept = null; });
-
-async function read(uid: string, fresh: boolean): Promise<{ state: State; view?: VaultView }> {
-  const v = await vaultOpen(uid, fresh);
-  if (v.state !== 'open') return { state: v.state };
-  try {
-    const j = await vaultPost<{ ok?: boolean; reason?: string } & VaultRaw>({ action: 'data', token: v.token });
-    if (j.ok !== true) return !fresh && j.reason === 'unknown' ? read(uid, true) : { state: 'down' };
-    return { state: 'open', view: buildView(j) };
-  } catch { return { state: 'down' }; }
-}
-
 export default function Reports() {
   const { isStaff, isAdmin, profile } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
   const tt = (en: string, my: string) => (ms ? my : z(en));
   const allowed = isStaff || profile?.vault === true;
   const uid = profile?.id ?? '';
-  const held = allowed && kept && kept.uid === uid ? kept.view : null;
-  const [state, setState] = useState<State>(!allowed ? 'noaccess' : held ? 'open' : 'asking');
-  const [view, setView] = useState<VaultView | null>(held);
-  const [round, setRound] = useState(0);
+  const [state, setState] = useState<State>(() => (!allowed ? 'noaccess' : keptRows(uid) ? 'open' : 'asking'));
+  const [raw, setRaw] = useState<VaultRows | null>(() => (allowed ? keptRows(uid)?.raw ?? null : null));
+  const view = useMemo(() => (raw ? buildView(raw) : null), [raw]);
+  const [round, setRound] = useState(0); const [again, setAgain] = useState(false);
   useEffect(() => {
-    if (!allowed) { kept = null; setView(null); setState('noaccess'); return; }
-    if (round === 0 && kept && kept.uid === uid) { setView(kept.view); setState('open'); return; }
-    let live = true; setState('asking');
-    void read(uid, round > 0).then(r => { if (!live) return; if (r.view) { kept = { uid, view: r.view }; setView(r.view); } else { kept = null; setView(null); } setState(r.state); });
+    if (!allowed) { setRaw(null); setState('noaccess'); return; }
+    const had = keptRows(uid); if (had) { setRaw(had.raw); setState('open'); if (!had.old && round === 0) return; } else setState('asking');
+    /* what this tab has is on the screen already; the script is asked behind it, and only a refusal takes it away */
+    let live = true; setAgain(Boolean(had));
+    void readRows(uid, round > 0).then(r => { if (!live) return; setAgain(false); if (r.state === 'open') { setRaw(r.raw); setState('open'); } else if (!had || r.state === 'noaccess') { setRaw(null); setState(r.state); } });
     return () => { live = false; };
   }, [allowed, round, uid]);
 
@@ -61,6 +49,7 @@ export default function Reports() {
       aside={isAdmin && state === 'open' ? <Link className="btn-ghost" to="/reports/edit" data-testid="reports-edit-link">{tt('Add, edit or remove reports', 'Tambah, ubah atau buang laporan')}</Link> : undefined}>
       {state === 'asking' && <Spinner label={tt('Opening the reports', 'Membuka laporan')} />}
       {state === 'open' && view && <Viewer view={view} ms={ms} staff={isStaff} />}
+      {state === 'open' && <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-mute" role="status" data-testid="reports-fresh">{again ? tt('Checking for changes', 'Menyemak perubahan') : <button type="button" className="inline-flex min-h-[2.75rem] items-center gap-2 font-semibold text-brand-deep underline-offset-2 hover:underline" onClick={() => setRound(x => x + 1)}><RefreshCw className="h-4 w-4" aria-hidden />{tt('Read the workbook again', 'Baca buku kerja semula')}</button>}</p>}
       {state === 'noaccess' && <div data-testid="reports-locked"><Note tone="warn">{tt(
         'The test reports are open to FACERINNA staff, and to anyone else only when an admin allows it. Please ask a FACERINNA admin to give you access.',
         'Laporan ujian dibuka untuk staf FACERINNA, dan untuk orang lain hanya dengan kebenaran admin. Sila minta admin FACERINNA memberi anda akses.')}</Note></div>}
