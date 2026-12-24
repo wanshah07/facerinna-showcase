@@ -53,7 +53,6 @@ export const ZH_STAFF: Record<string, string> = {
   /* admin/Content.tsx */
   'Loading content': '正在加载内容',
   'Saved. Patients who join from now on sign this version.': '已保存。从现在起加入的病人将签署此版本。',
-  'Welcome line': '欢迎语',
   'Welcome screen after log in': '登录后的欢迎画面',
   'Show the welcome screen': '显示欢迎画面',
   'Shown once each time someone logs in. Write {name} where their first name should go. The Bahasa Malaysia wording is shown to people who use the portal in BM; left empty, they see the English. People who use it in Chinese see the English.': '每次有人登录时显示一次。在要显示对方名字的位置写上 {name}。马来文版本显示给以马来文使用门户的人；留空时他们会看到英文。以中文使用门户的人会看到英文。',
@@ -1170,7 +1169,7 @@ export const ZH_STAFF: Record<string, string> = {
   'Members opens with the people: press a name to set their category (public user, doctor, assessor, booth crew, staff or admin) and what they may open, or to switch an account off. Press "Invite" to invite someone by e-mail. Requests for staff access stand above the list. The buttons at the top lead to the other parts. Under "Doctors and clinics": add clinics, approve, edit or decline a clinic a doctor proposed, invite a doctor by e-mail (Send again if it did not arrive), approve a doctor or assessor with a clinic, and tick their credentials as verified. Tick "May open Test reports and claims" to let a guest read the reports.': '“成员”页面先显示人员：按姓名即可设定其类别（公众用户、医生、评估员、展位人员、职员或管理员）和可打开的内容，或关闭账户。按“邀请”可通过电邮邀请他人。职员权限请求显示在列表上方。顶部的按钮可前往其他部分。在“医生与诊所”下：添加诊所，批准、编辑或拒绝医生提议的诊所，通过电邮邀请医生（若未收到可按“再次发送”），为医生或评估员选定诊所并批准，以及勾选其执业资料为已核实。勾选“可打开检测报告与宣称”可让访客阅读报告。',
   'Copy or erase a person\'s data (PDPA)': '复制或删除某人的资料（PDPA）',
   'A member can ask for a copy of their data, or ask us to delete it: it arrives in Waiting for you. "Complete" runs the export (a JSON file and a readable CSV, saved to your computer: you pass it to the person yourself) or the two-step erase. In the erase you choose what to erase, read what will be erased and what is kept, then type the person\'s e-mail address or a ticket number. "Decline with a reason" needs a reason the person will read. You can do the same from a ticket under Case studies, and from a member, or from an e-mail address with no account, on Members. The Data rights log on Members lists every export and erase without names. Nothing is sent to anyone automatically.': '会员可以索取自己的资料副本，或要求我们删除资料：请求会出现在“等待您处理”。“完成”会执行导出（一个 JSON 文件和一个可阅读的 CSV，保存到您的电脑：由您亲自交给对方）或两步删除。删除时，您先选择要删除的内容，查看将删除和将保留的内容，然后输入对方的电邮地址或参与编号。“说明原因并拒绝”需要填写对方会看到的原因。您也可以在“个案研究”的参与编号中，或在“成员”页面从某位成员或没有账户的电邮地址进行同样的操作。“成员”页面的资料权利日志列出每次导出和删除，不含姓名。不会自动向任何人发送内容。',
-  'Content holds the welcome line and welcome screen, who is responsible for patients\' data, the PDPA notice a patient signs, and the wording of the optional permissions. The main page of the website is edited under Main page, and testimonials are approved under Review testimonials.': '“内容”包含欢迎语和欢迎画面、谁负责病人的资料、病人签署的 PDPA 通知，以及选填许可的条文。网站主页在“主页”中编辑，评价在“审核用户评价”中批准。',
+  'Content holds the welcome screen, who is responsible for patients\' data, the PDPA notice a patient signs, and the wording of the optional permissions. The main page of the website is edited under Main page, and testimonials are approved under Review testimonials.': '“内容”包含欢迎画面、谁负责病人的资料、病人签署的 PDPA 通知，以及选填许可的条文。网站主页在“主页”中编辑，评价在“审核用户评价”中批准。',
   'The portal leans on three Google Apps Scripts. Scripts shows whether each one answers and whether it is up to date. If one says "older version", paste the file it names over the script and deploy a new version, then press "Check again". The Backups card on the same page shows the last nightly copy of the database to the owner\'s Google Drive, made by tools/backup.gs; if it says a night did not complete, or that the last one is more than two days old, check the Apps Script project and your mail.': '门户依赖三个 Google Apps Script。“脚本”页面显示每个脚本是否有回应、是否为最新版本。如果显示“旧版本”，请将所列文件粘贴覆盖该脚本并部署新版本，然后按“再次检查”。同一页面的“备份”卡片显示最近一次每晚将数据库备份到负责人 Google Drive 的情况，由 tools/backup.gs 执行；如果显示某晚没有完成，或最近一次已超过两天，请检查 Apps Script 项目和您的邮件。',
   'Open Scripts': '打开脚本',
   'Replace a benchmark page': '替换对标页面',
@@ -1698,7 +1697,7 @@ export const ZH_STAFF: Record<string, string> = {
   'Everybody who joined has withdrawn or was declined, so there are no results to show.': '所有加入者均已退出或未获接受，因此没有结果可显示。',
   'Once approved they see the workspace: projects and events, the People list with its contacts, the products, the test reports and the benchmark. Case studies, Content and the booth stay closed until you tick them on Members.': '批准后，对方即可看到工作区：项目和活动、“人员”名单及其联系方式、产品、测试报告和基准对比。个案研究、内容和展位在您于“成员”页勾选之前保持关闭。',
   'Every case study: the patients with their names, contacts, forms and photographs, their reactions, invitations and results': '所有个案研究：病人的姓名、联系方式、表格和照片，以及其反应、邀请和结果',
-  'The public main page and its clinical data sheets, with the laboratory reports; approving testimonials; the PDPA notice, the permissions and the welcome lines': '公开主页及其临床数据表和实验室报告；审批感言；PDPA 声明、各项许可和欢迎语',
+  'The public main page and its clinical data sheets, with the laboratory reports; approving testimonials; the PDPA notice, the permissions and the welcome screen': '公开主页及其临床数据表和实验室报告；审批感言；PDPA 声明、各项许可和欢迎画面',
   'Opens nothing yet: all staff already read the product list, and only an admin changes it': '目前不开放任何内容：所有职员本来就能查看产品清单，只有管理员可以更改',
   'Make {} an admin? An admin sees every patient\'s record, changes the main page and the legal wordings, decides who is staff or admin, and can erase a person for good.': '要将 {} 设为管理员吗？管理员可以查看每位病人的记录、更改主页和法律条文、决定谁是职员或管理员，并可永久删除一个人的资料。',
   'Give up your own admin right? You leave Members and everything else only an admin sees, and only another admin can give it back.': '要放弃您自己的管理员权限吗？您将无法再进入“成员”页及其他仅管理员可见的内容，只有另一位管理员可以恢复。',
@@ -1766,6 +1765,5 @@ export const ZH_STAFF: Record<string, string> = {
   'open pieces of work have your name on them': '项进行中的工作由您负责',
   'No open work has your name on it.': '没有由您负责的进行中工作。',
   'Open my calendar': '打开我的日历',
-  'Shown on Home to a visitor who is not logged in. Somebody who is logged in is greeted by the time of day instead.': '显示在首页，给未登录的访客看。已登录的人看到的是按时间的问候。',
   'Open the list': '打开列表',
 };

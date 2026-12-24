@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CalendarClock, CalendarHeart, ClipboardList, FileSearch, FlaskConical, FolderKanban, FolderPlus, HeartPulse, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
-import { getContent } from '../lib/content';
 import { supabase } from '../lib/supabase';
 import { Note, fmtDate } from '../components/ui';
 import { useMyStudy } from '../lib/mystudy';
@@ -35,7 +34,6 @@ const GetStarted = later(() => import('../components/GetStarted'));
 export default function Home() {
   const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready, isDoctor } = useDoctor(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
   const needsTwoStep = useNeedsTwoStep(); const pending = usePendingStaff();
-  const [welcome, setWelcome] = useState('');
   /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the
      participants who have said they may stop */
   const [due, setDue] = useState(0); const times = useAppointments(null, Boolean(invited)); const [mine, setMine] = useState<MyTicket[]>([]); const [stopping, setStopping] = useState(0);
@@ -59,15 +57,13 @@ export default function Home() {
   if (isAdmin && waiting > 0) links.push({ id: 'inbox', to: '/admin/inbox', label: ms ? `${waiting} perkara menunggu keputusan anda` : z(`${waiting} ${waiting === 1 ? 'thing is' : 'things are'} waiting for your decision`), note: pending > 0 ? (ms ? `${pending} orang menunggu kelulusan kakitangan.` : z(`${pending} ${pending === 1 ? 'person is' : 'people are'} waiting for staff approval.`)) : undefined });
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here (the Overview does the same) */
   useEffect(() => { if (studies) remindOncePerDay(); }, [studies]);
-  useEffect(() => { getContent(['portal.welcome']).then(c => setWelcome(String(c['portal.welcome'] ?? ''))).catch(() => undefined); }, []);
   const today = <Wait quiet><Today links={links} besides={jobs > 0 || isDoctor} clinic={isDoctor} /></Wait>;
   return (
     <div className="w-full px-4 py-6 sm:px-6 sm:py-8 2xl:px-10">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4"><div className="min-w-0">
         <div className="eyebrow mb-2">FACERINNA</div>
         <h1 className="break-words font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
-        {/* somebody who is in is wished the time of day; the line an editor wrote is for a visitor who is not */}
-        {session ? <p className="mt-2 text-lg text-ink-soft" data-testid="home-wish">{wish}</p> : welcome && <p className="mt-2 text-lg text-ink-soft">{welcome}</p>}</div>
+        {session && <p className="mt-2 text-lg text-ink-soft" data-testid="home-wish">{wish}</p>}</div>
         {session && <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none" data-testid="home-actions">
           {isStaff && <Link to="/work/projects/list?do=add" className="btn !rounded-full !px-5"><FolderPlus className="h-4 w-4" aria-hidden />{ms ? 'Tambah projek' : z('Add a project')}</Link>}
           {isDoctor && !isStaff && <Link to="/doctor/patients" className="btn !rounded-full !px-5"><ClipboardList className="h-4 w-4" aria-hidden />{ms ? 'Pesakit saya' : z('My patients')}</Link>}

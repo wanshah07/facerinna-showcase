@@ -18,18 +18,18 @@ const flat = (x: unknown) => JSON.stringify(x ?? '', (_, v) => (v && typeof v ==
 export default function Content() {
   const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms';
   const tt = (en: string, my: string) => (ms ? my : z(en));
-  const [c, setC] = useState<null | { welcome: string; version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; pv: string; pen: string; pms: string; mv: string; men: string; mms: string; zh: string; tzh: string; pzh: string; mzh: string; hasZh: boolean; hasP: boolean }>(null);
+  const [c, setC] = useState<null | { version: string; controller: Controller; en: string; ms: string; drive: string; turnstile: string; keep: string; welcome_on: boolean; ws: W; wg: W; wsm: W; wgm: W; tv: string; ten: string; tms: string; pv: string; pen: string; pms: string; mv: string; men: string; mms: string; zh: string; tzh: string; pzh: string; mzh: string; hasZh: boolean; hasP: boolean }>(null);
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   /* as it was read: what is compared with it is what this person changed. `raw` is the same, as the database gave it */
   const [was, setWas] = useState<typeof c>(null); const raw = useRef<Record<string, unknown>>({}); useUnsaved(Boolean(c && was && JSON.stringify(c) !== JSON.stringify(was)));
   useEffect(() => {
-    getContent(['portal.welcome', 'pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => { raw.current = v; const first = {
+    getContent(['pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => { raw.current = v; const first = {
       /* the Chinese wordings have a place only once the database has been given their rows (migration 0041) */
       zh: String(v['pdpa.notice_zh'] ?? ''), tzh: String(v['consent.testimonial_zh'] ?? ''), mzh: String(v['consent.media_zh'] ?? ''), hasZh: 'pdpa.notice_zh' in v && 'consent.testimonial_zh' in v && 'consent.media_zh' in v,
       /* the third permission (photos and results without the name) has a place only once the database has its rows (migration 0043) */
       hasP: 'consent.publish_version' in v, pv: String(v['consent.publish_version'] ?? ''), pen: String(v['consent.publish_en'] ?? ''), pms: String(v['consent.publish_ms'] ?? ''), pzh: String(v['consent.publish_zh'] ?? ''),
       tv: String(v['consent.testimonial_version'] ?? ''), ten: String(v['consent.testimonial_en'] ?? ''), tms: String(v['consent.testimonial_ms'] ?? ''), mv: String(v['consent.media_version'] ?? ''), men: String(v['consent.media_en'] ?? ''), mms: String(v['consent.media_ms'] ?? ''),
-      welcome: String(v['portal.welcome'] ?? ''), version: String(v['pdpa.version'] ?? ''),
+      version: String(v['pdpa.version'] ?? ''),
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
       en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
     }; setC(first); setWas(first); }).catch(e => setMsg({ ok: false, text: message(e) }));
@@ -49,7 +49,7 @@ export default function Content() {
     }
     setBusy(true);
     const rowsOf = (c: NonNullable<typeof was>) => [
-      { key: 'portal.welcome', value: c.welcome.trim() }, { key: 'pdpa.version', value: c.version.trim() },
+      { key: 'pdpa.version', value: c.version.trim() },
       { key: 'pdpa.controller', value: { name: c.controller.name.trim(), address: c.controller.address.trim(), contact: c.controller.contact.trim() } },
       { key: 'welcome.screen', value: { on: c.welcome_on, staff: c.ws, guest: c.wg, staff_ms: c.wsm, guest_ms: c.wgm } }, { key: 'pdpa.retention', value: c.keep.trim() },
       { key: 'pdpa.notice_en', value: c.en }, { key: 'pdpa.notice_ms', value: c.ms },
@@ -59,7 +59,7 @@ export default function Content() {
       ...(c.hasZh ? [{ key: 'pdpa.notice_zh', value: c.zh.trim() }, { key: 'consent.testimonial_zh', value: c.tzh.trim() }, { key: 'consent.media_zh', value: c.mzh.trim() }] : []),
       ...(isAdmin ? [{ key: 'uploads.drive_url', value: c.drive.trim() }, { key: 'auth.turnstile_site_key', value: c.turnstile.trim() }] : []),
     ];
-    /* only what was changed is sent, so that saving a welcome line never puts an old legal text back over a colleague's; and if somebody else
+    /* only what was changed is sent, so that saving an address never puts an old legal text back over a colleague's; and if somebody else
        changed the very same thing in the meantime, that is asked about */
     const had = new Map<string, unknown>(rowsOf(was!).map(r => [r.key, r.value])), sent = rowsOf(c!).filter(r => !same(r.value, had.get(r.key)));
     const there = sent.length ? await getContent(sent.map(r => r.key)).catch(() => null) : null;
@@ -71,11 +71,6 @@ export default function Content() {
   }
   return (
     <form onSubmit={save} className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
-      <section className="card grid gap-3 p-4">
-        <h2 className="font-semibold">{tt('Welcome line', 'Baris alu-aluan')}</h2>
-        <input className="field" maxLength={300} aria-label={tt('Welcome line', 'Baris alu-aluan')} value={c.welcome} onChange={e => setC(v => v && ({ ...v, welcome: e.target.value }))} />
-        <p className="text-sm text-ink-soft">{tt('Shown on Home to a visitor who is not logged in. Somebody who is logged in is greeted by the time of day instead.', 'Ditunjukkan di Laman utama kepada pelawat yang belum log masuk. Sesiapa yang telah log masuk disapa mengikut waktu.')}</p>
-      </section>
       <section className="card grid gap-3 p-4" data-testid="welcome-edit">
         <h2 className="font-semibold">{tt('Welcome screen after log in', 'Skrin alu-aluan selepas log masuk')}</h2>
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={c.welcome_on} onChange={e => setC(v => v && ({ ...v, welcome_on: e.target.checked }))} />{tt('Show the welcome screen', 'Tunjukkan skrin alu-aluan')}</label>
