@@ -104,7 +104,7 @@ const between = (a: string, b: string) => pickOf(`${a} to ${b}`, `${a} hingga ${
 const when = (i: Item) => [i.starts_on && i.ends_on && i.ends_on !== i.starts_on ? between(day(i.starts_on), day(i.ends_on)) : day(i.starts_on) || day(i.ends_on), i.when_note].filter(Boolean).join(' · ');
 const MAX_FILE = 20 * 1024 * 1024;
 
-export default function Work({ kind, segment, startView }: { kind: Kind; segment?: Segment; startView?: View }) {
+export default function Work({ kind, segment, startView, part }: { kind: Kind; segment?: Segment; startView?: View; /** drawn inside another page, under this heading */ part?: string }) {
   /* a segment is a page of brand activation records of its own categories, under its own name */
   const cfg = useMemo(() => segment ? { ...CONFIG[kind], title: segment.label, intro: segment.about, categoryLabel: segment.cats.length > 1 ? 'Group' : CONFIG[kind].categoryLabel,
     /* a segment with steps of its own: they are its statuses, and it gets the flow */
@@ -166,7 +166,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
       : null;
 
   return (
-    <Page title={L(cfg.title)} eyebrow={tt('Work', 'Kerja')} wide aside={<button type="button" className="btn !py-2" onClick={() => setEdit('new')}><Plus className="h-4 w-4" aria-hidden />{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</button>}>
+    <Page title={part ?? L(cfg.title)} eyebrow={part ? undefined : tt('Work', 'Kerja')} part={Boolean(part)} wide aside={<button type="button" className="btn !py-2" onClick={() => setEdit('new')}><Plus className="h-4 w-4" aria-hidden />{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</button>}>
       <p className="-mt-2 mb-4 text-sm text-ink-soft">{L(cfg.intro)}</p>
       {(segment ? kind === 'activation' && segment.key !== 'people' : kind === 'event' || kind === 'training') && <Suspense fallback={null}><SheetUpload kind={kind as 'event'} slug={segment?.key ?? (kind === 'event' ? 'events' : kind)} cfg={cfg} toMs={toMs} cats={cats}
         scope={segment?.cats} statusOf={sheetStatus} isAdmin={isAdmin} onSaved={load} /></Suspense>}

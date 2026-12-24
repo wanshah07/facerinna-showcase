@@ -623,15 +623,16 @@ $('signOut').addEventListener('click', function(){
 });
 
 /* ---- the app ---------------------------------------------------------- */
-function enter(token, email){
+function enter(token, email, data){
   state.token = token; state.email = email;
-  try{ sessionStorage.setItem(KEY, token); }catch(e){}
+  try{ sessionStorage.setItem(KEY, token); sessionStorage.setItem(KEY+'.who', String(email||'').trim().toLowerCase()); }catch(e){}
   show('viewLogin', false); show('app', true); show('who', true);
   $('whoEmail').textContent = email;
-  return refresh();
+  return refresh(data);
 }
-function refresh(){
-  return api('admin.get').then(function(d){
+/* `given`: the answer that came with the sign-in, from a script that sends both at once */
+function refresh(given){
+  return (given && given.ok === true ? Promise.resolve(given) : api('admin.get')).then(function(d){
     state.data = d; state.email = d.email; $('whoEmail').textContent = d.email;
     /* A script from before roles sends no `me`: everyone it lets in is an
        admin, and it cannot change the list, so People stays read-only. */
@@ -1370,7 +1371,7 @@ if(inPortal){
     var sb = String(e.data.token || '');
     if(!sb || state.token) return;
     show('viewLogin', true); show('portalRetryRow', false); portalSay('Opening the booth controls with your portal account…');
-    api('portal', { sb:sb }).then(function(r){ portalSay(''); return enter(r.token, r.email); })
+    api('portal', { sb:sb, get:true }, 30000).then(function(r){ portalSay(''); return enter(r.token, r.email, r.data); })
       .catch(function(err){ toLogin(); portalSay(portalWhy(err && err.message)); show('portalRetryRow', true); });
   });
   $('portalRetry').addEventListener('click', function(){ show('portalRetryRow', false); portalSay('Opening the booth controls with your portal account…'); askPortal(); });
@@ -1382,7 +1383,7 @@ function askPortal(){
   window.fxPortalSignin().then(function(sb){
     if(!sb || state.token) return;
     portalSay('Opening the booth controls with your portal account…');
-    return api('portal', { sb:sb }).then(function(r){ portalSay(''); return enter(r.token, r.email); })
+    return api('portal', { sb:sb, get:true }, 30000).then(function(r){ portalSay(''); return enter(r.token, r.email, r.data); })
       .catch(function(err){ toLogin(); portalSay(portalWhy(err && err.message)); });
   });
 }
@@ -1399,7 +1400,14 @@ function start(){
     return;
   }
   var t=null; try{ t = sessionStorage.getItem(KEY); }catch(e){}
-  if(t){
+  /* a session kept in this tab, opened by the very person who is logged in to the portal now: straight to the controls. Whether it still
+     holds is answered with them; if not, a new one is asked for */
+  var who='', now = (typeof window.fxPortalEmail === 'function') ? window.fxPortalEmail() : ''; try{ who = sessionStorage.getItem(KEY+'.who')||''; }catch(e){}
+  if(t && who && who === now){
+    state.token = t; show('viewLogin', true); portalSay('Opening the booth controls with your portal account…');
+    api('admin.get').then(function(d){ portalSay(''); return enter(t, who, d); })
+      .catch(function(){ state.token=null; try{ sessionStorage.removeItem(KEY); }catch(e){} toLogin(); askPortal(); });
+  } else if(t){
     state.token = t;
     api('whoami').then(function(r){
       /* a booth session kept in this tab belongs to whoever opened it. If the portal sign-in here is now somebody

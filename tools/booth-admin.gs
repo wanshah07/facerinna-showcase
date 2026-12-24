@@ -446,8 +446,11 @@ function tab_(book, name, headers) {
   }
   return sh;
 }
+/* the workbook is opened once in a run, however many of its tabs are read */
+var BOOK_ = null;
 function sheet_(name) {
-  var sh = SpreadsheetApp.openById(SHEET_ID).getSheetByName(name);
+  if (!BOOK_) BOOK_ = SpreadsheetApp.openById(SHEET_ID);
+  var sh = BOOK_.getSheetByName(name);
   if (!sh) throw new Error('run setUp first: no tab ' + name);
   return sh;
 }
@@ -593,14 +596,17 @@ function portal_(b) {
   var sb = String((b && b.sb) || '');
   if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
-  var u = UrlFetchApp.fetch(PORTAL_DB + '/auth/v1/user', { headers: head, muteHttpExceptions: true });
+  /* both questions at once: who this is, and what the portal lets them do */
+  var two = UrlFetchApp.fetchAll([
+    { url: PORTAL_DB + '/auth/v1/user', headers: head, muteHttpExceptions: true },
+    { url: PORTAL_DB + '/rest/v1/rpc/fx_booth_pass', method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true }]);
+  var u = two[0], p = two[1];
   if (u.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
   var user = JSON.parse(u.getContentText() || '{}');
   var email = String(user.email || '').trim().toLowerCase();
   if (!email || !user.email_confirmed_at || !/^[0-9a-f-]{36}$/.test(String(user.id || ''))) return json_({ ok: false, error: 'signed out' });
   /* the portal itself says what this sign-in may do (migration 0064): nothing for an account that is switched off, and
      nothing for one that has two-step login on and has only given the password */
-  var p = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_booth_pass', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
   var me = p.getResponseCode() === 200 ? JSON.parse(p.getContentText() || 'null') : null;
   if (!me || (me.role !== 'admin' && me.role !== 'staff' && me.role !== 'booth'))
     return json_({ ok: false, reason: 'noaccess', error: 'Your portal account has no booth access. An admin gives it under Members in the portal.' });
@@ -615,8 +621,11 @@ function portal_(b) {
     kind = 'portal:' + held.join(',');
   }
   var token = addSession_(kind, email, PORTAL_HOURS * 60);
-  return json_({ ok: true, token: token, email: email, role: me.role === 'admin' ? 'admin' : 'staff', access: held,
-                 expires: new Date(Date.now() + PORTAL_HOURS * 3600000).toISOString() });
+  var out = { ok: true, token: token, email: email, role: me.role === 'admin' ? 'admin' : 'staff', access: held,
+              expires: new Date(Date.now() + PORTAL_HOURS * 3600000).toISOString() };
+  /* what the controls page draws, with it: opening the page is then one question and not two */
+  if (b.get === true) { try { out.data = adminOut_({ email: email, name: '', active: true, role: out.role, access: held, owner: false }); } catch (e3) {} }
+  return json_(out);
 }
 
 /* Body: {action:'study.stop', sb: <the portal sign-in>}
@@ -1743,11 +1752,13 @@ function giftNeeds_(raw) {
    changes. It holds only what config_ already hands to anybody who asks:
    never the passcode, the admin list or a hidden segment. */
 var CONFIG_KEY  = 'config.v1';
-var CONFIG_SECS = 20;
+var CONFIG_SECS = 300;
 function configCache_() { try { return CacheService.getScriptCache(); } catch (e) { return null; } }
+/* the stamp is changed as well: a reader who began before the save must not put the old answer back after it */
+function configStamp_(c) { try { return c.get(CONFIG_KEY + '.stamp') || '0'; } catch (e) { return '0'; } }
 function dropConfig_() {
   var c = configCache_();
-  if (c) { try { c.remove(CONFIG_KEY); } catch (e) {} }
+  if (c) { try { c.put(CONFIG_KEY + '.stamp', Utilities.getUuid(), 21600); c.remove(CONFIG_KEY); } catch (e) {} }
 }
 function configText_(text) {
   return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
@@ -1757,6 +1768,7 @@ function config_() {
   if (cache) {
     try { var hit = cache.get(CONFIG_KEY); if (hit) return configText_(hit); } catch (e) {}
   }
+  var stamp = cache ? configStamp_(cache) : '';
   seedDocs_();
   var set = publicSettings_();
   var text = JSON.stringify({ ok: true, settings: set, segments: publicSegments_(),
@@ -1767,7 +1779,7 @@ function config_() {
                  documents: publicDocs_(),
                  at: Date.now() });
   /* a script cache value may not pass 100KB; past that, do without */
-  if (cache && text.length < 90000) { try { cache.put(CONFIG_KEY, text, CONFIG_SECS); } catch (e) {} }
+  if (cache && text.length < 90000 && configStamp_(cache) === stamp) { try { cache.put(CONFIG_KEY, text, CONFIG_SECS); } catch (e) {} }
   return configText_(text);
 }
 /* One door-opener for three kinds of door: the whole page, one section of it,
@@ -1848,7 +1860,8 @@ function teamList_() {
              owner: p.owner, added: iso_(r.added), updated: iso_(r.updated), by: String(r.by || '') };
   }).filter(function (a) { return a.email; });
 }
-function adminGet_(me) {
+function adminGet_(me) { return json_(adminOut_(me)); }
+function adminOut_(me) {
   var out = { ok: true, email: me.email, settings: settingsFor_(me), sections: SECTIONS, games: GAMES,
               me: { email: me.email, name: me.name, role: me.role, access: me.access, owner: me.owner },
               perms: PERMS };
@@ -1864,7 +1877,7 @@ function adminGet_(me) {
     var quota = 0; try { quota = MailApp.getRemainingDailyQuota(); } catch (e) {}
     out.quota = quota;
   }
-  return json_(out);
+  return out;
 }
 function adminSettings_(b, me) {
   var email = me.email;
@@ -2595,7 +2608,7 @@ function visitorsCsv_(b) {
 }
 
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-23';
+var SCRIPT_VERSION = '2026-12-24';
 
 function doPost(e) {
   try {

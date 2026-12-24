@@ -124,7 +124,9 @@ const PORTAL_PEOPLE = { 'tok.staff.x': { email:'staff@fx-test.invalid', can:true
                         'tok.allowed.x': { email:'allowed@fx-test.invalid', can:true },
                         'tok.admin.x': { email:'admin@fx-test.invalid', can:true, admin:true } };
 const CACHE = {}; let CACHE_GONE = false;
-const CacheService = { getScriptCache: () => ({ get: k => CACHE_GONE ? null : (CACHE[k] || null), put: (k, v) => { CACHE[k] = v; } }) };
+const CacheService = { getScriptCache: () => { const put = (k, v) => { if (String(v).length > 100 * 1024) throw new Error('Argument too large: value'); CACHE[k] = v; };
+  return { get: k => CACHE_GONE ? null : (CACHE[k] || null), put, getAll: ks => Object.fromEntries(ks.filter(k => !CACHE_GONE && CACHE[k]).map(k => [k, CACHE[k]])), putAll: o => { for (const [k, v] of Object.entries(o)) put(k, v); } }; } };
+const { gzipSync, gunzipSync } = await import('node:zlib'); const blob = b => ({ getBytes: () => b, getDataAsString: () => Buffer.from(b).toString('utf8') });
 const AI_CALLS = []; let AI_SAYS = null; const SYNC = { hash: null, calls: [] };
 /* The MMC register, as its two public pages read: a search answering with rows (or "No records found."), and one
    practitioner's page. Every name and number here is made up. MMC.says overrides a page; MMC.down makes it fail. */
@@ -173,6 +175,7 @@ const UrlFetchApp = { fetch: (url, opt) => {
   const code = grid ? EXPORT_CODE : 404;
   return { getResponseCode: () => code, getContentText: () => grid ? toCsv(grid) : '' };
 }};
+UrlFetchApp.fetchAll = list => list.map(({ url, ...opt }) => UrlFetchApp.fetch(url, opt));
 /* What Drive holds, for the search that finds the reports book by title. */
 const DRIVE_FILES = [
   { id:'REBUILT-REPORTS-BOOK', name:'FACERINNA Vault Reports (rebuilt from 11 Sep 2026 copy)',
@@ -205,7 +208,8 @@ const Utilities = { getUuid: () => '00000000-0000-4000-8000-' + String(++uuid).p
                        the tests need is that the stored value is NOT the code
                        and that the same input maps to the same output. */
                     computeDigest: (alg, str) => Array.from(String(str)).map(c=>c.charCodeAt(0)),
-                    base64Encode: bytes => Buffer.from(bytes).toString('base64'),
+                    base64Encode: bytes => Buffer.from(bytes).toString('base64'), base64Decode: t => Buffer.from(t, 'base64'),
+                    newBlob: x => blob(Buffer.from(x)), gzip: b => blob(gzipSync(b.getBytes())), ungzip: b => blob(gunzipSync(b.getBytes())),
                     parseCsv: text => {
                       const rows=[]; let row=[], f='', q=false;
                       for (let i=0;i<text.length;i++){ const c=text[i];
@@ -586,14 +590,31 @@ books['NEWER-REPORTS-BOOK'].byName.Reports.grid.push(['3','FNEW','New one','INB/
 DRIVE_FILES.push({ id:'NEWER-REPORTS-BOOK', name:'FACERINNA Vault Reports v2',
                    mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-10-01') });
 delete books['REBUILT-REPORTS-BOOK'];
-const moved = call({action:'data', token:back.token});
+const moved = call({action:'data', token:back.token, fresh:true});
 check('when the remembered book is gone it searches again and reads the newest match',
       moved.ok === true && moved.reports.length === 3 && PROPS['reports-book'] === 'NEWER-REPORTS-BOOK', moved);
+
+const forgetRows = () => { for (const k of Object.keys(CACHE)) if (k.startsWith('rows.v1')) delete CACHE[k]; };
+console.log('\nthe rows are kept for a few minutes, and given with the session');
+{
+  const one = call({ action:'portal', sb:'tok.staff.x', data:true });
+  check('asked for, the rows come with the session, in one answer', one.ok === true && /^pv-/.test(one.token) && one.data.reports.length === 3 && one.data.thumbs.length === 1, one);
+  check('...and without asking they do not', !('data' in call({ action:'portal', sb:'tok.staff.x' })));
+  const no = call({ action:'portal', sb:'tok.guest.x', data:true }); check('somebody who may not read them gets neither', no.ok === false && !('data' in no) && !('token' in no), no);
+  const cell = books['NEWER-REPORTS-BOOK'].byName.Reports.grid[2]; const was = cell[2]; cell[2] = 'Typed by hand'; const first = r => (r.data || r).reports.find(x => x.no === 1).sku;
+  check('a second reader is served what was kept', first(call({ action:'data', token:one.token })) === was);
+  check('"read again" goes to the workbook, and keeps what it found', first(call({ action:'data', token:one.token, fresh:true })) === 'Typed by hand' && first(call({ action:'data', token:one.token })) === 'Typed by hand');
+  const ed = call({ action:'edit', sb:'tok.admin.x', tab:'reports', op:'update', no:1, expect:'FMS004', row:{ code:'FMS004', sku:'Changed in the portal' } });
+  check('a change made from the portal is seen by the next reader', ed.ok === true && first(call({ action:'data', token:one.token })) === 'Changed in the portal', ed);
+  const raw = Object.entries(CACHE).filter(([k]) => k.startsWith('rows.v1')).map(([, v]) => v).join(' '); check('no workbook is named in what is kept', !/REPORTS-BOOK|PLACEHOLDER/.test(raw));
+  CACHE_GONE = true; const token = one.token; CACHE_GONE = false; for (const k of Object.keys(CACHE)) if (/^rows\.v1\..*\.0$/.test(k)) CACHE[k] = 'broken'; check('a broken copy is read past', first(call({ action:'data', token })) === 'Changed in the portal');
+  delete books[BOOK_ID].byName['Vault edits']; forgetRows();   /* the blocks below change the books by hand */
+}
 
 console.log('\na workbook that will not open');
 REFUSE_OPEN.add(THUMBS_ID);
 FETCHED.length = 0;
-const viaCsv = call({action:'data', token:back.token});
+const viaCsv = call({action:'data', token:back.token, fresh:true});
 check('a book openById refuses is read through its CSV export instead',
       viaCsv.ok === true && viaCsv.thumbs.length === 1, viaCsv);
 check('...asked with the owner\'s own sign-in, so an unshared book still answers',
@@ -603,7 +624,7 @@ REFUSE_OPEN.clear();
 /* no reports book anywhere: deleted, and nothing by that title left */
 const keep = DRIVE_FILES.splice(0);
 delete books['NEWER-REPORTS-BOOK'];
-const failed = call({action:'data', token:back.token});
+const failed = call({action:'data', token:back.token, fresh:true});
 check('with no reports book it says readfail -- not unknown, not revoked',
       failed.ok === false && failed.reason === 'readfail', failed);
 check('...and the answer names no workbook, since the page must never carry one',
@@ -642,6 +663,7 @@ console.log('\nan admin edits the reports from the portal');
 {
   const tok = call({action:'portal', sb:'tok.admin.x'}).token;
   const read = () => call({action:'data', token:tok});
+  forgetRows();
   const before = read();
   const row = { code:'FNEW9', sku:'New serum', reportNo:'=HYPERLINK("x")', lab:'Lab', date:'3 May 2026', subject:'s', param:'p',
                 claimsInstrument:'', claimsPanel:'', claimsOther:'', genericClaims:'g', disclaimer:'d' };

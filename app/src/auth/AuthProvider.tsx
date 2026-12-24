@@ -6,11 +6,13 @@ import type { Area, Profile } from '../lib/types';
 import { staffWords } from '../lib/i18n';
 import { placeWaitingPhoto } from '../lib/pendingAvatar';
 import { dropHeld } from '../lib/formKeep';
+import { dropRows } from '../lib/vault';
 
 /* Logging out leaves nothing of this person in the tab: the booth session the booth
    pages keep for the tab, and the test reports session (so the next person to log in here does not inherit them). */
 function leaveNothing() {
-  try { sessionStorage.removeItem('fx.admin.token'); sessionStorage.removeItem('fx.vault.token'); sessionStorage.removeItem('fx.vault.at'); } catch { /* nothing kept */ }
+  try { sessionStorage.removeItem('fx.admin.token'); sessionStorage.removeItem('fx.admin.token.who'); sessionStorage.removeItem('fx.vault.token'); sessionStorage.removeItem('fx.vault.at'); } catch { /* nothing kept */ }
+  dropRows();
   /* a tab open since before the workbooks went may still hold a copy of one: that goes too */
   try { for (let i = sessionStorage.length - 1; i >= 0; i--) { const k = sessionStorage.key(i); if (k && k.startsWith('fx.sheet.')) sessionStorage.removeItem(k); } } catch { /* nothing kept */ }
 }

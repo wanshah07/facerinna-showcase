@@ -2,13 +2,14 @@ import { dateLocale, two } from '../lib/i18n';
 import type { ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
-export function Page({ title, eyebrow, aside, wide, children }: { title: string; eyebrow?: string; aside?: ReactNode; wide?: boolean; children: ReactNode }) {
+export function Page({ title, eyebrow, aside, wide, part, children }: { title: string; eyebrow?: string; aside?: ReactNode; wide?: boolean; /** a part of another page: a smaller heading under that page's own */ part?: boolean; children: ReactNode }) {
+  const H = part ? 'h2' : 'h1';
   return (
-    <div className={`mx-auto w-full min-w-0 px-4 py-6 sm:px-6 sm:py-8 ${wide ? 'max-w-none 2xl:px-10' : 'max-w-none 2xl:px-10'}`}>
+    <div className={`mx-auto w-full min-w-0 px-4 sm:px-6 ${part ? 'py-4' : 'py-6 sm:py-8'} ${wide ? 'max-w-none 2xl:px-10' : 'max-w-none 2xl:px-10'}`}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
-          <h1 className="font-display text-2xl font-semibold text-ink sm:text-3xl">{title}</h1>
+          <H className={part ? 'text-lg font-semibold text-ink' : 'font-display text-2xl font-semibold text-ink sm:text-3xl'}>{title}</H>
         </div>
         {aside}
       </div>

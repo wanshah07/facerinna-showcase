@@ -1463,6 +1463,8 @@ export const ZH_STAFF: Record<string, string> = {
   'people': '人',
   'submitted': '已提交',
   'accepted': '已接受',
+  'Checking for changes': '正在检查更新', 'Read the workbook again': '重新读取工作簿',
+  'Entries written by hand': '手动填写的条目', 'Add or correct people from a file': '用文件添加或更正人员',
 /* what the search can start (components/QuickSearch.tsx) */
   'Add a project': '添加项目', 'Add an event': '添加活动', 'Add training or slides': '添加培训或简报', 'New case study': '新建个案研究', 'Invite somebody to the portal': '邀请某人加入门户',
   'open': '开放',

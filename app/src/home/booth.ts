@@ -29,7 +29,8 @@ export default function run() {
   var SECKEY='fx.booth.sec.';
   function secOpen(id){ try{ return sessionStorage.getItem(SECKEY+id)==='1'; }catch(e){ return false; } }
   function secOpened(id){ try{ sessionStorage.setItem(SECKEY+id,'1'); }catch(e){} }
-  function cached(){ try{ var raw=localStorage.getItem(CACHE); return raw ? JSON.parse(raw).cfg : null; }catch(e){ return null; } }
+  /* the last answer this browser had, or the one the page was published with */
+  function cached(){ var seed=window.__BOOTH_SEED||null; try{ var raw=localStorage.getItem(CACHE); return raw ? JSON.parse(raw).cfg : seed; }catch(e){ return seed; } }
   function remember(cfg){ try{ localStorage.setItem(CACHE, JSON.stringify({ at:Date.now(), cfg:cfg })); }catch(e){} }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
@@ -503,7 +504,7 @@ export default function run() {
       else retrySoon();
     }).catch(function(){ retrySoon(); /* offline: the cached copy stands meanwhile */
       /* A failed ask is not a reason to show what the admin hid: under a crowd the script answers with errors
-         for a while, and the held parts stay held through the retries (the head script lets go after 20 s at the
+         for a while, and the held parts stay held through the retries (the head script lets go after 8 s at the
          latest). Only a phone that is really offline has nothing to wait for. */
       if(!gotLive && !cached() && navigator.onLine === false) releaseWait();
     });

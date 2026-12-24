@@ -29,23 +29,25 @@
      single file. Upstream was:
      https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;500;600;700&family=Inter:wght@300;400;500;600;700 -->
 <link rel="stylesheet" href="%HOME_CSS%">
+<script>window.__BOOTH_SEED=window.__BOOTH_SEED||/*booth-seed*/null/*booth-seed*/;</script>
 <script>
 (function(){
   try{
     var de=document.documentElement, raw=localStorage.getItem('fx.booth.config');
-    var saved=raw ? JSON.parse(raw) : null, cfg=(saved && saved.cfg) || {}, st=cfg.settings || {};
-    /* No settings yet, or ones older than the page's own three-minute rhythm: the parts an admin can hide
-       wait (html.booth-wait) until the live answer arrives, so a hidden section is never painted for a
-       beat and then pulled out from under the visitor. A page that never gets an answer lets go after 3 s.
+    var saved=raw ? JSON.parse(raw) : null, seed=window.__BOOTH_SEED || null, cfg=(saved && saved.cfg) || seed || {}, st=cfg.settings || {};
+    /* The booth's script takes a few seconds to answer, and the page does not wait for it. What an admin hid is known from the first frame:
+       from the last answer this browser had, however old, or else from the one the page was published with (tools/booth-seed.mjs). The
+       live answer corrects both. Only when there is neither do the booth's own parts (the codes, the talk, the games) wait for it
+       (html.booth-wait), so that they are not painted for a beat and then pulled out; the rest of the page never does.
        The header's links are never held back: the header is there, complete, from the first frame. */
     /* (A local copy of the file, opened from disk or from localhost with no script address of its own, a test or
        a developer's browser, has no settings coming and so nothing to wait for.) */
     var local = (location.protocol === 'file:' || /^(127\.0\.0\.1|localhost)$/.test(location.hostname)) && typeof window.__BOOTH_API !== 'string';
-    if(!local && (!saved || !(saved.at > 0) || Date.now() - saved.at > 180000)){
+    if(!local && !saved && !seed){
       de.classList.add('booth-wait');
-      setTimeout(function(){ de.classList.remove('booth-wait'); }, 3000);
+      setTimeout(function(){ de.classList.remove('booth-wait'); }, 8000);
     }
-    if(!raw) return;
+    if(!raw && !seed) return;
     var open = sessionStorage.getItem('fx.booth.unlocked')==='1';
     if((st.page_mode==='locked' && !open) || st.page_mode==='hidden') de.classList.add('booth-veiled');
     if(st.welcome==='hide') de.classList.add('booth-no-welcome');

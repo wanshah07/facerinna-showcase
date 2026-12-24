@@ -57,7 +57,7 @@ jobs:
             suites: layout-sweep
             minutes: 60
           - name: pages
-            suites: phone-page mobile-render overflow-layout booth-config contact sw-fresh reports-moved vault-access
+            suites: phone-page mobile-render overflow-layout booth-config contact sw-fresh reports-moved vault-access hidden-hold booth-admin config-cache
             minutes: 30
     steps:
       - uses: actions/checkout@v4

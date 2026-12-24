@@ -4,6 +4,7 @@
 // @ts-nocheck
 /* Sections an editor switched on in the portal (src/home/site.ts): the lists below are swapped for theirs. */
 import { site, siteList, siteSheets } from './site';
+import { placeOf } from './phone';
 import { zoomImage } from './zoom';
 import { openSpin, spinFrames } from './spin';
 import { loadChunk } from './chunks';
@@ -2340,8 +2341,17 @@ addEventListener('load',()=>{
   if(!location.hash) return;
   let el=null; try{ el=document.querySelector(location.hash); }catch(e){}
   if(!el) return;
-  const again=()=>el.scrollIntoView({behavior:'instant',block:'start'});
+  /* a visitor who has started to move the page is left where they are */
+  let moved=false; ['wheel','touchmove','keydown'].forEach(t=>addEventListener(t,()=>{ moved=true; },{once:true,passive:true}));
+  const again=()=>{ if(!moved) (placeOf(location.hash)||el).scrollIntoView({behavior:'instant',block:'start'}); };
   setTimeout(again,350); setTimeout(again,1200);
+  /* on a first visit most of the page is held back until the booth's settings arrive (html.booth-wait, up to three seconds), and a part
+     that is not drawn cannot be landed on: again once it is let go */
+  const de=document.documentElement;
+  if(de.classList.contains('booth-wait')){
+    const let_go=new MutationObserver(()=>{ if(de.classList.contains('booth-wait')) return; let_go.disconnect(); again(); setTimeout(again,500); setTimeout(again,1500); });
+    let_go.observe(de,{attributes:true,attributeFilter:['class']});
+  }
 });
 document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
 

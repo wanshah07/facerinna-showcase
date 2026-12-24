@@ -75,7 +75,7 @@ let docRow = null, docClinics = [], docCards = [], docLink = null, docPatients =
 let docClinic = 'cl1', docAsked = null, mmcSays = null; const mmcAsked = [];
 const DOC_ME = { id: '00000000-0000-4000-8000-00000000abcd', status: 'approved', clinic_id: 'cl1', clinic_note: 'Test Clinic A', display_name: 'Dr. Test Alpha', qualifications: 'MBBS', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: '', photo: null,
   verified: true, verified_at: '2026-12-05T00:00:00Z', published: { display_name: 'Dr. Test Alpha', qualifications: 'MBBS', specialty: 'Dermatology', mmc_no: '00001', apc_year: 2026, bio: '', photo: null }, requested_at: '2026-12-01T00:00:00Z' };
-let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; const vaultAsked = []; let vaultSays = null;
+let asRole = 'admin', myVault = false, myProducts = false, withGuest = false; const vaultAsked = []; let vaultSays = null, vaultTogether = false, vaultSlow = 0;
 /* the reports workbook, for the admin editor: null until a test fills it */
 let vaultRows = null, editSays = null;
 /* brand activation records, for the segment pages: null until a test fills them */
@@ -90,7 +90,7 @@ let prodItems = null, myraRows = null;
 let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-20b';
+let dailyOn = false, pingVersion = '2026-12-24';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
 let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-23', fnDown = []; const fnAsked = [];
@@ -370,7 +370,7 @@ async function open(url, { signedIn = false, init, remind = false } = {}) {
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
   await c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/**', db);
   await c.route(SHEET, sheet);
-  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111' }) : q.action === 'data' && vaultRows ? { ok: true, thumbs: [], ...vaultRows } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'mmc.check' && mmcSays ? (mmcAsked.push(q), mmcSays) : q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) }); });
+  await c.route('https://script.google.com/macros/s/AKfycbxSfLoq**', r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} vaultAsked.push(q); return sleep(vaultSlow).then(() => r.fulfill({ contentType: 'application/json', body: JSON.stringify(q.action === 'portal' ? (vaultSays || { ok: true, token: 'pv-11111111-1111-4111-8111-111111111111', ...(vaultTogether && q.data === true ? { data: { thumbs: [], ...vaultRows } } : {}) }) : q.action === 'data' && vaultRows ? { ok: true, thumbs: [], ...vaultRows } : q.action === 'edit' && vaultRows ? vaultEdit(q) : q.action && q.action.startsWith('sync.') ? syncAnswer(q) : q.action === 'ping' ? { ok: true, script: 'vault', version: pingVersion } : q.action === 'ai.config' && aiConf ? aiConfig(q) : q.action === 'ai.read' && aiConf ? (aiReads.push(q), aiSays || { ok: true, row: { code: 'T9', sku: 'Test serum', reportNo: 'LAB/9', lab: 'Test lab', date: '1 May 2026', subject: '30 adults', param: 'hydration', claimsInstrument: '+20% hydration', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' } }): q.action === 'mmc.check' && mmcSays ? (mmcAsked.push(q), mmcSays) : q.action === 'products' && myraRows ? (q.sb === SESSION.access_token ? { ok: true, rows: myraRows } : { ok: false, reason: 'noaccess' }) : { ok: false, reason: 'unknown' }) })).catch(() => {}); });
   await c.route('https://script.google.com/macros/s/AKfycby**', r => { let act = ''; try { act = JSON.parse(r.request().postData() || '{}').action; } catch (e) {} if (act !== 'study.stop' && act !== 'study.remind' && act !== 'news.send') return r.abort(); boothAsked.push(act); if (act === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: 2, left: false }) }); } if (act === 'study.remind') { const n = dueList.length; dueList = []; return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, sent: n, left: 0 }) }); } return r.fulfill({ contentType: 'application/json', body: '{"ok":true}' }); });
   const p = await c.newPage();
   await p.goto(BASE + url, { waitUntil: 'load' });
@@ -1052,7 +1052,8 @@ console.log('\nsegments, team, search, and what staff see');
 {
   const g = await open('/portal/#/work/seg/people', { signedIn: true });
   await until(() => g.p.locator('h1:has-text("People")').count().then(n => n > 0));
-  await g.p.click('button:has-text("Add entry")'); await until(() => g.p.locator('#w-cat').count().then(n => n > 0));
+  chk('People opens on the directory, under one title; what is written by hand is a line below it', await g.p.locator('main h1').count() === 1 && await g.p.locator('[data-testid="people-hand"] button[aria-expanded="false"]').count() === 1 && await g.p.locator('main button:has-text("Add entry")').count() === 0);
+  await g.p.click('[data-testid="people-hand"] button'); await g.p.click('button:has-text("Add entry")'); await until(() => g.p.locator('#w-cat').count().then(n => n > 0));
   const groups = await g.p.$$eval('#w-cat option', o => o.map(x => x.textContent));
   chk('People is a segment of its own, filed under its five groups', groups.join('|') === 'Consultant Dermatologist|GP|Pharmacist|Other HCPs|Public', groups);
   await g.p.keyboard.press('Escape');
@@ -1133,7 +1134,7 @@ console.log('\nthe test reports, read inside the portal');
   chk('the pack shot the script names is shown, and an address that is not https is never used', await until(() => r.p.locator('[data-sku="T001"] img').evaluate(i => i.naturalWidth > 0 && /thumbnail\?id=test-shot/.test(i.src) && i.referrerPolicy === 'no-referrer')) && await r.p.locator('[data-sku="T002"] img').count() === 0);
   /* a pack shot four times as tall as it is wide: the tiles stay square, and all of one size */
   chk('the pack shots are all one size, however tall the picture is', await r.p.$$eval('[data-shot]', l => { const b = l.map(e => e.getBoundingClientRect()); return b.length >= 4 && b.every(x => Math.abs(x.width - x.height) <= 2 && Math.abs(x.height - b[0].height) <= 1); }));
-  chk('reading again in the same tab uses the session it already has', vaultAsked.filter(q => q.action === 'portal').length === 1 && vaultAsked.filter(q => q.action === 'data').length === 2, vaultAsked.map(q => q.action));
+  chk('opening it again in the same tab shows what the tab has: the script is not asked a second time', vaultAsked.filter(q => q.action === 'portal').length === 1 && vaultAsked.filter(q => q.action === 'data').length === 1, vaultAsked.map(q => q.action));
 
   await r.p.click('[data-series="Test series"]');
   chk('browse by series: only its products, with the series generic claims and disclaimer', await r.p.locator('[data-sku]').count() === 2 && await r.p.locator('[data-testid="series-claims"] li').count() === 2 && /Series claim two/.test(await r.p.textContent('[data-testid="series-claims"]')) && /Series disclaimer/.test(await r.p.textContent('[data-testid="series-claims"]')));
@@ -1828,7 +1829,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
     && /2026-12-09/.test(bkText) && (await sc.p.textContent('[data-testid="backup-size"]')) === '12.3 MB' && /41/.test(bkText) && /87/.test(bkText) && /2026-12-20/.test(bkText), bkText);
   chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
   chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
-  await sc.c.close(); pingVersion = '2026-12-20b';
+  await sc.c.close(); pingVersion = '2026-12-24';
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
@@ -2176,6 +2177,7 @@ console.log('\npeople: the directory is kept in the portal, filled from a templa
   await until(() => pp.p.locator('[data-testid="people-signups"] tr[data-person]').count().then(n => n === 1));
   chk('People is the portal\'s own directory: no workbook tabs to choose, and the sheet script is not asked', await pp.p.locator('[data-testid="people-choose"], [data-testid="people-map"], [data-testid="sheet-tabs"]').count() === 0 && sheetCalls.length === 0
     && /012-345 6789/.test(await pp.p.textContent('[data-testid="people-signups"] table')));
+  chk('...with the file tools folded away while there are people to see', await pp.p.locator('[data-testid="people-files"]:not([open])').count() === 1); await pp.p.click('[data-testid="people-files"] summary');
   const tpl = await download(pp.p, '[data-testid="people-template"]'); const grid = await readBook(tpl.buf);
   const HEADS = ['ID', 'Kind / Jenis', 'Name / Nama', 'Tel.', 'E-mail / E-mel', 'Designation / Jawatan', 'Hospital, clinic or organisation / Hospital, klinik atau organisasi', 'Address / Alamat', 'State / Negeri', 'From (event or list) / Daripada (acara atau senarai)', 'Date / Tarikh', 'Asked to be contacted / Minta dihubungi'];
   chk('an admin downloads the People template: the directory\'s own fields, an example row, the kinds as a list, and how to fill it in both languages', tpl.name === 'FACERINNA-people-template.xlsx' && JSON.stringify(grid[0]) === JSON.stringify(HEADS) && grid.length === 2 && grid[1][0] === 'EXAMPLE'
@@ -2212,6 +2214,7 @@ console.log('\npeople: the directory is kept in the portal, filled from a templa
   const eps = people.find(x => x.name === 'Test Epsilon');
   chk('...and its people are filed under the kind chosen', eps.kind === 'Pharmacist' && eps.contact === '012-345 0000' && eps.organisation === 'Test Pharmacy A' && eps.state === 'Johor' && people.find(x => x.name === 'Test Zeta').contact === 'zeta@test.invalid', eps);
   await until(() => pp.p.locator('[data-testid="people-preview"]').count().then(n => n === 0));
+  chk('...with the file part still open over what it did', await pp.p.locator('[data-testid="people-files"][open]').count() === 1);
   const cur = await download(pp.p, '[data-testid="people-current"]'); const cg = await readBook(cur.buf);
   chk('the whole directory downloads in the template\'s columns, each person with an ID', cg.length === 6 && JSON.stringify(cg[0]) === JSON.stringify(HEADS) && cg.slice(1).every(r => r[0]) && cg.find(r => r[2] === 'Dr Test Beta')[4] === 'beta@test.invalid', cg.length);
   await until(() => pp.p.locator('tr[data-person]', { hasText: 'Test Epsilon' }).count().then(n => n === 1));
@@ -5867,6 +5870,40 @@ console.log('\nquick search: a page, something to do or a piece of work, from an
   chk('in Chinese every line of it is Chinese', words.length > 30 && words.every(t => /[\u4e00-\u9fff]/.test(t)), words.filter(t => !/[\u4e00-\u9fff]/.test(t))); await shot(x, 'qs-zh'); await x.c.close();
   x = await enter('admin', { lang: 'ms' }); await x.key(); chk('in Malay it is Malay', /Tambah projek/.test(await x.p.textContent(Q)) && /hasil/.test(await x.p.textContent(Q + ' [role="status"]')) && (await x.find('invite')).includes('do:invite')); await x.c.close();
   ({ segItems, prodItems, asRole, docRow, docClinic, docPatients, withGuest } = keep);
+}
+
+console.log('\nthe reports open at once, the database is asked once, and the way back stands clear of the page');
+{
+  const keep = { asRole, vaultRows, myVault }; asRole = 'staff'; vaultSays = null; vaultTogether = true; vaultSlow = 0; vaultAsked.length = 0;
+  const report = sku => ({ no: 1, code: 'T001', sku, reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' });
+  const rows = sku => ({ reports: [report(sku)], series: [], skus: [{ no: 1, code: 'T001', sku, series: 'Test series', aliases: '', reportCount: 1 }] }); vaultRows = rows('Test cream');
+  const SKU = '[data-sku="T001"]'; const x = await open('/portal/#/reports', { signedIn: true }); await until(() => x.p.locator(SKU).count().then(n => n > 0));
+  chk('a script that sends the rows with the session is asked once', vaultAsked.map(q => q.action).join() === 'portal' && vaultAsked[0].data === true, vaultAsked.map(q => q.action));
+  vaultSlow = 4000; const age = min => x.p.evaluate(m => { const j = JSON.parse(sessionStorage.getItem('fx.vault.rows')); j.at -= m * 60000; sessionStorage.setItem('fx.vault.rows', JSON.stringify(j)); }, min);
+  vaultRows = rows('Test cream, renamed'); await age(10); vaultAsked.length = 0; await x.p.reload();
+  chk('opened again later, the reports are there before the script has answered', await until(() => x.p.locator(SKU).count().then(n => n > 0), 2500) && /Checking for changes/.test(await x.p.textContent('[data-testid="reports-fresh"]')) && !/renamed/.test(await x.p.textContent(SKU)));
+  chk('...and what has changed since is put in when it does', await until(async () => /renamed/.test(await x.p.textContent(SKU)), 7000) && vaultAsked.map(q => q.action).join() === 'data', vaultAsked.map(q => q.action));
+  vaultSlow = 0; vaultAsked.length = 0; await x.p.click('[data-testid="reports-fresh"] button'); chk('"Read the workbook again" goes past the script\'s own copy', await until(() => Promise.resolve(vaultAsked.some(q => q.action === 'data' && q.fresh === true)), 3000), vaultAsked);
+  await until(() => x.p.locator('[data-testid="reports-fresh"] button').count().then(n => n > 0)); await age(10); vaultRows = null; vaultSays = { ok: false, reason: 'noaccess' }; await x.p.evaluate(() => sessionStorage.removeItem('fx.vault.token')); await x.p.reload();
+  chk('somebody who may no longer read them sees nothing of what the tab had', await until(() => x.p.locator('[data-testid="reports-locked"]').count().then(n => n === 1), 5000) && await x.p.locator(SKU).count() === 0 && await x.p.evaluate(() => sessionStorage.getItem('fx.vault.rows')) === null);
+  await x.c.close();
+
+  vaultSays = null; vaultRows = rows('Test cream'); vaultAsked.length = 0; const h = await open('/portal/#/', { signedIn: true });
+  chk('from Home the reports are fetched ahead', await until(() => Promise.resolve(vaultAsked.length === 1), 6000), vaultAsked.map(q => q.action)); await sleep(300); await h.p.evaluate(() => { location.hash = '#/reports'; });
+  chk('...so that opening them asks nothing', await until(() => h.p.locator(SKU).count().then(n => n > 0), 2500) && vaultAsked.length === 1, vaultAsked.length); await h.p.locator('header button', { hasText: 'Log out' }).click(); await until(() => h.p.locator('#si-email, input[type="email"]').count().then(n => n > 0));
+  chk('logging out leaves none of it in the tab', await h.p.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('fx.vault') || k.startsWith('fx.admin')).length) === 0); await h.c.close();
+  asRole = 'public'; vaultAsked.length = 0; const g = await open('/portal/#/', { signedIn: true }); await sleep(3600); chk('...and nothing is fetched for somebody who may not read them', vaultAsked.length === 0, vaultAsked); await g.c.close();
+
+  /* the same question, asked by three parts of a page at the same moment, is one question; after a save it is asked anew */
+  asRole = 'admin'; const a = await open('/portal/404', { signedIn: true }); const asked = {}; await a.c.route(/supabase\.co\/rest\/v1\//, async r => { const q = r.request(); if (q.method() !== 'OPTIONS') { const k = q.method() + ' ' + q.url().replace(/^.*\/rest\/v1\//, ''); asked[k] = (asked[k] || 0) + 1; } await sleep(350); await r.fallback(); });
+  await a.p.goto(`${BASE}/portal/?o=1#/`, { waitUntil: 'load' }); await until(() => a.p.locator('main h1').count().then(n => n > 0)); await sleep(2500); const twice = Object.entries(asked).filter(([, n]) => n > 1); chk('on Home nothing is asked of the database twice', twice.length === 0 && Object.keys(asked).length > 10, twice); await a.c.close();
+
+  /* every page that has the line saying where you are: nothing of the page may stand on it */
+  const list = ['/calendar', '/reports', '/work/projects', '/work/projects/list', '/work/events', '/work/training', '/work/activation', '/work/seg/people', '/work/seg/clinic', '/products', '/team', '/admin', '/admin/inbox', '/admin/case-studies?tab=studies', '/admin/members?tab=people', '/admin/content', '/admin/site', '/admin/booth', '/admin/activity', '/admin/scripts', '/testimonials', '/reports/edit', '/guide', '/faq', '/account'], on = [];
+  const w = await open('/portal/#/guide', { signedIn: true }); for (const [vw, vh] of [[1280, 800], [390, 844]]) { await w.p.setViewportSize({ width: vw, height: vh }); for (const r of list) { await w.p.evaluate(h => { location.hash = '#' + h; }, r); await until(() => w.p.locator('[data-testid="crumbs"]').count().then(n => n > 0), 3000); await sleep(330);
+    const hit = await w.p.evaluate(() => { const c = document.querySelector('[data-testid="crumbs"] ol')?.getBoundingClientRect(); if (!c) return 'no line'; for (const e of document.querySelectorAll('main h1, main h2, main p, main button, main input, main [role=tablist], main table')) { if (e.closest('[data-testid="crumbs"]')) continue; const b = e.getBoundingClientRect(); if (b.width && b.height && b.top < c.bottom - 1 && b.bottom > c.top + 1 && b.left < c.right && b.right > c.left) return (e.textContent || e.tagName).trim().slice(0, 40); } return ''; }); if (hit) on.push([r, vw, hit].join()); } }
+  chk('the line that says where you are stands clear of the page, on every page', on.length === 0, on); await w.c.close();
+  ({ asRole, vaultRows, myVault } = keep); vaultTogether = false; vaultSlow = 0;
 }
 
 await b.close(); srv.close();

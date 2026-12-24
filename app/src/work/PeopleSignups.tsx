@@ -41,6 +41,8 @@ export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChang
   useEffect(() => { setRows(null); setMore(PAGE); void load(); }, [load]);
   /* the address and state arrive with their migration: shown and edited once the directory keeps them */
   const [place, setPlace] = useState(false);
+  /* the file part: open by itself while the list is empty, then as the person left it. Adding people must not fold it away over the result */
+  const [files, setFiles] = useState<boolean | null>(null);
   const entries = useMemo<Entry[]>(() => (rows ?? []).map(r => ({ key: 's:' + r.id, name: r.name, contact: formatContact(r.contact), designation: cleanField(r.designation), organisation: cleanField(r.organisation),
     address: r.address ?? '', state: r.state ?? '', source: r.source, date: r.met_on ?? '', contact_ok: r.contact_ok, signup: r })).sort((a, b) => a.name.localeCompare(b.name)), [rows]);
   /* editing one person */
@@ -86,7 +88,7 @@ export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChang
       added += (data ?? []).length;
     }
     setBusy(''); setImp(null); setMsg(tt(`${added} people added. ${imp.p.rows.length - added} were already on the list, repeated in the file, or left out.`, `${added} orang ditambah. ${imp.p.rows.length - added} sudah ada dalam senarai, berulang dalam fail, atau ditinggalkan.`));
-    void load(); onChanged();
+    setFiles(true); void load(); onChanged();
   }
   async function remove(r: Row) {
     if (!confirm(tt(`Remove ${r.name} from the list?`, `Buang ${r.name} daripada senarai?`))) return;
@@ -104,10 +106,12 @@ export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChang
         {sources.length > 0 && <select className="field !w-auto max-w-xs !py-2" aria-label={tt('Where they come from', 'Dari mana')} value={src} onChange={e => { setSrc(e.target.value); setMore(PAGE); }}><option value="">{tt('Every source', 'Semua sumber')}</option>{sources.map(s => <option key={s}>{s}</option>)}</select>}
         {loaded && <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {entries.length}</span>}
         {isAdmin && src && <button type="button" className="btn-ghost !py-1.5 text-sm text-rose-700" onClick={() => void removeSource()}>{tt('Remove everyone from this source', 'Buang semua orang daripada sumber ini')}</button>}
-        {isAdmin && <label className={`btn ml-auto cursor-pointer !py-2 ${busy ? 'pointer-events-none opacity-50' : ''}`} data-testid="people-import"><Upload className="h-4 w-4" aria-hidden />{busy === 'read' ? tt('Reading…', 'Membaca…') : tt('Import a list', 'Import senarai')}
-          <input type="file" className="sr-only" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void choose(f); }} /></label>}
       </div>
-      {isAdmin && <Suspense fallback={null}><PeopleUpload kind={kind} onSaved={() => { void load(); onChanged(); }} /></Suspense>}
+      {isAdmin && loaded && <details className="card px-4" open={files ?? entries.length === 0} data-testid="people-files"><summary onClick={e => { e.preventDefault(); setFiles(!(files ?? entries.length === 0)); }} className="flex min-h-[3rem] cursor-pointer items-center gap-2 text-sm font-semibold text-brand-deep"><Upload className="h-4 w-4" aria-hidden />{tt('Add or correct people from a file', 'Tambah atau betulkan orang daripada fail')}</summary><div className="grid gap-3 pb-4">
+        <Suspense fallback={null}><PeopleUpload kind={kind} onSaved={() => { setFiles(true); void load(); onChanged(); }} /></Suspense>
+        <label className={`btn-ghost w-fit cursor-pointer !py-2 ${busy ? 'pointer-events-none opacity-50' : ''}`} data-testid="people-import"><Upload className="h-4 w-4" aria-hidden />{busy === 'read' ? tt('Reading…', 'Membaca…') : tt('Import a list', 'Import senarai')}
+          <input type="file" className="sr-only" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void choose(f); }} /></label>
+      </div></details>}
       <p className="text-xs text-ink-mute">{tt('The directory and the people who signed up at events, in one list. Sign-ups gave their details for follow-up discussions with FACERINNA: use them for that only, not for newsletters or promotions, and never share anyone\'s details outside FACERINNA.', 'Direktori dan orang yang mendaftar di acara, dalam satu senarai. Pendaftar memberikan butiran untuk perbincangan susulan dengan FACERINNA: gunakan untuk itu sahaja, bukan untuk surat berita atau promosi, dan jangan kongsi butiran sesiapa di luar FACERINNA.')}</p>
       {err && <Note tone="error">{err}</Note>}
       {msg && <Note tone="ok">{msg}</Note>}

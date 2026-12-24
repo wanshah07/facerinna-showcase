@@ -84,16 +84,14 @@ function message() {
 
 /* ── a link to a part that a phone shows inside another one ── */
 const INSIDE: Record<string, string> = { '#heroes': 'range', '#publications': 'gallery' };
-function land(hash: string, smooth: boolean): boolean {
-  const el = $(hash.slice(1)), to = $(INSIDE[hash] ?? ''); if (!onPhone() || !el?.classList.contains('ph-merged') || !to) return false;
-  if (hash === '#heroes') pick('heroes'); to.scrollIntoView({ behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' as ScrollBehavior, block: 'start' }); return true;
-}
+/** Where a link to this part has to land on a phone; null when the part stands where it always does. */
+export function placeOf(hash: string): HTMLElement | null { return onPhone() && $(hash.slice(1))?.classList.contains('ph-merged') ? $(INSIDE[hash] ?? '') : null; }
 
 export default function run() {
   for (const part of [range, tests, documents, message]) { try { part(); } catch (e) { console.warn('a part of the phone page did not start', e); } }
   const narrow = matchMedia('(max-width:640px)'); const set = () => { document.documentElement.classList.toggle('ph', narrow.matches); $('fanLayout')?.scrollTo(0, 0); }; set(); narrow.addEventListener('change', set);
   addEventListener('click', e => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; const a = (e.target as Element | null)?.closest?.('a[href^="#"]'); if (a && land(a.getAttribute('href')!, true)) e.preventDefault();
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return; const a = (e.target as Element | null)?.closest?.('a[href^="#"]'); const hash = a?.getAttribute('href') ?? '', to = hash.length > 1 ? placeOf(hash) : null; if (!to) return;
+    e.preventDefault(); if (hash === '#heroes') pick('heroes'); to.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' as ScrollBehavior : 'smooth', block: 'start' });
   }, true);
-  if (INSIDE[location.hash]) { const go = () => { setTimeout(() => land(location.hash, false), 350); setTimeout(() => land(location.hash, false), 1200); }; if (document.readyState === 'complete') go(); else addEventListener('load', go); }
 }
