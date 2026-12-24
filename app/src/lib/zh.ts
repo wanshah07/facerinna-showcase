@@ -635,7 +635,7 @@ export const ZH: Record<string, string> = {
   'Add a grade': '添加等级',
   'The form that is open has changes you have not saved. Leave them and open the other one?': '已打开的表格有未保存的更改。要放弃更改并打开另一个吗？',
   'Archived': '已归档',
-  'Members do not see these. Participants still read their own tickets. Press a title to see who joined.': '会员看不到这些研究。参与者仍可查看自己的记录。点击标题可查看参与者。',
+  'Members do not see these. Participants still read their own tickets. Press one to bring it back or to see who joined.': '会员看不到这些研究。参与者仍可查看自己的记录。点击任一项即可恢复，或查看谁已加入。',
   'Edit': '编辑',
   'New study': '新研究',
   'Visit template': '回访模板',
