@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, Pencil } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { AlertTriangle, Camera, CheckCircle2, ChevronDown, ChevronUp, CircleDashed, Pencil } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { supabase, message } from '../lib/supabase';
 import { curLang, useLang, z, two } from '../lib/i18n';
@@ -17,8 +17,9 @@ import { heldOf, hold, holdOn, isHeld, letGo, noAnswer, startKeeping, type Held 
 import { formsSaved } from '../lib/formMarks';
 import { Advice } from './Reactions';
 import { todayHere, visitOn } from '../lib/visits';
-import { Missing } from './NextVisit';
-import { useAppointments } from '../lib/clinicDay';
+import { inDays, Missing } from './NextVisit';
+import { LineStep, type DotKind } from './TicketLine';
+import { apptTime, useAppointments } from '../lib/clinicDay';
 import { saidSaved } from '../lib/toast';
 
 /** what has been answered of a form that is not in yet: its writer's own, never part of the study (migration 0063) */
@@ -30,11 +31,14 @@ interface Trouble { text: string; /** the database did not answer: it goes again
 /** what the database answers before migration 0063 */
 const noTable = (e: { code?: string }) => e.code === '42P01' || e.code === 'PGRST205';
 
+/** The participant's own page draws the visits as a line from joining to the end of the study: what comes before and after them, and the
+    photographs, which are kept in another part of the ticket. `slots` are those that are in ("before:0", "after:14"), null while they are read. */
+export interface Line { head: ReactNode; tail: ReactNode; slots: string[] | null; /** the study has one visit, with a photograph before and after */ single: boolean; first: number; canAdd: boolean; onPhoto: (slot: string) => void }
 /** The visits of a case study, one at a time (Day 0, Day 14 ...), with the forms due at each. `rater` is who is
     looking: a patient fills in the patient forms, the study team the assessor forms; each sees the other's
     answers but cannot change them. The database enforces the same. */
-export default function Assessments({ enrolmentId, visits, instruments, startedOn, rater, canWrite, start }:
-  { enrolmentId: string; visits: number[]; instruments: string[]; startedOn: string | null; rater: 'patient' | 'assessor'; canWrite: boolean; start?: { visit: number; form: string } }) {
+export default function Assessments({ enrolmentId, visits, instruments, startedOn, rater, canWrite, start, line }:
+  { line?: Line; enrolmentId: string; visits: number[]; instruments: string[]; startedOn: string | null; rater: 'patient' | 'assessor'; canWrite: boolean; start?: { visit: number; form: string } }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tx = two; const { session, can } = useAuth(); const me = session?.user.id ?? '', team = can('case_studies');
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState('');
   const days = useMemo(() => [...new Set(visits.length ? visits : [0])].sort((a, b) => a - b), [visits]);
@@ -155,7 +159,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   const trail = useTrail(enrolmentId, rows);   // the earlier values of changed forms; null where the database keeps none yet
 
   if (!asked && instruments.some(k => k.startsWith('x_'))) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
-  if (!forms.length) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : ms ? 'Tiada borang penilaian ditanda untuk kajian ini. Tandakannya di bawah Sunting.' : z('No assessment forms are ticked for this study. Tick them under Edit.')}</p>;
+  if (!forms.length && !line) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : ms ? 'Tiada borang penilaian ditanda untuk kajian ini. Tandakannya di bawah Sunting.' : z('No assessment forms are ticked for this study. Tick them under Edit.')}</p>;
   if (err && !rows) return <Note tone="error">{err}</Note>;
   if (!rows) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   /* a draft older than the form itself was overtaken by it */
@@ -169,40 +173,30 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   const day = visitOn(startedOn, visit, times), ahead = day !== null && day > today; const early = day ? (ms ? `Lawatan ini pada ${fmtDate(day)}.` : z(`This visit is on ${fmtDate(day)}.`)) : '';
   const openForm = (key: string, fresh: boolean) => { if (ahead && fresh && !confirm(ms ? `Lawatan ini pada ${fmtDate(day!)}. Isi hari ini?` : z(`This visit is on ${fmtDate(day!)}. Fill it in today?`))) return; setRefused(null); setTold(null); setEdit(key); };
 
-  return (
-    <div ref={box} className="grid gap-3" data-testid="assessments">
-      {/* the visits, in order: where the patient is in the study */}
-      <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : z('Visits')} data-testid="visits">
-        {days.map(d => { const on = visitOn(startedOn, d, times); const need = dueAt(d), all = need.length, n = need.filter(isIn(d)).length;
-          /* its day has passed, or this person's own forms are in, and something is still missing: marked, never ticked */
-          const state = all > 0 && n === all ? 'done' : on && on <= today ? (all > 0 && (on < today || mineAt(d).every(isIn(d))) ? 'short' : 'due') : 'later';
-          return (
-            <li key={d}><button type="button" onClick={() => { was.current = null; setVisit(d); setEdit(null); setMoved(null); setTold(null); }} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
-              className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
-              <span className="flex items-center gap-1.5 text-sm font-semibold">{state === 'done' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : state === 'short' ? <Missing /> : <CircleDashed className={`h-4 w-4 ${state === 'due' ? 'text-amber-600' : 'text-ink-mute'}`} aria-hidden />}{visitName(d, ms)}</span>
-              <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : z('Date not set'))}</span>
-              {all > 0 && <span className="text-[0.6875rem] text-ink-mute">{n}/{all} {ms ? 'borang' : z(all === 1 ? 'form' : 'forms')}</span>}
-            </button></li>); })}
-      </ol>
+  /* on the participant's own line their forms come first, and only the first one that waits has the strong button */
+  const shown = line ? [...here].sort((a, b) => Number(b.rater === rater) - Number(a.rater === rater)) : here; const first = line && !ahead ? shown.find(f => f.rater === rater && !got(visit, f.key, f.rater))?.key : undefined;
+  const says = (<>
       {err && <Note tone="error">{err}</Note>}
       {moved && <div className="scroll-mb-4 scroll-mt-36" data-testid="visit-moved"><Note tone="ok">{movedText(moved, moved.to === null ? null : visitOn(startedOn, moved.to, times), today, ms, !dueAt(moved.from).every(isIn(moved.from)))}</Note></div>}
       {ahead && canWrite && mineAt(visit).some(f => !isIn(visit)(f)) && <p className="text-sm text-ink-soft" data-testid="visit-ahead">{early}</p>}
-      <ul className="grid gap-2">
-        {here.map(f => { const row = got(visit, f.key, f.rater), prev = before(visit, f), id = idOf(visit, f.key), own = f.rater === rater;
+  </>);
+  const panel = (
+      <ul className={line ? 'grid' : 'grid gap-2'}>
+        {shown.map(f => { const row = got(visit, f.key, f.rater), prev = before(visit, f), id = idOf(visit, f.key), own = f.rater === rater;
           /* what a colleague of the clinic saved is theirs to change, or the study team's (migration 0035) */
           const theirs = own && rater === 'assessor' && !team && row !== undefined && row.user_id !== undefined && row.user_id !== me, may = own && canWrite && !theirs, editing = edit === f.key && !theirs;
           const kept = may ? held.find(h => h.visit === visit && h.form === f.key) : undefined; const draft = !may ? undefined : kept ? { visit, instrument: f.key, scores: kept.scores, note: kept.note, updated_at: '9999' } : draftOf(visit, f, row); const answered = draft ? f.items.filter(i => typeof draft.scores[i.k] === 'number').length : 0;
           const advise = own && rater === 'patient' && (told === id || Boolean(kept?.send && f.flag?.(kept.scores)));
           return (
-            <li key={f.key} className="scroll-mb-4 scroll-mt-36 rounded-xl border border-line bg-white p-3" data-form={f.key} data-rater={f.rater}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0"><p className="font-semibold">{tx(f.title)}</p>
-                  <p className="text-xs text-ink-mute">{f.rater === 'patient' ? (ms ? 'Diisi oleh peserta' : z('Filled in by the participant')) : (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor'))}{f.own ? ` · ${tx(OWN_NOTE)}` : ''}{row ? ` · ${fmtDate(row.done_on)}` : ''}</p></div>
-                <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <li key={f.key} className={line ? 'scroll-mb-4 scroll-mt-36 border-t border-line py-3' : 'scroll-mb-4 scroll-mt-36 rounded-xl border border-line bg-white p-3'} data-form={f.key} data-rater={f.rater}>
+              <div className={`flex items-start justify-between gap-2 ${line && own && !row && !draft ? '' : 'flex-wrap'}`}>
+                <div className="min-w-0"><p className="break-words font-semibold">{tx(f.title)}</p>
+                  <p className="text-xs text-ink-mute">{[f.rater !== 'patient' ? (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor')) : line ? '' : ms ? 'Diisi oleh peserta' : z('Filled in by the participant'), f.own ? tx(OWN_NOTE) : '', row ? fmtDate(row.done_on) : ''].filter(Boolean).join(' · ')}</p></div>
+                <div className={line && own && !row && !draft ? 'flex shrink-0 items-center' : 'flex min-w-0 max-w-full flex-wrap items-center gap-2'}>
                   {row && <Result f={f} row={row} tx={tx} />}
                   {kept && !editing && <span data-testid="form-unsent"><Badge tone="amber">{ms ? 'Belum dihantar' : z('Not sent yet')}</Badge></span>}
                   {draft && !kept && !editing && <span data-testid="form-draft"><Badge tone="amber">{row && rater === 'assessor' && isComplete(f, draft.scores) ? (ms ? 'Perubahan belum disimpan: tulis sebabnya' : z('Change not saved yet: write the reason')) : ms ? `Draf: ${answered} daripada ${f.items.length} dijawab` : z(`Draft: ${answered} of ${f.items.length} answered`)}</Badge></span>}
-                  {may && !editing && <button type="button" className={row || ahead ? 'btn-ghost min-h-[2.75rem] !px-4 !py-1.5 text-sm' : 'btn min-h-[2.75rem] !px-4 !py-1.5 text-sm'} onClick={() => openForm(f.key, !row && !draft)} data-testid="form-open">{draft ? (ms ? 'Sambung' : z('Continue')) : row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : z('Change')}</> : ahead ? (ms ? 'Isi lebih awal' : z('Fill in early')) : (ms ? 'Isi' : z('Fill in'))}</button>}
+                  {may && !editing && <button type="button" className={row || ahead || (line && first !== f.key) ? 'btn-ghost min-h-[2.75rem] !px-4 !py-1.5 text-sm' : 'btn min-h-[2.75rem] !px-4 !py-1.5 text-sm'} onClick={() => openForm(f.key, !row && !draft)} data-testid="form-open">{draft ? (ms ? 'Sambung' : z('Continue')) : row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : z('Change')}</> : ahead ? (ms ? 'Isi lebih awal' : z('Fill in early')) : (ms ? 'Isi' : z('Fill in'))}</button>}
                   {editing && <button type="button" className="grid h-11 w-11 place-items-center rounded-lg text-ink-soft hover:bg-page" aria-label={`${ms ? 'Tutup borang' : z('Close the form')}: ${tx(f.title)}`} onClick={() => setEdit(null)} data-testid="form-close"><ChevronUp className="h-5 w-5" aria-hidden /></button>}
                   {!row && !(own && canWrite) && <Badge>{ms ? 'Belum diisi' : z('Not filled in yet')}</Badge>}
                 </div>
@@ -220,7 +214,66 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
               {row && !editing && row.note && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{row.note}</p>}
               {trail && !editing && <GradeTrail f={f} tx={tx} items={trail.filter(h => h.visit === visit && h.instrument === f.key && h.rater === f.rater)} result={h => <Result f={f} row={h} tx={tx} />} />}
             </li>); })}
-      </ul>
+      </ul>);
+  const stateOf = (d: number) => { const on = visitOn(startedOn, d, times), need = dueAt(d), all = need.length, n = need.filter(isIn(d)).length;
+    /* its day has passed, or this person's own forms are in, and something is still missing: marked, never ticked */
+    return { on, all, n, state: all > 0 && n === all ? 'done' as const : on && on <= today ? (all > 0 && (on < today || mineAt(d).every(isIn(d))) ? 'short' as const : 'due' as const) : 'later' as const }; };
+  const pick = (d: number) => { was.current = null; setVisit(d); setEdit(null); setMoved(null); setTold(null); };
+  if (line) return <VisitLine {...{ line, days, visit, times, today, ms, stateOf, pick, box, says, panel }} canWrite={canWrite} rest={d => mineAt(d).filter(f => !isIn(d)(f)).length}
+    answers={d => forms.flatMap(f => { const r = got(d, f.key, f.rater); return r ? [<span key={f.key}>{tx(f.title).replace(/\s*[（(].*[)）]$/, '')}<Result f={f} row={r} tx={tx} /></span>] : []; })} />;
+
+  return (
+    <div ref={box} className="grid gap-3" data-testid="assessments">
+      {/* the visits, in order: where the patient is in the study */}
+      <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label={ms ? 'Lawatan' : z('Visits')} data-testid="visits">
+        {days.map(d => { const { on, all, n, state } = stateOf(d);
+          return (
+            <li key={d}><button type="button" onClick={() => pick(d)} aria-current={d === visit ? 'step' : undefined} data-visit={d} data-state={state}
+              className={`flex min-w-[7.5rem] flex-col items-start rounded-xl border px-3 py-2 text-left transition ${d === visit ? 'border-brand-deep bg-brand-soft' : 'border-line bg-white hover:border-brand'}`}>
+              <span className="flex items-center gap-1.5 text-sm font-semibold">{state === 'done' ? <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden /> : state === 'short' ? <Missing /> : <CircleDashed className={`h-4 w-4 ${state === 'due' ? 'text-amber-600' : 'text-ink-mute'}`} aria-hidden />}{visitName(d, ms)}</span>
+              <span className="text-xs text-ink-soft">{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : z('Date not set'))}</span>
+              {all > 0 && <span className="text-[0.6875rem] text-ink-mute">{n}/{all} {ms ? 'borang' : z(all === 1 ? 'form' : 'forms')}</span>}
+            </button></li>); })}
+      </ol>
+      {says}
+      {panel}
+    </div>
+  );
+}
+
+/** The visits on the participant's line. One is open, the visit that is due to begin with: its forms and its photograph, with a button each.
+    The others are a line each: what was answered, or when it is. */
+function VisitLine({ line, days, visit, times, today, ms, stateOf, pick, box, says, panel, canWrite, rest, answers }: { line: Line; days: number[]; visit: number; times: ReturnType<typeof useAppointments>; today: string; ms: boolean; stateOf: (d: number) => { on: string | null; all: number; n: number; state: 'done' | 'short' | 'due' | 'later' }; pick: (d: number) => void; box: RefObject<HTMLDivElement>; says: ReactNode; panel: ReactNode; canWrite: boolean; /** own forms still to fill in */ rest: (d: number) => number; answers: (d: number) => ReactNode[] }) {
+  const slotsAt = (d: number) => (line.single ? [`before:${d}`, `after:${d}`] : [`${d === line.first ? 'before' : 'after'}:${d}`]).filter(k => line.canAdd || has(k)); const has = (k: string) => line.slots?.includes(k) ?? false;
+  return (
+    <div ref={box} data-testid="assessments">
+      <ol data-testid="visits" aria-label={ms ? 'Lawatan' : z('Visits')}>
+        {line.head}
+        {days.map(d => { const { on, all, n, state } = stateOf(d), open = d === visit, appt = times.find(a => a.visit === d); const kind: DotKind = state === 'due' ? 'now' : state; const away = on ? Math.round((Date.parse(`${on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000) : null;
+          const photos = slotsAt(d), wants = line.canAdd && line.slots !== null ? photos.filter(k => !has(k)).length : 0, todo = canWrite && away !== null && away <= 0 ? rest(d) + wants : 0; const said = open ? [] : answers(d);
+          return (
+            <LineStep key={d} kind={kind} past={on !== null && on < today}>
+              <div className={open ? '-mt-2 rounded-2xl border-2 border-brand bg-white p-3.5' : ''} data-open={open || undefined}>
+                <button type="button" onClick={() => pick(d)} aria-current={open ? 'step' : undefined} aria-expanded={open} data-visit={d} data-state={state} className="flex min-h-[2.75rem] w-full items-center justify-between gap-3 text-left first:-my-2">
+                  <span className={open ? 'min-w-0 break-words font-display text-xl font-semibold' : 'min-w-0 break-words font-semibold'}>{visitName(d, ms)}{away === 0 ? `, ${inDays(0, ms)}` : ''}</span>
+                  <span className="flex shrink-0 items-center gap-1 text-right text-sm text-ink-soft"><span>{on ? fmtDate(on) : (ms ? 'Tarikh belum ditetapkan' : z('Date not set'))}{appt ? <b className="block text-ink">{apptTime(appt.starts_at)}</b> : null}</span>{!open && <ChevronDown className="h-4 w-4 text-ink-mute" aria-hidden />}</span></button>
+                {appt?.note && <p className="mt-1 whitespace-pre-wrap break-words text-sm" data-testid="appt-note">{appt.note}</p>}
+                {away !== null && away > 0 && <p className="mt-1 text-sm text-ink-soft" data-in>{inDays(away, ms)}{!open && all > 0 ? `, ${ms ? `${all} borang` : z(`${all} ${all === 1 ? 'form' : 'forms'}`)}` : ''}</p>}
+                {state === 'short' && <p className="mt-1 text-sm font-semibold text-amber-800" data-testid="visit-short">{ms ? `${n} daripada ${all} borang diisi` : z(`${n} of ${all} forms in`)}</p>}
+                {open && state === 'due' && todo > 0 && <p className="mt-1 text-sm text-ink-soft" data-testid="visit-todo">{ms ? `${todo} perkara perlu dibuat` : z(`${todo} ${todo === 1 ? 'thing' : 'things'} to do`)}</p>}
+                {!open && (said.length > 0 || photos.some(has)) && <p className="mt-1 flex flex-wrap gap-1.5 text-sm" data-testid="visit-said">{said.slice(0, 4).map((a, i) => <span key={i} className="inline-flex min-w-0 max-w-full rounded-2xl border border-line bg-white px-2.5 py-1 [&>span]:flex [&>span]:min-w-0 [&>span]:flex-wrap [&>span]:items-center [&>span]:gap-x-1.5">{a}</span>)}
+                  {said.length > 4 && <span className="px-1 py-1 text-ink-soft">{ms ? `dan ${said.length - 4} lagi` : z(`and ${said.length - 4} more`)}</span>}
+                  {photos.some(has) && <span className="inline-flex items-center gap-1.5 rounded-2xl border border-line bg-white px-2.5 py-1"><Camera className="h-4 w-4 text-ink-mute" aria-hidden />{ms ? 'Gambar disimpan' : z('Photo saved')}</span>}</p>}
+                {open && <div className="mt-2 grid gap-2">{says}{panel}
+                  {photos.length > 0 && line.slots !== null && <ul className="-mt-2 grid" data-testid="visit-photos">{photos.map(k => (
+                    <li key={k} className="flex items-center justify-between gap-3 border-t border-line pt-3 [&+li]:mt-3" data-photo={k} data-in={has(k)}>
+                      <div className="min-w-0"><p className="font-semibold">{!line.single ? (ms ? 'Gambar anda' : z('Your photo')) : k.startsWith('before') ? (ms ? 'Gambar sebelum' : z('Before photo')) : (ms ? 'Gambar selepas' : z('After photo'))}</p><p className="text-xs text-ink-mute">{has(k) ? (ms ? 'Disimpan' : z('Saved')) : ms ? 'Tempat yang sama, cahaya yang sama' : z('Same place, same light')}</p></div>
+                      <button type="button" className={`${!has(k) && todo > 0 && rest(d) === 0 ? 'btn' : 'btn-ghost'} min-h-[2.75rem] shrink-0 !px-4 !py-1.5 text-sm`} onClick={() => line.onPhoto(k)} data-testid="visit-photo">{has(k) ? (ms ? 'Lihat' : z('See it')) : (ms ? 'Tambah gambar' : z('Add a photo'))}</button>
+                    </li>))}</ul>}</div>}
+              </div>
+            </LineStep>); })}
+        {line.tail}
+      </ol>
     </div>
   );
 }

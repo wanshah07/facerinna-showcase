@@ -3,6 +3,7 @@ import { Camera, CheckCircle2, FileText, ImagePlus, RefreshCw, Trash2 } from 'lu
 import { message } from '../lib/supabase';
 import { dropPhoto, MAX_PHOTO as MAX, shrink, storePhoto, usePhotos, type PhotoRow as Upload } from '../lib/photos';
 import { photoVisit } from '../lib/visits';
+import { openPart } from '../lib/ticketParts';
 import { two, useLang, type Key, z, zDay } from '../lib/i18n';
 import { VIEWS } from '../lib/photoSets';
 import { useAskLeaving } from '../lib/leaving';
@@ -85,7 +86,7 @@ function PhotoSlot({ slot, row, url, ms, canRemove, onSave, onRemove }: { slot: 
     `use` is what the participant's own answers allow for these photographs (photoUse() in lib/content): with no yes
     every photograph here is for the study record only, and the page says so to whoever is looking (`staff` words it
     for the study team, and names which permission, under which wording, allows what). */
-export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits, use, staff = false, only }: { enrolmentId: string; /** the entries of the participant alone; else the clinic's own are listed too, marked so */ only?: 'participant'; canAdd: boolean; canRemove?: boolean; visits?: number[]; use?: PhotoUse; staff?: boolean }) {
+export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visits, use, staff = false, only, onSlots }: { /** which photographs of the visits are in, for the page around it: "before:0", "after:14" */ onSlots?: (slots: string[]) => void; enrolmentId: string; /** the entries of the participant alone; else the clinic's own are listed too, marked so */ only?: 'participant'; canAdd: boolean; canRemove?: boolean; visits?: number[]; use?: PhotoUse; staff?: boolean }) {
   const { t, lang } = useLang();
   const { rows, urls, pdfs, err, setErr, load } = usePhotos(enrolmentId, only); const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState<Upload['kind']>('progress'); const [file, setFile] = useState<File | null>(null);
@@ -128,7 +129,9 @@ export default function Uploads({ enrolmentId, canAdd, canRemove = canAdd, visit
   /* the latest photograph filed under a slot; an old "before" with no visit counts as the before photo */
   const inSlot = (sl: Slot) => (rows ?? []).find(r => r.source !== 'clinic' && r.kind === sl.kind && Boolean(r.path || r.drive_id) && !(r.path?.endsWith('.pdf') || pdfs[r.id]) && (sl.single || visitOf(r) === sl.visit || (sl.kind === 'before' && visitOf(r) === null)));
   const urlOf = (r?: Upload) => (r ? urls[r.id] ?? '' : '');
-  const toPermissions = () => document.getElementById(`permissions-${enrolmentId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const filled = rows ? slots.filter(sl => inSlot(sl)).map(sl => `${sl.kind}:${sl.visit}`).join() : null; const tell = useRef(onSlots); tell.current = onSlots;
+  useEffect(() => { if (filled !== null) tell.current?.(filled ? filled.split(',') : []); }, [filled]);
+  const toPermissions = () => openPart(enrolmentId, 'data');
 
   return (
     <div className="grid grid-cols-1 gap-3 [&>*]:min-w-0" data-uploads={enrolmentId}>

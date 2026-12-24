@@ -33,7 +33,9 @@ export function Advice({ strong, again = false }: { strong: boolean; again?: boo
 
 /** The report itself: tap what happened, add a note, send. The same for a participant, a doctor and the team. */
 function ReportForm({ enrolmentId, own, onDone, onCancel }: { enrolmentId: string; own: boolean; onDone: (what: string[]) => void; onCancel: () => void }) {
-  const { ms, tt } = useTt(); const [what, setWhat] = useState<string[]>([]); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const strong = what.some(w => URGENT.includes(w));
+  const { ms, tt } = useTt(); const [what, setWhat] = useState<string[]>([]); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const strong = what.some(w => URGENT.includes(w)); const again = useRef<HTMLDivElement>(null);
+  /* something that cannot wait was tapped: 999 comes into view beside the thumb, wherever on the page the form stands */
+  useEffect(() => { if (own && strong) bring(again.current); }, [own, strong]);
   async function send(e: FormEvent) {
     e.preventDefault(); if (busy) return;
     if (!what.length) { setErr(tt('Tap what happened first.', 'Tekan apa yang berlaku dahulu.')); return; }
@@ -47,7 +49,7 @@ function ReportForm({ enrolmentId, own, onDone, onCancel }: { enrolmentId: strin
       <div><label className="label" htmlFor={`rn-${enrolmentId}`}>{own ? tt('Anything else we should know? (optional)', 'Ada perkara lain yang perlu kami tahu? (pilihan)') : tt('Note (optional)', 'Catatan (pilihan)')}</label>
         <textarea id={`rn-${enrolmentId}`} className="field" rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder={own ? tt('e.g. It started last night, on my left cheek', 'cth. Ia bermula malam tadi, di pipi kiri saya') : tt('e.g. Told us by phone. It started last night.', 'cth. Memberitahu kami melalui telefon. Ia bermula malam tadi.')} /></div>
       {err && <Note tone="error">{err}</Note>}
-      {own && strong && <Advice strong again />}
+      {own && strong && <div ref={again} className="scroll-mb-4"><Advice strong again /></div>}
       <div className="flex flex-wrap gap-2"><button className="btn min-h-[2.75rem] !py-2" disabled={busy} data-testid="reaction-send">{own ? tt('Tell the team', 'Beritahu pasukan') : tt('Save the report', 'Simpan laporan')}</button>
         <button type="button" className="btn-ghost min-h-[2.75rem] !py-2" onClick={onCancel}>{tt('Cancel', 'Batal')}</button></div>
     </form>
@@ -68,12 +70,12 @@ export function MyReactions({ enrolmentId, canReport }: { enrolmentId: string; c
   if (!rows || (!canReport && !rows.length)) return null;
   const said: Record<ReactionStatus, string> = { open: tt('With the team', 'Dengan pasukan'), following: tt('The team is following up', 'Pasukan sedang membuat susulan'), closed: tt('Closed', 'Ditutup') };
   return (
-    <div ref={box} className="seg" data-jump={tt('Reactions', 'Tindak balas')} data-testid="my-reactions">
-      <h3 className="mb-1 flex items-center gap-2 font-semibold"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('A reaction to the product?', 'Tindak balas terhadap produk?')}</h3>
+    <div ref={box} className={open || told ? 'seg !mt-0' : 'min-w-0'} data-testid="my-reactions">
+      {(open || told) && <h3 className="mb-1 flex items-center gap-2 font-semibold"><HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden />{tt('A reaction to the product?', 'Tindak balas terhadap produk?')}</h3>}
       {told && !open && <div className="mb-3 grid scroll-mb-4 scroll-mt-36 gap-2 outline-none" tabIndex={-1} data-testid="reaction-told"><Note tone="ok"><b>{tt('The team has been told.', 'Pasukan telah dimaklumkan.')}</b> {tt('It is on their list to follow up.', 'Ia berada dalam senarai mereka untuk susulan.')}</Note><Advice strong={strong} /></div>}
       {canReport && !open && <>
-        {!told && <p className="mb-2 text-sm text-ink-soft">{tt('Tell us at once if your skin or your body reacts. You do not need to wait for your next visit.', 'Beritahu kami dengan segera jika kulit atau badan anda bertindak balas. Anda tidak perlu menunggu lawatan seterusnya.')}</p>}
-        <button type="button" className={`${told ? 'btn-ghost' : 'btn !bg-rose-700 !text-white hover:!bg-rose-800'} min-h-[2.75rem] !py-2`} onClick={() => { setOpen(true); setTold(false); setStrong(false); }} data-testid="reaction-report"><AlertTriangle className="h-4 w-4" aria-hidden />{told ? tt('Report something else', 'Laporkan perkara lain') : tt('Report a reaction', 'Laporkan tindak balas')}</button></>}
+        <button type="button" className={told ? 'btn-ghost min-h-[2.75rem] !py-2' : 'flex min-h-[3rem] w-full items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 font-semibold text-rose-800 transition hover:border-rose-400'} onClick={() => { setOpen(true); setTold(false); setStrong(false); }} data-testid="reaction-report"><AlertTriangle className="h-4 w-4" aria-hidden />{told ? tt('Report something else', 'Laporkan perkara lain') : tt('Report a reaction', 'Laporkan tindak balas')}</button>
+        {!told && <p className="mt-1.5 text-sm text-ink-soft">{tt('Tell us at once if your skin or your body reacts. You do not need to wait for your next visit.', 'Beritahu kami dengan segera jika kulit atau badan anda bertindak balas. Anda tidak perlu menunggu lawatan seterusnya.')}</p>}</>}
       {open && <ReportForm enrolmentId={enrolmentId} own onCancel={() => setOpen(false)} onDone={w => { setOpen(false); setStrong(w.some(x => URGENT.includes(x))); setTold(true); show('[data-testid="reaction-told"]'); }} />}
       {rows.length > 0 && <ul className="mt-3 grid gap-1.5" data-testid="my-reaction-list">{rows.map((r, i) => (
         <li key={`${r.at}-${i}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-line px-3 py-2 text-sm" data-status={r.status}><span className="text-ink-mute">{fmtDate(r.at)}</span><span className="min-w-0 flex-1 break-words font-semibold">{whatText(r.what)}</span><Badge tone={r.status === 'closed' ? 'green' : 'blue'}>{said[r.status]}</Badge></li>))}</ul>}
