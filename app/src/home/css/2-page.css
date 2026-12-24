@@ -1956,7 +1956,7 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
 
 /* FOOTER */
 .footer{background:var(--navy);color:#D7E5F2;padding:52px 0 30px}
-.footer-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:34px}
+.footer-grid{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:34px}
 .footer .brand{color:#fff}
 /* #6FB6E8, not var(--brand): the brand blue read 4.2:1 on the navy under 12px capitals; this is 6:1 */
 .footer h4{font-family:'Inter';font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:#6FB6E8;margin:0 0 14px}
@@ -2147,8 +2147,7 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
   #heroProducts{grid-template-columns:1fr}
   /* minmax(0,1fr) rather than 1fr: the e-mail address in the Reach us column
      is one unbreakable word, and a plain 1fr lets its min-content width push
-     that column out -- which it did, to 196px against the other's 112, and
-     the Evidence links wrapped three lines deep to pay for it. */
+     that column out, and the links beside it wrap to pay for it. */
   .footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .footer .f-contact a{overflow-wrap:anywhere}
   /* The brand column carries a paragraph; in half a phone's width it reads as
@@ -2158,7 +2157,7 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
 }
 /* At a phone's width half a row is about 160px, and overflow-wrap:anywhere
    then breaks the e-mail address mid-word ("facerinnamalaysi / a.com"). The
-   Reach us column takes the whole row there; Explore and Evidence still pair. */
+   Reach us column takes the whole row there. */
 @media(max-width:480px){
   .footer-grid > div:last-child{grid-column:1 / -1}
 }

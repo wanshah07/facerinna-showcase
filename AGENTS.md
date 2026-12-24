@@ -276,6 +276,13 @@ the owner at once, and a key must be replaced where it was issued.
   `lib/workFigures.ts`, for both. While "Do this now" is there, Home does not count the same forms again.
 - **The main page** has one `<main>` around its sections. The deck lays them out as if they stood in `<body>` (`display:contents`, and
   `:where(main)` in `2-page.css`): add a section inside `<main>`, or it is no slide.
+- **Home is a dashboard** (`components/ui/fernly-dashboard.tsx`, from a pasted component): figures, pill bars, a half ring, rows, a dark card. The pieces
+  hold no sample data; `admin/HomeWork.tsx` counts the team's work and `components/ClinicToDo.tsx` a clinic's visits, from the same helpers as the
+  Overview and My patients. What an admin switches off on the Overview is off on Home. A bar is pressed to open. The greeting is
+  `lib/greeting.ts` (Malaysian time); the welcome line under Content is only for a visitor who is not logged in.
+- **Study cards** (`components/ui/notched-project-card.tsx`): the cover shows the packs a study's own words name (`packsFor`), and none when it names
+  none; never a guessed product and never a picture from elsewhere.
+- **The line of a form opens** (`components/Assessments.tsx`): a filled one shows its answers, one to do opens to be filled in. Its buttons lie above it.
 - **Waiting for Google.** The two Apps Scripts need 1.5 to 4.5 seconds to answer, so no page waits for one. The main page starts from the last
   booth settings the browser had, or from the ones it was published with (`tools/booth-seed.mjs`, run by the Pages workflow; only what hides a
   part, never the page lock), and the live answer corrects it. The test reports go through `readRows` and `keptRows` (`lib/vault.ts`): kept for

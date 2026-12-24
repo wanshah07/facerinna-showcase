@@ -47,6 +47,21 @@
   ::selection { background: rgb(var(--brand) / 0.25); }
 }
 
+/* Home's dashboard (components/ui/fernly-dashboard.tsx): a deep ground, a solid and a hatched fill, all made from the theme's own blue.
+   In the dark the deep brand colour is a light tint, so the ground is made from the plain one. */
+:root { --fy-1: rgb(var(--brand-deep)); --fy-2: color-mix(in srgb, rgb(var(--brand-deep)) 58%, #000); --fy-3: var(--fy-2); --fy-tint: color-mix(in srgb, rgb(var(--brand)) 45%, transparent); }
+:root.dark { --fy-1: color-mix(in srgb, rgb(var(--brand)) 62%, #000); --fy-2: color-mix(in srgb, rgb(var(--brand)) 26%, #000); --fy-3: color-mix(in srgb, rgb(var(--brand)) 40%, #fff); }
+.fy-hero { color: #fff; background: radial-gradient(90% 90% at 100% 100%, var(--fy-tint), transparent 62%), linear-gradient(135deg, var(--fy-1), var(--fy-2)); box-shadow: 0 14px 30px -18px var(--fy-2); }
+.fy-hero-disc { color: #10283f; background: #f1f7fc; }
+.fy-solid { background: var(--fy-1); }
+.fy-deep { background: var(--fy-3); }
+.fy-hatch { background: repeating-linear-gradient(-45deg, rgb(var(--ink-mute) / 0.75) 0 2px, transparent 2px 7px) rgb(var(--surface)); box-shadow: inset 0 0 0 1.5px rgb(var(--ink-mute) / 0.4); }
+.fy-hatch:not(:last-child) { border-radius: 1.5rem 1.5rem 0 0; }
+.fy-hatch:last-child { border-radius: 1.5rem; }
+/* its place is given where it is used */
+.fy-swirl { isolation: isolate; overflow: hidden; color: #fff; background: var(--fy-2); }
+.fy-swirl::before { content: ''; position: absolute; inset: -40%; z-index: -1; background: repeating-radial-gradient(circle at 78% 70%, transparent 0 14px, rgb(255 255 255 / 0.07) 15px 16px), radial-gradient(70% 60% at 85% 85%, var(--fy-1), transparent 70%); }
+
 /* Colour themes. Outside @layer so the build keeps them: the class is set from script. */
 :root:not(.dark).theme-hutan { --ink: 15 26 20; --ink-soft: 61 74 67; --ink-mute: 99 110 104; --line: 171 182 175; --page: 238 243 236; --brand: 31 122 85; --brand-deep: 20 84 58; --brand-soft: 227 241 234; --g1: 178 216 192; --g2: 247 236 205; --g3: 198 228 204; --g4: 244 232 200; --base-a: #e3efe5; --base-b: #eef3e6; --base-c: #f4efe0; }
 :root:not(.dark).theme-lautan { --line: 166 182 187; --page: 233 243 246; --brand: 14 116 144; --brand-deep: 21 94 117; --brand-soft: 224 242 247; --g1: 165 216 228; --g2: 219 234 254; --g3: 186 230 225; --g4: 224 242 254; --base-a: #e2f0f4; --base-b: #e9f3f6; --base-c: #eef2f8; }

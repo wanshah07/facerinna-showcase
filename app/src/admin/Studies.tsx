@@ -1,3 +1,5 @@
+import { NotchedProjectCard } from '../components/ui/notched-project-card';
+import { packsFor, useAllProducts } from '../lib/studyProducts';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useAskedTo } from '../lib/addressTab';
 import { useSearchParams } from 'react-router-dom';
@@ -13,7 +15,7 @@ import { NoteOpened, noteView } from '../lib/recordTrail';
 import { WhoOpened } from './RecordViews';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
-import { ChevronDown, Download, Plus, X, Printer } from 'lucide-react';
+import { Download, Plus, X, Printer } from 'lucide-react';
 import { supabase, message, PORTAL_URL } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
@@ -385,18 +387,15 @@ export default function Studies() {
 
   /* one line for each study; pressing it opens what can be done with it. The only study there is stands open. */
   const live = studies?.filter(s => s.status !== 'archived') ?? [];
+  const packs = useAllProducts();
   const isOpen = (s: Study) => opened[s.id] ?? ((live.length === 1 && live[0].id === s.id) || Boolean(editing && editing !== 'new' && editing.id === s.id));
   const card = (s: Study) => { const on = isOpen(s), mine = Boolean(editing && editing !== 'new' && editing.id === s.id); return (
-      <li key={s.id} data-study={s.code} data-open={on || undefined}>
-        <button type="button" className="flex w-full min-w-0 items-center gap-3 px-4 py-3 text-left transition hover:bg-brand-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" aria-expanded={on} onClick={() => setOpened(o => ({ ...o, [s.id]: !on }))} data-testid="study-row">
-          <span className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-4">
-            <span className="block min-w-0"><span className="block break-words"><span className="font-semibold">{s.title}</span> <span className="text-sm text-ink-soft">({s.code})</span></span>
-              <span className="block break-words text-sm text-ink-soft" data-visits>{tt('Visits', 'Lawatan')}: {(s.visits?.length ? s.visits : [0]).map(d => visitName(d, lang === 'ms')).join(', ')}</span></span>
-            <span className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-0 sm:shrink-0 sm:justify-end">{(asking[s.id] ?? 0) > 0 && <span data-testid="study-asking"><Badge tone="amber">{asking[s.id]} {tt('asking for access', 'meminta akses')}</Badge></span>}{mine && !on && <Badge tone="amber">{tt('being edited', 'sedang disunting')}</Badge>}
-              <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge></span></span>
-          <ChevronDown className={`h-5 w-5 shrink-0 text-ink-mute transition-transform ${on ? 'rotate-180' : ''}`} aria-hidden />
-        </button>
-        <div className={on ? 'border-t border-line bg-page/40 px-4 py-3' : 'hidden'} data-testid="study-body">
+      <li key={s.id} data-study={s.code} data-open={on || undefined} className={on ? 'col-span-full grid items-start gap-3 lg:grid-cols-[19rem_minmax(0,1fr)]' : ''}>
+        <NotchedProjectCard className={on ? '!h-auto' : ''} expands={on} onClick={() => setOpened(o => ({ ...o, [s.id]: !on }))} data-testid="study-row" badge={s.code} title={s.title} packs={packsFor(packs, `${s.title} ${s.products ?? ''}`)}
+          description={<span data-visits>{tt('Visits', 'Lawatan')}: {(s.visits?.length ? s.visits : [0]).map(d => visitName(d, lang === 'ms')).join(', ')}</span>}
+          tags={<>{(asking[s.id] ?? 0) > 0 && <span data-testid="study-asking"><Badge tone="amber">{asking[s.id]} {tt('asking for access', 'meminta akses')}</Badge></span>}{mine && !on && <Badge tone="amber">{tt('being edited', 'sedang disunting')}</Badge>}
+            <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge></>} />
+        <div className={on ? 'card min-w-0 p-4' : 'hidden'} data-testid="study-body">
           {s.summary && <p className="mb-3 text-sm text-ink-soft">{s.summary}</p>}
           <div className="flex flex-wrap gap-2">
             {s.status !== 'open' && s.status !== 'archived' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</button>}
@@ -441,11 +440,11 @@ export default function Studies() {
             'Setiap ahli melihat kad kajian yang dibuka: tajuk dan ringkasan satu barisnya, tidak lebih. Hanya pesakit yang mempunyai akses boleh membukanya dan menyertai. Di bawah {a} pesakit boleh menambah, mengubah dan membuang maklum balas mereka, serta menambah atau membuang gambar mereka. Mereka tidak boleh melihat pesakit, tiket, gambar atau nota lain, dan tidak melihat apa-apa daripada ruang kerja atau admin.'), { a: <b>{tt('My tickets', 'Tiket saya')}</b> })}</p>
         </details>
         {studies && studies.length === 0 && !editing && <Empty>{tt('No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.', 'Belum ada kajian kes. Tambah satu: ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
-        {live.length > 0 && <ul className="card grid grid-cols-1 divide-y divide-line overflow-hidden [&>*]:min-w-0" data-testid="study-list">{live.map(card)}</ul>}
+        {live.length > 0 && <ul className="fill sm:!gap-4 [--least:18rem] [&>*]:min-w-0" data-testid="study-list">{live.map(card)}</ul>}
         {studies?.some(s => s.status === 'archived') && <details className="mt-3 rounded-xl border border-line bg-page/50 p-3" data-testid="archived-studies" open={putOpen} onToggle={e => setPutOpen((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="cursor-pointer font-semibold">{tt('Archived', 'Diarkibkan')} ({studies.filter(s => s.status === 'archived').length})</summary>
           <p className="mb-2 mt-1 text-sm text-ink-soft">{tt('Members do not see these. Participants still read their own tickets. Press one to bring it back or to see who joined.', 'Ahli tidak melihatnya. Peserta masih membaca tiket mereka sendiri. Tekan satu untuk mengembalikannya atau melihat siapa yang menyertai.')}</p>
-          <ul className="card grid grid-cols-1 divide-y divide-line overflow-hidden [&>*]:min-w-0">{studies.filter(s => s.status === 'archived').map(card)}</ul>
+          <ul className="fill sm:!gap-4 [--least:18rem] [&>*]:min-w-0">{studies.filter(s => s.status === 'archived').map(card)}</ul>
         </details>}
       </section>
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, HeartPulse, ShieldCheck, Star, Ticket, UserRound } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarHeart, ClipboardList, FileSearch, FlaskConical, FolderKanban, FolderPlus, HeartPulse, ShieldCheck, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { getContent } from '../lib/content';
@@ -14,6 +14,8 @@ import { clinicTodo, useClinicReactions } from '../lib/reactions';
 import { nextVisit, type NextUp } from '../lib/visits';
 import { visitName } from '../lib/instruments';
 import { inDays } from '../components/NextVisit';
+import { useWish } from '../lib/greeting';
+import { FyTile } from '../components/ui/fernly-dashboard';
 import { Wait, later } from '../lib/later';
 import DoNow from '../components/DoNow';
 import { apptTime, useAppointments } from '../lib/clinicDay';
@@ -29,15 +31,6 @@ const ClinicToDo = later(() => import('../components/ClinicToDo'));
 const HomeWork = later(() => import('../admin/HomeWork'));
 const Today = later(() => import('../components/Today'));
 const GetStarted = later(() => import('../components/GetStarted'));
-
-function Tile({ to, icon, title, note }: { to: string; icon: JSX.Element; title: string; note: string }) {
-  return (
-    <Link to={to} className="card flex items-start gap-3 p-4 transition hover:-translate-y-0.5 hover:border-brand">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand-deep">{icon}</span>
-      <span className="min-w-0"><span className="block font-semibold">{title}</span><span className="block text-sm text-ink-soft">{note}</span></span>
-    </Link>
-  );
-}
 
 export default function Home() {
   const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready, isDoctor } = useDoctor(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
@@ -55,7 +48,7 @@ export default function Home() {
     if (studies) supabase.from('fx_enrolments').select('id', { count: 'exact', head: true }).not('stop_intent_at', 'is', null).neq('status', 'withdrawn').then(({ count }) => { if (live && typeof count === 'number') setStopping(count); });
     return () => { live = false; };
   }, [uid, invited, studies]);
-  const ms = lang === 'ms';
+  const ms = lang === 'ms', wish = useWish();
   const next = useMemo(() => mine.map(r => nextVisit(r.visits, r.started_on ?? r.consented_at?.slice(0, 10), undefined, times.filter(x => x.enrolment_id === r.id))).filter((x): x is NextUp => x !== null).sort((a, b) => (a.at ?? a.on).localeCompare(b.at ?? b.on))[0] ?? null, [mine, times]);
   /* what the portal knows is waiting, gathered in one list at the top; each line leaves it by being done where it leads */
   const [jobs, setJobs] = useState(0); const waiting = useInboxCount(), reactions = useOpenReactions().n ?? 0; const links: ReminderLink[] = [];
@@ -67,11 +60,18 @@ export default function Home() {
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here (the Overview does the same) */
   useEffect(() => { if (studies) remindOncePerDay(); }, [studies]);
   useEffect(() => { getContent(['portal.welcome']).then(c => setWelcome(String(c['portal.welcome'] ?? ''))).catch(() => undefined); }, []);
+  const today = <Wait quiet><Today links={links} besides={jobs > 0 || isDoctor} clinic={isDoctor} /></Wait>;
   return (
     <div className="w-full px-4 py-6 sm:px-6 sm:py-8 2xl:px-10">
-      <div className="eyebrow mb-2">FACERINNA</div>
-      <h1 className="font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
-      {welcome && <p className="mt-2 text-lg text-ink-soft">{welcome}</p>}
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4"><div className="min-w-0">
+        <div className="eyebrow mb-2">FACERINNA</div>
+        <h1 className="break-words font-display text-3xl font-semibold sm:text-4xl">{session && profile?.full_name ? `${t('welcomeBack')}, ${profile.full_name}` : t('portal')}</h1>
+        {/* somebody who is in is wished the time of day; the line an editor wrote is for a visitor who is not */}
+        {session ? <p className="mt-2 text-lg text-ink-soft" data-testid="home-wish">{wish}</p> : welcome && <p className="mt-2 text-lg text-ink-soft">{welcome}</p>}</div>
+        {session && <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none" data-testid="home-actions">
+          {isStaff && <Link to="/work/projects/list?do=add" className="btn !rounded-full !px-5"><FolderPlus className="h-4 w-4" aria-hidden />{ms ? 'Tambah projek' : z('Add a project')}</Link>}
+          {isDoctor && !isStaff && <Link to="/doctor/patients" className="btn !rounded-full !px-5"><ClipboardList className="h-4 w-4" aria-hidden />{ms ? 'Pesakit saya' : z('My patients')}</Link>}
+          <Link to="/calendar" className="btn-ghost !rounded-full !px-5"><CalendarHeart className="h-4 w-4" aria-hidden />{ms ? 'Kalendar' : z('Calendar')}</Link></div>}</header>
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4"><StaffAccess waitingOnly /></div>}
       <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
@@ -80,22 +80,22 @@ export default function Home() {
       {isDoctor && toLook > 0 && <Link to="/doctor/patients?show=reactions" className="mt-6 flex min-h-[2.75rem] items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm transition hover:border-rose-400" data-testid="home-to-look">
         <HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden /><span className="min-w-0 flex-1"><span className="block font-semibold text-rose-700">{ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`)}</span><span className="block text-ink-soft">{ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.')}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-rose-700" aria-hidden /></Link>}
       {isDoctor && <div className="mt-6 empty:hidden"><Wait><ClinicToDo /></Wait></div>}
-      {session && <div className="mt-6 grid items-start gap-4 empty:hidden xl:grid-cols-2 [&>*]:min-w-0 [&>*:only-child]:xl:col-span-2"><Wait quiet><Today links={links} besides={jobs > 0 || isDoctor} clinic={isDoctor} /></Wait><Wait quiet><GetStarted /></Wait></div>}
+      {session && !isStaff && <div className="mt-6 grid items-start gap-4 empty:hidden xl:grid-cols-2 [&>*]:min-w-0 [&>*:only-child]:xl:col-span-2">{today}<Wait quiet><GetStarted /></Wait></div>}
       {session && <InstallHint />}
-      {/* the team's work in four figures; everything else about it is on the Overview */}
-      {isStaff && <Wait><HomeWork /></Wait>}
-      <div className="fill mt-6" data-testid="home-tiles">
-        {next && <Tile to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${next.at ? (ms ? 'Temu janji' : z('Appointment')) : ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(next.day, ms)}`} note={`${fmtDate(next.on)}${next.at ? `, ${apptTime(next.at)}` : ''} · ${inDays(next.days, ms)}`} />}
-        {session && invited && !isStaff && <Tile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
+      {/* the team's work, with the person's own list of today among it */}
+      {isStaff && <Wait><HomeWork today={today} /></Wait>}
+      {isStaff && <div className="mt-6 empty:hidden"><Wait quiet><GetStarted /></Wait></div>}
+      <div className="fill mt-6 sm:!gap-4 [--least:14rem]" data-testid="home-tiles">
+        {next && <FyTile hero to="/my" icon={<CalendarClock className="h-5 w-5" aria-hidden />} title={`${next.at ? (ms ? 'Temu janji' : z('Appointment')) : ms ? 'Lawatan seterusnya' : z('Next visit')}: ${visitName(next.day, ms)}`} note={`${fmtDate(next.on)}${next.at ? `, ${apptTime(next.at)}` : ''} · ${inDays(next.days, ms)}`} />}
+        {session && invited && !isStaff && <FyTile to="/case-studies" icon={<FlaskConical className="h-5 w-5" aria-hidden />} title={t('myStudy')} note={t('openStudies')} />}
         {session
-          ? invited && !isStaff && <Tile to="/my" icon={<Ticket className="h-5 w-5" aria-hidden />} title={t('myTickets')} note={lang === 'ms' ? 'Tiket dan status anda' : z('Your tickets and where they stand')} />
-          : <><Tile to="/login" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('login')} note="FACERINNA" /><Tile to="/signup" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('signup')} note="FACERINNA" /></>}
-        {(isStaff || profile?.vault === true) && <Tile to="/reports" icon={<FileSearch className="h-5 w-5" aria-hidden />} title={ms ? 'Laporan ujian dan tuntutan' : z('Test reports and claims')} note={ms ? 'Laporan makmal dan tuntutan setiap produk' : z('Lab reports and the claims each one supports, product by product')} />}
-        {isStaff && <Tile to="/work/projects" icon={<FolderKanban className="h-5 w-5" aria-hidden />} title={ms ? 'Projek' : z('Projects')} note={ms ? 'Apa yang terbuka, siapa yang terlibat dan tarikh akhirnya' : z('What is open, who is on it and what is due')} />}
-        {hasBooth && !isStaff && <Tile to="/booth" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Booth' : z('Booth')} note={ms ? 'Kaunter, permainan dan apa yang ditanda oleh admin untuk anda' : z('The counter, the games and what an admin has ticked for you')} />}
-        {can('case_studies') && <Tile to="/admin/case-studies" icon={<ClipboardList className="h-5 w-5" aria-hidden />} title={ms ? 'Urus kajian kes' : z('Manage case studies')} note={ms ? 'Kajian, pesakit yang menyertai, status tiket' : z('Studies, patients who joined, ticket status')} />}
-        {isAdmin && <Tile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Ahli dan akses' : z('Members and access')} note={ms ? 'Siapa kakitangan, siapa admin, apa yang boleh dibuka' : z('Who is staff, who is admin, what each can open')} />}
-        {session && <Tile to="/testimonials" icon={<Star className="h-5 w-5" aria-hidden />} title={ms ? 'Testimoni' : z('Testimonials')} note={ms ? 'Beri bintang dan kongsi pengalaman anda; baca apa kata orang lain' : z('Give your stars and share your experience; read what others said')} />}
+          ? invited && !isStaff && <FyTile to="/my" icon={<Ticket className="h-5 w-5" aria-hidden />} title={t('myTickets')} note={lang === 'ms' ? 'Tiket dan status anda' : z('Your tickets and where they stand')} />
+          : <><FyTile to="/login" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('login')} note="FACERINNA" /><FyTile to="/signup" icon={<UserRound className="h-5 w-5" aria-hidden />} title={t('signup')} note="FACERINNA" /></>}
+        {(isStaff || profile?.vault === true) && <FyTile to="/reports" icon={<FileSearch className="h-5 w-5" aria-hidden />} title={ms ? 'Laporan ujian dan tuntutan' : z('Test reports and claims')} note={ms ? 'Laporan makmal dan tuntutan setiap produk' : z('Lab reports and the claims each one supports, product by product')} />}
+        {isStaff && <FyTile to="/work/projects" icon={<FolderKanban className="h-5 w-5" aria-hidden />} title={ms ? 'Projek' : z('Projects')} note={ms ? 'Apa yang terbuka, siapa yang terlibat dan tarikh akhirnya' : z('What is open, who is on it and what is due')} />}
+        {hasBooth && !isStaff && <FyTile to="/booth" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Booth' : z('Booth')} note={ms ? 'Kaunter, permainan dan apa yang ditanda oleh admin untuk anda' : z('The counter, the games and what an admin has ticked for you')} />}
+        {can('case_studies') && <FyTile to="/admin/case-studies" icon={<ClipboardList className="h-5 w-5" aria-hidden />} title={ms ? 'Urus kajian kes' : z('Manage case studies')} note={ms ? 'Kajian, pesakit yang menyertai, status tiket' : z('Studies, patients who joined, ticket status')} />}
+        {isAdmin && <FyTile to="/admin/members" icon={<ShieldCheck className="h-5 w-5" aria-hidden />} title={ms ? 'Ahli dan akses' : z('Members and access')} note={ms ? 'Siapa kakitangan, siapa admin, apa yang boleh dibuka' : z('Who is staff, who is admin, what each can open')} />}
         {isStaff && !isAdmin && !can('case_studies') && !can('content') && !can('products') && !hasBooth && <div className="col-span-full"><Note>{ms ? 'Anda log masuk sebagai kakitangan, tetapi belum ada bahagian yang dibuka untuk anda. Admin menetapkannya di bawah Ahli.' : z('You are signed in as staff, with no area switched on yet. An admin sets that under Members.')}</Note></div>}
       </div>
     </div>

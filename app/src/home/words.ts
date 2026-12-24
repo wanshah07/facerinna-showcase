@@ -257,7 +257,6 @@ export const WORDS: Record<string, readonly [ms: string, zh: string]> = {
   "Exit full screen": ["Keluar daripada skrin penuh", "退出全屏"],
   "Exit full screen (Esc)": ["Keluar daripada skrin penuh (Esc)", "退出全屏（Esc）"],
   "Evidence": ["Bukti", "实证"],
-  "Test reports and claims (in the portal)": ["Laporan ujian dan tuntutan (dalam portal)", "检测报告与宣称（在门户内）"],
   "Dermatologist talks": ["Ceramah pakar dermatologi", "皮肤专科医生讲座"],
   "Events & registration": ["Acara & pendaftaran", "活动与报名"],
   "Reach us": ["Hubungi kami", "联系方式"],

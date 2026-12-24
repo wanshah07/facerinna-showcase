@@ -36,6 +36,14 @@ export function forStudy(all: SiteProduct[], studyProducts: string | null | unde
   return named.length ? named : all;
 }
 
+/** The packs for the picture of a study: the products its words name, or, when a name is written a little differently, the one that is nearest
+    to it (most of its words are there). None: no picture is guessed. */
+export function packsFor(all: SiteProduct[], words: string): string[] {
+  const text = ` ${flat(words)} `, has = (w: string) => text.includes(` ${w} `); const named = all.filter(p => p.img && has(flat(p.name))); if (named.length) return named.slice(0, 3).map(p => productImg(p.img));
+  const near = all.filter(p => p.img).map(p => { const w = flat(p.name).split(' '); return { p, s: w.filter(has).length / w.length }; }).sort((a, b) => b.s - a.s)[0]; return near && near.s >= 0.7 ? [productImg(near.p.img)] : [];
+}
+export function useAllProducts(): SiteProduct[] { const [all, setAll] = useState<SiteProduct[]>([]); useEffect(() => { let alive = true; void loadSiteProducts().then(l => { if (alive) setAll(l); }); return () => { alive = false; }; }, []); return all; }
+
 export function useSiteProducts(studyProducts?: string | null): SiteProduct[] | null {
   const [all, setAll] = useState<SiteProduct[] | null>(null);
   useEffect(() => { let alive = true; loadSiteProducts().then(l => { if (alive) setAll(l); }); return () => { alive = false; }; }, []);

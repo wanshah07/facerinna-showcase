@@ -74,6 +74,7 @@ export default function Content() {
       <section className="card grid gap-3 p-4">
         <h2 className="font-semibold">{tt('Welcome line', 'Baris alu-aluan')}</h2>
         <input className="field" maxLength={300} aria-label={tt('Welcome line', 'Baris alu-aluan')} value={c.welcome} onChange={e => setC(v => v && ({ ...v, welcome: e.target.value }))} />
+        <p className="text-sm text-ink-soft">{tt('Shown on Home to a visitor who is not logged in. Somebody who is logged in is greeted by the time of day instead.', 'Ditunjukkan di Laman utama kepada pelawat yang belum log masuk. Sesiapa yang telah log masuk disapa mengikut waktu.')}</p>
       </section>
       <section className="card grid gap-3 p-4" data-testid="welcome-edit">
         <h2 className="font-semibold">{tt('Welcome screen after log in', 'Skrin alu-aluan selepas log masuk')}</h2>
