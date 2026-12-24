@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z, zDay, type Key } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
@@ -8,6 +8,8 @@ import { Badge, Empty, Note, Page, Spinner, STATUS_TONE } from '../components/ui
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { tellTelegram } from '../lib/telegram';
 import StudyFiles from '../components/StudyFiles';
+import { NotchedProjectCard } from '../components/ui/notched-project-card';
+import { packsFor, useAllProducts } from '../lib/studyProducts';
 
 /* a ticket that ended: they were in the study, or asked to be, and are not in it now */
 const ended = (m: MyTicket) => m.status === 'withdrawn' || m.status === 'declined';
@@ -17,7 +19,7 @@ interface Card { id: string; code: string; title: string; summary: string | null
     to join, only to someone who has been given access; anyone else is told it is by invitation and can ask.
     The database decides both: details are never sent to a person without access. */
 export default function CaseStudies() {
-  const { t, lang } = useLang(); const ms = lang === 'ms';
+  const { t, lang } = useLang(); const ms = lang === 'ms'; const all = useAllProducts();
   const [cards, setCards] = useState<Card[] | null>(null); const [full, setFull] = useState<Study[]>([]); const [mine, setMine] = useState<MyTicket[]>([]);
   const [err, setErr] = useState(''); const [open, setOpen] = useState<Card | null>(null); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
@@ -40,17 +42,12 @@ export default function CaseStudies() {
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
       {!cards && !err && <Spinner label={t('loading')} />}
       {cards && cards.length === 0 && <Empty>{ms ? 'Tiada kajian kes dibuka pada masa ini.' : z('No case study is open at the moment.')}</Empty>}
-      <ul className="fill [--least:20rem]" data-testid="study-cards">
+      <ul className="fill sm:!gap-4 [--least:18rem]" data-testid="study-cards">
         {cards?.map(c => { const tk = ticketOf(c.id); return (
           <li key={c.id} className="min-w-0">
-            <button type="button" onClick={() => setOpen(c)} data-study={c.code} data-granted={c.granted ? '' : undefined}
-              className="group relative block h-full w-full overflow-hidden rounded-2xl border border-line bg-white p-5 pr-14 text-left shadow-card transition hover:-translate-y-0.5 hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand">
-              <span className="absolute -right-px -top-px grid h-11 w-11 place-items-center rounded-bl-2xl border-b border-l border-line bg-page text-ink-soft transition group-hover:bg-brand-deep group-hover:text-white" aria-hidden>{c.granted ? <ArrowUpRight className="h-4 w-4" /> : <Lock className="h-4 w-4" />}</span>
-              <span className="mb-2 flex flex-wrap gap-1.5"><Badge tone="blue">{c.code}</Badge>
-                {tk && ended(tk) ? <Badge tone={STATUS_TONE[tk.status]}>{t(`s_${tk.status}` as Key)}</Badge> : tk ? <Badge tone="green">{ms ? 'Anda telah menyertai' : z('You have joined')}</Badge> : c.granted ? <Badge tone="green">{ms ? 'Akses diberi' : z('Access granted')}</Badge> : c.asked ? <Badge tone="amber">{ms ? 'Akses diminta' : z('Access asked for')}</Badge> : <Badge>{ms ? 'Melalui jemputan' : z('By invitation')}</Badge>}</span>
-              <span className="block font-display text-lg font-semibold leading-snug">{c.title}</span>
-              {c.summary && <span className="mt-1 block text-sm text-ink-soft">{c.summary}</span>}
-            </button>
+            <NotchedProjectCard onClick={() => setOpen(c)} data-study={c.code} data-granted={c.granted ? '' : undefined} locked={!c.granted} badge={c.code} title={c.title} description={c.summary}
+              packs={packsFor(all, `${c.title} ${c.summary ?? ''} ${full.find(x => x.id === c.id)?.products ?? ''}`)}
+              tags={tk && ended(tk) ? <Badge tone={STATUS_TONE[tk.status]}>{t(`s_${tk.status}` as Key)}</Badge> : tk ? <Badge tone="green">{ms ? 'Anda telah menyertai' : z('You have joined')}</Badge> : c.granted ? <Badge tone="green">{ms ? 'Akses diberi' : z('Access granted')}</Badge> : c.asked ? <Badge tone="amber">{ms ? 'Akses diminta' : z('Access asked for')}</Badge> : <Badge>{ms ? 'Melalui jemputan' : z('By invitation')}</Badge>} />
           </li>); })}
       </ul>
       {open && (
