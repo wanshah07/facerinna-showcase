@@ -41,7 +41,7 @@ export default function StudyFiles({ studyId, files, onChange }: { studyId: stri
         <li key={f.path} className="flex items-center gap-2 rounded-xl border border-line bg-white px-3 py-2 text-sm">
           <FileText className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden />
           {onChange
-            ? <input className="min-w-0 flex-1 bg-transparent font-semibold outline-none" aria-label={two(['Attachment name', 'Nama lampiran'])} maxLength={120} value={f.label} onChange={e => onChange(files.map(x => x.path === f.path ? { ...x, label: e.target.value } : x))} />
+            ? <input className="min-w-0 flex-1 rounded bg-transparent font-semibold outline-none focus-visible:ring-2 focus-visible:ring-brand" aria-label={two(['Attachment name', 'Nama lampiran'])} maxLength={120} value={f.label} onChange={e => onChange(files.map(x => x.path === f.path ? { ...x, label: e.target.value } : x))} />
             : <span className="min-w-0 flex-1 truncate font-semibold">{f.label}</span>}
           <button type="button" className="font-semibold text-brand-deep hover:underline" onClick={() => open(f)}>{two(['Open', 'Buka'])}</button>
           {onChange && <button type="button" className="rounded-lg p-1 text-ink-soft hover:bg-rose-50 hover:text-rose-700" aria-label={two([`Remove ${f.label}`, `Buang ${f.label}`])} onClick={() => remove(f)}><Trash2 className="h-4 w-4" /></button>}

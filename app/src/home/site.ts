@@ -256,6 +256,6 @@ export function applyText() {
     if (b.img) { const img = document.createElement('img'); img.className = 'site-extra-pic'; img.src = b.img; img.alt = b.title || ''; img.loading = 'lazy'; wrap.appendChild(img); }
     sec.appendChild(wrap);
     if (anchor) anchor.after(sec);
-    else (document.querySelector('footer.footer') || document.body).before(sec);
+    else (document.querySelector('main') || document.body).append(sec);
   });
 }

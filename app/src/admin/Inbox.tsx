@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Building2, ClipboardList, FileSearch, HeartPulse, Inbox as InboxIcon, ListChecks, RefreshCw, ShieldCheck, Star, Ticket, UserRoundCheck, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Building2, ChevronDown, ClipboardList, FileSearch, HeartPulse, Inbox as InboxIcon, Info, ListChecks, RefreshCw, ShieldCheck, Star, Ticket, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { message, supabase } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
+import { Tabs } from '../components/ui/dash';
+import { todayHere } from '../lib/visits';
 import { INBOX_KINDS, inboxSeen, inboxTotal, loadInbox, refreshInbox, type Inbox as Lists, type InboxKind, type InboxRow } from '../lib/inbox';
 import DataRights from './DataRights';
 import Decide, { DECIDES } from './InboxDecide';
@@ -12,10 +14,12 @@ import { refreshPendingStaff } from '../lib/pending';
 import { Badge, Note, Spinner, fmtDate } from '../components/ui';
 import { Unread } from './words';
 
-/* Waiting for you: every request that needs an admin's decision, grouped by kind, oldest first. Staff access, doctor
-   requests, proposed clinics, case study access and a new participant can be approved or declined on the row (InboxDecide.tsx), so a phone
-   is enough; each row also leads to the page with the rest of the checks (the areas to open for staff, the register
-   check for a doctor). A testimonial and a request for the test reports are decided on their own page only. A person's
+/* Waiting for you: every request that needs an admin's decision, grouped by kind, oldest first; a reaction that needs care at once is
+   before everything and marked in red. A row says what is asked before anything else, then how long it has waited. What a
+   kind of request is, is read only when asked for ("What is this?"). With more than one kind waiting, one of them can be shown alone.
+   Staff access, doctor requests, proposed clinics, case study access and a new participant are approved or declined on the row
+   (InboxDecide.tsx), so a phone is enough; each row also leads to the page with the rest of the checks (the areas to open for staff,
+   the register check for a doctor). A testimonial and a request for the test reports are decided on their own page only. A person's
    request about their own data (a copy, or erasing it): Complete runs the export or the two-step erase right here, and
    Decline needs a reason the person will read. */
 
@@ -26,7 +30,7 @@ const KIND: Record<InboxKind, { icon: LucideIcon; title: Two; note: Two; to: str
     note: ['A possible reaction to the product that nobody has started on. Call the participant, then record it under Reactions on Case studies. It leaves this list once somebody is following it up.', 'Kemungkinan tindak balas terhadap produk yang belum diuruskan oleh sesiapa. Hubungi peserta, kemudian rekodkan di bawah Tindak balas pada halaman Kajian kes. Ia keluar daripada senarai ini setelah ada yang membuat susulan.'],
     none: ['No reaction is waiting.', 'Tiada tindak balas yang menunggu.'] },
   ticket: { icon: Ticket, title: ['New participants', 'Peserta baharu'], to: '/admin/case-studies?tab=patients', go: ['Open the record', 'Buka rekod'], when: ['joined', 'menyertai pada'],
-    note: ['They joined a case study and have a ticket. Until it is accepted they get no visit reminders and are in no report. Accept here, or open the record to check it first or to decline.', 'Mereka menyertai kajian kes dan mempunyai tiket. Sehingga tiket diterima, mereka tidak mendapat peringatan lawatan dan tidak masuk dalam mana-mana laporan. Terima di sini, atau buka rekod untuk menyemaknya dahulu atau untuk menolak.'],
+    note: ['They joined a case study and have a ticket. Until it is accepted they get no visit reminders and are in no report. Accept or decline here, or open the record to check it first.', 'Mereka menyertai kajian kes dan mempunyai tiket. Sehingga tiket diterima, mereka tidak mendapat peringatan lawatan dan tidak masuk dalam mana-mana laporan. Terima atau tolak di sini, atau buka rekod untuk menyemaknya dahulu.'],
     none: ['No new participant is waiting.', 'Tiada peserta baharu yang menunggu.'] },
   staff: { icon: UserRoundCheck, title: ['Staff access', 'Akses kakitangan'], to: '/admin/members', go: ['See more on Members', 'Lihat lagi di Ahli'], when: ['signed up', 'mendaftar pada'],
     note: ['People who signed up as FACERINNA staff. Until you approve them they are guests.', 'Orang yang mendaftar sebagai kakitangan FACERINNA. Sehingga anda meluluskan mereka, mereka ialah tetamu.'],
@@ -91,7 +95,7 @@ function DataAction({ r, tt, finished, onFinished }: { r: InboxRow; tt: (en: str
 
 export default function Inbox() {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const two = (l: Two) => tt(l[0], l[1]);
-  const [lists, setLists] = useState<Lists | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [finished, setFinished] = useState<Set<string>>(new Set());
+  const [lists, setLists] = useState<Lists | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [finished, setFinished] = useState<Set<string>>(new Set()); const [only, setOnly] = useState<InboxKind | 'all'>('all');
   const load = useCallback(async () => {
     setBusy(true); setErr('');
     try { const b = await loadInbox(); setLists(b); inboxSeen(b); refreshPendingStaff(); }
@@ -107,13 +111,15 @@ export default function Inbox() {
   }, [load]);
 
   if (!lists) return err ? <div className="grid gap-3"><Note tone="error">{err}</Note><div><button type="button" className="btn" onClick={() => void load()}>{tt('Try again', 'Cuba lagi')}</button></div></div> : <Spinner label={tt('Loading', 'Memuatkan')} />;
-  const total = inboxTotal(lists);
+  const total = inboxTotal(lists), here = INBOX_KINDS.filter(k => lists[k].length > 0), urgent = lists.reaction.filter(r => r.urgent).length;
+  const shown = only !== 'all' && here.includes(only) ? [only] : here;   // the kind that was picked is empty after a new look: all of them again
+  const today = Date.parse(todayHere()); const ago = (when: string) => { const n = Math.round((today - Date.parse(new Date(when).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }))) / 864e5); return n <= 0 ? tt('today', 'hari ini') : n === 1 ? tt('yesterday', 'semalam') : tt(`${n} days ago`, `${n} hari lalu`); };
   return (
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="inbox" data-total={total}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 text-sm text-ink-soft" data-testid="inbox-summary">{total === 0
           ? tt('Requests that need your decision are listed here.', 'Permintaan yang memerlukan keputusan anda disenaraikan di sini.')
-          : tt(`${total} ${total === 1 ? 'request is' : 'requests are'} waiting for your decision, the oldest first in each group.`, `${total} permintaan menunggu keputusan anda, yang paling lama dahulu dalam setiap kumpulan.`)}</p>
+          : <>{tt(`${total} ${total === 1 ? 'request is' : 'requests are'} waiting for your decision, the oldest first.`, `${total} permintaan menunggu keputusan anda, yang paling lama dahulu.`)}{urgent > 0 && <span className="font-semibold text-rose-700" data-testid="inbox-urgent"> {tt(`${urgent} ${urgent === 1 ? 'needs' : 'need'} a call at once.`, `${urgent} perlu dihubungi segera.`)}</span>}</>}</p>
         <button type="button" className="btn-ghost !px-3 !py-1.5 text-sm" disabled={busy} onClick={() => void load()} data-testid="inbox-refresh"><RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} aria-hidden />{tt('Check again', 'Semak semula')}</button>
       </div>
       {err && <Note tone="error">{err}</Note>}
@@ -123,38 +129,45 @@ export default function Inbox() {
         <p className="font-semibold">{tt('Nothing is waiting for you.', 'Tiada apa-apa yang menunggu anda.')}</p>
         <p className="max-w-md text-sm text-ink-soft">{tt('No reaction, new participant, staff request, doctor request, proposed clinic, grade from a doctor, testimonial, case study request, test report request or personal data request needs a decision right now.', 'Tiada tindak balas, peserta baharu, permintaan kakitangan, permohonan doktor, klinik cadangan, gred daripada doktor, testimoni, permintaan kajian kes, permintaan laporan ujian atau permintaan data peribadi yang memerlukan keputusan sekarang.')}</p>
       </div>}
-      {INBOX_KINDS.map(k => { const g = KIND[k], list = lists[k]; if (!list.length) return null; return (
-        <section key={k} className="card grid gap-3 p-4" data-inbox={k} aria-labelledby={`inbox-${k}`}>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0">
-              <h2 id={`inbox-${k}`} className="flex flex-wrap items-center gap-2 font-semibold"><g.icon className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-deep" aria-hidden />{two(g.title)} <Badge tone="amber">{list.length} {tt('waiting', 'menunggu')}</Badge></h2>
-              <p className="mt-0.5 text-sm text-ink-soft">{two(g.note)}</p>
-            </div>
-          </div>
-          <ul className="grid grid-cols-1 gap-2 [&>*]:min-w-0">
-            {list.map(r => (
-              <li key={r.id} className="grid grid-cols-1 gap-2 rounded-xl border border-line p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center" data-row={r.id}>
+      {here.length > 1 && <Tabs value={shown.length === 1 ? shown[0] : 'all'} onChange={setOnly} label={tt('Which requests to show', 'Permintaan yang mana untuk ditunjukkan')}
+        of={[['all', tt('All', 'Semua'), total] as const, ...here.map(k => [k, two(KIND[k].title), lists[k].length] as const)]} />}
+      {shown.map(k => { const g = KIND[k], list = lists[k]; return (
+        <section key={k} className="card overflow-hidden" data-inbox={k} aria-labelledby={`inbox-${k}`}>
+          <details className="group/what border-b border-line px-4 py-2">
+            <summary className="flex min-h-[2.75rem] cursor-pointer list-none items-center gap-x-2 [&::-webkit-details-marker]:hidden">
+              <h2 id={`inbox-${k}`} className="flex min-w-0 items-center gap-2 font-semibold"><g.icon className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-deep" aria-hidden />{two(g.title)}</h2><Badge tone="amber">{list.length}<span className="max-sm:sr-only"> {tt('waiting', 'menunggu')}</span></Badge>
+              <span className="ml-auto inline-flex items-center gap-1 text-sm font-semibold text-brand-deep"><Info className="h-4 w-4 sm:hidden" aria-hidden /><span className="max-sm:sr-only">{tt('What is this?', 'Apakah ini?')}</span><ChevronDown className="h-4 w-4 transition-transform group-open/what:rotate-180" aria-hidden /></span>
+            </summary>
+            <p className="pb-2 text-sm text-ink-soft">{two(g.note)}</p>
+          </details>
+          <ul className="grid grid-cols-1 divide-y divide-line [&>*]:min-w-0">
+            {list.map((r, i) => { const what = r.signs ? `${whatText(r.signs)} · ${r.visit == null ? tt('between visits', 'di antara lawatan') : visitName(r.visit, ms)}` : k === 'data' ? two(ASKED[r.what] ?? ['', '']) : r.what;
+              const who = <div className="break-words" data-who>{r.who || (k === 'testimonial' ? tt('Anonymous', 'Tanpa nama') : tt('(no name)', '(tiada nama)'))}</div>;
+              const go = (cls: string) => <Link to={k === 'ticket' ? `${g.to}&ticket=${r.id}` : g.to} className={cls}>{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>;
+              return (
+              <li key={r.id} className={`grid grid-cols-1 gap-x-4 gap-y-2.5 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${r.urgent ? 'bg-rose-50 shadow-[inset_4px_0_0_#be123c]' : ''}`} data-row={r.id} data-urgent={r.urgent || undefined}>
                 <div className="min-w-0">
-                  <div className="break-words font-semibold" data-who>{r.who || (k === 'testimonial' ? tt('Anonymous', 'Tanpa nama') : tt('(no name)', '(tiada nama)'))}</div>
+                  {r.urgent && <Badge tone="red">{tt('Urgent: call first', 'Segera: hubungi dahulu')}</Badge>}
+                  {r.signs ? <><div className="break-words font-semibold" data-what>{what}</div><div className="text-sm text-ink-soft">{who}</div></> : <div className="font-semibold">{who}</div>}
                   {r.contact && <div className="break-words text-sm text-ink-soft">{r.contact}</div>}
                   {r.assessor && <div className="mt-0.5"><Badge tone="slate">{tt('Assessor', 'Penilai')}</Badge></div>}
-                  {r.signs && <div className="mt-0.5 break-words text-sm" data-what>{whatText(r.signs)} · {r.visit == null ? tt('between visits', 'di antara lawatan') : visitName(r.visit, ms)}</div>}
-                  {r.what && <div className="mt-0.5 break-words text-sm" data-what>{k === 'data' ? two(ASKED[r.what] ?? ['', '']) : r.what}</div>}
-                  <div className="mt-0.5 text-xs text-ink-mute" data-when={r.when.slice(0, 10)}>{two(g.when)} {fmtDate(r.when)}</div>
+                  {!r.signs && what && <div className="mt-0.5 break-words text-sm" data-what>{what}</div>}
+                  <div className="mt-0.5 text-xs text-ink-mute" data-when={r.when.slice(0, 10)}>{two(g.when)} {fmtDate(r.when)} · {ago(r.when)}</div>
                 </div>
                 {k === 'data'
                   ? <DataAction r={r} tt={tt} finished={finished.has(r.id)} onFinished={() => setFinished(f => new Set(f).add(r.id))} />
-                  : !finished.has(r.id) && <Link to={k === 'ticket' ? `${g.to}&ticket=${r.id}` : g.to} className="btn-ghost order-last min-h-[2.75rem] justify-self-start sm:order-none !py-2 text-sm sm:justify-self-end">{two(g.go)}<ArrowRight className="h-4 w-4" aria-hidden /></Link>}
-                {DECIDES.includes(k) && <Decide r={r} tt={tt} stamp={finished.size} onDone={() => setFinished(f => new Set(f).add(r.id))} />}
-              </li>))}
+                  : DECIDES.includes(k)
+                    ? <Decide r={r} tt={tt} stamp={finished.size} first={i === 0} onDone={() => setFinished(f => new Set(f).add(r.id))} more={go('inline-flex min-h-[2.75rem] items-center gap-1 text-sm font-semibold text-brand-deep sm:px-2 underline-offset-2 hover:underline')} />
+                    : go(`btn min-h-[2.75rem] !py-2 text-sm ${r.urgent ? '!bg-rose-700 !text-white' : ''}`)}
+              </li>); })}
           </ul>
         </section>); })}
       {/* requests that reached the reports script instead of the fx-vault-access function are not in the database, so they cannot be listed or counted here */}
-      <section className="card grid gap-2 p-4 text-sm" data-testid="inbox-reports">
-        <h2 className="flex items-center gap-2 font-semibold"><FileSearch className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-deep" aria-hidden />{tt('Test report access through the reports script', 'Akses laporan ujian melalui skrip laporan')}</h2>
+      <details className="card group/what px-4 py-2 text-sm" data-testid="inbox-reports">
+        <summary className="flex min-h-[2.75rem] cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden"><FileSearch className="h-[1.125rem] w-[1.125rem] shrink-0 text-brand-deep" aria-hidden />{tt('Not listed here: requests through the reports script', 'Tidak disenaraikan di sini: permintaan melalui skrip laporan')}<ChevronDown className="ml-auto h-4 w-4 shrink-0 text-brand-deep transition-transform group-open/what:rotate-180" aria-hidden /></summary>
         <p className="text-ink-soft">{tt('Requests to read the test reports that came through the reports script are not listed here. The script keeps them in its own request list and e-mails you when one comes in, so look for them there. Requests taken by the portal\'s own fx-vault-access function are listed above and decided under Access requests on Members. To let someone read the reports, tick "May open Test reports and claims" on their row under Members.', 'Permintaan untuk membaca laporan ujian yang masuk melalui skrip laporan tidak disenaraikan di sini. Skrip menyimpannya dalam senarai permintaannya sendiri dan menghantar e-mel kepada anda apabila ada yang masuk, jadi semak di sana. Permintaan yang diterima oleh fungsi fx-vault-access portal sendiri disenaraikan di atas dan diputuskan di bawah Permintaan akses pada halaman Ahli. Untuk membenarkan seseorang membaca laporan, tandakan "Boleh buka Laporan ujian dan tuntutan" pada baris mereka di bawah Ahli.')}</p>
-        <div><Link to="/admin/members" className="btn-ghost min-h-[2.75rem] !py-2 text-sm">{tt('Open Members', 'Buka Ahli')}<ArrowRight className="h-4 w-4" aria-hidden /></Link></div>
-      </section>
+        <div className="py-2"><Link to="/admin/members" className="btn-ghost min-h-[2.75rem] !py-2 text-sm">{tt('Open Members', 'Buka Ahli')}<ArrowRight className="h-4 w-4" aria-hidden /></Link></div>
+      </details>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { CalendarDays, ClipboardList, Download, FolderKanban, GraduationCap, Megaphone, Package, RotateCcw, Settings2, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 import { FolderCard } from '@/components/ui/folder-card';
 import { message } from '../lib/supabase';
@@ -9,6 +9,7 @@ import { Unread } from './words';
 import { curLang, dateLocale, pick, two, useLang, z } from '../lib/i18n';
 import { SEGMENTS, catName } from '../lib/segments';
 import { REGISTRY } from '../lib/products';
+import { KINDS, WORK_COLS, dueOf as due, isLate as late_, isNobodys, isSoon as soon_, stateOf, type WorkRow } from '../lib/workFigures';
 import { remindOncePerDay } from '../lib/reminders';
 import { usePeople } from '../lib/people';
 import { AvatarGroup } from '../components/ui/avatar';
@@ -41,12 +42,7 @@ const WIDGETS = [
 type WKey = typeof WIDGETS[number][0];
 type Shown = Record<WKey, boolean>;
 const ALL_ON = Object.fromEntries(WIDGETS.map(w => [w[0], true])) as Shown;
-interface WorkRow { id: string; kind: string; title: string; status: string; category: string; starts_on?: string | null; ends_on: string | null; owner_name?: string | null; assignees: string[] | null }
 interface Act { id: number; at: string; actor: string | null; action: string }
-const KINDS: [string, string, string, string[], string[]][] = [  // kind, label, page, done, stopped
-  ['project', 'Projects', '/work/projects/list', ['Done'], ['On hold', 'Cancelled']], ['event', 'Events', '/work/events', ['Done'], ['Cancelled']],
-  ['training', 'Training', '/work/training', ['Final'], ['Archived']], ['activation', 'Brand activation', '/work/activation', ['Done'], ['On hold', 'Cancelled', 'Declined']]];
-/* A product is not a piece of work: it has nobody on it and no due date, and is never done. It has its folder and its list, and is in no figure. */
 const DONE = '#0F8A62';   // done is this green wherever it is drawn
 const ACT: Record<string, readonly [string, string]> = { 'member.access': ['A member\'s access changed', 'Akses seorang ahli diubah'], 'member.invited_join': ['An invited person joined', 'Orang yang dijemput telah menyertai'], 'content.save': ['Content saved', 'Kandungan disimpan'],
   'study.status': ['A case study changed status', 'Status kajian kes berubah'], 'enrolment.join': ['A patient joined', 'Seorang pesakit menyertai'], 'enrolment.status': ['A ticket changed status', 'Status tiket berubah'] };
@@ -99,7 +95,8 @@ export default function Overview() {
   const { isAdmin, can, hasBooth } = useAuth(); const people = usePeople(); const rx = useOpenReactions(); const [lost, setLost] = useState(''); const [again, setAgain] = useState(0);
   const { lang } = useLang(); const tt = (en: string, ms: string) => lang === 'ms' ? ms : z(en);
   const [c, setC] = useState<Counts | null>(null);
-  const [f, setF] = useState(NONE); const [more, setMore] = useState(false);
+  /* a figure on Home opens this page showing only that work */
+  const [q] = useSearchParams(); const [f, setF] = useState(() => { const s = q.get('state') ?? ''; return { ...NONE, state: ['open', 'late', 'soon', 'nobody', 'stopped', 'done'].includes(s) ? s : '' }; }); const [more, setMore] = useState(false);
   const [shown, setShown] = useState<Shown>(ALL_ON); const [cfg, setCfg] = useState<Shown | null>(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   /* the visit reminders that are due go out once a day, when someone who manages case studies is here */
   const studiesStaff = can('case_studies');
@@ -116,7 +113,7 @@ export default function Overview() {
         isAdmin ? supabase.from('fx_invites').select('email', { count: 'exact', head: true }) : none,
         can('case_studies') ? supabase.from('fx_studies').select('k:status') : none,
         can('case_studies') ? supabase.from('fx_enrolments').select('k:status,stop_intent_at').eq('is_test', false) : none,
-        supabase.from('fx_items').select('id,kind,title,status,category,starts_on,ends_on,owner_name,assignees'),
+        supabase.from('fx_items').select(WORK_COLS),
         isAdmin ? supabase.from('fx_audit').select('id,at,actor,action').order('id', { ascending: false }).limit(6) : none,
         supabase.from('fx_content').select('value').eq('key', 'dashboard.widgets').maybeSingle(),
       ]);
@@ -141,15 +138,14 @@ export default function Overview() {
   if (!c && unread) return unread;
   if (!c) return <Spinner label={tt('Loading overview', 'Memuatkan gambaran keseluruhan')} />;
   const sum = (r?: Record<string, number>) => Object.values(r ?? {}).reduce((a, b) => a + b, 0);
-  const on = (k: WKey) => shown[k] !== false; const day = todayHere(), soon = new Date(Date.parse(day + 'T00:00:00Z') + 30 * 864e5).toISOString().slice(0, 10), nowMonth = day.slice(0, 7);
+  const on = (k: WKey) => shown[k] !== false; const day = todayHere(), nowMonth = day.slice(0, 7);
   const kindName = (k: string) => { const q = KINDS.find(x => x[0] === k); return q ? tt(q[1], KIND_MS[q[1]] ?? q[1]) : k; };
   /* a project has people picked from the team; everything else has a person in charge typed as a name, who may be one of the team all the same */
   const known = new Map(Object.entries(people).map(([id, p]) => [p.name.trim().toLowerCase(), id])); const on_ = (x: WorkRow): string[] => (x.assignees?.length ? x.assignees : x.owner_name?.trim() ? [known.get(x.owner_name.trim().toLowerCase()) ?? `~${x.owner_name.trim()}`] : []);
-  const who = (id: string) => (id.startsWith('~') ? id.slice(1) : people[id]?.name ?? tt('Former staff', 'Bekas kakitangan')); /* an event of one day has a first day only */ const due = (x: WorkRow) => x.ends_on ?? x.starts_on ?? null;
-  const stateOf = (x: WorkRow): 'open' | 'done' | 'stopped' => { const k = KINDS.find(q => q[0] === x.kind); return k?.[3].includes(x.status) ? 'done' : k?.[4].includes(x.status) ? 'stopped' : 'open'; };
-  const isLate = (x: WorkRow) => stateOf(x) === 'open' && Boolean(due(x)) && due(x)! < day, isSoon = (x: WorkRow) => stateOf(x) === 'open' && Boolean(due(x)) && due(x)! >= day && due(x)! <= soon;
+  const who = (id: string) => (id.startsWith('~') ? id.slice(1) : people[id]?.name ?? tt('Former staff', 'Bekas kakitangan'));
+  const isLate = (x: WorkRow) => late_(x, day), isSoon = (x: WorkRow) => soon_(x, day);
   const STATES: [string, string][] = [['open', OPEN()], ['late', tt('Past the due date', 'Lewat tarikh akhir')], ['soon', tt('Due in 30 days', 'Perlu disiapkan dalam 30 hari')], ['nobody', tt('Nobody on it', 'Tiada orang')], ['stopped', tt('On hold or stopped', 'Ditangguh atau dihentikan')], ['done', tt('Done', 'Selesai')]];
-  const inState = (x: WorkRow, k: string) => (k === 'late' ? isLate(x) : k === 'soon' ? isSoon(x) : k === 'nobody' ? stateOf(x) === 'open' && !on_(x).length : stateOf(x) === k);
+  const inState = (x: WorkRow, k: string) => (k === 'late' ? isLate(x) : k === 'soon' ? isSoon(x) : k === 'nobody' ? isNobodys(x) : stateOf(x) === k);
   /* one set of filters for every figure and chart of the work below. A column or a name sets one too. */
   const all = (c.work ?? []).filter(x => x.kind !== 'product'); const segOf = (x: WorkRow) => (x.kind === 'activation' ? SEGMENTS.find(sg => sg.cats.includes(x.category))?.key ?? '' : '');
   const pass = (x: WorkRow, skip = '') => (skip === 'kind' || !f.kind || x.kind === f.kind) && (!f.seg || segOf(x) === f.seg) && (!f.person || on_(x).includes(f.person)) && (!f.state || inState(x, f.state)) && (skip === 'month' || !f.month || due(x)?.slice(0, 7) === f.month);

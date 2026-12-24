@@ -228,8 +228,8 @@ export default function Members() {
 
       <section>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <input className="field !w-auto min-w-0 flex-1 !py-2" placeholder={tt('Search name, e-mail or phone', 'Cari nama, e-mel atau telefon')} aria-label={tt('Search members', 'Cari ahli')} value={q} onChange={e => setQ(e.target.value)} />
-          <select className="field !w-auto !py-2" aria-label={tt('Show', 'Tunjuk')} value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
+          <input className="field min-w-0 !py-2 sm:!w-auto sm:flex-1" placeholder={tt('Search name, e-mail or phone', 'Cari nama, e-mel atau telefon')} aria-label={tt('Search members', 'Cari ahli')} value={q} onChange={e => setQ(e.target.value)} />
+          <select className="field !py-2 sm:!w-auto" aria-label={tt('Show', 'Tunjuk')} value={kind} onChange={e => setKind(e.target.value as typeof kind)}>
             <option value="all">{tt('Everyone', 'Semua')} ({rows?.length ?? 0})</option><option value="admin">{tt('Admin', 'Admin')} ({count('admin')})</option><option value="staff">{tt('FACERINNA staff', 'Kakitangan FACERINNA')} ({count('staff')})</option>
             <option value="doctor">{tt('Doctors', 'Doktor')} ({count('doctor')})</option><option value="assessor">{tt('Assessors', 'Penilai')} ({count('assessor')})</option><option value="booth">{tt('Booth crew', 'Kru booth')} ({count('booth')})</option><option value="public">{tt('Public users', 'Pengguna awam')} ({count('public')})</option><option value="asking">{tt('Asking for staff access', 'Minta akses kakitangan')} ({(rows ?? []).filter(p => p.wants_staff).length})</option>
           </select>

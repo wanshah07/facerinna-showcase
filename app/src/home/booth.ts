@@ -252,8 +252,8 @@ export default function run() {
         (thumb || actions ? '<div class="flyer-strip reveal in">'+thumb+(actions ? '<div class="flyer-below"><div class="flyer-actions">'+actions+'</div></div>' : '')+'</div>' : '')+
         '</div>';
       var div=document.createElement('div'); div.className='wrap booth-seg-divider'; div.innerHTML='<div class="divider-line"></div>';
-      var ref = anchor ? anchor.nextSibling : document.querySelector('body > footer');
-      var parent = anchor ? anchor.parentNode : document.body;
+      var ref = anchor ? anchor.nextSibling : null;   /* the end of the page's own part, before the footer */
+      var parent = anchor ? anchor.parentNode : document.querySelector('main');
       parent.insertBefore(div, ref); parent.insertBefore(sec, div.nextSibling);
       if(seg.locked){
         /* The script sent this one without its embed and its link, so there

@@ -434,7 +434,7 @@ for(const [tag,w,h] of [VIEWS[1],VIEWS[2]]){
   await p.waitForTimeout(900);
   const r=await p.evaluate(()=>{
     const R=e=>{const b=e.getBoundingClientRect();return{t:Math.round(b.top),b:Math.round(b.bottom)};};
-    const first=document.querySelector('body.slides > section');
+    const first=document.querySelector('body.slides > main > section');
     const cs=first?getComputedStyle(first):null;
     return {deck:document.body.classList.contains('slides'),
       ribbon:R(document.querySelector('.booth-ribbon')), header:R(document.querySelector('header.nav')),

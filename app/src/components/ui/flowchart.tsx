@@ -4,6 +4,8 @@ import { cn } from '@/lib/utils';
 /* A flow on a dotted canvas: step cards on rows, joined by curved connectors, with a label on a branch.
    Adapted from the pasted Flowchart (Beautiful UI, MIT): the same canvas, cards and connectors, placed by
    row and position, without the drag-to-move and the condition menus the portal has no use for.
+   On a narrow screen there is no room for two cards on a row: the ones that stand beside the flow (the ways out of it) come
+   after its last step, two by two, without a line that would have to cross the cards between.
    A card is a button: pressing it selects the step (the portal lists that step's projects). */
 
 export type FlowTone = 'violet' | 'amber' | 'emerald' | 'sky' | 'rose' | 'neutral';
@@ -24,16 +26,22 @@ export default function Flowchart({ steps, edges, selected, onSelect, className 
   const ref = useRef<HTMLDivElement>(null);
   const [cw, setCw] = useState(640);
   useLayoutEffect(() => { const el = ref.current; if (!el) return; const m = () => setCw(el.clientWidth); m(); const ro = new ResizeObserver(m); ro.observe(el); return () => ro.disconnect(); }, []);
-  const rows = Math.max(0, ...steps.map(s => s.row)) + 1;
+  /* the first card of a row is the flow itself; another card on a row it already fills moves below */
+  const main = steps.filter((s, i) => steps.findIndex(q => q.row === s.row) === i), aside = steps.filter(s => !main.includes(s));
+  const fits = (s: FlowStep) => { const m = main.find(q => q.row === s.row)!, w = (q: FlowStep) => Math.min(q.w ?? 230, cw - 24); return Math.abs(s.x - m.x) * cw >= (w(s) + w(m)) / 2 + 8; };
+  const below = aside.some(s => !fits(s)) ? new Map(aside.map((s, i) => [s.id, i])) : null;
+  const last = Math.max(0, ...main.map(s => s.row)) + 1, rows = below ? last + Math.ceil(aside.length / 2) : Math.max(0, ...steps.map(s => s.row)) + 1;
   const h = PAD * 2 + rows * ROW_H - (ROW_H - CARD_H - PILL);
-  const place = (s: FlowStep) => { const w = Math.min(s.w ?? 230, cw - 24); return { w, cx: Math.min(Math.max(s.x * cw, w / 2 + 8), cw - w / 2 - 8), top: PAD + s.row * ROW_H }; };
+  const place = (s: FlowStep) => { const n = below?.get(s.id);
+    if (n !== undefined) { const w = (cw - 24) / 2; return { w, cx: n % 2 ? cw - w / 2 - 8 : w / 2 + 8, top: PAD + (last + Math.floor(n / 2)) * ROW_H }; }
+    const w = Math.min(s.w ?? 230, cw - 24); return { w, cx: Math.min(Math.max(s.x * cw, w / 2 + 8), cw - w / 2 - 8), top: PAD + s.row * ROW_H }; };
   const by = (id: string) => steps.find(s => s.id === id);
-  const geo = (e: FlowEdge) => { const a = by(e.from), b = by(e.to); if (!a || !b) return null; const A = place(a), B = place(b);
+  const geo = (e: FlowEdge) => { const a = by(e.from), b = by(e.to); if (!a || !b || below?.has(a.id) || below?.has(b.id)) return null; const A = place(a), B = place(b);
     const f = { x: A.cx, y: A.top + PILL + CARD_H }, t = { x: B.cx, y: B.top + (b.kind ? PILL : PILL) }; const k = Math.min(Math.max(Math.abs(t.y - f.y) * 0.55, 24), 84);
     return { d: `M ${f.x} ${f.y} C ${f.x} ${f.y + k}, ${t.x} ${t.y - k}, ${t.x} ${t.y}`, mid: { x: (f.x + t.x) / 2, y: (f.y + t.y) / 2 } }; };
   const lit = (e: FlowEdge) => selected === e.from || selected === e.to;
   return (
-    <div ref={ref} className={cn('relative w-full select-none overflow-hidden rounded-2xl bg-page/50 ring-1 ring-line', className)} style={{ height: h }} data-testid="flowchart">
+    <div ref={ref} data-below={below ? aside.length : undefined} className={cn('relative w-full select-none overflow-hidden rounded-2xl bg-page/50 ring-1 ring-line', className)} style={{ height: h }} data-testid="flowchart">
       <div aria-hidden className="pointer-events-none absolute inset-0 text-ink/[0.14]" style={{ backgroundImage: 'radial-gradient(currentColor 1px, transparent 1.25px)', backgroundSize: '22px 22px', backgroundPosition: 'center' }} />
       <svg width={cw} height={h} aria-hidden className="pointer-events-none absolute inset-0">
         {edges.map(e => { const g = geo(e); return g && <path key={e.from + e.to} d={g.d} fill="none" stroke="currentColor" strokeWidth={lit(e) ? 1.6 : 1.25} className={lit(e) ? 'text-brand' : 'text-ink/25'} />; })}

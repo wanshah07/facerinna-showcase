@@ -657,8 +657,11 @@ console.log('\nthe dashboard, and sign up that is never cut off');
   chk('no errors', o.errs.length === 0, o.errs[0]);
   await o.c.close(); dash.chart = true;
   const hm = await open('/portal/#/', { signedIn: true });
-  await until(() => hm.p.locator('[data-testid="home-overview"] [data-testid="status-ring"]').count().then(n => n > 0));
-  chk('Home shows staff and admins the same overview, charts and all', await hm.p.locator('[data-testid="home-overview"] [data-testid="due-heat"]').count() === 1 && await hm.p.locator('[data-testid="home-tiles"]').count() === 1);
+  await until(() => hm.p.locator('[data-testid="home-kpis"]').count().then(n => n > 0));
+  chk('Home shows staff the work in four figures, with the charts left to the Overview', (await hm.p.$$eval('[data-testid="home-kpis"] [data-kpi]', l => l.map(e => e.dataset.kpi))).join() === 'open,late,soon,nobody' && await hm.p.locator('[data-testid="overview"], [data-testid="due-heat"], [data-testid="status-ring"]').count() === 0 && await hm.p.locator('[data-testid="home-tiles"]').count() === 1);
+  const lateN = await hm.p.textContent('[data-testid="home-kpis"] [data-kpi="open"] [data-value]'); await hm.p.click('[data-testid="home-kpis"] [data-kpi="open"] a'); await until(() => hm.p.locator('[data-testid="work-kpis"]').count().then(n => n > 0));
+  chk('...a figure opens the Overview with that work picked, and the two agree', await hm.p.inputValue('[data-pick="Status"]') === 'open' && await hm.p.textContent('[data-testid="work-kpis"] [data-kpi="open"] [data-value]') === lateN && await hm.p.textContent('[data-testid="work-kpis"] [data-kpi="all"] [data-value]') === lateN, [lateN, await hm.p.inputValue('[data-pick="Status"]').catch(() => '')]);
+  await hm.p.goto(BASE + '/portal/#/', { waitUntil: 'load' }); await until(() => hm.p.locator('[data-testid="home-kpis"]').count().then(n => n > 0));
   if (process.env.SHOTS) await hm.p.screenshot({ path: process.env.SHOTS + 'home.png', fullPage: true });
   await hm.c.close();
   asRole = 'public';
@@ -952,9 +955,11 @@ console.log('\nwhat is waiting, results so far, visit reminders');
 {
   joinOn = true; formsDue = 2;
   const h = await open('/portal/#/', { signedIn: true });
-  await until(() => h.p.locator('[data-testid="today-links"] a[href="#/my"]').count().then(n => n >= 1));
-  const tiles = await h.p.textContent('[data-testid="today-links"]');
-  chk('Home says how many of your forms are waiting', /2 forms are waiting for you/.test(tiles), tiles);
+  await until(() => h.p.locator('[data-testid="do-now"]').count().then(n => n >= 1)); await until(() => h.p.locator('[data-testid="today-links"] a[href="#/my"]').count().then(n => n === 0), 4000);
+  chk('Home names the next form to fill in, and does not count the forms a second time below', await h.p.locator('[data-testid="do-now"]').count() === 1 && await h.p.locator('[data-testid="today-links"] a[href="#/my"]').count() === 0);
+  await h.c.route(/\/rest\/v1\/fx_assessments/, r => r.fulfill({ status: 500, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: '{"code":"57014","message":"timeout"}' })); await h.p.reload({ waitUntil: 'load' });
+  await until(() => h.p.locator('[data-testid="today-links"] a[href="#/my"]').count().then(n => n >= 1)); const tiles = await h.p.textContent('[data-testid="today-links"]');
+  chk('...when it cannot tell which one is next, it says how many are waiting', await h.p.locator('[data-testid="do-now"]').count() === 0 && /2 forms are waiting for you/.test(tiles), tiles);
   chk('...and has shortcuts to the test reports and to projects', await h.p.locator('[data-testid="home-tiles"] a[href="#/reports"]').count() === 1 && await h.p.locator('[data-testid="home-tiles"] a[href="#/work/projects"]').count() === 1);
   await h.c.close(); formsDue = 0;
 
@@ -1076,17 +1081,20 @@ console.log('\nsegments, team, search, and what staff see');
   await until(() => f.p.locator('[data-testid="project-flows"] [data-seg-tab]').count().then(n => n === 3));
   chk('Projects opens as the flow of each segment that has steps, starting on the flow itself', await f.p.locator('[data-testid="project-flows"] [data-seg-tab]').count() === 3 && await until(() => f.p.locator('[data-testid="flowchart"]').filter({ hasText: 'Proposed' }).count().then(n => n === 1)));
   await f.p.click('[data-seg-tab="clinic"]');
+  const over = () => f.p.$$eval('[data-testid="flowchart"] [data-flow]', l => { const b = l.map(e => e.getBoundingClientRect()); return b.flatMap((p, i) => b.slice(i + 1).filter(q => p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1)).length; });
+  chk('no step of the flow stands on another', await over() === 0); await f.p.setViewportSize({ width: 390, height: 844 }); await until(() => f.p.locator('[data-testid="flowchart"][data-below="2"]').count().then(n => n > 0), 3000);
+  chk('...on a phone too, where the ways out come after the last step', await over() === 0 && await f.p.evaluate(() => { const l = [...document.querySelectorAll('[data-testid="flowchart"] [data-flow]')], y = e => e.getBoundingClientRect().top; return y(l.at(-1)) > y(l.at(-3)) && y(l.at(-1)) === y(l.at(-2)); })); if (process.env.SHOTS) await f.p.locator('[data-testid="flowchart"]').screenshot({ path: process.env.SHOTS + 'flow-390.png' }); await f.p.setViewportSize({ width: 1280, height: 900 });
   chk('...and switching segment switches the flow', await until(() => f.p.locator('[data-testid="flowchart"]').filter({ hasText: 'Meeting arranged' }).count().then(n => n === 1)) && /0 entries|entries|entry/.test(await f.p.textContent('[data-testid="flowchart"]')) && !/entrys/.test(await f.p.textContent('main')));
   chk('the earlier project list is one link away', await f.p.locator('[data-testid="project-flows"] a[href="#/work/projects/list"]').count() === 1);
   chk('the segment flows: no errors', f.errs.length === 0, f.errs[0]);
   await f.c.close(); segItems = null;
 
   asRole = 'staff';
-  const st = await open('/portal/#/', { signedIn: true });
-  await until(() => st.p.locator('[data-testid="home-overview"] [data-widget="segments"]').count().then(n => n > 0));
+  const st = await open('/portal/#/admin/overview', { signedIn: true });
+  await until(() => st.p.locator('[data-testid="overview"] [data-widget="segments"]').count().then(n => n > 0));
   const side = await st.p.textContent('aside');
   chk('staff have no Admin section and no My tickets in their menu', !/\bAdmin\b/.test(side) && !/My tickets/.test(side) && /Clinic Activation/.test(side) && /Team/.test(side), side.slice(0, 400));
-  chk('Home shows them the segments chart and the product list', await st.p.locator('[data-widget="segments"] [data-seg]').count() === 6 && await st.p.locator('[data-widget="products"]').count() === 1);
+  chk('the Overview shows them the segments chart and the product list', await st.p.locator('[data-widget="segments"] [data-seg]').count() === 6 && await st.p.locator('[data-widget="products"]').count() === 1);
   const wide = await st.p.evaluate(() => { const m = document.querySelector('main').getBoundingClientRect(), o = document.querySelector('[data-testid="overview"]').getBoundingClientRect(); return Math.round(m.width - o.width); });
   chk('the page uses the whole window: no empty band beside the overview', wide <= 90, wide);
   await st.c.close(); asRole = 'admin';
@@ -2435,6 +2443,7 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   await until(() => ap.textContent('[data-testid="today-links"]').then(t => /2 people are waiting for staff approval/.test(t)), 6000);
   chk('an admin\'s Home says how many people are waiting for staff approval', /2 people are waiting for staff approval/.test(await ap.textContent('[data-testid="today-links"]')));
   chk('...the menu counts them on Members', (await ap.locator('aside a[href="#/admin/members"] [data-testid="menu-count"]').first().textContent()).startsWith('2'));
+  await ap.goto(BASE + '/portal/#/admin/overview'); await until(() => ap.locator('[data-testid="asking-note"]').count().then(n => n > 0));
   chk('...and the overview note leads to Members', /2 people are waiting for you to approve/.test(await ap.textContent('[data-testid="asking-note"]')));
   await ap.goto(BASE + '/portal/#/admin/members');
   await until(() => ap.locator('[data-testid="waiting-staff"] li[data-waiting]').count().then(n => n === 2));
@@ -2486,7 +2495,7 @@ console.log('\nhide and unhide; series buttons on the runway');
   chk('the product carousel can be hidden', r.shelf === 'none', r);
   chk('the product rack (the rows, series by series) can be hidden', r.grid === true, r);
   await m.p.evaluate(() => window.__deck.on('h')); await sleep(1200);
-  const tv = await m.p.evaluate(() => ({ back: [...document.querySelectorAll('body > section, body > footer')].filter(e => e.hidden && getComputedStyle(e).display !== 'none').map(e => e.id || e.className), count: document.getElementById('presCount').textContent }));
+  const tv = await m.p.evaluate(() => ({ back: [...document.querySelectorAll('main > section, body > footer')].filter(e => e.hidden && getComputedStyle(e).display !== 'none').map(e => e.id || e.className), count: document.getElementById('presCount').textContent }));
   chk('full screen (TV mode) does not bring back what was hidden: the rack and the Subscribe section stay off', tv.back.length === 0, tv);
   await m.p.evaluate(() => window.__deck.off()); await sleep(600);
   chk('a product switched to hidden is left off the page, the others stay', r.names.length === 2 && !r.names.includes('Salicylic Acid Acne Toner'), r.names);
@@ -2496,6 +2505,12 @@ console.log('\nhide and unhide; series buttons on the runway');
   await m.p.evaluate(() => document.getElementById('seriesRun').shadowRoot.querySelectorAll('.rw-series button')[1].click()); await sleep(1800);
   const pressed = await m.p.evaluate(() => [...document.getElementById('seriesRun').shadowRoot.querySelectorAll('.rw-series button')].map(b => b.getAttribute('aria-pressed')));
   chk('pressing a series button brings that series to the front', pressed.join() === 'false,true', { pressed, y0 });
+  /* on a phone the runway is one product at a time over the whole screen: the three round buttons leave it, and come back after it */
+  const fabs = () => m.p.$$eval('.wa-fab, .halal-fab, .chat-fab', l => l.map(e => getComputedStyle(e).visibility).join()), toRun = () => m.p.evaluate(() => { const e = document.getElementById('seriesRun'); scrollTo(0, e.getBoundingClientRect().top + scrollY + 200); });
+  await toRun(); await sleep(600); chk('on a desk the contact, halal and chat buttons stay beside the runway', await fabs() === 'visible,visible,visible', await fabs());
+  await m.p.setViewportSize({ width: 390, height: 844 }); await sleep(500); await toRun(); await until(() => fabs().then(v => v === 'hidden,hidden,hidden'), 4000); chk('on a phone they leave the product and the series buttons clear', await fabs() === 'hidden,hidden,hidden', await fabs());
+  await m.p.evaluate(() => document.getElementById('evidence').scrollIntoView()); await until(() => fabs().then(v => v === 'visible,visible,visible'), 4000); chk('...and are back after the runway', await fabs() === 'visible,visible,visible', await fabs());
+  chk('the page has one main part, with every section in it and the header and footer outside', await m.p.evaluate(() => document.querySelectorAll('main').length === 1 && !document.querySelector('body > section') && !document.querySelector('main header.nav, main footer.footer') && document.querySelectorAll('main > section').length >= 12));
   await m.c.close();
   const ed = await open('/portal/#/admin/site', { signedIn: true });
   await until(() => ed.p.locator('[data-key="range"]').count().then(n => n > 0));
@@ -4809,6 +4824,7 @@ console.log('\nthe portal by hand: a phone, a tablet, a desk and a TV');
   /* the participant's Home: the one next thing, and the button that opens exactly that */
   const H = '[data-testid="do-now"]'; const h = await mount('#/', 'public', PHONE); await there(h, H);
   chk('Home shows the one thing to do now, for the visit whose day has come, and how many are left', /Day 0/.test(await txt(h.p, H + ' h2')) && await h.p.getAttribute(H, 'data-left') === '2' && /1 more after this/.test(await txt(h.p, H)), await txt(h.p, H));
+  await until(() => h.p.locator('[data-testid="today-tasks"]').count().then(n => n > 0), 4000); const saysToday = await txt(h.p, 'main'); chk('...and nothing under it says that nothing is waiting, or counts the same forms again', !/Nothing is waiting for you/.test(saysToday) && !/(form is|forms are) waiting for you/.test(saysToday), saysToday.slice(0, 500));
   await h.p.click(H + ' a'); await there(h, '[data-form="itch_nrs"] [role="radio"], [data-form="itch_nrs"] input');
   chk('...its button opens that form on the ticket, ready to fill in', await h.p.locator('[data-form="itch_nrs"] textarea, [data-form="itch_nrs"] [data-testid="note-open"]').count() > 0);
   await until(() => h.p.evaluate(() => { const r = document.querySelector('[data-form="itch_nrs"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; })); chk('...in view, and the address is put right so a refresh does not open it again', await h.p.evaluate(() => { const r = document.querySelector('[data-form="itch_nrs"]').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight && location.hash === '#/my'; }), await h.p.evaluate(() => location.hash));
@@ -5612,6 +5628,7 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
   }
 
   const CASES = '/admin/case-studies?tab=', unread = '[data-testid="unread"]'; let x, d;
+  const shot = async (x, n) => { if (process.env.SHOTS) await x.p.screenshot({ path: process.env.SHOTS + n + '.png', fullPage: true }); };
 
   /* 1, 2, 3, 4: whose answers are used, and what a page says when a read fails */
   fresh(); x = await desk(); await x.go(CASES + 'results', '[data-testid="study-results"] table'); const res = await x.text('[data-testid="study-results"]');
@@ -5633,15 +5650,23 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
   D.fail.clear(); D.fail.add('rpc/fx_journey_study'); await x.go(CASES + 'gifts', unread); chk('...and gifts say it too', /could not be read/.test(await x.text(unread)));
 
   /* 2b, 3: seen on Home, on the menu, and decided on the row */
-  fresh(); await x.go('/', '[data-testid="reactions-alert"]'); chk('Home names the open reactions in red, with the way there', /2 reactions/.test(await x.text('[data-testid="reactions-alert"]')) && await x.p.locator('[role="alert"]:has([data-testid="reactions-alert"]) a, div:has(> [data-testid="reactions-alert"]) a').first().getAttribute('href') === '#/admin/case-studies?tab=reactions', await x.text('[data-testid="reactions-alert"]'));
+  fresh(); const TL = '[data-testid="today-links"]'; await x.go('/', TL + ' a[href="#/admin/case-studies?tab=reactions"]'); chk('Home names the open reactions first in the tasks for today, with the way there, and only once', /^\s*2 reactions to follow up/.test(await x.text(TL)) && (await x.text('main')).match(/2 reactions/g).length === 1, await x.text(TL));
+  await x.has('[data-testid="home-kpis"]'); chk('...and the work in four figures under it: open, late, due soon, nobody on it', (await x.p.$$eval('[data-testid="home-kpis"] [data-value]', l => l.map(e => e.textContent))).join() === '4,2,2,0', await x.text('[data-testid="home-kpis"]')); await shot(x, 'home-admin');
   chk('...and the menu item carries their number', /2/.test(await x.text('aside a[href="#/admin/case-studies"], nav a[href="#/admin/case-studies"]')), await x.text('aside a[href="#/admin/case-studies"], nav a[href="#/admin/case-studies"]'));
   await x.go(CASES + 'reactions', '[data-testid="reaction-who"]'); chk('each open reaction has the name, and the phone to press', /Test Person 4/.test(await x.text('main')) && (await x.p.$$eval('[data-testid="reaction-who"] a[href^="tel:"]', l => l.map(a => a.getAttribute('href')))).includes('tel:0120000004'));
-  await x.go('/admin/inbox', '[data-inbox="ticket"]'); const T = '[data-inbox="ticket"]'; chk('a new ticket waits under Waiting for you', /Test Person 1/.test(await x.text(T)) && /FXA-26-0001/.test(await x.text(T)) && !/Test Person 2/.test(await x.text(T)), await x.text(T));
-  chk('...to accept; declining is left to the record', !await x.p.locator(T + ' [data-testid="decline"]').count() && await x.p.locator(T + ' a').first().getAttribute('href') === '#/admin/case-studies?tab=patients&ticket=en1');
+  D.fx_reactions[1].opened_at = at('2026-12-10'); await x.go('/admin/inbox', '[data-inbox="ticket"]'); const T = '[data-inbox="ticket"]'; chk('a new ticket waits under Waiting for you', /Test Person 1/.test(await x.text(T)) && /FXA-26-0001/.test(await x.text(T)) && !/Test Person 2/.test(await x.text(T)), await x.text(T));
+  chk('...with the way to its record', await x.p.locator(T + ' a').first().getAttribute('href') === '#/admin/case-studies?tab=patients&ticket=en1');
+  const RX = '[data-inbox="reaction"] li'; chk('a reaction that needs care at once is first, marked and said in words, though a newer one came later', (await x.p.$$eval(RX, l => l.map(e => Boolean(e.dataset.urgent)))).join() === 'true,false' && /Urgent: call first[^]*Swelling of the face/i.test(await x.text(RX)) && /1 needs a call at once/.test(await x.text('[data-testid="inbox-urgent"]')), await x.text('[data-inbox="reaction"]'));
+  chk('...what was reported is read before the ticket number', /Swelling of the face[^]*FXA-26-0004/.test(await x.text(RX)) && /reported 10 Dec 2026 · today/.test(await x.text(RX)) && /yesterday/.test(await x.text('[data-inbox="reaction"]')), await x.text(RX));
+  await x.p.click('[data-dash-tab="ticket"]'); chk('one kind can be shown alone, and all of them again', await x.p.locator('[data-inbox]').count() === 1 && await x.p.locator(T).count() === 1); await x.p.click('[data-dash-tab="all"]'); chk('...', await x.p.locator('[data-inbox]').count() === 2);
+  chk('what a kind of request is, is behind "What is this?"', !await x.p.isVisible(T + ' details p')); await x.p.click(T + ' summary'); chk('...and opens', await x.p.isVisible(T + ' details p')); await shot(x, 'inbox-desk');
+  await x.p.click(T + ' [data-testid="decline"]'); chk('Decline on a new ticket says first what they will read, and has written nothing', /will read that the study team has not selected them/.test(await x.text(T)) && !D.log.length); await x.p.click(T + ' button:has-text("Go back")');
+  await x.p.click(T + ' [data-testid="decline"]'); await x.p.click(T + ' [data-testid="decline-yes"]'); await until(() => D.log.length); chk('...then declines, only while nobody else decided', JSON.stringify(D.log.at(-1)?.[2]) === '{"status":"declined"}' && /status=eq\.submitted/.test(D.log.at(-1)[1]) && await x.has(T + ' [data-testid="decided"]') && /declined/i.test(await x.text(T + ' [data-testid="decided"]')), D.log.at(-1));
+  fresh(); await x.go('/admin/inbox', T); await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(200); chk('it all fits a phone', await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); await shot(x, 'inbox-390'); await x.p.setViewportSize({ width: 1280, height: 900 });
   await x.p.click(T + ' [data-testid="approve"]'); await until(() => D.log.length); chk('Accept writes the status, and only while nobody else decided', JSON.stringify(D.log.at(-1)?.[2]) === '{"status":"accepted"}' && /id=eq\.en1/.test(D.log.at(-1)[1]) && /status=eq\.submitted/.test(D.log.at(-1)[1]), D.log.at(-1));
   await x.go('/admin/case-studies?tab=patients&ticket=en1', '[data-testid="patient-window"]'); chk('the link of a ticket opens its record', /FXA-26-0001/.test(await x.text('[data-testid="patient-window"]'))); await x.c.close();
-  D.asked = []; x = await desk('staff'); await x.go('/', '[data-testid="overview"]'); await sleep(500); chk('staff without the case studies are told of no reaction, and are given no booth card', !await x.p.locator('[data-testid="reactions-alert"]').count() && !D.asked.includes('fx_reactions') && !await x.p.locator('[data-testid="booth-link"]').count() && !/Booth controls/.test(await x.text('main'))); await x.c.close();
-  x = await desk('staff', { areas: ['case_studies'] }); await x.go('/', '[data-testid="reactions-alert"]'); chk('staff who manage them are', /2 reactions/.test(await x.text('[data-testid="reactions-alert"]'))); D.fail.add('fx_reactions'); await x.c.close();
+  D.asked = []; x = await desk('staff'); await x.go('/', '[data-testid="home-kpis"]'); await sleep(500); chk('staff without the case studies are told of no reaction, and are given no booth card', !/reaction/i.test(await x.text('main')) && !D.asked.includes('fx_reactions') && !await x.p.locator('[data-testid="booth-link"]').count() && !/Booth controls/.test(await x.text('main'))); await x.c.close();
+  x = await desk('staff', { areas: ['case_studies'] }); await x.go('/', TL + ' a[href="#/admin/case-studies?tab=reactions"]'); chk('staff who manage them are', /2 reactions/.test(await x.text(TL))); D.fail.add('fx_reactions'); await x.c.close();
   x = await desk('staff', { areas: ['case_studies'] }); await x.go('/', unread); chk('...and are told when it could not be read', /could not be read/.test(await x.text(unread))); await x.c.close();
 
   /* 5, 6, 20, 26: a study that is running */
