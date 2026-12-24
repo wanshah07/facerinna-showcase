@@ -204,6 +204,12 @@ export function applyText() {
   const mail = document.querySelector('[data-site-mail]');
   if (mail && f.email && /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(f.email)) { mail.textContent = f.email; mail.href = 'mailto:' + f.email; }
 
+  /* the contact section shows the same address, phone and mail as the footer: one place to change them */
+  const ct = (sel: string, v: string, href?: string) => { const a = document.querySelector(sel) as HTMLAnchorElement | null; const t = a?.querySelector('span:last-child'); if (!a || !t || !v) return; t.textContent = v.replace(/\s*\n\s*/g, ' '); if (href) a.href = href; };
+  if (tel && f.phone) ct('.ct-links a[href^="tel:"]', f.phone, tel.href);
+  if (mail && f.email && mail.textContent === f.email) ct('.ct-links a[href^="mailto:"]', f.email, mail.href);
+  if (f.address) ct('.ct-links .ct-addr', String(f.address));
+
   const metrics = site('evidence').metrics, row = document.querySelector('[data-site-list="evidence.metrics"]');
   if (row && Array.isArray(metrics) && metrics.length) {
     row.textContent = '';

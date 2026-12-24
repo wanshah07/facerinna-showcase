@@ -1,0 +1,111 @@
+/* The main page on a phone (see phone.ts, which adds the class "ph" to <html> at 640px and below). The slides, on any screen, are not
+   touched: every rule here is for a page that is not in slides. */
+.ph-only{display:none!important}
+.ph-in{display:contents}
+html.ph:not(.slides-on){
+  & .ph-only{display:block!important}
+  & .ph-merged,& .series-slide,& #range > .wrap:not(.ph-range),& #range .shelf-wrap,& #heroes.ph-host > .wrap:not(.ph-range){display:none}
+  & #range,& #heroes,& #evidence,& #gallery,& #clinic,& #contact,& #testimonials,& .site-extra{padding:38px 0}
+  & .wrap{padding-inline:20px}
+  & .sec-head{margin-bottom:18px}
+  & .sec-head h2,& .ph-title{font-size:1.72rem;line-height:1.12;margin:.3rem 0 0;text-wrap:balance}
+  & .sec-head .eyebrow,& .ph-range .eyebrow{letter-spacing:.1em;line-height:1.5}
+  & .sec-head p{font-size:1rem;line-height:1.55;margin:.6rem 0 0}
+
+  /* a row to swipe: it runs to both edges of the screen, and the next one looks in from the side */
+  & .ph-swipe,& #fanLayout{display:flex!important;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:20px;width:auto;max-width:none;margin-inline:-20px;padding:2px 20px 14px;overflow-anchor:none}
+  & .ph-swipe > *,& #fanLayout > *{flex:none;scroll-snap-align:start}
+  @media (hover:none){& .ph-swipe,& #fanLayout{scrollbar-width:none}& .ph-swipe::-webkit-scrollbar,& #fanLayout::-webkit-scrollbar{display:none}}
+
+  & .ph-chips{gap:8px;margin-top:16px;padding-block:3px 14px}
+  & .ph-chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid #c3d1de;background:var(--surface);color:var(--ink);font:600 .88rem/1 'Inter',system-ui,sans-serif;white-space:nowrap}
+  & .ph-chip i{width:10px;height:10px;border-radius:50%}
+  & .ph-chip span{color:var(--muted);font-weight:500}
+  & .ph-chip[aria-pressed=true]{background:#1D344E;border-color:#1D344E;color:#fff}
+  & .ph-chip[aria-pressed=true] span{color:#cfe0f0}
+  & .ph-cards{list-style:none;gap:12px;margin-block:0}
+  & .ph-cards li{width:min(62vw,232px);display:flex}
+  & .ph-card{position:relative;display:flex;flex-direction:column;width:100%;padding:0 0 14px;border:1px solid #c3d1de;border-radius:20px;overflow:hidden;background:var(--surface);color:var(--ink);font-family:'Inter',system-ui,sans-serif;text-align:left}
+  & .ph-pic{display:grid;place-items:center;height:200px;margin-bottom:12px;background:linear-gradient(#eef5fb,#dfeaf4)}
+  & .ph-pic img{height:172px;width:88%;object-fit:contain;filter:drop-shadow(0 10px 12px rgba(29,52,78,.18))}
+  & .ph-card b{padding:0 14px;font-size:.92rem;line-height:1.35;font-weight:600}
+  & .ph-card small{margin-top:auto;padding:6px 14px 0;font-size:.82rem;line-height:1.4;font-weight:600;color:var(--teal-deep)}
+  & .ph-card i{position:absolute;top:10px;left:10px;padding:4px 9px;border-radius:999px;background:var(--brand-deep);color:#fff;font:700 .66rem/1.3 'Inter',system-ui,sans-serif;letter-spacing:.05em}
+
+  /* the clinical study */
+  & .metric-row{display:grid;grid-template-columns:1fr 1fr;gap:20px 16px;margin:0 0 14px;padding:22px 20px;border-radius:20px;background:#1D344E}
+  & .metric{padding:0;border:0;background:none;box-shadow:none;text-align:left;transform:none}
+  & .metric .big{color:#fff;font-size:1.85rem;line-height:1.05}
+  & .metric .lbl{margin-top:6px;color:#fff;font-size:.88rem;font-weight:600}
+  & .metric .sub{margin-top:2px;color:#bcd3e8;font-size:.8rem;line-height:1.45}
+  & .clin-note{margin:0 0 14px;font-size:.8rem;border-radius:14px}
+  & .ev-grid{display:block;border:1px solid #c3d1de;border-radius:20px;background:var(--surface);overflow:hidden}
+  & .ev-grid > .reveal{opacity:1;transform:none}
+  & .ev-grid > div:not(.card) > p{display:none}
+  & .ev-cards{display:block}
+  & .ph-fold{padding:0;border:0;border-radius:0;box-shadow:none;transform:none;background:none}
+  & .ev-card.ph-fold{border-top:1px solid var(--line)}
+  & .ph-h{margin:0;font:inherit}
+  & .ph-h button{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:8px 16px;border:0;background:none;color:var(--ink);font:600 .95rem/1.35 'Inter',system-ui,sans-serif;text-align:left}
+  & .ph-h button span{flex:1}
+  & .ph-h svg{flex:none;width:20px;height:20px;color:var(--brand-deep)}
+  & .ph-h .ph-go{fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+  & .ph-fold.open .ph-go{transform:rotate(180deg)}
+  & .ph-in{display:none;padding:0 16px 16px}
+  & .ph-fold.open .ph-in{display:block}
+  & .ph-in > h3,& .ph-in > h4,& .ph-in > .ic{display:none}
+  & .ph-in p{font-size:.88rem;line-height:1.55}
+
+  /* the documents */
+  & #gallery .sec-head,& #contact .sec-head{text-align:left}
+  & #gallery .sec-head p,& #contact .sec-head p,& #contact .ct-side > h3,& #contact .ct-side > p,& #contact .ct-globe{display:none}
+  & #fanLayout{gap:12px;align-items:flex-start;justify-content:flex-start;width:calc(100% + 40px);height:auto;perspective:none}
+  & #fanLayout > .fan-card{position:relative;left:auto;top:auto;margin:0;width:148px}
+  & #fanLayout > .ph-poster{display:flex!important;flex-direction:column;width:236px;padding:0;border:0;background:none;color:var(--ink);font-family:'Inter',system-ui,sans-serif;text-align:left}
+  & .ph-poster span{display:block;width:100%;border-radius:14px;overflow:hidden;border:1px solid #c3d1de;background:var(--surface)}
+  & .ph-poster img{width:100%;aspect-ratio:2000/1415;object-fit:cover}
+  & .ph-poster b{margin-top:8px;font-size:.88rem;line-height:1.35;font-weight:600}
+
+  /* the clinic programme: one card, its offer and its buttons */
+  & #clinic > .wrap{margin-inline:20px;padding:24px 20px;border-radius:24px;background:linear-gradient(150deg,#2a6fab,#1D344E);color:#fff}
+  & #clinic .sec-head h2{color:#fff}
+  & #clinic .sec-head .eyebrow{color:#cfe4f6}
+  & #clinic .sec-head p{color:#e2eef8}
+  & #clinic .flyer-strip{margin:0;padding:0;border:0;background:none;box-shadow:none;opacity:1;transform:none}
+  & #clinic .flyer-head,& #clinic .flyer-frame,& #clinic .flyer-note{display:none}
+  & #clinic .flyer-below{display:block;margin:0}
+  & #clinic .offer{margin:0 0 16px;padding:0;border:0;background:none;text-align:left;box-shadow:none}
+  & #clinic .offer-eyebrow{color:#cfe4f6;letter-spacing:.06em;line-height:1.5;font-size:.76rem}
+  & #clinic .offer-worth,& #clinic .offer-worth b,& #clinic .offer-worth span{color:#fff}
+  & #clinic .flyer-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  & #clinic .flyer-actions .btn{justify-content:center;min-height:46px;padding:8px 10px;border:1px solid rgba(255,255,255,.6);background:none;box-shadow:none;color:#fff;font-size:.88rem;text-align:center}
+  & #clinic .flyer-actions .btn:first-child,& #clinic .flyer-actions .doc-sign-btn{grid-column:1 / -1}
+  & #clinic .offer .btn{display:flex;justify-content:center;min-height:46px;margin-top:14px;font-size:.88rem;box-shadow:none}
+  & #clinic .offer .btn,& #clinic .flyer-actions .doc-sign-btn{background:#fff;border-color:#fff;color:#1D344E}
+
+  /* contact */
+  & #contact .ct-grid{gap:14px}
+  & #contact .ct-links{margin:0;gap:0;border:1px solid #c3d1de;border-radius:20px;background:var(--surface);overflow:hidden}
+  & #contact .ct-links li + li{border-top:1px solid var(--line)}
+  & #contact .ct-links a,& #contact .ct-links .ct-addr{width:100%;min-height:54px;padding:8px 14px;color:var(--ink);font-size:.95rem;line-height:1.45}
+  & #contact .ct-side{opacity:1;transform:none}
+  & .ph-write{display:flex!important;justify-content:center;width:100%;margin-top:14px;min-height:48px}
+  & #ctForm:not(.ph-open){display:none}
+  & #ctForm input,& #ctForm textarea{font-size:16px}
+
+  /* the footer: the address, the phone and the mail stand just above it, and the menu holds the parts of the page */
+  & .footer{padding:28px 0 24px}
+  & .footer-grid{display:flex;flex-wrap:wrap;gap:4px 20px}
+  & .footer-grid > div{display:contents}
+  & .footer-grid h4,& .footer-grid .f-contact,& .footer-grid a[href^="#"],& .footer-grid [data-site="footer.about"]{display:none!important}
+  & .footer-grid .logo-footer{margin-right:auto}
+  & .footer-grid .footer-soc{margin:0;gap:10px;width:100%;padding:10px 0 6px}
+  & .footer-grid a:not(.footer-soc a){margin:0;padding:10px 0}
+  & .footer-grid a[href*="reports"]{order:2}
+  & .footer-sub{margin-top:14px;padding-top:18px}
+  & .footer .fine{margin-top:16px;padding-top:14px}
+}
+
+/* the hero products' own words, in their sheet (main.ts, openClin) */
+.chero{margin:0 0 20px}
+.chero p{margin:12px 0 0;font-size:.92rem;line-height:1.55;color:var(--ink-2)}

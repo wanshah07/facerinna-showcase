@@ -78,8 +78,8 @@ export const SECTIONS: Section[] = [
   },
   {
     key: 'range', label: 'Full range series', ms: 'Siri rangkaian penuh', anchor: 'range', hideable: true,
-    about: 'The shelf of every product, the series they belong to, and the series-by-series runway.',
-    aboutMs: 'Rak setiap produk, siri masing-masing, dan peragaan siri demi siri.',
+    about: 'The shelf of every product, the series they belong to, and the series-by-series runway. On a phone the products are one row to swipe, the hero products first, and the line under the heading is not shown.',
+    aboutMs: 'Rak setiap produk, siri masing-masing, dan peragaan siri demi siri. Pada telefon, produk ialah satu baris untuk dileret, dengan produk hero dahulu, dan baris di bawah tajuk tidak ditunjukkan.',
     fields: [
       T('eyebrow', 'Small heading', 120, 'Tajuk kecil'), T('title', 'Heading', 120, 'Tajuk'), P('intro', 'Line under the heading', 300, 'Baris di bawah tajuk'),
       { k: 'hideShelf', label: 'Hide the product carousel (the row of packs to flick through)', ms: 'Sembunyikan karusel produk (barisan pek untuk diselak)', type: 'bool' },
@@ -168,8 +168,8 @@ export const SECTIONS: Section[] = [
   },
   {
     key: 'gallery', label: 'Gallery', ms: 'Galeri', anchor: 'gallery', hideable: true,
-    about: 'The fan of documents. A built-in document keeps its own page-turning view; a new one opens its PDF.',
-    aboutMs: 'Kipas dokumen. Dokumen terbina dalam kekal dengan paparan selak halamannya sendiri; dokumen baharu membuka PDF-nya.',
+    about: 'The fan of documents. A built-in document keeps its own page-turning view; a new one opens its PDF. On a phone the documents are one row to swipe, the study posters first, and the line under the heading is not shown.',
+    aboutMs: 'Kipas dokumen. Dokumen terbina dalam kekal dengan paparan selak halamannya sendiri; dokumen baharu membuka PDF-nya. Pada telefon, dokumen ialah satu baris untuk dileret, dengan poster kajian dahulu, dan baris di bawah tajuk tidak ditunjukkan.',
     fields: [
       T('eyebrow', 'Small heading', 60, 'Tajuk kecil'), T('title', 'Heading', 80, 'Tajuk'), P('intro', 'Line under the heading', 300, 'Baris di bawah tajuk'),
       { k: 'docs', label: 'Documents', ms: 'Dokumen', type: 'list', title: 'name', max: 20, item: [

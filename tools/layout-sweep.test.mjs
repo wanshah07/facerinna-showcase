@@ -345,10 +345,10 @@ for(const [tag,w,h] of VIEWS){
         cap:e.querySelector('.fan-cap b')?R(e.querySelector('.fan-cap b')):null}))};
   });
   const phone = w<=640;
-  chk(`${tag}: ${phone?'the cards are dealt as a grid':'the fan is still a fan'}`,
+  chk(`${tag}: ${phone?'the cards are dealt as a list, not a fan':'the fan is still a fan'}`,
       r.list===phone, {list:r.list, display:r.display, cols:r.cols});
   if(phone){
-    chk(`${tag}: two columns of them`, /^\s*\d+(\.\d+)?px \d+(\.\d+)?px\s*$/.test(r.cols), r.cols);
+    chk(`${tag}: one row of them, side by side`, r.display==='flex' && r.cards.every(c=>c.box.y===r.cards[0].box.y), [r.display, r.cards.map(c=>c.box.y)]);
     /* what put six covers on top of each other the first time this was
        written: the card was made position:static, and every absolutely
        positioned thing inside it -- the cover, the caption, the PDF badge --
@@ -364,8 +364,9 @@ for(const [tag,w,h] of VIEWS){
       if(ox>1&&oy>1) over.push([i,j,Math.round(ox),Math.round(oy)]);
     }
     chk(`${tag}: no card covers another`, over.length===0, over.slice(0,3));
-    chk(`${tag}: every card is on the screen`,
-        r.cards.every(c=>c.box.x>=-1 && c.box.r<=r.W+1), r.cards.map(c=>c.box.x+'..'+c.box.r));
+    /* the row runs past the side on purpose; swiped to its end, its last card has to be all on the screen */
+    const end=await p.evaluate(()=>{const L=document.getElementById('fanLayout');L.scrollTo({left:L.scrollWidth,behavior:'instant'});const b=[...L.querySelectorAll('.fan-card')].pop().getBoundingClientRect();return [Math.round(b.left),Math.round(b.right),innerWidth,L.scrollLeft];});
+    chk(`${tag}: swiping the row brings its last card onto the screen`, end[0]>=0 && end[1]<=end[2] && end[3]>0, end);
     chk(`${tag}: all of them are showing at once`, r.cards.length>=6, r.cards.length);
   }
   chk(`${tag}: no page errors`, errs.length===0, errs[0]);

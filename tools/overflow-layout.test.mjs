@@ -24,12 +24,14 @@ const read = async (vp, mobile) => {
   await c.close(); return r;
 };
 const ph=await read({width:390,height:844},true);
+/* a phone has a row of products in place of the carousel (phone.ts): the narrowest screen that has it */
+const nr=await read({width:660,height:900},true);
 const wd=await read({width:1024,height:700},false);
 chk('phone: html clips sideways overflow', ph.htmlX==='clip'||ph.htmlX==='hidden', ph.htmlX);
 chk('phone: body too', ph.bodyX==='clip'||ph.bodyX==='hidden', ph.bodyX);
 chk('phone: no sideways scroll', ph.sw<=ph.W, ph.sw);
 chk('phone: the hero keeps its 5:4 ratio (narrow-screen rule, untouched)', ph.stage===Math.round(ph.W*4/5), {stage:ph.stage, want:Math.round(ph.W*4/5)});
-chk('phone: the carousel stage is cut to its card (card x 1.45 + 80px), not a fixed height', ph.card>0 && Math.abs(ph.shelf-Math.round(ph.card*1.45+80))<=2, {shelf:ph.shelf, card:ph.card});
+chk('narrow: the carousel stage is cut to its card (card x 1.45 + 80px), not a fixed height', nr.card>0 && Math.abs(nr.shelf-Math.round(nr.card*1.45+80))<=2, {shelf:nr.shelf, card:nr.card});
 chk('wide: the hero is the small viewport minus the nav (svh rule in force)', wd.hero===wd.H-64, {hero:wd.hero, want:wd.H-64});
 /* .hero-stage carries its own height rule, but inside the hero's flex column
    it is flex:1 1 auto and takes whatever is left after the brand strip and
