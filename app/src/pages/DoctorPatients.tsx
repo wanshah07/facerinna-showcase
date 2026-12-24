@@ -28,7 +28,7 @@ import ProductBatches from '../components/Batches';
 import { OVER, SHOWS, toFill, useClinicWork, type Show } from '../lib/clinicWork';
 import SummaryButton from '../components/SummaryButton';
 import { apptTime, useAppointments } from '../lib/clinicDay';
-import { Panel, Pick, Progress, Tabs } from '../components/ui/dash';
+import { Chips, Panel, Pick, Progress, Tabs } from '../components/ui/dash';
 import { DataTable, type Col } from '../components/ui/table-2';
 import { ProductChips } from '../components/ui/product-picker';
 import { NoteOpened } from '../lib/recordTrail';
@@ -172,10 +172,9 @@ export default function DoctorPatients() {
       {rows && rows.length > 0 && <div data-testid="doctor-patients">
         {titles.length === 1 && <h2 className="mb-2 font-display text-lg font-semibold" data-study={titles[0][0]}>{titles[0][1]}</h2>}
         {lost && <div className="mb-3"><Note tone="error">{ms ? 'Borang penilai tidak dapat dibaca buat masa ini, jadi apa yang perlu diisi tidak ditunjukkan.' : z('The assessor forms could not be read just now, so what is still to fill in is not shown.')} <button type="button" className="font-semibold underline" onClick={again}>{ms ? 'Cuba lagi' : z('Try again')}</button></Note></div>}
-        <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label={ms ? 'Siapa yang ditunjukkan' : z('Who is shown')} data-testid="patient-shows">
-          {([['all', ms ? 'Semua' : z('All'), rows.length], ['today', ms ? 'Hari ini' : z('Today'), sets.today.size], ['forms', ms ? 'Borang untuk diisi' : z('Forms to fill in'), sets.forms.size], ['soon', ms ? 'Dalam 7 hari akan datang' : z('In the next 7 days'), sets.soon.size], ...(sets.reactions.size || show === 'reactions' ? [['reactions', ms ? 'Tindak balas untuk dilihat' : z('Reactions to look at'), sets.reactions.size]] : [])] as [Show | 'all', string, number][]).map(([k, l, n]) => { const on = (show || 'all') === k; const known = k === 'all' || k === 'reactions' || work !== null; return (
-            <button key={k} type="button" aria-pressed={on} onClick={() => pick(k)} data-show={k} className={`inline-flex min-h-[2.75rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft hover:border-brand hover:text-ink'}`}>{l}{known && <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? 'bg-white/20' : n && k === 'reactions' ? 'bg-rose-100 text-rose-700' : n && k === 'forms' ? 'bg-amber-100 text-amber-800' : 'bg-page text-ink-soft'}`} data-n>{n}</span>}</button>); })}
-        </div>
+        <div className="mb-3"><Chips<Show | 'all'> value={show || 'all'} onChange={pick} label={ms ? 'Siapa yang ditunjukkan' : z('Who is shown')} testid="patient-shows" of={[
+          { key: 'all', label: ms ? 'Semua' : z('All'), n: rows.length }, { key: 'today', label: ms ? 'Hari ini' : z('Today'), n: work ? sets.today.size : undefined }, { key: 'forms', label: ms ? 'Borang untuk diisi' : z('Forms to fill in'), n: work ? sets.forms.size : undefined, tone: 'amber' },
+          { key: 'soon', label: ms ? 'Dalam 7 hari akan datang' : z('In the next 7 days'), n: work ? sets.soon.size : undefined }, ...(sets.reactions.size || show === 'reactions' ? [{ key: 'reactions' as const, label: ms ? 'Tindak balas untuk dilihat' : z('Reactions to look at'), n: sets.reactions.size, tone: 'red' as const }] : [])]} /></div>
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <label className="min-w-0 flex-[3] basis-full sm:basis-56"><span className="mb-0.5 block text-xs font-semibold text-ink-soft">{ms ? 'Cari' : z('Search')}</span><input type="search" className="field !py-1.5 text-sm" placeholder={ms ? 'Cari tiket atau nama' : z('Search ticket or name')} aria-label={ms ? 'Cari pesakit' : z('Search patients')} value={q} onChange={e => setQ(e.target.value)} /></label>
           {titles.length > 1 && <div className="min-w-0 flex-1 basis-36 sm:max-w-56"><Pick label={ms ? 'Kajian' : z('Study')} value={study} onChange={setStudy} of={[['', ms ? 'Semua kajian' : z('Every study')], ...titles]} /></div>}

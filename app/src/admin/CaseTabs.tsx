@@ -1,23 +1,16 @@
-import { useEffect, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import type { ReactNode } from 'react';
 import { HeartPulse } from 'lucide-react';
 import { useLang, z } from '../lib/i18n';
+import { store, stored, useAddressTab } from '../lib/addressTab';
 
 /* The parts of Case studies, one at a time. The part is in the address (?tab=), so Back, a refresh and a link all lead to it;
    without one, the part this browser showed last. Every part stays on the page while another is shown: a study form with
    changes in it is not lost by looking at the patients. */
 export const TABS = ['dashboard', 'reactions', 'studies', 'patients', 'gifts', 'results', 'reports', 'grades', 'all'] as const;
 export type Tab = typeof TABS[number];
-const KEY = 'fx.cases.tab'; const isTab = (x: unknown): x is Tab => TABS.includes(x as Tab);
-const kept = (): Tab => { try { const k = localStorage.getItem(KEY); return isTab(k) ? k : 'dashboard'; } catch { return 'dashboard'; } };
-
-export function useCaseTab(): [Tab, (t: Tab) => void] {
-  const [q, setQ] = useSearchParams(); const asked = q.get('tab'); const tab = isTab(asked) ? asked : kept();
-  const to = (t: Tab) => (o: URLSearchParams) => { const n = new URLSearchParams(o); n.set('tab', t); return n; };
-  /* the address always names the part, or Back would come to an address without one and show the part just left */
-  useEffect(() => { try { localStorage.setItem(KEY, tab); } catch { /* not kept */ } if (!isTab(asked)) setQ(to(tab), { replace: true }); }, [tab, asked, setQ]);
-  return [tab, t => setQ(to(t))];
-}
+const KEY = 'fx.cases.tab';
+/* without a part in the address, the one this browser showed last */
+export const useCaseTab = () => useAddressTab<Tab>(TABS, () => TABS.find(t => t === stored(KEY)) ?? 'dashboard', t => store(KEY, t));
 export function CaseTabs({ tab, onTab, counts, unread = false }: { tab: Tab; onTab: (t: Tab) => void; counts: Partial<Record<Tab, number>>; /** the reactions could not be read: said here too, or no number would look like none */ unread?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const names: Record<Tab, string> = { dashboard: tt('Dashboard', 'Papan pemuka'), reactions: tt('Reactions', 'Tindak balas'), studies: tt('Studies', 'Kajian'), patients: tt('Patients', 'Pesakit'), gifts: tt('Gifts', 'Hadiah'), results: tt('Results', 'Keputusan'), reports: tt('Reports', 'Laporan'), grades: tt('My grades', 'Gred saya'), all: tt('All on one page', 'Semua dalam satu halaman') };

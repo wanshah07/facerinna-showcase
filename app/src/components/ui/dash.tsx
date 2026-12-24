@@ -29,6 +29,13 @@ export function Tabs<T extends string>({ value, of, onChange, label }: { value: 
   return <div role="group" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">{of.map(([k, l, n]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} data-dash-tab={k}
     className={`-mb-px min-h-[2.75rem] shrink-0 whitespace-nowrap border-b-2 px-3 text-sm font-semibold ${value === k ? 'border-brand-deep text-brand-deep' : 'border-transparent text-ink-soft hover:text-ink'}`}>{l}{n ? <span className="ml-1.5 rounded-full bg-brand-soft px-1.5 py-0.5 text-xs tabular-nums">{n}</span> : null}</button>)}</div>;
 }
+/** Buttons that narrow a list, each with how many it leaves; on a phone they scroll sideways. `n` undefined: not known yet. */
+export function Chips<T extends string>({ value, of, onChange, label, testid }: { value: T; of: readonly { key: T; label: string; n?: number; tone?: 'red' | 'amber' }[]; onChange: (v: T) => void; label: string; testid?: string }) {
+  return <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label={label} data-testid={testid}>{of.map(({ key, label: l, n, tone }) => { const on = value === key; return (
+    <button key={key} type="button" aria-pressed={on} onClick={() => onChange(key)} data-show={key} className={`inline-flex min-h-[2.75rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft hover:border-brand hover:text-ink'}`}>{l}
+      {n !== undefined && <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? 'bg-white/20' : n && tone === 'red' ? 'bg-rose-100 text-rose-700' : n && tone === 'amber' ? 'bg-amber-100 text-amber-800' : 'bg-page text-ink-soft'}`} data-n>{n}</span>}</button>); })}</div>;
+}
+
 export function Pick({ label, value, onChange, of }: { label: string; value: string; onChange: (v: string) => void; of: readonly (readonly [string, string])[] }) {
   return <label className="block min-w-0"><span className="mb-0.5 block truncate text-xs font-semibold text-ink-soft">{label}</span><select className="field !px-2 !py-1.5 text-sm" value={value} onChange={e => onChange(e.target.value)} data-pick={label}>{of.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
 }
