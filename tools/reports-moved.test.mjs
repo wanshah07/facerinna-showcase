@@ -92,7 +92,9 @@ for (const f of ['app/home/page.html', 'privacy.html', 'terms.html', 'cookies.ht
   chk(f + ' has no link to it', !OLD.test(read(f)));
 const src = []; (function walk(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(tsx?|css|html)$/.test(e.name)) src.push(p); } })(path.join(ROOT, 'app/src'));
 chk('the portal and the main page sources have no link to it', src.filter(f => OLD.test(fs.readFileSync(f, 'utf8'))).length === 0, src.filter(f => OLD.test(fs.readFileSync(f, 'utf8'))).map(f => path.relative(ROOT, f)));
-chk('the main page and privacy page point at the reports in the portal instead', /href="portal\/#\/reports"/.test(read('app/home/page.html')) && /href="portal\/#\/reports"/.test(read('privacy.html')));
+chk('the privacy page points at the reports in the portal instead', /href="portal\/#\/reports"/.test(read('privacy.html')));
+/* the main page no longer sends its visitors to the reports: who may read them finds them in the portal's own menu */
+const foot = read('app/home/page.html').split('class="footer-grid"')[1]?.split('id="subscribe"')[0] ?? ''; chk('the main page\'s footer has no Evidence column and no way to the reports; the events are under Explore', !/Evidence<\/h4>|#\/reports/.test(foot) && /<h4>Explore<\/h4>[\s\S]*href="events\/"[\s\S]*<h4>Reach us/.test(foot));
 const gs = read('tools/vault-access.gs');
 chk('the reports script mails people to the portal, not the old page', /var PORTAL_REPORTS_URL = 'https:\/\/my\.facerinna\.com\/portal\/#\/reports';/.test(gs) && !/https:\/\/my\.facerinna\.com\/facerinna-test-reports-claims/.test(gs));
 if (fs.existsSync(path.join(ROOT, 'index.html'))) chk('the built main page has no link to it', !OLD.test(read('index.html')));
