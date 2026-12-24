@@ -58,7 +58,7 @@ x = await open({ hash: '#publications' }); await sleep(1300); chk('...and one to
 
 /* the booth's settings come late on a first visit, and hold the page back until then: a shared link still lands, on a phone and a desk */
 for (const [hash, id, w, ms] of [['#heroes', 'range', 390, 2400], ['#clinic', 'clinic', 390, 2400], ['#heroes', 'range', 390, 4200], ['#clinic', 'clinic', 1366, 2400]]) { x = await open({ hash, w, late: ms }); await sleep(ms + 3200); chk(`${w} px, settings after ${ms / 1000} s: a shared link to ${hash} lands`, Math.abs(await x.top(id) - 72) < 45, await x.top(id)); await x.c.close(); }
-x = await open({ hash: '#clinic', late: 2400 }); await x.p.evaluate(() => dispatchEvent(new Event('touchmove'))); await sleep(5000); chk('...but a visitor who has begun to scroll is not moved', await x.p.evaluate(() => scrollY) === 0, await x.p.evaluate(() => scrollY)); await x.c.close();
+x = await open({ hash: '#clinic', late: 2400 }); await x.p.evaluate(() => { dispatchEvent(new Event('touchmove')); scrollTo({ top: 300, behavior: 'instant' }); }); await sleep(5000); chk('...but a visitor who has begun to scroll is not moved', Math.abs(await x.p.evaluate(() => scrollY) - 300) < 2, await x.p.evaluate(() => scrollY)); await x.c.close();
 
 /* what an editor switched off stays off */
 x = await open({ set: { ...LIVE, heroes: { hidden: true } } }); chk('hero products taken off the page are not in the row', await x.n('.ph-card') === count[0] && !/Hero Products/.test(await x.txt('.ph-chips'))); await x.c.close();
