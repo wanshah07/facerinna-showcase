@@ -279,7 +279,7 @@ the owner at once, and a key must be replaced where it was issued.
 - **Home is a dashboard** (`components/ui/fernly-dashboard.tsx`, from a pasted component): figures, pill bars, a half ring, rows, a dark card. The pieces
   hold no sample data; `admin/HomeWork.tsx` counts the team's work and `components/ClinicToDo.tsx` a clinic's visits, from the same helpers as the
   Overview and My patients. What an admin switches off on the Overview is off on Home. A bar is pressed to open. The greeting is
-  `lib/greeting.ts` (Malaysian time); the welcome line under Content is only for a visitor who is not logged in.
+  `lib/greeting.ts` (Malaysian time); there is no welcome line to edit any more, only the welcome screen under Content.
 - **Study cards** (`components/ui/notched-project-card.tsx`): the cover shows the packs a study's own words name (`packsFor`), and none when it names
   none; never a guessed product and never a picture from elsewhere.
 - **The line of a form opens** (`components/Assessments.tsx`): a filled one shows its answers, one to do opens to be filled in. Its buttons lie above it.
