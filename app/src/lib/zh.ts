@@ -1128,7 +1128,7 @@ export const ZH: Record<string, string> = {
   'Only an admin can remove a test ticket.': '只有管理员可以移除测试记录。',
   'This is not marked as a test ticket. A participant\'s data is erased under Personal data rights.': '此记录未标记为测试记录。参与者的资料须在“个人资料权利”下删除。',
   'Your list, and the time of a visit': '您的清单与回访时间',
-  'Home and My patients open with your clinic at a glance: five figures, who comes today, whose assessor forms are still to fill in, and who comes in the next 7 days. On the patient\'s record press "Set a time" to agree a date and time for a visit. The patient sees it on their Home and ticket.': '主页和“我的病人”会先显示您诊所的概况：五个数字、今天谁会来、谁的评估员表格尚未填写，以及未来 7 天谁会来。在病人的记录上按“设定时间”，即可约定回访的日期和时间。病人会在主页和参与记录上看到。',
+  'Home opens with today at your clinic: who comes, at what time, and the forms still to fill in. Press a figure to see those patients on My patients. There the buttons above the list show only who comes today, whose assessor forms are still to fill in, or who comes in the next 7 days. On the patient\'s record press "Set a time" to agree a date and time for a visit. The patient sees it on their Home and ticket.': '主页会先显示您诊所今天的情况：谁会来、几点来，以及尚待填写的表格。按任一数字，即可在“我的病人”查看相应的病人。列表上方的按钮可只显示今天会来的人、评估员表格尚未填写的人，或未来 7 天会来的人。在病人的记录上按“设定时间”，即可约定回访的日期和时间。病人会在主页和参与记录上看到。',
   'Batch, expiry and a summary': '批号、有效期与摘要',
   'Under "Product being tested" press "Write the batch and expiry" when you hand over a pack, so that a reaction can be traced to it. "Summary (PDF)" at the end of the record opens the scores, photos and reactions on one sheet, ready to print.': '交付产品时，请在“正在测试的产品”下按“填写批号和有效期”，以便将反应追溯到该批号。记录末尾的“摘要（PDF）”会将评分、照片和反应汇总在一页上，可直接打印。',
   /* the forms of a study report, and the report page (lib/reportForms.ts, pages/StudyReport.tsx) */
@@ -1829,4 +1829,13 @@ export const ZH: Record<string, string> = {
   'Fetching the photographs': '正在获取照片',
   'More than half are here': '已加载过半',
   'Nearly there': '即将完成',
+  'The patients of your clinic could not be read just now, so somebody may be waiting.': '暂时无法读取您诊所的病人，因此可能有人在等候。',
+  'for # patient': '涉及 # 位病人',
+  'for # patients': '涉及 # 位病人',
+  'Today at your clinic': '今天在您的诊所',
+  'Who comes today': '今天谁会来',
+  'no time': '未定时间',
+  'The assessor forms could not be read just now, so what is still to fill in is not shown.': '暂时无法读取评估员表格，因此未显示尚待填写的内容。',
+  'Who is shown': '显示哪些人',
+  'All': '全部',
 };

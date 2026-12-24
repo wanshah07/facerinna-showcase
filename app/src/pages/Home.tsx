@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, ShieldCheck, Star, Ticket, UserRound } from 'lucide-react';
+import { ArrowRight, CalendarClock, ClipboardList, FileSearch, FlaskConical, FolderKanban, HeartPulse, ShieldCheck, Star, Ticket, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { getContent } from '../lib/content';
@@ -60,7 +60,6 @@ export default function Home() {
   /* what the portal knows is waiting, gathered in one list at the top; each line leaves it by being done where it leads */
   const [jobs, setJobs] = useState(0); const waiting = useInboxCount(), reactions = useOpenReactions().n ?? 0; const links: ReminderLink[] = [];
   if (reactions > 0 && studies) links.push({ id: 'reactions', urgent: true, to: '/admin/case-studies?tab=reactions', label: ms ? `${reactions} tindak balas untuk disusuli` : z(`${reactions} ${reactions === 1 ? 'reaction' : 'reactions'} to follow up`), note: ms ? 'Hubungi peserta dahulu.' : z('Call the participant first.') });
-  if (toLook > 0) links.push({ id: 'to-look', urgent: true, to: '/doctor/patients', label: ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`), note: ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.') });
   /* "Do this now" already names the next of them, and counts the photographs too: said there, not twice with two numbers */
   if (due > 0 && jobs === 0) links.push({ id: 'forms', to: '/my', label: ms ? `${due} borang menunggu anda` : z(`${due} ${due === 1 ? 'form is' : 'forms are'} waiting for you`), note: ms ? 'Hari lawatan anda sudah tiba. Isi borang di bawah tiket anda.' : z('Your visit day has come. Fill them in under your ticket.') });
   if (stopping > 0) links.push({ id: 'stopping', to: '/admin/case-studies?tab=followup', label: ms ? `${stopping} peserta mungkin berhenti` : z(`${stopping} ${stopping === 1 ? 'participant' : 'participants'} may stop`), note: ms ? 'Mereka memberitahu kami melalui portal. Buka rekod mereka dan hubungi mereka.' : z('They have told us so in the portal. Open their record and get in touch.') });
@@ -77,9 +76,12 @@ export default function Home() {
       <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
       {invited && mine.length > 0 && <DoNow tickets={mine} onLeft={setJobs} />}
-      {session && <div className="mt-6 grid items-start gap-4 empty:hidden xl:grid-cols-2 [&>*]:min-w-0 [&>*:only-child]:xl:col-span-2"><Wait quiet><Today links={links} besides={jobs > 0} /></Wait><Wait quiet><GetStarted /></Wait></div>}
+      {/* a clinician's day comes first: a reaction, then who comes today */}
+      {isDoctor && toLook > 0 && <Link to="/doctor/patients?show=reactions" className="mt-6 flex min-h-[2.75rem] items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm transition hover:border-rose-400" data-testid="home-to-look">
+        <HeartPulse className="h-5 w-5 shrink-0 text-rose-700" aria-hidden /><span className="min-w-0 flex-1"><span className="block font-semibold text-rose-700">{ms ? `${toLook} tindak balas untuk dilihat` : z(`${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`)}</span><span className="block text-ink-soft">{ms ? 'Pesakit klinik anda melaporkan tindak balas terhadap produk.' : z('A patient of your clinic reported a reaction to the product.')}</span></span><ArrowRight className="h-4 w-4 shrink-0 text-rose-700" aria-hidden /></Link>}
+      {isDoctor && <div className="mt-6 empty:hidden"><Wait><ClinicToDo /></Wait></div>}
+      {session && <div className="mt-6 grid items-start gap-4 empty:hidden xl:grid-cols-2 [&>*]:min-w-0 [&>*:only-child]:xl:col-span-2"><Wait quiet><Today links={links} besides={jobs > 0 || isDoctor} clinic={isDoctor} /></Wait><Wait quiet><GetStarted /></Wait></div>}
       {session && <InstallHint />}
-      {isDoctor && <div className="mt-6"><Wait><ClinicToDo /></Wait></div>}
       {/* the team's work in four figures; everything else about it is on the Overview */}
       {isStaff && <Wait><HomeWork /></Wait>}
       <div className="fill mt-6" data-testid="home-tiles">

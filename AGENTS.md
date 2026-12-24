@@ -116,6 +116,8 @@ stop the product and call 999 stays on the form.
 (or use `Chips`): never a thin line between parts, never pills of different widths. A picture on a card sits in a box of fixed shape with
 the image `absolute inset-0`, so a tall picture cannot stretch it. The next visit (`components/NextVisit.tsx`, `lib/visits.ts`) works itself
 out from the study's visits and Day 0. A clinic's reactions are counted by `clinicTodo` (`lib/reactions.ts`) in the menu, Home and My patients.
+Who comes today, whose forms are behind and who comes next is worked out in `lib/clinicWork.ts`, for both: Home shows today only
+(`components/ClinicToDo.tsx`), and its figures open My patients narrowed to those people (`?show=today|forms|soon|reactions`).
 
 **Photographs in Drive** (`tools/case-photos.gs`, migration `0057_fx_photo_folder.sql`): sorted by study, clinic, ticket and name, then day and
 date. After an erase the ticket's folder goes to the bin (`erase`, allowed by `fx_photo_gone`). A folder is known by the mark in its description, never by its name, and a photograph is served only from under its own ticket's mark.

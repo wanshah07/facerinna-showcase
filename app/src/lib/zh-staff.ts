@@ -1075,7 +1075,6 @@ export const ZH_STAFF: Record<string, string> = {
   'Search a product, report number, laboratory or claim': '搜索产品、报告编号、实验室或宣称',
   'Search the reports': '搜索报告',
   'All laboratories': '所有实验室',
-  'All': '全部',
   '# of # products, # reports in all': '# / # 个产品，共 # 份报告',
   'No report yet': '尚无报告',
   '# report': '# 份报告',
