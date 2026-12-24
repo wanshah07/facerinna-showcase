@@ -148,6 +148,7 @@ export default function Guide() {
     <Page title={two(['Guide', 'Panduan'])} eyebrow="FACERINNA">
       <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="guide" data-first={first}>
         <p className="-mt-2 text-sm text-ink-soft">{two(['A few short steps for what you can do here. Each step names the page it is on.', 'Beberapa langkah ringkas untuk apa yang boleh anda lakukan di sini. Setiap langkah menamakan halamannya.'])}</p>
+        {(isStaff || isDoctor) && <p className="text-sm text-ink-soft" data-testid="guide-search">{two(['To find a page or start something from anywhere, press the magnifying glass at the top (on a small phone it is in the menu) or Ctrl+K, and type a word.', 'Untuk mencari halaman atau memulakan sesuatu dari mana-mana, tekan kanta pembesar di bahagian atas (pada telefon kecil ia ada dalam menu) atau Ctrl+K, dan taip satu perkataan.'])}</p>}
         <button type="button" className="btn-ghost justify-self-start" onClick={() => { location.hash = '#/'; setTimeout(startTour, 700); }} data-testid="tour-start"><Footprints className="h-4 w-4" aria-hidden />{two(['Take a short walk round', 'Ikuti lawatan ringkas'])}</button>
         <section className="sect" data-guide={first}>
           <h2 className="sect-head flex items-start gap-2 text-lg leading-snug">{head(first)}</h2>

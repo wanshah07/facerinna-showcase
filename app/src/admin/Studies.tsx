@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useAskedTo } from '../lib/addressTab';
 import { useSearchParams } from 'react-router-dom';
 import { refreshInbox } from '../lib/inbox';
 import StudyResults, { Reminders } from './StudyResults';
@@ -339,6 +340,7 @@ export default function Studies() {
     if (editing && dirty.current && !confirm(tt('The form that is open has changes you have not saved. Leave them and open the other one?', 'Borang yang dibuka mempunyai perubahan yang belum disimpan. Tinggalkannya dan buka yang lain?'))) return;
     setEditing(s);
   }
+  useAskedTo('new', () => openForm('new'));
   const closeForm = () => { setEditing(null); void loadStudies(); };
 
   const loadStudies = useCallback(async () => {

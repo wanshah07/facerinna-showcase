@@ -1057,7 +1057,7 @@ console.log('\nsegments, team, search, and what staff see');
   chk('People is a segment of its own, filed under its five groups', groups.join('|') === 'Consultant Dermatologist|GP|Pharmacist|Other HCPs|Public', groups);
   await g.p.keyboard.press('Escape');
   await g.p.setViewportSize({ width: 1680, height: 950 }); await sleep(300);
-  await g.p.fill('#action-search-input', 'Team'); await until(() => g.p.locator('[data-action="page:/team"]').count().then(n => n > 0));
+  await g.p.locator('[data-testid="search-open"]:visible').click(); await g.p.fill('[data-testid="quick-search"] input', 'Team'); await until(() => g.p.locator('[data-command="page:/team"]').count().then(n => n > 0));
   await g.p.keyboard.press('Enter');
   await until(() => g.p.evaluate(() => location.hash === '#/team'));
   chk('the search box finds a page by name and goes there', await g.p.evaluate(() => location.hash) === '#/team');
@@ -5560,7 +5560,7 @@ console.log('\nevery staff and admin page reads in Chinese');
     ['products', '/products', async (p, look) => { await press(p, '[data-testid="products-add"]', '#pr-title'); await look('add a product'); }],
     ['reports', '/reports', async (p, look) => { for (const t of await p.$$eval('[data-reports-tab]', l => l.map(x => x.dataset.reportsTab))) { await p.locator(`[data-reports-tab="${t}"]`).click(); await sleep(500); await look('reports ' + t); } }],
     ['reports editor', '/reports/edit', async (p, look) => { await press(p, '[data-testid="reports-add"]', '#re-code'); await look('add a report'); }],
-    ['account', '/account', async (p, look) => { await p.locator('header button[aria-haspopup="dialog"]').click(); await sleep(300); await look('appearance'); }],
+    ['account', '/account', async (p, look) => { await p.locator('header [data-tour="look"] button[aria-haspopup="dialog"]').click(); await sleep(300); await look('appearance'); }],
   ];
   const a = await pages('admin', all, 1280);
   chk('the heading of the page is Chinese, in words staff know', /总览/.test(await (async () => { await a.p.goto(BASE + '/portal/?z=end#/admin/overview'); await until(() => a.p.locator('[data-testid="overview"]').count().then(v => v > 0)); return a.p.textContent('main h1'); })()));
@@ -5772,6 +5772,101 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
   chk('booth crew who are offline are told so in plain words', (s => /is online/.test(s) && !/ADMIN_WORKBOOK_ID/.test(s))((/function portalWhy[^]*?\n\}/.exec(fs.readFileSync(ROOT + 'admin.html', 'utf8')) || [''])[0]));
 
   segItems = keep.segItems; prodItems = keep.prodItems; docClinics = keep.docClinics; withGuest = keep.withGuest; asRole = keep.asRole; joinOn = keep.joinOn; consentOn = keep.consentOn;
+}
+
+console.log('\nquick search: a page, something to do or a piece of work, from anywhere and at every size');
+{
+  const keep = { segItems, prodItems, asRole, docRow, docClinic, docPatients, withGuest };
+  const Q = '[data-testid="quick-search"]', IN = Q + ' input', BTN = '[data-testid="search-open"]:visible';
+  const W = (n, kind, category, title, status = 'Idea') => ({ ...ITEMS[0], id: '00000000-0000-4000-8000-0000000000c' + n, kind, category, title, status, starts_on: null, ends_on: null });
+  const WORK = [W(1, 'project', 'Marketing', 'Test wall poster'), W(2, 'event', '', 'Test open evening', 'Planned'), W(3, 'activation', 'Budget', 'Test poster budget', 'Planned')];
+  const enter = async (role, { hash = '/', w = 1280, h = 900, lang, areas = [], down = false } = {}) => {
+    asRole = role; const x = await open('/portal/404', { signedIn: true, init: lang ? `try { localStorage.setItem('fx.portal.lang', '${lang}'); } catch (e) {}` : undefined }); await x.p.setViewportSize({ width: w, height: h });
+    await x.c.route(/\/rest\/v1\/fx_items/, r => { const q = r.request(), u = new URL(q.url()); if (q.method() !== 'GET') return r.fallback(); x.asked = (x.asked ?? 0) + 1; const head = { 'Access-Control-Allow-Origin': '*' };
+      if (x.down) return r.fulfill({ status: 500, headers: head, contentType: 'application/json', body: '{"message":"down"}' });
+      const k = (u.searchParams.get('kind') || '').replace('eq.', ''); return r.fulfill({ status: 200, headers: head, contentType: 'application/json', body: JSON.stringify(WORK.filter(i => !k || i.kind === k)) }); });
+    if (areas.length) await x.c.route(/\/rest\/v1\/fx_profiles/, r => { if (r.request().method() !== 'GET') return r.fallback(); const me = { id: UID, email: 'editor@test.invalid', full_name: 'Test Editor', phone: '0', role, status: 'active', areas, prefs: {}, wants_staff: false, created_at: '2026-01-01T00:00:00Z' }; return r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: JSON.stringify(/pgrst\.object/.test(r.request().headers().accept || '') ? me : [me]) }); });
+    x.down = down; x.said = []; x.yes = true; x.p.on('dialog', d => { if (d.type() === 'beforeunload') return void d.accept(); x.said.push(d.message()); return void (x.yes ? d.accept() : d.dismiss()); });
+    await x.p.goto(`${BASE}/portal/?q=1#${hash}`, { waitUntil: 'load' }); x.has = (s, ms = 6000) => until(() => x.p.locator(s).count().then(n => n > 0), ms); x.none = s => until(() => x.p.locator(s).count().then(n => n === 0), 4000);
+    await x.has('main h1, main h2'); await sleep(500); x.at = () => x.p.evaluate(() => location.hash); x.key = async () => { await x.p.keyboard.press('Control+k'); await x.has(IN); await sleep(150); };
+    x.find = async t => { await x.p.fill(IN, t); await sleep(120); return x.p.$$eval(Q + ' [role="option"]', l => l.map(e => e.dataset.command)); };
+    x.names = () => x.p.$$eval(Q + ' [role="option"]', l => l.map(e => e.dataset.command)); return x;
+  };
+  const shot = async (x, n) => { if (process.env.SHOTS) await x.p.screenshot({ path: process.env.SHOTS + n + '.png' }); };
+  const over = p => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  /* an admin, by the keyboard alone */
+  let x = await enter('admin'); chk('nothing of the search is on the page before it is asked for, and no work is read for it', await x.p.locator(Q).count() === 0);
+  await x.key(); const first = await x.names();
+  chk('Ctrl+K opens it with the cursor in the box', await x.p.evaluate(() => document.activeElement?.getAttribute('role')) === 'combobox');
+  chk('...what can be started comes before the pages, and the titles of the work wait for a word', first[0] === 'do:project' && first.includes('do:invite') && first.includes('do:study') && first.includes('page:/admin/members') && !first.some(c => /^(item|part):/.test(c)), first.join(' '));
+  await shot(x, 'qs-1280');
+  const said = async () => x.p.evaluate(() => { const i = document.querySelector('[data-testid="quick-search"] input'), o = document.getElementById(i.getAttribute('aria-activedescendant')); return [o?.dataset.command, o?.getAttribute('aria-selected'), document.querySelectorAll('[role="option"][aria-selected="true"]').length].join(); });
+  await x.p.keyboard.press('ArrowDown'); chk('the arrow keys move one choice, and it is said to a screen reader', await said() === first[1] + ',true,1', await said());
+  await x.p.keyboard.press('ArrowUp'); await x.p.keyboard.press('ArrowUp'); chk('...and go round from the first to the last', await said() === first.at(-1) + ',true,1', await said());
+  chk('...which is brought into view', await x.p.evaluate(() => { const e = document.querySelector('[role="option"][aria-selected="true"]').getBoundingClientRect(), b = document.querySelector('[role="listbox"]').getBoundingClientRect(); return e.bottom <= b.bottom + 1 && e.top >= b.top - 1; }));
+  const post = await x.find('poster'); await shot(x, 'qs-poster');
+  chk('a word finds the work with it in the title', post.join() === ['item:' + WORK[0].id, 'item:' + WORK[2].id].join(), post);
+  chk('...and the number of results is said', /^2 results$/.test((await x.p.textContent(Q + ' [role="status"]')).trim()));
+  await x.p.keyboard.press('Enter'); await until(async () => /^#\/work\/projects\/list$/.test(await x.at())); await x.has('[role="dialog"]:has-text("Test wall poster")');
+  chk('Enter opens that very piece of work', await x.p.locator(Q).count() === 0 && await x.p.locator('[role="dialog"]:has-text("Test wall poster")').count() === 1, await x.at());
+  await x.p.keyboard.press('Control+k'); await sleep(250); chk('it does not open over a window, where something may be half written', await x.p.locator(Q).count() === 0);
+  await x.p.keyboard.press('Escape'); await x.none('[role="dialog"]');
+  await x.key(); chk('what was used last comes first the next time', (await x.names())[0] === 'last:item:' + WORK[0].id, (await x.names()).slice(0, 3));
+  chk('...and only which it was is kept, not its title', await x.p.evaluate(() => localStorage.getItem('fx.search.last')) === 'item:' + WORK[0].id);
+  for (const [w, id] of [['jemput', 'do:invite'], ['reaction', 'part:reactions'], ['clinics doctors', 'part:clinics'], ['gelap', 'set:mode'], ['log out', 'set:out']]) { const l = await x.find(w); chk(`"${w}" finds ${id}, whatever the language of the page`, l.includes(id), l.join(' ')); }
+  await x.find('zzzz'); chk('a word that fits nothing is told so', /Nothing matches "zzzz"/.test(await x.p.textContent('[data-testid="quick-none"]')) && await x.p.locator(Q + ' [role="option"]').count() === 0);
+  await x.p.keyboard.press('Enter'); chk('...and Enter then does nothing', await x.p.locator(Q).count() === 1);
+  await x.p.keyboard.press('Escape'); await x.none(Q); chk('Esc closes it', await x.p.locator(Q).count() === 0);
+
+  /* what can be started really starts */
+  const start = async (word, hash, sel) => { await x.key(); await x.find(word); await x.p.keyboard.press('Enter'); await until(async () => (await x.at()) === hash); await x.has(sel); await sleep(300); return [await x.at(), await x.p.locator(sel).count()].join(); };
+  let r = await start('add an event', '#/work/events', '#w-title'); chk('"Add an event" opens the empty form on Events', r === '#/work/events,1', r);
+  chk('...and it can be written in', await x.p.fill('#w-title', 'Test').then(() => true, () => false)); await x.p.fill('#w-title', ''); await x.p.keyboard.press('Escape'); await x.none('#w-title');
+  await x.p.reload(); await x.has('main h1'); await sleep(500); chk('...a refresh does not open it again', await x.p.locator('#w-title').count() === 0);
+  r = await start('invite somebody', '#/admin/members?tab=people', '[data-testid="invite"]'); chk('"Invite somebody" opens the invite box on Members, ready for the address', r === '#/admin/members?tab=people,1' && await x.p.evaluate(() => document.activeElement?.type) === 'email', r);
+  await x.p.click('[data-testid="invite-open"]'); await x.none('[data-testid="invite"]'); r = await start('invite somebody', '#/admin/members?tab=people', '[data-testid="invite"]'); chk('...again when the page is already open', /,1$/.test(r), r);
+  r = await start('new case study', '#/admin/case-studies?tab=studies', '#s-code, [data-part="studies"] form'); chk('"New case study" opens the empty study form', /^#\/admin\/case-studies\?tab=studies,[1-9]/.test(r), r);
+  const field = x.p.locator('main form input[type="text"]:visible, main form input:not([type]):visible').first(); await field.fill('ZZ'); await sleep(200);
+  x.said.length = 0; x.yes = false; await x.key(); await x.find('team'); await x.p.keyboard.press('Enter'); await sleep(400);
+  chk('a form with changes is not left without a question', x.said.length === 1 && /not saved/.test(x.said[0]) && /case-studies/.test(await x.at()) && await field.inputValue() === 'ZZ', [x.said, await x.at()]);
+  x.yes = true; if (await x.p.locator(Q).count() === 0) { await x.key(); await x.find('team'); } await x.p.keyboard.press('Enter'); await until(async () => (await x.at()) === '#/team'); chk('...and is left when the answer is yes', await x.at() === '#/team', await x.at());
+  await x.key(); await x.find('dark'); await x.p.keyboard.press('Enter'); await until(() => x.p.evaluate(() => document.documentElement.classList.contains('dark'))); chk('the dark screen can be put on from it', await x.p.evaluate(() => document.documentElement.classList.contains('dark')));
+  await x.key(); await shot(x, 'qs-dark'); const twice = await x.names(); chk('what was used last is not listed a second time below', twice.filter(c => /do:invite$/.test(c)).join() === 'last:do:invite', twice.join(' ')); await x.p.keyboard.press('Escape'); chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+
+  /* who is offered what */
+  x = await enter('staff'); await x.key(); let l = await x.names(); chk('staff are offered their own work, and nothing an admin gives', l.includes('do:project') && !l.some(c => /^do:(invite|study|clinic|doctor)|\/admin\//.test(c)), l.join(' '));
+  l = await x.find('reactions'); chk('...nor a part of a page they may not open', !l.some(c => /^part:(reactions|patients|clinics|access)/.test(c)), l.join(' ')); await x.c.close();
+  x = await enter('staff', { areas: ['case_studies'] }); await x.key(); l = await x.names(); chk('staff who manage the case studies can start one', l.includes('do:study') && !l.includes('do:invite'), l.join(' ')); await x.c.close();
+  x = await enter('staff', { down: true }); await x.key(); await x.has(Q + ' >> text=could not be read'); chk('titles that could not be read are said to be so', /titles of the work could not be read/.test(await x.p.textContent(Q))); await x.c.close();
+  x = await enter('public', { w: 1280 }); chk('a participant has no button for it below a wide screen: their few pages are all in the menu', await x.p.locator(BTN).count() === 0);
+  await x.key(); l = await x.names(); chk('...Ctrl+K works all the same, with their own pages and settings only', l.includes('page:/') && l.includes('set:out') && !l.some(c => /^(do|item|part):|admin|work|doctor/.test(c)), l.join(' ')); chk('...and the work of the team is not even asked for', !x.asked, x.asked); await x.c.close();
+  x = await enter('doctor'); await x.p.locator(BTN).first().click(); await x.has(IN); await sleep(150); l = await x.names(); chk('a doctor has the button, with their own pages', l.includes('page:/doctor/patients') && !l.some(c => /^(do|item):|admin|\/work/.test(c)) && !x.asked, l.join(' '));
+  l = await x.find('forms'); await x.p.locator('[data-command="part:d-forms"]').click(); await until(async () => /show=forms/.test(await x.at())); chk('...and goes straight to the forms still to fill in', /^#\/doctor\/patients\?/.test(await x.at()) && /show=forms/.test(await x.at()), await x.at()); await x.c.close();
+
+  /* every size: one button, and the list inside the screen */
+  x = await enter('admin');
+  for (const [w, h] of [[1920, 1000], [1500, 900], [1366, 768], [1024, 768], [768, 1024], [390, 844], [360, 740], [320, 568]]) {
+    await x.p.setViewportSize({ width: w, height: h }); await sleep(250); let n = await x.p.locator(BTN).count(); const wide = await over(x.p);
+    if (w < 380) { chk(`${w} px: the narrow bar keeps its room, and the search is in the menu`, n === 0 && wide <= 1, [n, wide]); await x.p.locator('header button[aria-label]').first().click(); await until(() => x.p.locator(BTN).count().then(k => k > 0)); n = await x.p.locator(BTN).count(); if (w === 320) await shot(x, 'qs-menu-320'); }
+    const size = n ? await x.p.locator(BTN).first().boundingBox() : null; await x.p.locator(BTN).first().click(); await x.has(IN); await x.find('test'); await sleep(200);
+    const box = await x.p.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(), i = e.querySelector('input'), o = [...e.querySelectorAll('[role="option"]')].map(y => y.getBoundingClientRect()); return { in: r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.bottom <= innerHeight + 0.5, side: e.scrollWidth <= e.clientWidth + 1, font: parseFloat(getComputedStyle(i).fontSize), tap: Math.min(...o.map(y => y.height)), n: o.length }; }, Q);
+    chk(`${w} px: one button, and the search fits inside the screen`, n === 1 && size.height >= 32 && box.in && box.side && box.font >= 16 && box.tap >= 44 && box.n > 0 && await over(x.p) <= 1, [n, size, box, await over(x.p)]);
+    if ([1920, 768, 390, 320].includes(w)) await shot(x, 'qs-' + w); await x.p.keyboard.press('Escape'); await x.none(Q);
+  }
+  await x.p.setViewportSize({ width: 390, height: 844 }); await x.p.locator(BTN).first().click(); await x.has(IN); await x.p.fill(IN, 'members'); await x.p.locator('[data-command="page:/admin/members"]').click(); await until(async () => /^#\/admin\/members/.test(await x.at())); chk('on a phone a tap on a result goes there', /^#\/admin\/members/.test(await x.at()) && await x.p.locator(Q).count() === 0, await x.at()); await x.c.close();
+
+  /* the bar over the page has room for it, in every language */
+  const faces = /className="([^"]+)" data-testid="online-now"/.exec(fs.readFileSync(ROOT + 'app/src/components/Shell.tsx', 'utf8'))[1];   // five colleagues online: nobody is in the suite, so their place is held for them
+  for (const lang of ['en', 'ms', 'zh']) { x = await enter('admin', { lang }); await x.p.evaluate(c => document.querySelector('header > .ml-auto').insertAdjacentHTML('afterbegin', `<span class="${c}"><i style="display:block;width:106px;height:26px"></i></span>`), faces); const wide = []; for (const w of [1920, 1801, 1800, 1500, 1499, 1400, 1366, 1280, 1279, 1100, 1099, 1024, 1023, 900, 768, 640, 480, 430, 380, 360, 320]) { await x.p.setViewportSize({ width: w, height: 800 }); await sleep(120); const o = await x.p.evaluate(() => { const l = [...document.querySelectorAll('header > *, header > .ml-auto > *')].map(e => e.getBoundingClientRect()).filter(r => r.width).sort((a, b) => a.left - b.left), bar = document.querySelector('header').getBoundingClientRect(); return Math.max(document.documentElement.scrollWidth - innerWidth, ...l.map(r => r.right - bar.right)); }); if (o > 1) wide.push([w, Math.round(o)].join()); }
+    chk(`the top bar runs off the side at no width (${lang})`, !wide.length, wide); if (lang === 'ms') { await x.p.setViewportSize({ width: 1500, height: 800 }); await sleep(200); await shot(x, 'qs-bar-1500'); await x.p.setViewportSize({ width: 1024, height: 800 }); await sleep(200); await shot(x, 'qs-bar-1024'); } await x.c.close(); }
+
+  /* in Chinese nothing is left in English; in Malay it is Malay */
+  x = await enter('admin', { lang: 'zh' }); await x.key(); await x.p.fill(IN, 'a'); await sleep(150); const words = await x.p.$$eval(Q + ' [role="option"]:not([data-command^="item:"]):not([data-command^="set:e"]):not([data-command^="set:m"]) span.block', e => e.map(y => y.textContent)); await x.p.fill(IN, ''); await sleep(150);
+  words.push(...await x.p.$$eval(Q + ' [data-group], ' + Q + ' [role="status"]', e => e.map(y => y.dataset.group ?? y.textContent)), ...await x.p.$$eval(Q + ' [role="option"]:not([data-command^="set:e"]):not([data-command^="set:m"]) span.block', e => e.map(y => y.textContent)), await x.p.getAttribute(IN, 'placeholder'));
+  chk('in Chinese every line of it is Chinese', words.length > 30 && words.every(t => /[\u4e00-\u9fff]/.test(t)), words.filter(t => !/[\u4e00-\u9fff]/.test(t))); await shot(x, 'qs-zh'); await x.c.close();
+  x = await enter('admin', { lang: 'ms' }); await x.key(); chk('in Malay it is Malay', /Tambah projek/.test(await x.p.textContent(Q)) && /hasil/.test(await x.p.textContent(Q + ' [role="status"]')) && (await x.find('invite')).includes('do:invite')); await x.c.close();
+  ({ segItems, prodItems, asRole, docRow, docClinic, docPatients, withGuest } = keep);
 }
 
 await b.close(); srv.close();

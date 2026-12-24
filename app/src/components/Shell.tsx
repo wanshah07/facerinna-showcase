@@ -1,22 +1,17 @@
-import { lazy, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Wait } from '../lib/later';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Server, ArrowLeft, FileSearch, ChevronDown, Mail, CalendarDays, FolderKanban, GraduationCap, Megaphone, Package, ClipboardList, FileText, PanelsTopLeft, FlaskConical, Home as HomeIcon, LayoutDashboard, LogOut, Menu, SlidersHorizontal, Ticket, UserRound, Users, X, type LucideIcon, Stethoscope, Wallet, UsersRound, BookOpenCheck, Sparkles, Presentation, BadgeCheck, Star, Inbox, BookOpen, CircleHelp, CalendarHeart } from 'lucide-react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ArrowLeft, ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
 import { usePeople, useOnline } from '../lib/people';
 import { useAuth } from '../auth/AuthProvider';
 import { TwoStepGate } from './TwoStep';
 import IdleGuard from './IdleGuard';
-import { clinicTodo, useClinicReactions } from '../lib/reactions';
-import { SEGMENTS, catName } from '../lib/segments';
-import { supabase } from '../lib/supabase';
-import type { Action } from '@/components/ui/action-search-bar';
+import { useItems, type Item } from './menu';
+import { SearchButton, useQuickSearch } from './QuickSearch';
 import { useLang, LANGS, type Key, two, z } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
-import { useMyStudy } from '../lib/mystudy';
 import { CATEGORY_WORDS, kindOf, useDoctor } from '../lib/doctor';
-import { usePendingStaff } from '../lib/pending';
-import { useInboxCount, useOpenReactions } from '../lib/inbox';
 import { later } from '../lib/later';
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
 
@@ -34,71 +29,17 @@ export function LangToggle() {
     </div>
   );
 }
-export function Wordmark({ compact }: { /** the mark alone where there is no room for its name: below 420 pixels, or only below 360 */ compact?: boolean | 'xs' }) {
+export function Wordmark({ compact }: { /** the mark alone where there is no room for its name: below 480 pixels, or only below 360 */ compact?: boolean | 'xs' }) {
   return (
     <span className="flex items-center gap-2">
       <img src="/icon-192.png" alt="" className="h-8 w-8 rounded-lg" />
-      <span className={`leading-none ${compact === 'xs' ? 'hidden min-[360px]:block' : compact ? 'hidden min-[420px]:block' : ''}`}><span className="block text-[0.9375rem] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[0.625rem] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
+      <span className={`leading-none ${compact === 'xs' ? 'hidden min-[360px]:block' : compact ? 'hidden min-[480px]:block' : ''}`}><span className="block text-[0.9375rem] font-bold tracking-[.18em] text-ink">FACERINNA</span><span className="block text-[0.625rem] font-semibold uppercase tracking-[.2em] text-brand-deep">Portal</span></span>
     </span>
   );
 }
 
-const SEG_ICON: Record<string, LucideIcon> = { cme: Presentation, budget: Wallet, clinic: Stethoscope, people: UsersRound, study: BookOpenCheck, other: Sparkles };
-interface Item { to: string; label: string; icon: LucideIcon; end?: boolean; group: 'study' | 'work' | 'admin' | 'account'; show: boolean; img?: string; note?: string;
-  /** how many things are waiting behind this item (people asking for staff access, on Members) */
-  count?: number; countLabel?: string }
 function Count({ i }: { i: Item }) {
   return i.count ? <span data-testid="menu-count" className="ml-auto inline-grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-amber-500 px-1.5 text-[0.6875rem] font-bold leading-none text-slate-950"><span aria-hidden>{i.count}</span><span className="sr-only">{i.countLabel}</span></span> : null;
-}
-
-/** Everything the signed-in person may open, and nothing else: an item they have no access to is not
-    drawn, and the database refuses it anyway. */
-function useItems(): Item[] {
-  const { isAdmin, isStaff, can, hasBooth, profile } = useAuth(); const { t, lang } = useLang(); const invited = useMyStudy(); const ms = lang === 'ms'; const { doctor, isDoctor, clinician, ready } = useDoctor();
-  const pending = usePendingStaff(); const waiting = useInboxCount(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const toFollow = useOpenReactions().n ?? 0;
-  /* only an admin has an Admin section: what staff are given to manage sits with their other work */
-  const adminGroup: Item['group'] = isAdmin ? 'admin' : 'work';
-  return [
-    { to: '/', label: t('home'), icon: HomeIcon, end: true, group: 'study', show: true },
-    /* a case study is by invitation: someone not invited to one is not shown the section at all. A doctor or an
-       assessor grades the participants, so neither joining nor a ticket is in their menu (a ticket from before they
-       were one is still reached from their Account page) */
-    { to: '/case-studies', label: t('myStudy'), icon: FlaskConical, group: 'study', show: invited && ready && !clinician },
-    /* staff work on the studies; a ticket of their own is not part of their menu */
-    { to: '/my', label: t('myTickets'), icon: Ticket, group: 'study', show: invited && !isStaff && ready && !clinician },
-    /* the doctor workspace: their own clinic's patients, once an admin has approved them; their credentials from the day they ask */
-    { to: '/doctor/patients', label: ms ? 'Pesakit saya' : z('My patients'), icon: Stethoscope, group: 'study', show: isDoctor, count: toLook, countLabel: ms ? `, ${toLook} tindak balas untuk dilihat` : z(`, ${toLook} ${toLook === 1 ? 'reaction' : 'reactions'} to look at`) },
-    { to: '/doctor/profile', label: ms ? 'Kelayakan saya' : z('My credentials'), icon: BadgeCheck, group: 'study', show: isDoctor || doctor?.status === 'pending' },
-    /* everybody's own: their dates and their notes */
-    { to: '/calendar', label: ms ? 'Kalendar' : z('Calendar'), icon: CalendarHeart, group: 'study', show: true },
-    /* the test reports: staff and admins, and anyone an admin has allowed */
-    { to: '/reports', label: ms ? 'Laporan ujian' : z('Test reports'), icon: FileSearch, group: isStaff ? 'work' : 'study', show: isStaff || profile?.vault === true },
-    { to: '/work/projects', label: ms ? 'Projek' : z('Projects'), icon: FolderKanban, group: 'work', show: isStaff, img: '../docs/slide-4.webp' },
-    { to: '/work/events', label: ms ? 'Acara' : z('Events'), icon: CalendarDays, group: 'work', show: isStaff, img: '../docs/slide-2.webp' },
-    { to: '/work/training', label: ms ? 'Latihan dan slaid' : z('Training and slides'), icon: GraduationCap, group: 'work', show: isStaff, img: '../docs/booklet-1.webp' },
-    { to: '/work/activation', label: ms ? 'Aktivasi jenama' : z('Brand activation'), icon: Megaphone, group: 'work', show: isStaff, img: '../hero-banner-1100.webp' },
-    ...SEGMENTS.map(sg => ({ to: `/work/seg/${sg.key}`, label: ms ? sg.ms : z(sg.label), icon: SEG_ICON[sg.key] ?? Megaphone, group: 'work' as const, show: isStaff, img: sg.img })),
-    { to: '/products', label: ms ? 'Produk' : z('Products'), icon: Package, group: isStaff ? 'work' : 'study', show: isStaff || profile?.products === true, img: '../products/5-b5-intensive-barrier-cream.webp' },
-    { to: '/team', label: ms ? 'Pasukan' : z('Team'), icon: Users, group: 'work', show: isStaff },
-    { to: '/admin/overview', label: ms ? 'Gambaran keseluruhan' : z('Overview'), icon: LayoutDashboard, group: 'admin', show: isAdmin },
-    /* everything waiting for an admin's decision, counted: staff, doctors, testimonials, study access */
-    { to: '/admin/inbox', label: ms ? 'Menunggu anda' : z('Waiting for you'), icon: Inbox, group: 'admin', show: isAdmin, count: waiting, countLabel: ms ? `, ${waiting} menunggu keputusan anda` : z(`, ${waiting} waiting for your decision`) },
-    { to: '/admin/case-studies', label: ms ? 'Kajian kes' : z('Case studies'), icon: ClipboardList, group: adminGroup, show: can('case_studies'), count: toFollow, countLabel: ms ? `, ${toFollow} tindak balas untuk disusuli` : z(`, ${toFollow} ${toFollow === 1 ? 'reaction' : 'reactions'} to follow up`) },
-    { to: '/admin/members', label: ms ? 'Ahli' : z('Members'), icon: Users, group: 'admin', show: isAdmin, count: pending, countLabel: ms ? `, ${pending} menunggu kelulusan kakitangan` : z(`, ${pending} waiting for staff approval`) },
-    { to: '/admin/content', label: ms ? 'Kandungan' : z('Content'), icon: FileText, group: adminGroup, show: can('content') },
-    { to: '/admin/testimonials', label: ms ? 'Semak testimoni' : z('Review testimonials'), icon: Star, group: adminGroup, show: can('content') },
-    { to: '/admin/site', label: ms ? 'Laman utama' : z('Main page'), icon: PanelsTopLeft, group: adminGroup, show: can('content') },
-    { to: '/admin/booth', label: ms ? 'Kawalan booth' : z('Booth controls'), icon: SlidersHorizontal, group: adminGroup, show: isStaff && hasBooth },
-    /* booth crew are not staff: the booth is all they are given */
-    { to: '/booth', label: ms ? 'Booth' : z('Booth'), icon: SlidersHorizontal, group: 'study', show: !isStaff && hasBooth },
-    { to: '/admin/subscribers', label: ms ? 'Pelanggan berita' : z('Subscribers'), icon: Mail, group: 'admin', show: isAdmin },
-    { to: '/admin/activity', label: ms ? 'Aktiviti' : z('Activity'), icon: Activity, group: 'admin', show: isAdmin },
-    { to: '/admin/scripts', label: ms ? 'Skrip' : z('Scripts'), icon: Server, group: 'admin', show: isAdmin },
-    { to: '/testimonials', label: ms ? 'Testimoni' : z('Testimonials'), icon: Star, group: 'account', show: true },
-    { to: '/guide', label: ms ? 'Panduan' : z('Guide'), icon: BookOpen, group: 'account', show: true },
-    { to: '/faq', label: ms ? 'Soalan lazim' : z('FAQ'), icon: CircleHelp, group: 'account', show: true },
-    { to: '/account', label: t('account'), icon: UserRound, group: 'account', show: true },
-  ].filter(i => i.show) as Item[];
 }
 
 /** The top bar's menus: each group of the sidebar opens under its name on hover (or with the keyboard). On a
@@ -109,10 +50,10 @@ function HoverNav() {
     .map(([g, label]) => ({ g, label: t(label), list: items.filter(i => i.group === g) })).filter(x => x.list.length > 1);
   if (!groups.length) return null;
   return (
-    <nav aria-label={two(['Quick menu', 'Menu pantas'])} className="hidden items-center gap-1 lg:flex" data-testid="hover-nav">
+    <nav aria-label={two(['Quick menu', 'Menu pantas'])} className="hidden shrink-0 items-center gap-1 min-[1100px]:flex" data-testid="hover-nav">
       {groups.map(({ g, label, list }) => (
         <div key={g} className="group relative">
-          <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold text-ink-soft transition hover:bg-page hover:text-brand-deep group-focus-within:bg-page group-focus-within:text-brand-deep">
+          <button type="button" aria-haspopup="true" className="inline-flex items-center gap-1 rounded-full px-1.5 py-1.5 text-sm font-semibold text-ink-soft transition xl:px-3 hover:bg-page hover:text-brand-deep group-focus-within:bg-page group-focus-within:text-brand-deep">
             {label}<ChevronDown className="h-3.5 w-3.5 transition-transform duration-200 group-hover:rotate-180 group-focus-within:rotate-180" aria-hidden /></button>
           <div className={(list.length > 6 ? 'w-64 xl:w-[34rem] ' : 'w-64 ') + "invisible absolute left-0 top-full z-40 origin-top translate-y-0 scale-95 pt-2 opacity-0 transition-[opacity,transform] duration-200 ease-out group-hover:visible group-hover:scale-100 group-hover:opacity-100 group-focus-within:visible group-focus-within:scale-100 group-focus-within:opacity-100 motion-reduce:transition-none"}>
             <ul className={`grid max-h-[75vh] gap-0.5 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 shadow-xl ${list.length > 6 ? 'xl:grid-cols-2' : ''}`}>
@@ -128,33 +69,13 @@ function HoverNav() {
   );
 }
 
-/** The search box in the top bar: every page this person may open, and for staff every piece of work by its
-    title. Choosing one goes there. */
-/* the search box has room from 1500 px: a narrower screen neither shows it nor downloads it */
-type Search = typeof import('@/components/ui/action-search-bar').ActionSearchBar;
-const ActionSearchBar = lazy((): Promise<{ default: Search }> => import('@/components/ui/action-search-bar').then(m => ({ default: m.ActionSearchBar }), () => ({ default: (() => <></>) as unknown as Search })));
-const WIDE = '(min-width: 1500px)';
-function useWide() { const [on, setOn] = useState(() => matchMedia(WIDE).matches); useEffect(() => { const m = matchMedia(WIDE), f = () => setOn(m.matches); f(); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []); return on; }
-function PortalSearch() {
-  const items = useItems(); const { isStaff } = useAuth(); const { lang } = useLang(); const go = useNavigate();
-  const [work, setWork] = useState<{ id: string; kind: string; title: string; category: string; status: string }[] | null>(null);
-  const load = () => { if (isStaff && !work) supabase.from('fx_items').select('id,kind,title,category,status').order('updated_at', { ascending: false }).limit(400).then(({ data }) => setWork((data ?? []) as never)); };
-  const PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/products' };
-  const actions: Action[] = [
-    ...items.map(i => ({ id: `page:${i.to}`, label: i.label, icon: <i.icon className="h-4 w-4" aria-hidden />, end: lang === 'ms' ? 'Halaman' : z('Page') })),
-    ...(work ?? []).filter(w => w.title).map(w => ({ id: `item:${w.id}:${w.kind === 'activation' ? `/work/seg/${SEGMENTS.find(sg => sg.cats.includes(w.category))?.key ?? ''}` : PAGE[w.kind] ?? '/'}`, label: w.title, icon: <FolderKanban className="h-4 w-4" aria-hidden />, description: catName(w.category), end: lang === 'ms' ? w.status : z(w.status) })),
-  ];
-  return <Wait quiet><ActionSearchBar className="hidden w-64 min-[1500px]:block min-[1800px]:w-96" actions={actions} onOpen={load} placeholder={lang === 'ms' ? 'Cari halaman atau kerja' : z('Search pages or work')} label={lang === 'ms' ? 'Cari dalam portal' : z('Search the portal')}
-    foot={lang === 'ms' ? ['Ctrl+K untuk mencari', 'Esc untuk tutup'] : [z('Ctrl+K to search'), z('Esc to close')]}
-    onPick={a => { const [kind, ...rest] = a.id.split(':'); if (kind === 'page') go(rest.join(':')); else { const to = rest.slice(1).join(':'); go(to.endsWith('/seg/') ? '/work/activation' : to); } }} /></Wait>;
-}
-
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, search }: { onNavigate?: () => void; /** on a phone the search stands above the menu too */ search?: ReactNode }) {
   const items = useItems(); const { t, lang } = useLang();
   const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['work', 'grpWork'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
   return (
     <div className="flex h-full flex-col">
       <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink></div>
+      {search && <div className="px-4 pb-3">{search}</div>}
       <nav data-tour="menu" className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label={two(['Portal', 'Portal'])}>
         {groups.map(([g, label]) => { const list = items.filter(i => i.group === g); if (!list.length) return null; return (
           <div key={g}>
@@ -180,7 +101,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 /** Signed in: a sidebar on the left, the page on the right (a drawer on a phone). */
 function Workspace() {
-  const wide = useWide();
+  const search = useQuickSearch();
   const { profile, isAdmin, isStaff, signOut } = useAuth(); const { t } = useLang();
   const [open, setOpen] = useState(false); const loc = useLocation();
   useEffect(() => setOpen(false), [loc.pathname]);
@@ -197,7 +118,7 @@ function Workspace() {
           <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl">
             <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-soft hover:bg-page" aria-label={two(['Close menu', 'Tutup menu'])}><X className="h-5 w-5" /></button>
-            <Sidebar onNavigate={() => setOpen(false)} />
+            <Sidebar onNavigate={() => setOpen(false)} search={search.offered && <SearchButton full className="w-full" onClick={() => { setOpen(false); search.show(); }} />} />
           </aside>
         </div>
       )}
@@ -206,19 +127,21 @@ function Workspace() {
           <button type="button" data-tour="menu" onClick={() => setOpen(true)} className="rounded-lg p-2 text-ink-soft hover:bg-page lg:hidden" aria-label={t('menu')}><Menu className="h-5 w-5" /></button>
           <span className="lg:hidden"><Wordmark compact /></span>
           <HoverNav />
-          {wide && <PortalSearch />}
-          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
-            <OnlineNow />
+          {/* the box itself from 1500 px, where there is room for it; its button on every other screen that is not the narrowest */}
+          <SearchButton full className="!hidden min-w-[9rem] max-w-64 flex-1 min-[1500px]:!flex min-[1800px]:max-w-96" onClick={search.show} />
+          <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2 min-[1500px]:shrink-0">
+            <OnlineNow />{search.offered && <SearchButton className="!hidden min-[380px]:!grid min-[1500px]:!hidden" onClick={search.show} />}
             <LangToggle /><span className="hidden sm:inline-flex"><ModeSwitch /></span><span data-tour="look" className="inline-flex"><AppearancePanel /></span>
             <NavLink to="/account" className="hidden min-w-0 shrink-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 hover:bg-page sm:flex" title={profile?.email ?? ''}>
               <Avatar name={who} avatar={profile?.avatar} size={32} online={isStaff} />
-              <span className="min-w-0 leading-tight lg:hidden xl:block"><span className="block max-w-[11.25rem] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
+              <span className="hidden min-w-0 leading-tight md:block lg:hidden xl:block"><span className="block max-w-[11.25rem] truncate text-xs font-semibold">{who}</span><span className="block text-[0.6562rem] text-ink-mute">{role}</span></span>
             </NavLink>
-            <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden lg:inline">{t('logout')}</span><span className="sr-only lg:hidden">{t('logout')}</span></button>
+            <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden xl:inline">{t('logout')}</span><span className="sr-only xl:hidden">{t('logout')}</span></button>
           </div>
         </header>
         <main><Crumbs /><Wait><Outlet /></Wait></main>
       </div>
+      {search.dialog}
       <Wait quiet><DayReminder /></Wait><Wait quiet><PortalTour /></Wait>
     </div>
   );
@@ -249,7 +172,7 @@ function OnlineNow() {
   if (!isStaff) return null;
   const others = [...online].filter(id => id !== session?.user.id && people[id]).map(id => ({ ...people[id], online: true }));
   if (!others.length) return null;
-  return <span className="hidden items-center gap-1.5 md:inline-flex lg:hidden xl:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[0.6875rem] font-semibold text-ink-mute">{two(['online', 'dalam talian'])}</span></span>;
+  return <span className="hidden shrink-0 items-center gap-1.5 min-[900px]:inline-flex lg:hidden min-[1400px]:inline-flex" data-testid="online-now" title={`${two(['Online now', 'Dalam talian sekarang'])}: ${others.map(o => o.name).join(', ')}`}><AvatarGroup members={others} size={26} limit={5} /><span className="text-[0.6875rem] font-semibold text-ink-mute max-[1800px]:sr-only">{two(['online', 'dalam talian'])}</span></span>;
 }
 
 /** Signed out: a plain bar. There is nothing to restrict yet, so no sidebar. */

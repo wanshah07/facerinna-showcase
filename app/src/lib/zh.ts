@@ -118,7 +118,7 @@ export const ZH: Record<string, string> = {
   'Training and slides': '培训与简报', 'Brand activation': '品牌推广', 'Products': '产品', 'Team': '团队', 'Overview': '总览', 'Members': '成员',
   ', # waiting for staff approval': '，# 人等待职员权限批准', 'Content': '内容', 'Review testimonials': '审核用户评价', 'Main page': '主页',
   'Booth controls': '展位控制', 'Subscribers': '订阅者', 'Activity': '操作记录', 'Scripts': '脚本', 'Testimonials': '用户评价',
-  'Page': '页面', 'Search pages or work': '搜索页面或工作', 'Search the portal': '搜索门户', 'Ctrl+K to search': '按 Ctrl+K 搜索', 'Esc to close': '按 Esc 关闭',
+  'Page': '页面', 'Search pages or work': '搜索页面或工作', 'Search the portal': '搜索门户',
   'Privacy': '隐私', 'Terms': '条款', 'Doctor': '医生', 'Guest · staff access pending': '访客 · 职员权限待批准',
   /* the ticket as a line of visits (components/TicketLine, TicketParts) */
   '# form': '# 份表格', '# forms': '# 份表格', '# thing to do': '# 件事待办', '# things to do': '# 件事待办', 'Photo saved': '照片已保存', 'Same place, same light': '同一部位，同样光线', 'See it': '查看', 'Add a photo': '添加照片',
@@ -829,8 +829,11 @@ export const ZH: Record<string, string> = {
   'Preview: {}': '预览：{z}',
   'Day': '天',
 
-  /* components/ui/action-search-bar.tsx */
-  'Nothing found.': '找不到结果。',
+  /* components/QuickSearch.tsx */
+  'Pages': '页面', 'Start something': '开始一项操作', 'Settings': '设置', 'Light screen': '浅色屏幕', 'Dark screen': '深色屏幕', 'Work': '工作', 'Last used': '最近使用',
+  'The titles of the work could not be read just now.': '暂时无法读取工作的标题。', 'Page, action or title of work': '页面、操作或工作标题', 'Page or setting': '页面或设置',
+  'Nothing matches': '没有结果符合', 'Try a single word.': '请只输入一个词。', '# result': '# 项结果', '# results': '# 项结果', 'Move': '移动', 'Open it': '打开',
+  'To find a page or start something from anywhere, press the magnifying glass at the top (on a small phone it is in the menu) or Ctrl+K, and type a word.': '在任何页面，按上方的放大镜（小屏手机则在菜单内）或 Ctrl+K，然后输入一个词，即可查找页面或开始一项操作。',
 
   /* components/ui/avatar.tsx */
   'Teal': '蓝绿色',
