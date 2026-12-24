@@ -12,10 +12,10 @@ const words = (ms: boolean, besides: boolean): ReminderWords => (ms
 
 /** Home's list for today: `links` are what the portal knows is waiting (the page counts them), the visits and due dates of the day
     are added here, and under them the person's own tasks, which nobody else reads. `besides`: "Do this now" stands above it, so an
-    empty list says that nothing else waits. */
-export default function Today({ links, besides = false }: { links: ReminderLink[]; besides?: boolean }) {
+    empty list says that nothing else waits. `clinic`: the visits of the clinic's patients are listed above it, all of them, and left out here. */
+export default function Today({ links, besides = false, clinic = false }: { links: ReminderLink[]; besides?: boolean; clinic?: boolean }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const dates = useMyDates(ms); const { tasks, add, change, remove, restore, order } = useTodos(); const today = todayHere();
-  const mine: ReminderLink[] = forToday(dates, today).slice(0, 8).map(d => ({ id: d.id, label: d.label, note: d.note, to: d.to, urgent: d.tone === 'late' }));
+  const mine: ReminderLink[] = forToday(dates, today).filter(d => !clinic || d.tone !== 'visit').slice(0, 8).map(d => ({ id: d.id, label: d.label, note: d.note, to: d.to, urgent: d.tone === 'late' }));
   const check = (p: Promise<boolean>) => void p.then(ok => { if (!ok) toast('error', ms ? 'Tidak disimpan' : z('Not saved'), ms ? 'Semak sambungan anda, kemudian cuba lagi.' : z('Check your connection, then try again.')); });
   if (tasks === undefined || dates === null) return null; const all = [...links, ...mine].sort((a, b) => Number(b.urgent ?? false) - Number(a.urgent ?? false));
   if (tasks === null && !all.length) return null;   // before migration 0065 there is nowhere to keep a task: the card is only shown for what waits

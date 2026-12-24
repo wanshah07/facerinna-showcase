@@ -16,7 +16,7 @@ import { concernText, skinText } from '../lib/joinForm';
 import type { DoctorStudy } from '../lib/forms';
 import { ClinicGifts } from '../components/Journey';
 import { ClinicReactionList, PatientReactions, ReactionBadge } from '../components/Reactions';
-import { useClinicReactions } from '../lib/reactions';
+import { clinicTodo, useClinicReactions } from '../lib/reactions';
 import Window from '../components/ui/window';
 import JumpNav from '../components/ui/jump';
 import NextVisit, { inDays } from '../components/NextVisit';
@@ -25,10 +25,10 @@ import { nextVisit } from '../lib/visits';
 import DoctorGrades from '../components/DoctorGrades';
 import StudyReports from '../components/StudyReports';
 import ProductBatches from '../components/Batches';
-import ClinicToDo from '../components/ClinicToDo';
+import { OVER, SHOWS, toFill, useClinicWork, type Show } from '../lib/clinicWork';
 import SummaryButton from '../components/SummaryButton';
 import { apptTime, useAppointments } from '../lib/clinicDay';
-import { Pick, Tabs } from '../components/ui/dash';
+import { Panel, Pick, Progress, Tabs } from '../components/ui/dash';
 import { DataTable, type Col } from '../components/ui/table-2';
 import { ProductChips } from '../components/ui/product-picker';
 import { NoteOpened } from '../lib/recordTrail';
@@ -117,26 +117,32 @@ export default function DoctorPatients() {
   const reactions = useClinicReactions(isDoctor); const times = useAppointments(null, isDoctor); const [closed, setClosed] = useState(0);
   /* a line of the list, here or on Home, names the patient in the address: opened once, and taken out of it again */
   const [params, setParams] = useSearchParams(); const wanted = params.get('open');
-  useEffect(() => { if (!wanted || !rows) return; if (rows.some(p => p.id === wanted)) setOpenId(wanted); setParams({}, { replace: true }); }, [wanted, rows, setParams]);
+  useEffect(() => { if (!wanted || !rows) return; if (rows.some(p => p.id === wanted)) setOpenId(wanted); setParams(p => { const x = new URLSearchParams(p); x.delete('open'); return x; }, { replace: true }); }, [wanted, rows, setParams]);
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc('fx_doctor_patients');
     if (error) setErr(message(error)); else setRows(Array.isArray(data) ? data as Patient[] : []);
   }, []);
   useEffect(() => { if (isDoctor) void load(); }, [isDoctor, load]);
-  const shown = useMemo(() => (rows ?? []).filter(p => (!mineOnly || p.doctor_id === doctor?.id) && (!study || p.study_id === study) && (!state || p.status === state) && (!q.trim() || `${p.ticket} ${p.full_name}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, mineOnly, study, state, doctor?.id]);
+  /* what there is to do, and the people each way of narrowing the list leaves; which one is in the address, so Home can lead to it */
+  const { work, lost, again } = useClinicWork(rows ?? undefined, closed, true); const want = params.get('show'), show: Show | '' = SHOWS.find(s => s === want) ?? '';
+  const sets = useMemo(() => { const ids = (l: { p: { id: string } }[]) => new Set(l.map(j => j.p.id)); return { today: ids(work?.today ?? []), forms: ids(work ? toFill(work) : []), soon: ids(work?.soon ?? []), reactions: new Set(reactions.filter(clinicTodo).map(r => r.enrolment_id).filter(id => rows?.some(p => p.id === id))) }; }, [work, reactions, rows]);
+  const due = useMemo(() => new Map(work ? toFill(work).map(j => [j.p.id, j]) : []), [work]);
+  const shown = useMemo(() => (rows ?? []).filter(p => (!show || sets[show].has(p.id)) && (!mineOnly || p.doctor_id === doctor?.id) && (!study || p.study_id === study) && (!state || p.status === state) && (!q.trim() || `${p.ticket} ${p.full_name}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, mineOnly, study, state, doctor?.id, show, sets]);
   const titles = useMemo(() => [...new Map((rows ?? []).map(p => [p.study_id, p.study_title])).entries()], [rows]);
-  const nextOf = (p: Patient) => (['declined', 'withdrawn', 'completed'].includes(p.status) ? null : nextVisit(p.visits, p.started_on ?? p.consented_at.slice(0, 10), undefined, times.filter(x => x.enrolment_id === p.id)));
-  const nextText = (p: Patient) => { const nv = nextOf(p); return ['declined', 'withdrawn', 'completed'].includes(p.status) ? '-' : nv ? <>{visitName(nv.day, ms)}, {fmtDate(nv.on)}{nv.at ? `, ${apptTime(nv.at)}` : ''} <span className="text-ink-mute">({inDays(nv.days, ms)})</span></> : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed')); };
+  const nextOf = (p: Patient) => (OVER.includes(p.status) ? null : nextVisit(p.visits, p.started_on ?? p.consented_at.slice(0, 10), undefined, times.filter(x => x.enrolment_id === p.id)));
+  const nextText = (p: Patient) => { const nv = nextOf(p); return OVER.includes(p.status) ? '-' : nv ? <>{visitName(nv.day, ms)}, {fmtDate(nv.on)}{nv.at ? `, ${apptTime(nv.at)}` : ''} <span className="text-ink-mute">({inDays(nv.days, ms)})</span></> : (ms ? 'Semua hari lawatan sudah berlalu' : z('All visit days have passed')); };
+  /* forms of today's visit, or of the last one, that are not in */
+  const dueText = (p: Patient) => { const j = due.get(p.id); return j ? <span className="block text-xs font-semibold text-amber-800" data-due={j.left}>{visitName(j.day, ms)}: {ms ? `${j.left} borang penilai belum diisi` : z(`${j.left} assessor ${j.left === 1 ? 'form' : 'forms'} to fill in`)}</span> : null; };
   const status = (p: Patient) => <span className="flex flex-wrap gap-1"><Badge tone={STATUS_TONE[p.status]}>{t(`s_${p.status}` as Key)}</Badge><ReactionBadge rows={reactions} id={p.id} /></span>;
   const cols: Col<Patient>[] = [
     { id: 'name', head: ms ? 'Pesakit' : z('Patient'), by: p => p.full_name.toLowerCase(), cell: p => <div className="flex min-w-0 items-center gap-2.5">
       <span className="hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-bold text-brand-deep sm:grid" aria-hidden>{p.full_name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}</span>
       <div className="min-w-0"><button type="button" className="block max-w-full break-words text-left font-semibold text-ink underline-offset-2 hover:underline" onClick={() => setOpenId(p.id)}>{p.full_name}</button>
         <span className="block text-xs text-ink-soft"><span className="font-semibold tracking-wide text-brand-deep">{p.ticket}</span>{p.doctor_id === doctor?.id && <span className="ml-1.5 text-ink-mute">{ms ? '(menamakan anda)' : z('(named you)')}</span>}</span>
-        <span className="mt-0.5 block text-xs text-ink-soft md:hidden">{nextText(p)}</span></div></div> },
+        <span className="mt-0.5 block text-xs text-ink-soft md:hidden">{nextText(p)}{dueText(p)}</span></div></div> },
     ...(titles.length > 1 ? [{ id: 'study', head: ms ? 'Kajian' : z('Study'), by: (p: Patient) => p.study_title.toLowerCase(), hide: 'lg' as const, cell: (p: Patient) => p.study_title }] : []),
     { id: 'product', head: ms ? 'Produk' : z('Product'), hide: 'lg', cell: p => <span data-products>{(p.products ?? []).join(', ') || '-'}</span> },
-    { id: 'next', head: ms ? 'Lawatan seterusnya' : z('Next visit'), hide: 'md', by: p => nextOf(p)?.on ?? '9999', cell: p => <span data-next>{nextText(p)}</span> },
+    { id: 'next', head: ms ? 'Lawatan seterusnya' : z('Next visit'), hide: 'md', by: p => nextOf(p)?.on ?? '9999', cell: p => <span data-next>{nextText(p)}{dueText(p)}</span> },
     { id: 'status', head: ms ? 'Status' : z('Status'), by: p => t(`s_${p.status}` as Key), cell: status },
     { id: 'go', head: ms ? 'Tindakan' : z('Actions'), quiet: true, className: 'w-px whitespace-nowrap', hide: 'sm', cell: p => <span className="flex justify-end gap-1">
       {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} className="grid h-10 w-10 place-items-center rounded-lg border border-line text-ink-soft hover:border-brand hover:text-brand-deep" aria-label={`${ms ? 'Telefon' : z('Call')} ${p.full_name}`} title={ms ? 'Telefon' : z('Call')}><Phone className="h-4 w-4" aria-hidden /></a>}
@@ -144,6 +150,8 @@ export default function DoctorPatients() {
   ];
   /* three parts, one at a time; which one is in the address, so Back and a link lead to it */
   const asked = params.get('part'), part: Part = asked === 'study' || asked === 'reports' ? asked : 'patients'; const go = (p: Part) => setParams(p === 'patients' ? {} : { part: p });
+  const reactionList = <ClinicReactionList rows={reactions} names={Object.fromEntries((rows ?? []).map(p => [p.id, `${p.ticket} · ${p.full_name}`]))} onOpen={setOpenId} />;
+  const pick = (s: Show | 'all') => setParams(s === 'all' ? {} : { show: s }, { replace: true });
   const none = <Empty>{ms ? 'Laporan boleh ditulis sebaik sahaja seorang pesakit menyertai kajian di klinik anda.' : z('A report can be written once a patient takes part in a study at your clinic.')}</Empty>;
   if (!ready) return <Spinner label={t('loading')} />;
   if (!isDoctor) return <Navigate to="/" replace />;
@@ -156,13 +164,18 @@ export default function DoctorPatients() {
         : z('Only the case study patients who chose your clinic are shown here. Patients of other clinics cannot be seen.')}</p>
       <div className="mb-4" data-testid="doctor-parts"><Tabs label={ms ? 'Bahagian ruang kerja' : z('Parts of the workspace')} value={part} onChange={go} of={[['patients', ms ? 'Pesakit' : z('Patients'), rows?.length], ['study', ms ? 'Kajian kes' : z('Case study')], ['reports', ms ? 'Laporan kajian' : z('Study reports')]]} /></div>
       {part === 'patients' && <>
-      {rows && <ClinicToDo patients={rows} refresh={closed} />}
-      <ClinicReactionList rows={reactions} names={Object.fromEntries((rows ?? []).map(p => [p.id, `${p.ticket} · ${p.full_name}`]))} onOpen={setOpenId} />
+      {/* a reaction that waits for the clinic is above everything; one that waits for nobody is under the list */}
+      {sets.reactions.size > 0 && reactionList}
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}
       {rows && rows.length > 0 && <div data-testid="doctor-patients">
         {titles.length === 1 && <h2 className="mb-2 font-display text-lg font-semibold" data-study={titles[0][0]}>{titles[0][1]}</h2>}
+        {lost && <div className="mb-3"><Note tone="error">{ms ? 'Borang penilai tidak dapat dibaca buat masa ini, jadi apa yang perlu diisi tidak ditunjukkan.' : z('The assessor forms could not be read just now, so what is still to fill in is not shown.')} <button type="button" className="font-semibold underline" onClick={again}>{ms ? 'Cuba lagi' : z('Try again')}</button></Note></div>}
+        <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label={ms ? 'Siapa yang ditunjukkan' : z('Who is shown')} data-testid="patient-shows">
+          {([['all', ms ? 'Semua' : z('All'), rows.length], ['today', ms ? 'Hari ini' : z('Today'), sets.today.size], ['forms', ms ? 'Borang untuk diisi' : z('Forms to fill in'), sets.forms.size], ['soon', ms ? 'Dalam 7 hari akan datang' : z('In the next 7 days'), sets.soon.size], ...(sets.reactions.size || show === 'reactions' ? [['reactions', ms ? 'Tindak balas untuk dilihat' : z('Reactions to look at'), sets.reactions.size]] : [])] as [Show | 'all', string, number][]).map(([k, l, n]) => { const on = (show || 'all') === k; const known = k === 'all' || k === 'reactions' || work !== null; return (
+            <button key={k} type="button" aria-pressed={on} onClick={() => pick(k)} data-show={k} className={`inline-flex min-h-[2.75rem] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm font-semibold transition ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-line bg-white text-ink-soft hover:border-brand hover:text-ink'}`}>{l}{known && <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? 'bg-white/20' : n && k === 'reactions' ? 'bg-rose-100 text-rose-700' : n && k === 'forms' ? 'bg-amber-100 text-amber-800' : 'bg-page text-ink-soft'}`} data-n>{n}</span>}</button>); })}
+        </div>
         <div className="mb-3 flex flex-wrap items-end gap-3">
           <label className="min-w-0 flex-[3] basis-full sm:basis-56"><span className="mb-0.5 block text-xs font-semibold text-ink-soft">{ms ? 'Cari' : z('Search')}</span><input type="search" className="field !py-1.5 text-sm" placeholder={ms ? 'Cari tiket atau nama' : z('Search ticket or name')} aria-label={ms ? 'Cari pesakit' : z('Search patients')} value={q} onChange={e => setQ(e.target.value)} /></label>
           {titles.length > 1 && <div className="min-w-0 flex-1 basis-36 sm:max-w-56"><Pick label={ms ? 'Kajian' : z('Study')} value={study} onChange={setStudy} of={[['', ms ? 'Semua kajian' : z('Every study')], ...titles]} /></div>}
@@ -171,6 +184,8 @@ export default function DoctorPatients() {
         </div>
         <DataTable rows={shown} cols={cols} rowId={p => p.id} start={{ id: 'next', desc: false }} onOpen={p => setOpenId(p.id)} rowProps={p => ({ 'data-patient': p.ticket })} testid="patient-table"
           label={ms ? 'Pesakit saya' : z('My patients')} none={ms ? 'Tiada pesakit yang sepadan.' : z('No patient matches.')} noun={n => (ms ? `${n} pesakit` : z(`${n} ${n === 1 ? 'patient' : 'patients'}`))} />
+        {work && work.steps.length > 0 && <div className="mt-5"><Panel title={ms ? 'Lawatan dengan semua borang diisi' : z('Visits with every form in')} testid="clinic-steps"><div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-4">{work.steps.map(([v, x]) => <Progress key={v} name={visitName(v, ms)} done={x.full} of={x.n} />)}</div></Panel></div>}
+        {sets.reactions.size === 0 && <div className="mt-5">{reactionList}</div>}
       </div>}</>}
       {part === 'study' && <><ClinicStudies /><DoctorGrades /></>}
       {part === 'reports' && (rows && rows.length > 0 ? <StudyReports quiet none={none} studies={[...new Map(rows.map(p => [p.study_id, { id: p.study_id, title: p.study_title }])).values()]} /> : rows && none)}
