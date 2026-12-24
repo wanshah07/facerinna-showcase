@@ -164,7 +164,7 @@ export function PutAway({ study, onDone }: { study: Study; onDone: () => void })
         <p className="text-rose-900">{tt('Its protocol, invitations, requests and attachments are deleted and cannot be brought back. Only a study nobody has joined can be removed: with tickets, archive it, or erase each ticket under Personal data rights first.', 'Protokol, jemputan, permintaan dan lampirannya dipadam dan tidak boleh dikembalikan. Hanya kajian yang belum disertai sesiapa boleh dibuang: jika ada tiket, arkibkan, atau padam setiap tiket di bawah Hak data peribadi dahulu.')}</p>
         <label className="label !mb-0" htmlFor={`rm-${study.code}`}>{tt('Type the ticket code to confirm:', 'Taip kod tiket untuk mengesahkan:')} <b>{study.code}</b></label>
         <input id={`rm-${study.code}`} className="field !py-2 uppercase sm:max-w-[12rem]" autoComplete="off" value={code} onChange={e => setCode(e.target.value)} />
-        <div className="flex flex-wrap gap-2"><button className="btn !bg-rose-700 !py-2 text-sm" disabled={busy || code.trim().toUpperCase() !== study.code}>{tt('Remove for good', 'Buang selama-lamanya')}</button><button type="button" className="btn-ghost !py-2 text-sm" onClick={() => { setAsk(false); setCode(''); setErr(''); }}>{tt('Cancel', 'Batal')}</button></div>
+        <div className="flex flex-wrap gap-2"><button className="btn !bg-rose-700 !text-white !py-2 text-sm" disabled={busy || code.trim().toUpperCase() !== study.code}>{tt('Remove for good', 'Buang selama-lamanya')}</button><button type="button" className="btn-ghost !py-2 text-sm" onClick={() => { setAsk(false); setCode(''); setErr(''); }}>{tt('Cancel', 'Batal')}</button></div>
       </form>}
       {err && <div className="w-full"><Note tone="error">{err}</Note></div>}
     </>

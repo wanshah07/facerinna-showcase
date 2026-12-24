@@ -227,7 +227,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
               return (
                 <li key={r.id} className="flex min-w-0 flex-col">
                   <button type="button" onClick={() => setOpen(r)} data-item={r.title}
-                    className="card relative z-[1] flex w-full flex-1 flex-col gap-2 p-4 text-left transition hover:border-brand focus:border-brand focus:outline-none">
+                    className="card relative z-[1] flex w-full flex-1 flex-col gap-2 p-4 text-left transition hover:border-brand focus:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand">
                     <div className="flex items-start justify-between gap-2">
                       <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
                       {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge>}
@@ -259,7 +259,7 @@ export default function Work({ kind, segment, startView }: { kind: Kind; segment
                 {cfg.place && <th className="px-3 py-2.5">{tt('Place', 'Tempat')}</th>}{kind === 'project' ? <><th className="px-3 py-2.5">{tt('Assigned to', 'Diberikan kepada')}</th><th className="px-3 py-2.5">{tt('Assigned by', 'Diberikan oleh')}</th></> : <th className="px-3 py-2.5">{L(cfg.ownerLabel)}</th>}<th className="px-3 py-2.5">{tt('Status', 'Status')}</th>
               </tr></thead>
               <tbody><AnimatePresence initial={false}>{shown.map((r, i) => (
-                <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:bg-brand-soft/40 focus:outline-none" data-item={r.title}>
+                <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:outline-none focus-visible:bg-brand-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" data-item={r.title}>
                   <td className="max-w-[21.25rem] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
                   <td className="px-3 py-2.5 text-ink-soft">{catName(r.category) || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && tt(' (overdue)', ' (lewat)')}</td>}

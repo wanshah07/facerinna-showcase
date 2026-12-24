@@ -218,8 +218,9 @@ on completion and a content shooting after it (`fx_studies.journey`, empty until
 status, never on an optional permission, a testimonial or a result, and the page says so; a shooting can be recorded only while
 the participant's content shooting permission stands under the wording in force.
 
-**Deciding a request away from the desk.** Admin > Waiting for you approves or declines staff, doctor, clinic and study requests on
-the row (`InboxDecide.tsx`), by the same writes the other pages make. The same four can go to an admin's own Telegram chat
+**Deciding a request away from the desk.** Admin > Waiting for you approves or declines staff, doctor, clinic and study requests, a
+doctor's grade and a new ticket on the row (`InboxDecide.tsx`), by the same writes the other pages make. A reaction that needs care at
+once (`URGENT`, `lib/reactions.ts`) comes first and is red. The first four can go to an admin's own Telegram chat
 (migration `0052_fx_telegram.sql`, function `fx-telegram`, `docs/telegram.md`): `telegram.on` is OFF until an admin switches it on,
 because names then pass through a company outside Malaysia. A message holds the kind, a name, an address with only its first letter,
 and the clinic: never a phone number, a note, a registration number, a study or anything about health. The bot's token and the webhook
@@ -268,6 +269,11 @@ the owner at once, and a key must be replaced where it was issued.
   (`components/TicketParts.tsx`): it stays mounted while it is closed, and a part that draws nothing has no button. To lead to one from
   elsewhere on the page call `openPart` (`lib/ticketParts.ts`), never scroll to it: it may be closed. "Report a reaction" is never put behind
   a button. In the suite `part(page, 'photos')` opens one.
+- **Home** says what waits for the person (`Today`) and, for staff, the team's work in four figures (`admin/HomeWork.tsx`), each leading to the
+  Overview with that work picked (`?state=`). Charts and lists belong on the Overview only. What counts as open, late or done is in
+  `lib/workFigures.ts`, for both. While "Do this now" is there, Home does not count the same forms again.
+- **The main page** has one `<main>` around its sections. The deck lays them out as if they stood in `<body>` (`display:contents`, and
+  `:where(main)` in `2-page.css`): add a section inside `<main>`, or it is no slide.
 - **Case studies** shows one part at a time (`admin/CaseTabs.tsx`). The address always names it (`?tab=`), so a link and Back both work.
   Every part stays mounted, so a half-filled form is not lost. The suite opens it on "All on one page" (`ALLPARTS`).
 - **Do this now** (`components/DoNow.tsx`) names one job of the latest visit that is due and opens it through `/my?do=...`, which is taken

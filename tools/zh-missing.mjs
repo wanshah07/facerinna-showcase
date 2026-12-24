@@ -30,7 +30,7 @@ const LEAVE = [/^admin\/patientSheet\.ts$/, /^lib\/(studyReport|reportSuggest)\.
 /* Who needs the staff part (auth/AuthProvider.tsx waits for it): staff, admins, booth crew, and members an admin let
    into the test reports or the product list. Everything else is read by members, patients and doctors too. */
 const STAFF = [/^admin\//, /^work\//, /^pages\/(Products|Team|Reports\w*|guideStaff)\.tsx?$/, /^site\//, /^components\/ui\/(project-timeline|flowchart|toast-save)\.tsx$/,
-  /^lib\/(types|workSheet|peopleSheet|peopleImport|segments|reportGlossary|reportRead|reportsView|reportLinks|registryChecks|products|reminders|jobs|digest|backups|scripts|telegram|dataRights|vault|doctorInvite)\.ts$/];
+  /^lib\/(types|workSheet|peopleSheet|peopleImport|segments|workFigures|reportGlossary|reportRead|reportsView|reportLinks|registryChecks|products|reminders|jobs|digest|backups|scripts|telegram|dataRights|vault|doctorInvite)\.ts$/];
 
 /* ── the table ── */
 const fail = []; const keysOf = f => {

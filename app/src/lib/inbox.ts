@@ -3,7 +3,7 @@ import { supabase } from './supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { usePendingStaff } from './pending';
 import type { FormRow } from './forms';
-import { onReaction, readReactions } from './reactions';
+import { onReaction, readReactions, URGENT } from './reactions';
 import { notThere } from './every';
 
 /* Everything waiting for an admin's decision, in one place (Admin > Waiting for you).
@@ -34,7 +34,9 @@ export interface InboxRow { kind: InboxKind; id: string; who: string; contact: s
   /** a grade a doctor wrote: the grade itself, and the study they wrote it for */
   form?: FormRow; forStudy?: string;
   /** a reaction: what was reported, as keys the page words, and the day of the visit (null between visits) */
-  signs?: string[]; visit?: number | null }
+  signs?: string[]; visit?: number | null;
+  /** a reaction that needs care at once (URGENT, lib/reactions.ts): marked, and before the others */
+  urgent?: boolean }
 export type Inbox = Record<InboxKind, InboxRow[]> & { /** the lists that could not be read just now */ lost: InboxKind[] };
 /** the order the groups are shown in */
 export const INBOX_KINDS: InboxKind[] = ['reaction', 'ticket', 'staff', 'doctor', 'clinic', 'form', 'testimonial', 'study', 'report', 'data'];
@@ -44,7 +46,7 @@ const isDate = (v: unknown): v is string => typeof v === 'string' && !Number.isN
 const rows = (v: unknown) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object') as Record<string, unknown>[];
 const oldest = (a: InboxRow, b: InboxRow) => Date.parse(a.when) - Date.parse(b.when);
 
-/** The lists, oldest first. Each row is checked field by field: a row that is not waiting is left out. */
+/** The lists, oldest first, and an urgent reaction before the others. Each row is checked field by field: a row that is not waiting is left out. */
 export async function loadInbox(): Promise<Inbox> {
   let rxLost = false;
   const [st, dr, te, rq, va, cl, dq, gr, rx, tk] = await Promise.all([
@@ -88,7 +90,7 @@ export async function loadInbox(): Promise<Inbox> {
   return {
     lost,
     ticket: fresh.map(r => { const s = study.get(String(r.study_id)); return { kind: 'ticket' as const, id: String(r.id), who: text(r.full_name, 120), contact: text(r.ticket, 40), what: [text(s?.code, 40), text(s?.title, 200)].filter(Boolean).join(' · '), when: r.consented_at as string }; }).sort(oldest),
-    reaction: (rx ?? []).filter(r => r.status === 'open').map(r => ({ kind: 'reaction' as const, id: r.id, who: text(r.ticket, 40), contact: [text(r.study_code, 40), text(r.clinic, 160)].filter(Boolean).join(' · '), what: '', when: r.opened_at, signs: r.what, visit: r.visit })).sort(oldest),
+    reaction: (rx ?? []).filter(r => r.status === 'open').map(r => ({ kind: 'reaction' as const, id: r.id, who: text(r.ticket, 40), contact: [text(r.study_code, 40), text(r.clinic, 160)].filter(Boolean).join(' · '), what: '', when: r.opened_at, signs: r.what, visit: r.visit, urgent: r.what.some(w => URGENT.includes(w)) })).sort((a, b) => Number(b.urgent) - Number(a.urgent) || oldest(a, b)),
     staff: staff.sort(oldest),
     doctor: docs.map(r => { const a = account.get(String(r.id)); return { kind: 'doctor' as const, id: String(r.id), who: text(r.display_name, 120) || text(a?.full_name, 120), contact: text(a?.email, 200), what: text(r.clinic_note), when: r.requested_at as string, assessor: r.kind === 'assessor', clinic: text(r.clinic_id, 40) || text(r.clinic_wanted, 40) || undefined, mmc: text(r.mmc_no, 20) || undefined }; }).sort(oldest),
     clinic: props.map(r => { const a = typeof r.proposed_by === 'string' ? account.get(r.proposed_by) : undefined; return { kind: 'clinic' as const, id: String(r.id), who: [text(r.name, 160), text(r.state, 60)].filter(Boolean).join(', '), contact: [text(a?.full_name, 120), text(a?.email, 200)].filter(Boolean).join(' · '), what: '', when: r.created_at as string }; }).sort(oldest),

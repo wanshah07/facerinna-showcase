@@ -136,7 +136,7 @@ export default function DataRights({ subject, name, request, autorun, onDone }: 
               <label className="label" htmlFor="dr-confirm">{tt('Type the person\'s e-mail address or a ticket number to confirm', 'Taip alamat e-mel atau nombor tiket orang itu untuk mengesahkan')}</label>
               <input id="dr-confirm" className="field" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} data-testid="dr-confirm" />
               {typed.trim() !== '' && !typedOk && <span className="text-xs text-rose-700" data-testid="dr-mismatch">{tt('That does not match this person. Nothing can be erased until it does.', 'Itu tidak sepadan dengan orang ini. Tiada apa-apa boleh dipadam sehingga ia sepadan.')}</span>}
-              <div><button type="button" className="btn !bg-rose-700 !py-2 text-sm" disabled={!typedOk || busy !== ''} onClick={() => void erase()} data-testid="dr-run"><Trash2 className="h-4 w-4" aria-hidden />{tt('Erase now. This cannot be undone.', 'Padam sekarang. Ini tidak boleh dibatalkan.')}</button></div>
+              <div><button type="button" className="btn !bg-rose-700 !text-white !py-2 text-sm" disabled={!typedOk || busy !== ''} onClick={() => void erase()} data-testid="dr-run"><Trash2 className="h-4 w-4" aria-hidden />{tt('Erase now. This cannot be undone.', 'Padam sekarang. Ini tidak boleh dibatalkan.')}</button></div>
             </div></>}
         </div>}
       </div>}

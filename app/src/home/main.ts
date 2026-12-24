@@ -988,6 +988,9 @@ const GALLERY_DOCS = [
   }
   function check(){
     queued=false;
+    /* the product runway fills the screen (the styles act on it on a phone only) */
+    const run=document.getElementById('seriesRun')?.getBoundingClientRect();
+    document.body.classList.toggle('fab-away', !!run && run.top<innerHeight*.4 && run.bottom>innerHeight*.6);
     if(hover || document.body.classList.contains('slides')){
       document.body.classList.remove('fab-duck'); return;
     }
@@ -1972,7 +1975,7 @@ addEventListener('scroll',()=>nav.classList.toggle('scrolled',scrollY>10),{passi
         countEl=document.getElementById('presCount');
   let mode=null;
   /* the events strip is three small cards: on a whole screen it is mostly empty, so the deck leaves it out */
-  const slides=()=>Array.from(document.querySelectorAll('body > section, body > footer'))
+  const slides=()=>Array.from(document.querySelectorAll('main > section, body > footer'))
                        /* nor anything taken off the page, in the portal or in the booth controls: it is not a slide */
                        .filter(el=>!el.hidden && el.id!=='eventsNow' && !el.classList.contains('no-deck') && !el.classList.contains('booth-sec-hidden'));
 

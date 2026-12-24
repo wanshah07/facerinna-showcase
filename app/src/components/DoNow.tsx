@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { InteractiveHoverLink } from '@/components/ui/interactive-hover-button';
 import { Camera, ClipboardList } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -14,15 +14,14 @@ type Filled = { enrolment_id: string; visit: number; instrument: string }; type 
 
 /** The one next thing a participant has to do, and the button that opens exactly that: a form of the visit whose day has
     come, else that visit's photograph. Only the latest due visit counts: an earlier one cannot be filled in as it was. */
-export default function DoNow({ tickets }: { tickets: MyTicket[] }) {
+export default function DoNow({ tickets, onLeft }: { tickets: MyTicket[]; /** how many are left, for the rest of the page: 0 when there is none, or when it could not be read */ onLeft?: (n: number) => void }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const { forms, asked } = useForms(); const [got, setGot] = useState<{ a: Filled[]; u: Shot[] } | null>(null);
   const ids = tickets.map(t => t.id).join(); const times = useAppointments(null);
   useEffect(() => { let live = true; setGot(null); if (!ids) return; const list = ids.split(',');
     void Promise.all([supabase.from('fx_assessments').select('enrolment_id,visit,instrument').in('enrolment_id', list).eq('rater', 'patient'), supabase.from('fx_uploads').select('*').in('enrolment_id', list)])
       .then(([a, u]) => { if (live && !a.error && !u.error && Array.isArray(a.data) && Array.isArray(u.data)) setGot({ a: a.data as Filled[], u: u.data as Shot[] }); }, () => undefined);
     return () => { live = false; }; }, [ids]);
-  if (!got || (!asked && tickets.some(t => (t.instruments ?? []).some(k => k.startsWith('x_'))))) return null;
-  const today = todayHere(); const jobs: Job[] = [];
+  const jobs = useMemo(() => { const today = todayHere(), jobs: Job[] = []; if (!got || (!asked && tickets.some(t => (t.instruments ?? []).some(k => k.startsWith('x_'))))) return jobs;
   for (const t of tickets) {
     const days = [...(t.visits?.length ? t.visits : [0])].sort((a, b) => a - b), start = t.started_on ?? t.consented_at.slice(0, 10);
     const day = days.filter(d => { const on = visitOn(start, d, times.filter(x => x.enrolment_id === t.id)); return on !== null && on <= today; }).pop(); if (day === undefined) continue;
@@ -30,6 +29,8 @@ export default function DoNow({ tickets }: { tickets: MyTicket[] }) {
     const kind = day === days[0] ? 'before' : 'after';
     if (!got.u.some(x => x.enrolment_id === t.id && x.kind === kind && (x.path || x.drive_id) && (days.length === 1 || photoVisit(x) === day || (kind === 'before' && photoVisit(x) === null)))) jobs.push({ to: `/my?do=photo:${t.id}:${day}`, day, ticket: t.ticket });
   }
+  return jobs; }, [got, asked, forms, tickets, times]);
+  const left = jobs.length; useEffect(() => { onLeft?.(left); }, [left, onLeft]);
   const j = jobs[0]; if (!j) return null; const Icon = j.form ? ClipboardList : Camera;
   return (
     <section className="mt-6 grid gap-4 rounded-2xl border-2 border-brand bg-brand-soft p-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:p-5" data-testid="do-now" data-left={jobs.length}>
