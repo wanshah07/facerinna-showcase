@@ -8,6 +8,7 @@ import { useMarks } from '../lib/formMarks';
 import { nextVisit, todayHere, visitOn } from '../lib/visits';
 import { apptTime, fromField, setAppointment, toField, useAppointments, type Appointment } from '../lib/clinicDay';
 import { Note, fmtDate } from './ui';
+import { saidSaved } from '../lib/toast';
 
 /** "today", "tomorrow", "in 14 days" */
 export function inDays(n: number, ms: boolean): string {
@@ -58,7 +59,7 @@ function TimeForm({ enrolmentId, days, first, startedOn, times, onDone }: { enro
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const had = (d: number) => times.find(t => t.visit === d); const start = (d: number) => { const a = had(d), on = visitOn(startedOn, d); return a ? toField(a.starts_at) : on && on >= todayHere() ? `${on}T10:00` : ''; };
   const [day, setDay] = useState(first); const [at, setAt] = useState(() => start(first)); const [note, setNote] = useState(had(first)?.note ?? ''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  async function put(v: string | null) { setBusy(true); setErr(''); try { await setAppointment(enrolmentId, day, v, note.trim()); onDone(); } catch (e) { setErr(message(e)); setBusy(false); } }
+  async function put(v: string | null) { setBusy(true); setErr(''); try { await setAppointment(enrolmentId, day, v, note.trim()); saidSaved(visitName(day, ms)); onDone(); } catch (e) { setErr(message(e)); setBusy(false); } }
   const save = (e: FormEvent) => { e.preventDefault(); const v = fromField(at); if (v) void put(v); };
   return (
     <form onSubmit={save} className="mt-3 grid gap-3 rounded-xl border border-line bg-white p-3 sm:grid-cols-2" data-testid="appt-form">

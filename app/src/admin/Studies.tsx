@@ -46,6 +46,7 @@ import BatchesCard from './BatchesCard';
 import TestTicket from './TestTicket';
 import { JourneyFields } from '../components/Journey';
 import type { JourneySet } from '../lib/journey';
+import { saidSaved } from '../lib/toast';
 
 /* Bahasa Malaysia for the case study admin. Statuses stay stored in English; only their names are shown in BM. */
 const STATUS_MS: Record<string, string> = { submitted: 'dihantar', screening: 'saringan', accepted: 'diterima', active: 'aktif', completed: 'selesai', declined: 'ditolak', withdrawn: 'ditarik balik',
@@ -95,7 +96,7 @@ function StudyForm({ study, onDone, onDirty }: { study: Study | null; onDone: ()
     else ({ error } = await supabase.from('fx_studies').insert(row));
     if (!error && ready && clinics && id) { const m = await saveClinics(id, had, clinics); if (m) { setBusy(false); if (!study) alert(m); else { setErr(m); return; } } }
     setBusy(false);
-    if (error) setErr(/duplicate key/.test(error.message) ? tt('Another study already uses that code.', 'Kajian lain sudah menggunakan kod itu.') : message(error)); else onDone();
+    if (error) setErr(/duplicate key/.test(error.message) ? tt('Another study already uses that code.', 'Kajian lain sudah menggunakan kod itu.') : message(error)); else { saidSaved(f.title); onDone(); }
   }
   return (
     <form onSubmit={save} className="segs grid grid-cols-1 gap-4">
@@ -169,7 +170,7 @@ function Patient({ e, study, onClose, onSaved, onErased }: { e: Enrolment; study
     setBusy(true); setErr('');
     const { error } = await supabase.from('fx_enrolments').update({ status, staff_note: note, ...(lock !== Boolean(e.products_locked) || prods.join('|') !== (e.products ?? []).join('|') ? { products: prods, products_locked: lock } : {}), started_on: day0 || null, stop_intent_at: stop, ...(stop ? {} : { stop_intent_note: '' }), ...(status === 'withdrawn' && e.status !== 'withdrawn' ? { withdrawn_reason: 'Recorded by staff at the patient\'s request' } : {}) }).eq('id', e.id);
     setBusy(false);
-    if (error) setErr(message(error)); else onSaved();
+    if (error) setErr(message(error)); else { saidSaved(e.ticket); onSaved(); }
   }
   const changed = status !== e.status || note !== e.staff_note || day0 !== (e.started_on ?? '') || stop !== e.stop_intent_at || lock !== Boolean(e.products_locked) || prods.join('|') !== (e.products ?? []).join('|');
   const row = (k: string, v: string | number | null) => <div className="grid grid-cols-[8.125rem_minmax(0,1fr)] gap-2 border-b border-line/70 py-1.5 text-sm"><dt className="text-ink-soft">{k}</dt><dd className="min-w-0 break-words">{v || '-'}</dd></div>;

@@ -143,9 +143,10 @@
 .dark .btn:hover { background-color: rgb(var(--brand-deep)); }
 .dark .bg-slate-100 { background-color: rgb(255 255 255 / 0.1); }
 .dark .text-slate-700 { color: rgb(203 213 225); }
-.dark [class*="bg-rose-50"], .dark .bg-rose-100 { background-color: rgb(244 63 94 / 0.16); }
-.dark [class*="bg-amber-50"], .dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.16); }
-.dark [class*="bg-emerald-50"], .dark .bg-emerald-100 { background-color: rgb(16 185 129 / 0.16); }
+/* the pale fills only: "bg-rose-50" is also the start of "bg-rose-500", the full colour of a dot or a bar, which stays as it is */
+.dark [class*="bg-rose-50"]:not([class*="bg-rose-500"]), .dark .bg-rose-100 { background-color: rgb(244 63 94 / 0.16); }
+.dark [class*="bg-amber-50"]:not([class*="bg-amber-500"]), .dark .bg-amber-100 { background-color: rgb(245 158 11 / 0.16); }
+.dark [class*="bg-emerald-50"]:not([class*="bg-emerald-500"]), .dark .bg-emerald-100 { background-color: rgb(16 185 129 / 0.16); }
 .dark .bg-violet-100 { background-color: rgb(139 92 246 / 0.2); }
 .dark [class*="border-rose-2"] { border-color: rgb(244 63 94 / 0.35); }
 .dark [class*="border-amber-2"] { border-color: rgb(245 158 11 / 0.35); }

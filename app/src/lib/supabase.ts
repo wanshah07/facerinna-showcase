@@ -30,7 +30,7 @@ const SIGN_IN: readonly (readonly [RegExp, string])[] = [
   [/user_already_exists|email_exists|already (been )?registered/i, 'This e-mail address already has an account. Log in, or use "Forgot password?".'],
   [/same_password|different from the old/i, 'Choose a password that is different from the old one.'],
   [/easy to guess|pwned/i, 'This password is easy to guess. Please choose another one.'],
-  [/weak_password|password should (be at least|contain)/i, 'The password needs at least 8 characters, with a letter, a number and a special character.'],
+  [/weak_password|password should (be at least|contain)/i, 'The password needs 8 characters or more, with a small letter, a capital letter, a number and a symbol. The list under it shows what is missing.'],
   [/email_address_invalid|validate email address|email address .+ is invalid/i, 'Please check the e-mail address.'],
   [/captcha/i, 'The check did not go through. Please do it again.'],
   [/signup_disabled|signups not allowed/i, 'Sign up is closed at the moment.'],

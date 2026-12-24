@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Camera, ClipboardList } from 'lucide-react';
+import { InteractiveHoverLink } from '@/components/ui/interactive-hover-button';
+import { Camera, ClipboardList } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { two, useLang, z } from '../lib/i18n';
 import { useForms } from '../lib/forms';
@@ -37,7 +37,7 @@ export default function DoNow({ tickets }: { tickets: MyTicket[] }) {
       <div className="min-w-0"><p className="text-sm font-bold uppercase tracking-wide text-brand-deep">{ms ? 'Buat ini sekarang' : z('Do this now')}</p>
         <h2 className="break-words font-display text-xl font-semibold text-ink">{j.form ?? (ms ? 'Tambah gambar anda' : z('Add your photo'))} · {visitName(j.day, ms)}</h2>
         <p className="text-sm text-ink-soft">{j.ticket}{jobs.length > 1 ? ` · ${ms ? `${jobs.length - 1} lagi selepas ini` : z(`${jobs.length - 1} more after this`)}` : ` · ${ms ? 'Yang terakhir untuk lawatan ini' : z('The last one for this visit')}`}</p></div>
-      <Link to={j.to} className="btn w-full sm:w-auto">{ms ? 'Mula' : z('Start')}<ArrowRight className="h-4 w-4" aria-hidden /></Link>
+      <InteractiveHoverLink to={j.to} className="w-full sm:w-auto">{ms ? 'Mula' : z('Start')}</InteractiveHoverLink>
     </section>
   );
 }

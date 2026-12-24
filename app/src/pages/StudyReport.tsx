@@ -22,6 +22,7 @@ import { getReport, keepSpare, loadCopies, loadPhotos, removeReport, reportData,
 import { visitName } from '../lib/instruments';
 import { useTt } from '../admin/words';
 import { Badge, Note, Page, Spinner, fmtDate, fmtWhen } from '../components/ui';
+import { ProgressiveFluxLoader } from '@/components/ui/progressive-flux-loader';
 
 /* The study report of one clinic: a draft its doctor, assessor or the study team writes beside the figures the portal has
    already worked out, then a final version a doctor or assessor of the clinic signs. The page on the right is the report itself, drawn by the same code
@@ -49,7 +50,7 @@ export default function StudyReport() {
   const { study = '', clinic = '' } = useParams(); const [q, setQ] = useSearchParams(); const tests = q.get('tests') === '1'; const asked = q.get('v');
   const { can, profile } = useAuth(); const { doctor, isDoctor, ready } = useDoctor(); const { tt, lang } = useTt(); const { forms, asked: formsIn } = useForms(); const team = can('case_studies');
   const [data, setData] = useState<ReportData | null>(null); const [lines, setLines] = useState<ReportLine[]>([]); const [body, setBody] = useState<Body | null>(null); const [row, setRow] = useState<ReportRow | null>(null);
-  const [err, setErr] = useState(''); const [said, setSaid] = useState<Said>(null); const [busy, setBusy] = useState(false); const [saving, setSaving] = useState<'' | 'wait' | 'busy' | 'stuck'>(''); const [pics, setPics] = useState(new Map<string, string>()); const [tool, setTool] = useState(''); const [extra, setExtra] = useState(''); const [penned, setPenned] = useState<string | null>(null); const [large, setLarge] = useState<ReportOf | null>(null); const [back_, setBack] = useState(false); const [signing, setSigning] = useState(false); const [seen, setSeen] = useState<Template | null>(null); const [company, setCompany] = useState({ name: 'My Virtue Rinna Sdn Bhd', address: '' });
+  const [err, setErr] = useState(''); const [said, setSaid] = useState<Said>(null); const [busy, setBusy] = useState(false); const [saving, setSaving] = useState<'' | 'wait' | 'busy' | 'stuck'>(''); const [came, setCame] = useState<'some' | 'all'>('all'); const [pics, setPics] = useState(new Map<string, string>()); const [tool, setTool] = useState(''); const [extra, setExtra] = useState(''); const [penned, setPenned] = useState<string | null>(null); const [large, setLarge] = useState<ReportOf | null>(null); const [back_, setBack] = useState(false); const [signing, setSigning] = useState(false); const [seen, setSeen] = useState<Template | null>(null); const [company, setCompany] = useState({ name: 'My Virtue Rinna Sdn Bhd', address: '' });
   const frame = useRef<HTMLIFrameElement>(null); const rev = useRef(0); const kept = useRef(''); const now = useRef<Body | null>(null); const flight = useRef<Promise<boolean> | null>(null); const allowed = team || (isDoctor && doctor?.clinic_id === clinic);
   const final = row?.status === 'final'; now.current = final ? null : body;
 
@@ -75,7 +76,7 @@ export default function StudyReport() {
   /* a draft shows the photographs of the tickets, a final the copies it keeps: the one is never taken for the other */
   useEffect(() => {
     let live = true; if (have.current.from !== from) { have.current = { from, ids: new Set() }; setPics(new Map()); } const { ids } = have.current; const got = (id: string, src: string) => { ids.add(id); setPics(m => new Map(m).set(id, src)); }; const todo = wanted.filter(p => !ids.has(p.id));
-    void (from ? loadCopies(from, todo, got, () => live) : loadPhotos(todo, got, () => live)).catch(() => undefined); return () => { live = false; };
+    setCame(todo.length ? 'some' : 'all'); void (from ? loadCopies(from, todo, got, () => live) : loadPhotos(todo, got, () => live)).catch(() => undefined).then(() => { if (live) setCame('all'); }); return () => { live = false; };
   }, [wanted, from]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useCallback((): Promise<boolean> => {
@@ -230,7 +231,10 @@ export default function StudyReport() {
               <div className="grid gap-3 sm:grid-cols-2"><Who id="prepared" label={tt('Prepared by', 'Disediakan oleh')} value={body.prepared} same={body.preparedSame} signer={canSign ? me!.display_name : ''} offers={names} onValue={set('prepared')} onSame={set('preparedSame')} /><Who id="checked" label={tt('Checked by', 'Disemak oleh')} value={body.checked} same={body.checkedSame} signer={canSign ? me!.display_name : ''} offers={names} onValue={set('checked')} onSame={set('checkedSame')} /></div>
               {canSign && <SignPad value={penned} onChange={setPenned} />}</>)}
           </div>}
-          <section className={`card overflow-hidden ${final ? '' : 'xl:sticky xl:top-20'}`}><h2 className="flex items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 font-semibold"><Eye className="h-4 w-4" aria-hidden />{tt('The report', 'Laporan')}<button type="button" className="btn-ghost ml-auto !py-1.5 text-sm" onClick={() => void make(false).then(r => setLarge(r))} data-testid="report-zoom"><Maximize2 className="h-4 w-4" aria-hidden />{tt('Open large', 'Buka besar')}</button></h2><iframe ref={frame} title={tt('The report as it will be printed', 'Laporan seperti yang akan dicetak')} className={`block w-full bg-white ${final ? 'h-[85dvh]' : 'h-[75dvh]'}`} data-testid="report-preview" /></section>
+          <section className={`card overflow-hidden ${final ? '' : 'xl:sticky xl:top-20'}`}><h2 className="flex items-center gap-2 border-b border-line bg-brand-soft px-4 py-2.5 font-semibold"><Eye className="h-4 w-4" aria-hidden />{tt('The report', 'Laporan')}<button type="button" className="btn-ghost ml-auto !py-1.5 text-sm" onClick={() => void make(false).then(r => setLarge(r))} data-testid="report-zoom"><Maximize2 className="h-4 w-4" aria-hidden />{tt('Open large', 'Buka besar')}</button></h2>
+            {came === 'some' && wanted.length > 0 && <div className="border-b border-line px-4 py-3"><ProgressiveFluxLoader value={(wanted.filter(p => pics.has(p.id)).length / wanted.length) * 100} label={tt('Loading the photographs', 'Memuatkan gambar')} textClassName="!text-base" className="gap-1"
+              phases={[{ at: 0, label: tt('Fetching the photographs', 'Mengambil gambar') }, { at: 50, label: tt('More than half are here', 'Lebih separuh sudah ada') }, { at: 90, label: tt('Nearly there', 'Hampir siap') }]} /></div>}
+            <iframe ref={frame} title={tt('The report as it will be printed', 'Laporan seperti yang akan dicetak')} className={`block w-full bg-white ${final ? 'h-[85dvh]' : 'h-[75dvh]'}`} data-testid="report-preview" /></section>
         </div>
         {signing && canSign && <SignNow name={me!.display_name} value={penned} busy={busy} onChange={setPenned} onSign={() => void sign()} onClose={() => setSigning(false)} />}{large && <Large of={large} onClose={() => setLarge(null)} />}
       </div>

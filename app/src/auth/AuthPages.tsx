@@ -13,6 +13,8 @@ import { Steps, stepValid } from '../components/ui/steps';
 import { askMeta, type DoctorKind, type SignupAs } from '../lib/doctor';
 import { KindChoice } from '../components/DoctorRequest';
 import { PasswordField } from '../components/PasswordField';
+import { PasswordStrength } from '@/components/ui/password-strength';
+import { passwordRules, strengthWords, strongPassword } from '../lib/password';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -24,8 +26,6 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
     </div>
   );
 }
-/** 8 or more characters with a letter, a number and a special character. */
-export const strongPassword = (p: string) => p.length >= 8 && /\p{L}/u.test(p) && /\d/.test(p) && /[^\p{L}\d\s]/u.test(p);
 /** The site's own legal pages, beside the portal. */
 const SITE = new URL('../', location.origin + location.pathname).href;
 
@@ -173,7 +173,7 @@ function AuthPage({ initial }: { initial: 'in' | 'up' }) {
         <div><label className="label" htmlFor="su-phone">{t('phone')}</label><input id="su-phone" className={fld} type="tel" autoComplete="tel" placeholder="012-345 6789" required minLength={7} maxLength={40} value={f.phone} onChange={set('phone')} /></div>
       </div>
       <div><label className="label" htmlFor="su-email">{t('email')}</label><input id="su-email" className={fld} type="email" autoComplete="email" placeholder="you@example.com" required value={f.email} onChange={set('email')} /></div>
-      <div><label className="label" htmlFor="su-pass">{t('password')}</label><PasswordField id="su-pass" className={fld} autoComplete="new-password" required minLength={8} value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><p id="su-pass-hint" className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+      <div><label className="label" htmlFor="su-pass">{t('password')}</label><PasswordField id="su-pass" className={fld} autoComplete="new-password" required value={f.password} onChange={set('password')} aria-describedby="su-pass-hint" aria-invalid={f.password ? !strongPassword(f.password) : undefined} /><PasswordStrength id="su-pass-hint" className="mt-2" value={f.password} rules={passwordRules(lang === 'ms')} words={strengthWords(lang === 'ms')} /></div>
       </div>
       <div ref={el => { parts.current[1] = el; }} className={step === 1 ? 'space-y-2.5' : 'hidden'}>
       <div><span className="label">{lang === 'ms' ? 'Pilih avatar anda' : z('Choose your avatar')}</span>
@@ -269,7 +269,7 @@ export function Forgot() {
 
 /** Shown when a password-reset link has just signed the person in. */
 export function NewPassword() {
-  const { doneRecovering } = useAuth(); const { t } = useLang(); const nav = useNavigate();
+  const { doneRecovering } = useAuth(); const { t, lang } = useLang(); const nav = useNavigate();
   const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -283,7 +283,7 @@ export function NewPassword() {
   return (
     <Card title={t('newPassword')}>
       <form onSubmit={submit} className="space-y-4">
-        <div><label className="label" htmlFor="np-pass">{t('newPassword')}</label><PasswordField id="np-pass" className="field" autoComplete="new-password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)} /><p className="mt-1 text-xs text-ink-mute">{t('passwordHint')}</p></div>
+        <div><label className="label" htmlFor="np-pass">{t('newPassword')}</label><PasswordField id="np-pass" className="field" autoComplete="new-password" required value={password} onChange={e => setPassword(e.target.value)} aria-describedby="np-pass-hint" /><PasswordStrength id="np-pass-hint" className="mt-2" value={password} rules={passwordRules(lang === 'ms')} words={strengthWords(lang === 'ms')} /></div>
         {err && <Note tone="error">{err}</Note>}
         <button className="btn w-full" disabled={busy}>{t('savePassword')}</button>
       </form>

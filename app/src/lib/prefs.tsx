@@ -6,7 +6,9 @@ export type Mode = 'light' | 'dark' | 'system';
 export type Glass = 'clear' | 'frosted' | 'solid';
 export type Font = 'inter' | 'aptos' | 'calibri';
 export const FONTS: { key: Font; label: readonly [string, string] }[] = [{ key: 'inter', label: ['Current', 'Semasa'] }, { key: 'aptos', label: ['Aptos', 'Aptos'] }, { key: 'calibri', label: ['Calibri', 'Calibri'] }];
-export interface Prefs { mode: Mode; preset: string; glassOn: boolean; glass: Glass; blur: number; opacity: number; bg: string; bgBlur: number; font: Font }
+/** What is shown once and then put away: the tour, and the list of what is left to set up. */
+const ONCE = ['tour', 'setup'];
+export interface Prefs { mode: Mode; preset: string; glassOn: boolean; glass: Glass; blur: number; opacity: number; bg: string; bgBlur: number; font: Font; seen: string[] }
 
 /** 'facerinna' is the brand's own blue and carries no class: it is what the stylesheet starts with. */
 export const PRESETS: { key: string; label: readonly [string, string]; swatch: string }[] = [
@@ -21,7 +23,7 @@ export const BACKGROUNDS: { key: string; label: readonly [string, string]; url: 
   { key: 'pipette', label: ['Pipette', 'Pipet'], url: U('photo-1532187863486-abf9dbad1b69') }, { key: 'microscope', label: ['Laboratory', 'Makmal'], url: U('photo-1582719471384-894fbb16e074') },
   { key: 'lab', label: ['Lab', 'Bilik makmal'], url: U('photo-1658387575528-88b316c42371') }, { key: 'coat', label: ['White coat', 'Kot putih'], url: U('photo-1576091160399-112ba8d25d1d') }, { key: 'office', label: ['Office', 'Pejabat'], url: U('photo-1606857521015-7f9fcf423740') },
 ];
-export const DEFAULTS: Prefs = { mode: 'light', preset: 'facerinna', glassOn: false, glass: 'solid', blur: 0, opacity: 100, bg: '', bgBlur: 0, font: 'inter' };
+export const DEFAULTS: Prefs = { mode: 'light', preset: 'facerinna', glassOn: false, glass: 'solid', blur: 0, opacity: 100, bg: '', bgBlur: 0, font: 'inter', seen: [] };
 const KEY = 'fx.portal.prefs', BG_KEY = 'fx.portal.bg';
 const num = (v: unknown, lo: number, hi: number, d: number) => typeof v === 'number' && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d;
 /** Whatever was stored (here or on the account) is read as data, never trusted: unknown values fall back. */
@@ -33,7 +35,7 @@ export function clean(x: unknown): Prefs {
     glassOn: o.glassOn === true, glass: (['clear', 'frosted', 'solid'] as const).find(g => g === o.glass) ?? DEFAULTS.glass,
     blur: num(o.blur, 0, 40, DEFAULTS.blur), opacity: num(o.opacity, 30, 100, DEFAULTS.opacity),
     bg: o.bg === 'custom' || o.bg === 'deep' || BACKGROUNDS.some(b => b.key === o.bg) ? String(o.bg) : '', bgBlur: num(o.bgBlur, 0, 30, 0),
-    font: FONTS.find(f => f.key === o.font)?.key ?? 'inter',
+    font: FONTS.find(f => f.key === o.font)?.key ?? 'inter', seen: Array.isArray(o.seen) ? ONCE.filter(k => (o.seen as unknown[]).includes(k)) : [],
   };
 }
 function readLocal(): { prefs: Prefs; had: boolean } {
@@ -72,6 +74,8 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   /* first time in this browser: take what is saved on the account (a custom picture lives only where it was chosen) */
   useEffect(() => {
     const saved = (profile as { prefs?: unknown } | null)?.prefs;
+    /* what was put away on another device is put away here too */
+    const away = clean(saved).seen; if (away.length) setPrefs(p => (away.every(k => p.seen.includes(k)) ? p : { ...p, seen: [...new Set([...p.seen, ...away])] }));
     if (!adopted.current && saved && typeof saved === 'object' && Object.keys(saved).length) { adopted.current = true; const c = clean(saved); setPrefs({ ...c, bg: c.bg === 'custom' ? '' : c.bg }); }
   }, [profile]);
   const store = useCallback((next: Prefs) => {
@@ -80,7 +84,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(async () => { const { data } = await supabase.auth.getUser(); if (data.user) await supabase.from('fx_profiles').update({ prefs: next }).eq('id', data.user.id); }, 900);
   }, []);
   const set = useCallback((patch: Partial<Prefs>) => setPrefs(prev => { const next = clean({ ...prev, ...patch }); store(next); return next; }), [store]);
-  const reset = useCallback(() => { setPrefs(DEFAULTS); store(DEFAULTS); }, [store]);
+  const reset = useCallback(() => setPrefs(p => { const next = { ...DEFAULTS, seen: p.seen }; store(next); return next; }), [store]);
   const setCustomBg = useCallback((dataUrl: string) => { try { localStorage.setItem(BG_KEY, dataUrl); } catch { /* too large: this visit only */ } setCustomBgState(dataUrl); }, []);
   const value = useMemo<Ctx>(() => ({ prefs, set, reset, customBg, setCustomBg }), [prefs, set, reset, customBg, setCustomBg]);
   return <PrefsContext.Provider value={value}>{children}</PrefsContext.Provider>;

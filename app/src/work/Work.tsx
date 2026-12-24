@@ -15,6 +15,7 @@ import { AnimatePresence } from 'motion/react';
 import { AnimatedRow } from '@/components/ui/animated-table-rows';
 import { SEGMENTS, catName, stepOf, type Segment } from '../lib/segments';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
+import { saidSaved } from '../lib/toast';
 
 /* the template and the upload are only fetched on Events and on Training and slides */
 const SheetUpload = lazy(() => import('./SheetUpload'));
@@ -326,7 +327,7 @@ function Editor({ dir, me, kind, cfg, item, cats, fixedCats, onClose, onSaved }:
     const row = { ...f, status, title: f.title.trim(), starts_on: f.starts_on || null, ends_on: f.ends_on || null, links: clean, ...(kind === 'project' ? { assignees: to, assigned_by: to.length ? (by || me) : null } : {}) };
     setBusy(true);
     const { error } = item ? await supabase.from('fx_items').update(row).eq('id', item.id) : await supabase.from('fx_items').insert({ ...row, kind });
-    setBusy(false); if (error) { setErr(message(error)); return; } onSaved();
+    setBusy(false); if (error) { setErr(message(error)); return; } saidSaved(f.title); onSaved();
   }
   return (
     <Shellbox label={heading} onClose={onClose}>

@@ -196,6 +196,13 @@ credentials say at that moment, and nobody unverified signs. A form is dated by 
 A name from saved words is never put inside an inline handler: `data-…` and a listener. A public request that writes a row or sends a mail needs its own limit first. New tables and functions start closed to visitors:
 the migration that adds one says who may use it.
 
+**A person's own day** (migration `0065_fx_my_day.sql`, `lib/myDay.ts`). `fx_day_notes` and `fx_todos` belong to the one who wrote them: no admin, count or export of somebody else reads them. The dates on the
+Calendar (`pages/Calendar.tsx`) and in Tasks for today (`components/Today.tsx`) are read where they are kept, never copied. What waits for a person is gathered by Home into `links`; a line leaves the list by being
+done where it leads, never by being ticked. The checklist (`components/GetStarted.tsx`) ticks a step only when the record says so. The tour (`components/PortalTour.tsx`) starts when somebody presses for it, never by
+itself, and points at `data-tour` marks and test ids. The reminder (`components/DayReminder.tsx`) comes once a day on a device; red (`tone="alert"`) is only for a reaction that cannot wait. `toast()` / `saidSaved()`
+(`lib/toast.tsx`) say what has just happened; something a person must act on also stays where the work is. `ProgressiveFluxLoader` follows a real count or is not used. The password rules are in `lib/password.ts` and
+are the ones the log in service checks: change both together. A page that is not in the menu gets a line in `UNDER` (`components/Shell.tsx`), so that the path above it is right.
+
 **Nothing typed is lost, nothing unread looks empty** (the same review). A window (`ui/window.tsx`) and a dialog (`ui/dialog.tsx`) share `components/ui/guard.ts`: it asks before typed work is lost and is one step in the
 browser's history. A page with a form calls `useUnsaved(dirty)` from `admin/unsaved.ts`. A list is read whole with `every` / `everyOf` (`lib/every.ts`; the database answers at most 1,000 rows at a time), and a read that
 failed is shown with `Unread` (`admin/words.tsx`), never as 0 or as an empty list; `notThere` is only a table that does not exist yet. Withdrawn and declined tickets are in no result, file or chart. A legal text under
