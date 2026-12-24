@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, type LucideIcon } from 'lucide-react';
@@ -38,14 +38,15 @@ export function FyCard({ title, side, children, className, testid }: { title: Re
 export const FyChip = ({ to, icon: Icon, children }: { to: string; icon?: LucideIcon; children: ReactNode }) => <Link to={to} className="inline-flex min-h-[2.75rem] items-center gap-1.5 whitespace-nowrap rounded-full border-[1.5px] border-brand-deep px-3.5 text-sm font-semibold text-brand-deep transition hover:bg-brand-soft lg:min-h-[2.25rem]">{Icon && <Icon className="h-4 w-4" aria-hidden />}{children}</Link>;
 
 export interface PillBar { key: string; /** under the bar */ short: string; /** said in full */ label: string; /** done, drawn solid */ solid: number; /** still to come, drawn hatched */ hatched: number; items: { id: string; label: string; note?: ReactNode; to: string; late?: boolean }[]; now?: boolean }
-/** A bar for each day or month. Pressing one opens it: it grows wide and what is in it is listed underneath; pressing it again closes it. */
+/** A bar for each day or month. Resting the pointer on one opens it, and it closes when the pointer leaves: it grows wide and what is in it
+    is listed underneath. Pressing one keeps it open (a finger has no other way); pressing it again closes it. */
 export function PillBars({ bars, says, more, none, testid }: { bars: PillBar[]; says: (b: PillBar) => string; more: (n: number) => string; none: string; testid?: string }) {
-  const [on, setOn] = useState<string | null>(null); const id = useId(), still = useReducedMotion(); const top = Math.max(1, ...bars.map(b => b.solid + b.hatched)); const open = bars.find(b => b.key === on);
+  const [pin, setPin] = useState<string | null>(null), [over, setOver] = useState<string | null>(null); const on = pin ?? over; const wait = useRef<ReturnType<typeof setTimeout>>(); useEffect(() => () => clearTimeout(wait.current), []); const id = useId(), still = useReducedMotion(); const top = Math.max(1, ...bars.map(b => b.solid + b.hatched)); const open = bars.find(b => b.key === on);
   return (
-    <div className="flex flex-1 flex-col" data-testid={testid}>
+    <div className="flex flex-1 flex-col" data-testid={testid} onPointerLeave={() => { clearTimeout(wait.current); setOver(null); }}>
       <ol className="flex min-h-[11rem] flex-1 items-stretch gap-1.5 sm:gap-2.5">{bars.map((b, i) => { const n = b.solid + b.hatched, mine = on === b.key; return (
         <li key={b.key} className="flex min-w-0 basis-0 transition-[flex-grow] duration-500 ease-out motion-reduce:transition-none" style={{ flexGrow: mine ? 2.4 : 1 }}>
-          <button type="button" aria-expanded={mine} aria-controls={mine ? id : undefined} aria-label={says(b)} onClick={() => setOn(mine ? null : b.key)} data-bar={b.key} data-n={n} className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl">
+          <button type="button" aria-expanded={mine} aria-controls={mine ? id : undefined} aria-label={says(b)} onClick={() => { clearTimeout(wait.current); setOver(null); setPin(mine ? null : b.key); }} onPointerEnter={e => { if (e.pointerType !== 'mouse') return; clearTimeout(wait.current); wait.current = setTimeout(() => setOver(b.key), 120); }} data-bar={b.key} data-n={n} className="group flex w-full min-w-0 flex-col items-center gap-1.5 rounded-2xl">
             <span className="flex w-full flex-1 flex-col justify-end" aria-hidden>
               <span className={cn('mb-1 text-center text-sm font-semibold tabular-nums', n ? 'text-ink' : 'text-ink-mute')}>{n}</span>
               <motion.span initial={still ? false : { scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ duration: 0.7, ease: OUT, delay: 0.1 + i * 0.05 }} style={{ height: `${n ? 22 + n / top * 60 : 8}%` }}

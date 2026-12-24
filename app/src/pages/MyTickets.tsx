@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { DoorOpen, Gift, Images, MessageSquare, PackageCheck, ShieldCheck, Stethoscope } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { DoorOpen, Gift, Images, MessageSquare, PackageCheck, ShieldCheck, Stethoscope, Ticket as TicketMark } from 'lucide-react';
+import { InteractiveHoverLink } from '@/components/ui/interactive-hover-button';
+import { useSearchParams } from 'react-router-dom';
 import { jobPost } from '../lib/jobs';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z, type Key } from '../lib/i18n';
@@ -130,7 +131,7 @@ export default function MyTickets() {
     <Page title={t('myTickets')}>
       {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
-      {rows && rows.length === 0 && <Empty><p>{t('noTickets')}</p><Link to="/case-studies" className="btn mt-4" data-testid="my-empty-go">{lang === 'ms' ? 'Lihat kajian kes' : z('See the case studies')}</Link></Empty>}
+      {rows && rows.length === 0 && <Empty icon={TicketMark} title={lang === 'ms' ? 'Sertai kajian kes pertama anda' : z('Join your first case study')} action={<InteractiveHoverLink to="/case-studies" data-testid="my-empty-go">{lang === 'ms' ? 'Lihat kajian kes' : z('See the case studies')}</InteractiveHoverLink>}>{t('noTickets')}</Empty>}
       <div className="grid grid-cols-1 gap-2 [&>*]:min-w-0">
         {rows?.map(r => {
           const label: Record<TicketPart, string> = { product: tt('Product and batch', 'Produk dan kelompok'), clinic: tt('Clinic and doctor', 'Klinik dan doktor'), note: tt('Write a note', 'Tulis catatan'), photos: tt('All photos', 'Semua gambar'), gifts: tt('Your gifts', 'Hadiah anda'), data: tt('Permissions and data', 'Kebenaran dan data'), stop: tt('Stop taking part', 'Berhenti menyertai') };

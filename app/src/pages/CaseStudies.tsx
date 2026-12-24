@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { FlaskConical, Lock } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z, zDay, type Key } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
@@ -41,7 +41,7 @@ export default function CaseStudies() {
     <Page title={ms ? 'Kajian kes' : z('Case studies')} eyebrow="FACERINNA">
       {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
       {!cards && !err && <Spinner label={t('loading')} />}
-      {cards && cards.length === 0 && <Empty>{ms ? 'Tiada kajian kes dibuka pada masa ini.' : z('No case study is open at the moment.')}</Empty>}
+      {cards && cards.length === 0 && <Empty icon={FlaskConical} title={ms ? 'Tiada kajian kes dibuka pada masa ini.' : z('No case study is open at the moment.')}>{ms ? 'Kad kajian muncul di sini sebaik sahaja satu kajian dibuka.' : z('The card of a study shows here as soon as one opens.')}</Empty>}
       <ul className="fill sm:!gap-4 [--least:18rem]" data-testid="study-cards">
         {cards?.map(c => { const tk = ticketOf(c.id); return (
           <li key={c.id} className="min-w-0">

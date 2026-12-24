@@ -19,6 +19,6 @@ function Inside({ children }: { children: ReactNode }) {
 export function InteractiveHoverButton({ className, children, type = 'button', ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type={type} className={cn(BOX, className)} {...props}><Inside>{children}</Inside></button>;
 }
-export function InteractiveHoverLink({ to, className, children, onClick }: { to: string; className?: string; children: ReactNode; onClick?: () => void }) {
-  return <Link to={to} className={cn(BOX, className)} onClick={onClick}><Inside>{children}</Inside></Link>;
+export function InteractiveHoverLink({ to, className, children, onClick, ...rest }: { to: string; className?: string; children: ReactNode; onClick?: () => void } & Record<`data-${string}`, string | undefined>) {
+  return <Link to={to} className={cn(BOX, className)} onClick={onClick} {...rest}><Inside>{children}</Inside></Link>;
 }

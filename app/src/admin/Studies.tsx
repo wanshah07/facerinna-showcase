@@ -15,7 +15,8 @@ import { NoteOpened, noteView } from '../lib/recordTrail';
 import { WhoOpened } from './RecordViews';
 import ProductPicker from '../components/ui/product-picker';
 import { useSiteProducts } from '../lib/studyProducts';
-import { Download, Plus, X, Printer } from 'lucide-react';
+import { Download, FlaskConical, Plus, X, Printer } from 'lucide-react';
+import { InteractiveHoverButton } from '@/components/ui/interactive-hover-button';
 import { supabase, message, PORTAL_URL } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
 import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
@@ -439,7 +440,7 @@ export default function Studies() {
           <p className="mt-2 text-ink-soft">{fill(tt('Every member sees the card of an open study: its title and one-line summary, nothing more. Only a patient with access can open it and join. Under {a} a patient can add, change and remove their feedback, and add or remove their photos. They cannot see any other patient, ticket, photo or note, and they see nothing of the workspace or admin.',
             'Setiap ahli melihat kad kajian yang dibuka: tajuk dan ringkasan satu barisnya, tidak lebih. Hanya pesakit yang mempunyai akses boleh membukanya dan menyertai. Di bawah {a} pesakit boleh menambah, mengubah dan membuang maklum balas mereka, serta menambah atau membuang gambar mereka. Mereka tidak boleh melihat pesakit, tiket, gambar atau nota lain, dan tidak melihat apa-apa daripada ruang kerja atau admin.'), { a: <b>{tt('My tickets', 'Tiket saya')}</b> })}</p>
         </details>
-        {studies && studies.length === 0 && !editing && <Empty>{tt('No case study yet. Add one: it starts as a draft. Once open, only the patients you invite can see it.', 'Belum ada kajian kes. Tambah satu: ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
+        {studies && studies.length === 0 && !editing && <Empty icon={FlaskConical} title={tt('Create your first case study', 'Cipta kajian kes pertama anda')} action={<InteractiveHoverButton data-testid="study-empty-add" onClick={() => openForm('new')}>{tt('New study', 'Kajian baharu')}</InteractiveHoverButton>}>{tt('It starts as a draft. Once open, only the patients you invite can see it.', 'Ia bermula sebagai draf. Setelah dibuka, hanya pesakit yang anda jemput boleh melihatnya.')}</Empty>}
         {live.length > 0 && <ul className="fill sm:!gap-4 [--least:18rem] [&>*]:min-w-0" data-testid="study-list">{live.map(card)}</ul>}
         {studies?.some(s => s.status === 'archived') && <details className="mt-3 rounded-xl border border-line bg-page/50 p-3" data-testid="archived-studies" open={putOpen} onToggle={e => setPutOpen((e.currentTarget as HTMLDetailsElement).open)}>
           <summary className="cursor-pointer font-semibold">{tt('Archived', 'Diarkibkan')} ({studies.filter(s => s.status === 'archived').length})</summary>

@@ -1007,17 +1007,38 @@
         <p class="footer-sub-text" data-site="subscribe.text">New launches, clinic events and study results. Write to us to stop at any time.</p>
       </div>
       <form class="sub-form" id="subForm" novalidate>
-        <div class="sub-row">
-          <label class="sr-only" for="subEmail">Your e-mail address</label>
-          <input type="email" id="subEmail" required maxlength="160" autocomplete="email" placeholder="you@example.com">
-          <button class="btn btn-primary" type="submit" id="subGo" data-site="subscribe.button">Subscribe</button>
+        <!-- the call to action: pressed, it opens into the e-mail capsule below -->
+        <button class="sub-open" type="button" id="subOpen" aria-expanded="false" aria-controls="subFields"><span data-site="subscribe.button">Subscribe</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <div class="sub-fields" id="subFields" hidden>
+          <div class="sub-row">
+            <label class="sr-only" for="subEmail">Your e-mail address</label>
+            <svg class="sub-mail" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
+            <input type="email" id="subEmail" required maxlength="160" autocomplete="email" placeholder="you@example.com">
+            <button class="sub-go" type="submit" id="subGo" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          </div>
+          <!-- left empty by people; a filled one is a robot and is quietly dropped -->
+          <input type="text" id="subWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="sub-trap">
+          <label class="sub-agree"><input type="checkbox" id="subAgree" required>
+            <span><span data-site="subscribe.consent">I agree to receive e-mails from FACERINNA and have read the</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>.</span></label>
         </div>
-        <!-- left empty by people; a filled one is a robot and is quietly dropped -->
-        <input type="text" id="subWeb" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" class="sub-trap">
-        <label class="sub-agree"><input type="checkbox" id="subAgree" required>
-          <span><span data-site="subscribe.consent">I agree to receive e-mails from FACERINNA and have read the</span> <a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>.</span></label>
         <p class="sub-say" id="subSay" role="status" aria-live="polite"></p>
       </form>
+      <!-- two paper envelopes; the front one is sealed once the address is on the list. Decoration only. -->
+      <div class="sub-art" aria-hidden="true">
+        <svg viewBox="0 0 220 160" focusable="false">
+          <g class="env-back" transform="rotate(-12 80 96)"><rect x="22" y="62" width="118" height="78" rx="9" fill="#BFDDF5"/><path d="M24 68l57 40 57-40" fill="none" stroke="#8FC0E8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+          <g class="env-front" transform="rotate(7 142 96)">
+            <rect x="78" y="52" width="128" height="88" rx="10" fill="#DCEBF8"/>
+            <path class="env-up" d="M82 58 142 14l60 44z" fill="#EAF4FD" stroke="#C9E0F4" stroke-width="2" stroke-linejoin="round"/>
+            <g class="env-letter"><rect x="92" y="30" width="100" height="74" rx="6" fill="#fff"/><path d="M104 48h52M104 61h76M104 74h64" stroke="#9CC4E6" stroke-width="4" stroke-linecap="round"/></g>
+            <path d="M78 62v68a10 10 0 0 0 10 10h108a10 10 0 0 0 10-10V62l-64 44z" fill="#fff"/>
+            <path d="M80 136l48-40M204 136l-48-40" stroke="#D5E6F5" stroke-width="2.5" stroke-linecap="round"/>
+            <path class="env-down" d="M80 56h124a4 4 0 0 1 2.4 7.2L148 106a10 10 0 0 1-12 0L77.6 63.2A4 4 0 0 1 80 56z" fill="#F4F9FE" stroke="#C9E0F4" stroke-width="2" stroke-linejoin="round"/>
+            <g class="env-seal"><circle cx="142" cy="98" r="15" fill="#1B6FB5"/><path d="m135 98 5 5 9-10" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g>
+          </g>
+        </svg>
+      </div>
     </div>
     <div class="fine">
       <span class="fine-c" data-site="footer.fine">© 2026 FACERINNA® · Dermatologist Care · Made for Southeast Asian skin.</span>

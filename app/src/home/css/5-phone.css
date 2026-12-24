@@ -101,7 +101,7 @@ html.ph:not(.slides-on){
   & .footer-grid .logo-footer{margin-right:auto}
   & .footer-grid .footer-soc{margin:0;gap:10px;width:100%;padding:10px 0 6px}
   & .footer-grid a:not(.footer-soc a){margin:0;padding:10px 0}
-  & .footer-sub{margin-top:14px;padding-top:18px}
+  & .footer-sub{margin-top:14px}
   & .footer .fine{margin-top:16px;padding-top:14px}
 }
 

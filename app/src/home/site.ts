@@ -109,19 +109,24 @@ function setText(el, v) {
 function subscribeForm() {
   const form = document.getElementById('subForm'); if (!form || form.dataset.on) return; form.dataset.on = '1';
   const mail = document.getElementById('subEmail'), agree = document.getElementById('subAgree'), go = document.getElementById('subGo'), out = document.getElementById('subSay');
+  const box = document.getElementById('subscribe'), open = document.getElementById('subOpen'), fields = document.getElementById('subFields');
   const say = (t, bad) => { out.textContent = t; out.classList.toggle('bad', !!bad); };
+  /* the button opens into the capsule: the e-mail box, its arrow and the consent tick */
+  open.addEventListener('click', () => { fields.hidden = false; open.hidden = true; open.setAttribute('aria-expanded', 'true'); box.classList.add('open'); mail.focus({ preventScroll: true }); });
+  /* on the list: the capsule goes, the thanks stay, and the envelope is sealed */
+  const thank = () => { say(inLang('Thank you. You are on the list.')); form.reset(); fields.hidden = true; box.classList.remove('open'); box.classList.add('done'); };
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const email = mail.value.trim().toLowerCase();
     if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/.test(email)) { say(inLang('Please enter your e-mail address.'), true); mail.focus(); return; }
     if (!agree.checked) { say(inLang('Please tick the box to agree first.'), true); agree.focus(); return; }
-    if (document.getElementById('subWeb').value) { say(inLang('Thank you. You are on the list.')); form.reset(); return; }
+    if (document.getElementById('subWeb').value) { thank(); return; }
     go.disabled = true; say(inLang('One moment…'));
     try {
       const base = typeof window.__PORTAL_DB === 'string' ? window.__PORTAL_DB : DB;
       const r = await fetch(base + '/rest/v1/rpc/fx_subscribe', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_email: email, p_lang: lang() !== 'en' ? lang() : /^ms\b/i.test(navigator.language || '') ? 'ms' : 'en', p_agreed: true }) });
-      if (r.ok) { say(inLang('Thank you. You are on the list.')); form.reset(); }
+      if (r.ok) thank();
       else { const j = await r.json().catch(() => ({})); say(r.status === 400 && j && typeof j.message === 'string' && j.message.length < 120 ? j.message : inLang('That did not work just now. Please try again later.'), true); }
     } catch (err) { say(inLang('That did not work just now. Please check your connection and try again.'), true); }
     go.disabled = false;

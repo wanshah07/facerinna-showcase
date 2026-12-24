@@ -1,6 +1,7 @@
 import { dateLocale, two } from '../lib/i18n';
 import type { ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Inbox, Loader2, type LucideIcon } from 'lucide-react';
+import { Alert } from './ui/alert-1';
 
 export function Page({ title, eyebrow, aside, wide, part, children }: { title: string; eyebrow?: string; aside?: ReactNode; wide?: boolean; /** a part of another page: a smaller heading under that page's own */ part?: boolean; children: ReactNode }) {
   const H = part ? 'h2' : 'h1';
@@ -20,9 +21,10 @@ export function Page({ title, eyebrow, aside, wide, part, children }: { title: s
 export function Spinner({ label }: { label?: string }) {
   return <div className="flex items-center justify-center gap-2 py-10 text-ink-soft"><Loader2 className="h-5 w-5 animate-spin" aria-hidden />{label && <span>{label}</span>}</div>;
 }
-export function Note({ tone = 'info', children }: { tone?: 'info' | 'error' | 'ok' | 'warn'; children: ReactNode }) {
-  const c = { info: 'border-brand/30 bg-brand-soft/60 text-ink', error: 'border-rose-200 bg-rose-50 text-rose-800', ok: 'border-emerald-200 bg-emerald-50 text-emerald-800', warn: 'border-amber-200 bg-amber-50 text-amber-900' }[tone];
-  return <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-xl border px-3 py-2.5 text-sm ${c}`}>{children}</div>;
+const ALERT = { info: 'primary', error: 'destructive', ok: 'success', warn: 'warning' } as const;
+/** Something the page says: an alert with the mark of its tone. `onClose`: it can be put away. */
+export function Note({ tone = 'info', children, onClose, toolbar }: { tone?: 'info' | 'error' | 'ok' | 'warn'; children: ReactNode; onClose?: () => void; toolbar?: ReactNode }) {
+  return <Alert role={tone === 'error' ? 'alert' : 'status'} tone={ALERT[tone]} onClose={onClose} closeLabel={two(['Close', 'Tutup'])} toolbar={toolbar}>{children}</Alert>;
 }
 const TONES: Record<string, string> = {
   slate: 'bg-slate-100 text-slate-700', blue: 'bg-brand-soft text-brand-deep', green: 'bg-emerald-100 text-emerald-800',
@@ -39,8 +41,15 @@ export const STATUS_TONE: Record<string, keyof typeof TONES> = {
 export function RequiredHint({ className = '' }: { className?: string }) {
   return <p className={`text-xs text-ink-mute ${className}`} data-testid="required-hint"><span className="font-bold text-rose-700" aria-hidden>*</span> {two(['Must be filled in', 'Wajib diisi'])}</p>;
 }
-export function Empty({ children }: { children: ReactNode }) {
-  return <div className="card px-4 py-10 text-center text-ink-soft">{children}</div>;
+/** Nothing is here yet: a mark, what is missing in a few words, a line about it, and the one button that puts the first thing there. */
+export function Empty({ children, title, icon: Icon = Inbox, action }: { children?: ReactNode; title?: ReactNode; icon?: LucideIcon; action?: ReactNode }) {
+  return (
+    <div className="card grid justify-items-center px-4 py-10 text-center" data-empty>
+      <span className="mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-brand-soft text-brand-deep" aria-hidden><Icon className="h-7 w-7" strokeWidth={1.6} /></span>
+      {title && <p className="font-display text-lg font-semibold">{title}</p>}
+      {children && <div className={`max-w-md text-ink-soft ${title ? 'mt-1 text-sm' : ''}`}>{children}</div>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>);
 }
 export function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });

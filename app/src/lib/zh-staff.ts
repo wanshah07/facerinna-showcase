@@ -1766,4 +1766,12 @@ export const ZH_STAFF: Record<string, string> = {
   'No open work has your name on it.': '没有由您负责的进行中工作。',
   'Open my calendar': '打开我的日历',
   'Open the list': '打开列表',
+  'Resetting a password with a code': '用验证码重设密码',
+  'The reset e-mail always carries a link. It can show a 6-digit code as well: in Supabase (Authentication, Emails, Reset password) add {a} to the e-mail. Then, and only then, switch this on: the "Forgot password" page shows six boxes for the code. Off: the link only.': '重设密码的电邮一定带有链接。它也可以显示 6 位数验证码：在 Supabase（Authentication、Emails、Reset password）中把 {a} 加入电邮。完成之后才开启此项：“忘记密码”页面会显示六个验证码输入框。关闭：只用链接。',
+  'The reset e-mail shows a 6-digit code': '重设密码的电邮显示 6 位数验证码',
+  'Create your first case study': '创建您的第一项病例研究',
+  'It starts as a draft. Once open, only the patients you invite can see it.': '它以草稿开始。开放后，只有您邀请的患者可以看到。',
+  'Try another word, or clear the filters.': '请换一个词，或清除筛选。',
+  'Add your first {}': '添加您的第一个{z}',
+  'Nothing here yet. What you add shows on this page, on the timeline and on the board.': '这里还没有内容。您添加的内容会显示在此页、时间线和看板上。',
 };

@@ -48,6 +48,8 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
   /* open on the visit that is due: the last one whose day has come */
   const due = useMemo(() => { let d = days[0]; for (const x of days) { const on = visitOn(startedOn, x, times); if (on && on <= today) d = x; } return d; }, [days, startedOn, today, times]);
   const [visit, setVisit] = useState(due); const [edit, setEdit] = useState<string | null>(null); const [wide, setWide] = useState<string[]>([]);   // the forms whose answers are shown, by visit and form
+  /* ...and the one the pointer rests on: its answers hang under the line while it does, and push nothing aside */
+  const [peek, setPeek] = useState<string | null>(null); const peekT = useRef<ReturnType<typeof setTimeout>>(); useEffect(() => () => clearTimeout(peekT.current), []);
   useEffect(() => { setVisit(due); }, [due]);
   /* after the last own form of a visit is saved, the panel moves on to the next visit and says so */
   const [moved, setMoved] = useState<{ from: number; to: number | null } | null>(null);
@@ -188,20 +190,27 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
           const kept = may ? held.find(h => h.visit === visit && h.form === f.key) : undefined; const draft = !may ? undefined : kept ? { visit, instrument: f.key, scores: kept.scores, note: kept.note, updated_at: '9999' } : draftOf(visit, f, row); const answered = draft ? f.items.filter(i => typeof draft.scores[i.k] === 'number').length : 0;
           const advise = own && rater === 'patient' && (told === id || Boolean(kept?.send && f.flag?.(kept.scores)));
           /* the whole line can be pressed: a form that is in shows its answers, one that is still to do opens to be filled in, and an open one closes */
-          const reads = row !== undefined && !editing, shows = reads && wide.includes(id), press = reads || may; const toggle = () => { if (editing) setEdit(null); else if (reads) setWide(l => (l.includes(id) ? l.filter(x => x !== id) : [...l, id])); else openForm(f.key, !draft); };
+          const reads = row !== undefined && !editing, pinned = reads && wide.includes(id), hangs = reads && !pinned && peek === id, shows = pinned || hangs, press = reads || may;
+          const toggle = () => { clearTimeout(peekT.current); if (editing) setEdit(null); else if (reads) { setPeek(null); setWide(l => (shows ? l.filter(x => x !== id) : [...l, id])); } else openForm(f.key, !draft); };
+          const over = (e: { pointerType: string }) => { if (e.pointerType !== 'mouse' || !reads || pinned) return; clearTimeout(peekT.current); peekT.current = setTimeout(() => setPeek(id), 160); }, away = () => { clearTimeout(peekT.current); setPeek(p => (p === id ? null : p)); };
           return (
-            <li key={f.key} className={line ? 'scroll-mb-4 scroll-mt-36 border-t border-line py-3' : 'scroll-mb-4 scroll-mt-36 rounded-xl border border-line bg-white p-3'} data-form={f.key} data-rater={f.rater}>
-              <div className={`group/row relative flex items-start justify-between gap-2 ${line && own && !row && !draft ? '' : 'flex-wrap'} ${press ? '-mx-1.5 rounded-lg px-1.5 transition hover:bg-brand-soft/50' : ''}`}>
-                <div className="min-w-0"><p className="break-words font-semibold">{press ? <button type="button" className="text-left after:absolute after:inset-0 after:rounded-lg" aria-expanded={editing || shows} onClick={toggle} data-testid="form-row">{tx(f.title)}</button> : tx(f.title)}</p>
-                  <p className="text-xs text-ink-mute">{[f.rater !== 'patient' ? (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor')) : line ? '' : ms ? 'Diisi oleh peserta' : z('Filled in by the participant'), f.own ? tx(OWN_NOTE) : '', row ? fmtDate(row.done_on) : ''].filter(Boolean).join(' · ')}</p></div>
-                {/* its own buttons lie above the line that can be pressed */}
-                <div className={`[&>button]:relative [&>button]:z-[1] ${line && own && !row && !draft ? 'flex shrink-0 items-center' : 'flex min-w-0 max-w-full flex-wrap items-center gap-2'}`}>
-                  {row && <Result f={f} row={row} tx={tx} />}
-                  {kept && !editing && <span data-testid="form-unsent"><Badge tone="amber">{ms ? 'Belum dihantar' : z('Not sent yet')}</Badge></span>}
-                  {draft && !kept && !editing && <span data-testid="form-draft"><Badge tone="amber">{row && rater === 'assessor' && isComplete(f, draft.scores) ? (ms ? 'Perubahan belum disimpan: tulis sebabnya' : z('Change not saved yet: write the reason')) : ms ? `Draf: ${answered} daripada ${f.items.length} dijawab` : z(`Draft: ${answered} of ${f.items.length} answered`)}</Badge></span>}
-                  {may && !editing && <button type="button" className={row || ahead || (line && first !== f.key) ? 'btn-ghost min-h-[2.75rem] !px-4 !py-1.5 text-sm' : 'btn min-h-[2.75rem] !px-4 !py-1.5 text-sm'} onClick={() => { setWide(l => l.filter(x => x !== id)); openForm(f.key, !row && !draft); }} data-testid="form-open">{draft ? (ms ? 'Sambung' : z('Continue')) : row ? <><Pencil className="h-3.5 w-3.5" aria-hidden />{ms ? 'Ubah' : z('Change')}</> : ahead ? (ms ? 'Isi lebih awal' : z('Fill in early')) : (ms ? 'Isi' : z('Fill in'))}</button>}
-                  {editing && <button type="button" className="grid h-11 w-11 place-items-center rounded-lg text-ink-soft hover:bg-page" aria-label={`${ms ? 'Tutup borang' : z('Close the form')}: ${tx(f.title)}`} onClick={() => setEdit(null)} data-testid="form-close"><ChevronUp className="h-5 w-5" aria-hidden /></button>}
+            <li key={f.key} className={`relative ${line ? 'scroll-mb-4 scroll-mt-36 border-t border-line py-3' : 'scroll-mb-4 scroll-mt-36 rounded-xl border border-line bg-white p-3'}`} data-form={f.key} data-rater={f.rater} onPointerEnter={over} onPointerLeave={away}>
+              {/* one line: the name and who filled it in, what it came to, and its buttons. Where that does not fit (a phone, a narrow column, a long name) what it came to takes a line of its own; the name is never squeezed thinner than a word */}
+              <div className={`group/row relative flex flex-wrap items-center gap-x-3 gap-y-1 ${press ? '-mx-1.5 rounded-lg px-1.5 transition hover:bg-brand-soft/50' : ''}`}>
+                <div className="order-1 min-w-[min(100%,10rem)] flex-1"><p className="break-words font-semibold">{press ? <button type="button" className="text-left after:absolute after:inset-0 after:rounded-lg" aria-expanded={editing || shows} onClick={toggle} data-testid="form-row">{tx(f.title)}</button> : tx(f.title)}</p>
+                  <p className="truncate text-xs text-ink-mute" data-meta>{[f.rater !== 'patient' ? (ms ? 'Diisi oleh penilai' : z('Filled in by the assessor')) : line ? '' : ms ? 'Diisi oleh peserta' : z('Filled in by the participant'), f.own ? tx(OWN_NOTE) : '', row ? fmtDate(row.done_on) : ''].filter(Boolean).join(' · ')}</p></div>
+                {(row || (kept && !editing) || (draft && !kept && !editing) || (!row && !(own && canWrite))) && <div className="order-3 flex w-full min-w-0 items-center gap-2 sm:order-2 sm:w-auto sm:max-w-[min(100%,26rem)]">
+                  {row && <Result f={f} row={row} tx={tx} one />}
+                  {kept && !editing && <span className="shrink-0" data-testid="form-unsent"><Badge tone="amber">{ms ? 'Belum dihantar' : z('Not sent yet')}</Badge></span>}
+                  {draft && !kept && !editing && <span className="min-w-0 truncate" data-testid="form-draft"><Badge tone="amber">{row && rater === 'assessor' && isComplete(f, draft.scores) ? (ms ? 'Perubahan belum disimpan: tulis sebabnya' : z('Change not saved yet: write the reason')) : ms ? `Draf: ${answered} daripada ${f.items.length} dijawab` : z(`Draft: ${answered} of ${f.items.length} answered`)}</Badge></span>}
                   {!row && !(own && canWrite) && <Badge>{ms ? 'Belum diisi' : z('Not filled in yet')}</Badge>}
+                </div>}
+                {/* its own buttons lie above the line that can be pressed */}
+                <div className="order-2 ml-auto flex shrink-0 items-center gap-1 sm:order-3 [&>button]:relative [&>button]:z-[1]">
+                  {may && !editing && (row && !draft
+                    ? <button type="button" className="btn-ghost !h-11 !w-11 shrink-0 !gap-0 !rounded-full !p-0 lg:!h-9 lg:!w-9" title={`${ms ? 'Ubah' : z('Change')}: ${tx(f.title)}`} onClick={() => { setWide(l => l.filter(x => x !== id)); setPeek(null); openForm(f.key, false); }} data-testid="form-open"><Pencil className="h-4 w-4" aria-hidden /><span className="sr-only">{ms ? 'Ubah' : z('Change')}</span></button>
+                    : <button type="button" className={row || ahead || (line && first !== f.key) ? 'btn-ghost min-h-[2.75rem] !px-4 !py-1.5 text-sm' : 'btn min-h-[2.75rem] !px-4 !py-1.5 text-sm'} onClick={() => { setWide(l => l.filter(x => x !== id)); openForm(f.key, !row && !draft); }} data-testid="form-open">{draft ? (ms ? 'Sambung' : z('Continue')) : ahead ? (ms ? 'Isi lebih awal' : z('Fill in early')) : (ms ? 'Isi' : z('Fill in'))}</button>)}
+                  {editing && <button type="button" className="grid h-11 w-11 place-items-center rounded-lg text-ink-soft hover:bg-page" aria-label={`${ms ? 'Tutup borang' : z('Close the form')}: ${tx(f.title)}`} onClick={() => setEdit(null)} data-testid="form-close"><ChevronUp className="h-5 w-5" aria-hidden /></button>}
                   {reads && <ChevronDown className={`h-5 w-5 shrink-0 text-ink-mute transition-transform group-hover/row:text-brand-deep motion-reduce:transition-none ${shows ? 'rotate-180' : ''}`} aria-hidden />}
                 </div>
               </div>
@@ -215,7 +224,8 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
               {advise && <div className="mt-3 grid scroll-mb-4 scroll-mt-36 gap-2 outline-none" tabIndex={-1} data-testid="form-told">{kept
                 ? <Note tone="warn"><b>{ms ? 'Pasukan belum dimaklumkan.' : z('The team has not been told yet.')}</b> {keptText(ms)}</Note>
                 : <Note tone="ok"><b>{ms ? 'Pasukan telah dimaklumkan.' : z('The team has been told.')}</b> {ms ? 'Ia berada dalam senarai mereka untuk susulan.' : z('It is on their list to follow up.')}</Note>}<Advice strong={false} /></div>}
-              {shows && <Answers f={f} row={row!} tx={tx} ms={ms} />}
+              {pinned && <Answers f={f} row={row!} tx={tx} ms={ms} />}
+              {hangs && <div className="absolute inset-x-0 top-full z-20 -mt-1 rounded-xl bg-white p-2 shadow-[0_12px_32px_rgba(29,52,78,0.22)] ring-1 ring-line" data-testid="form-peek"><Answers f={f} row={row!} tx={tx} ms={ms} /></div>}
               {row && !editing && row.note && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{row.note}</p>}
               {trail && !editing && <GradeTrail f={f} tx={tx} items={trail.filter(h => h.visit === visit && h.instrument === f.key && h.rater === f.rater)} result={h => <Result f={f} row={h} tx={tx} />} />}
             </li>); })}
@@ -294,17 +304,17 @@ function movedText(m: { from: number; to: number | null }, on: string | null, to
   return `${done} ${next}${on && on > today ? ` ${ms ? 'Isi borang di bawah apabila hari itu tiba.' : z('Fill in the forms below when that day comes.')}` : ''}`;
 }
 
-function Result({ f, row, tx }: { f: Instrument; row: Pick<Row, 'scores' | 'total'>; tx: (l: L) => string }) {
+function Result({ f, row, tx, one: line = false }: { f: Instrument; row: Pick<Row, 'scores' | 'total'>; tx: (l: L) => string; /** on one line, cut short where it does not fit: the whole of it is in the answers */ one?: boolean }) {
   const band = row.total !== null && f.band ? f.band(Number(row.total)) : null; const flag = f.flag?.(row.scores); const says = f.says?.(row.scores);
   /* a list of things that may have happened reads as what did, never as "1 / 4" */
   const yes = f.flag && f.items.length > 1 && f.items.every(i => i.type === 'yesno') ? f.items.filter(i => row.scores[i.k] === 1) : null;
   /* a single choice reads better as its own words than as a number */
   const one = f.items.length === 1 && f.items[0].type === 'choice' ? f.items[0].options.find(o => o[0] === row.scores[f.items[0].k]) : null;
   return (
-    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 text-sm" data-result>
+    <span className={`flex min-w-0 max-w-full items-center gap-1.5 text-sm ${line ? '[&>*]:shrink-0 [&>.cut]:min-w-0 [&>.cut]:shrink [&>.cut]:truncate' : 'flex-wrap'}`} data-result>
       {flag && <AlertTriangle className="h-4 w-4 text-rose-600" aria-label={two(['Needs attention', 'Perlu perhatian'])} />}
-      {one ? <span className="min-w-0 break-words font-semibold sm:max-w-[24rem]">{tx(one[1])}</span>
-        : yes ? (yes.length ? <span className="min-w-0 break-words font-semibold sm:max-w-[24rem]">{yes.map(i => tx(i.label)).join(', ')}</span> : <Badge tone="green">{two(['No reaction', 'Tiada tindak balas'])}</Badge>)
+      {one ? <span className={line ? 'cut font-semibold' : 'min-w-0 break-words font-semibold sm:max-w-[24rem]'} title={line ? tx(one[1]) : undefined}>{tx(one[1])}</span>
+        : yes ? (yes.length ? <span className={line ? 'cut font-semibold' : 'min-w-0 break-words font-semibold sm:max-w-[24rem]'} title={line ? yes.map(i => tx(i.label)).join(', ') : undefined}>{yes.map(i => tx(i.label)).join(', ')}</span> : <Badge tone="green">{two(['No reaction', 'Tiada tindak balas'])}</Badge>)
         : says ? <Badge tone={says[0]}>{tx(says[1])}</Badge>
         : row.total !== null && <span className="font-semibold tabular-nums">{Number(row.total)}{f.unit ? <span className="font-normal text-ink-mute"> {f.unit}</span> : null}{f.max ? <span className="font-normal text-ink-mute"> / {f.max}</span> : null}</span>}
       {band && <Badge tone={/severe|teruk/i.test(band[0]) ? 'red' : /moderate/i.test(band[0]) ? 'amber' : 'green'}>{tx(band)}</Badge>}
@@ -314,7 +324,7 @@ function Result({ f, row, tx }: { f: Instrument; row: Pick<Row, 'scores' | 'tota
 
 /** Every question of a form with the answer that is in the record, to read. */
 function Answers({ f, row, tx, ms }: { f: Instrument; row: Pick<Row, 'scores'>; tx: (l: L) => string; ms: boolean }) {
-  return <dl className="mt-2 grid gap-px overflow-hidden rounded-xl border border-line bg-line text-sm" data-testid="form-answers">{f.items.map(i => { const v = row.scores[i.k]; return (
+  return <dl className="mt-2 grid gap-px overflow-hidden rounded-xl border border-line bg-line text-sm [[data-testid=form-peek]>&]:mt-0" data-testid="form-answers">{f.items.map(i => { const v = row.scores[i.k]; return (
     <div key={i.k} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 bg-white px-3 py-2"><dt className="min-w-0 break-words text-ink-soft">{tx(i.label)}</dt><dd className="min-w-0 break-words font-semibold">{typeof v === 'number' ? answerText(f, i, v, tx, ms) : <span className="font-normal text-ink-mute">{ms ? 'Tidak dijawab' : z('Not answered')}</span>}</dd></div>); })}</dl>;
 }
 
