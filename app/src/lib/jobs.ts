@@ -19,8 +19,10 @@ export const SCRIPT_OF: Record<Job, 'vault' | 'booth'> = { mail: 'booth', mmc: '
 /** Every function this build knows, with what each one replaces; fx-vault-access and fx-telegram have no route to choose. */
 export const FUNCTIONS = ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access', 'fx-telegram'] as const;
 export type Fn = typeof FUNCTIONS[number];
-/** The deployment the portal expects, as the function says in its ping; see app/supabase/functions/_shared/version.ts. */
-export const FUNCTION_VERSION = '2026-12-25';
+/** The deployment the portal expects of each, as the function says in its ping (app/supabase/functions/_shared/version.ts). The files are
+    shared, the need is not: one that did not change goes on well on its older deployment, and is not said to be old. */
+const NEEDS: Partial<Record<Fn, string>> = { 'fx-mail': '2026-12-25' };
+export const expectedVersion = (fn: Fn): string => NEEDS[fn] ?? '2026-12-23';
 export const FUNCTIONS_URL = `${SUPABASE_URL}/functions/v1`;
 export const ROUTES_KEY = 'jobs.routes';
 
@@ -89,7 +91,7 @@ export async function pingFn(fn: Fn): Promise<FnPing> {
   try {
     const j = await fnPost<{ ok?: boolean; fn?: string; version?: string }>(fn, { action: 'ping' }, 20000);
     const ms = Math.round(performance.now() - t);
-    if (j.ok === true && typeof j.version === 'string') return { state: j.version >= FUNCTION_VERSION ? 'ok' : 'old', version: j.version, ms };
+    if (j.ok === true && typeof j.version === 'string') return { state: j.version >= expectedVersion(fn) ? 'ok' : 'old', version: j.version, ms };
     return { state: 'down', ms };
   } catch { return { state: 'down' }; }
 }

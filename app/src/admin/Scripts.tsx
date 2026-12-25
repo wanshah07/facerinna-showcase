@@ -4,7 +4,7 @@ import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { BOOTH_API } from '../lib/booth';
 import { VAULT_API } from '../lib/vault';
 import { SCRIPT_FILES, SCRIPT_VERSIONS, ping, type Ping, type ScriptKey } from '../lib/scripts';
-import { FN_OF, FUNCTIONS, FUNCTION_VERSION, JOBS, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
+import { FN_OF, FUNCTIONS, JOBS, expectedVersion, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
 import { message } from '../lib/supabase';
 import { daily, type Daily } from '../lib/products';
 import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
@@ -110,7 +110,7 @@ export default function Scripts() {
         <ul className="mt-2 grid grid-cols-1 gap-2 [&>*]:min-w-0">{FUNCTIONS.map(fn => { const p = fnRes[fn]; return (
           <li key={fn} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-fn={fn} data-state={!p ? 'idle' : p === 'trying' ? 'trying' : p.state}>
             <div className="min-w-0 flex-1 basis-52"><h4 className="flex flex-wrap items-center gap-2 font-mono font-semibold">{fn}{fnBadge(p)}</h4><p className="text-ink-soft">{tt(FN_NOTE[fn][0], FN_NOTE[fn][1])}</p>
-              {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${FUNCTION_VERSION}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${FUNCTION_VERSION}. Deploy semula.`)}</p>}
+              {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${expectedVersion(fn)}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${expectedVersion(fn)}. Deploy semula.`)}</p>}
               {p && p !== 'trying' && p.state === 'down' && <p className="mt-1 text-rose-700">{tt('No answer. Deploy it (see app/supabase/functions/README.md), then try again.', 'Tiada jawapan. Deploy (lihat app/supabase/functions/README.md), kemudian cuba lagi.')}</p>}</div>
             <dl className="grid grid-cols-[auto_auto] gap-x-3"><dt className="text-ink-mute">{tt('Version', 'Versi')}</dt><dd className="font-mono">{p && p !== 'trying' ? p.version ?? '-' : '-'}</dd>
               <dt className="text-ink-mute">{tt('Answer', 'Jawapan')}</dt><dd>{p && p !== 'trying' && p.ms != null ? `${(p.ms / 1000).toFixed(1)} s` : '-'}</dd></dl>

@@ -1877,6 +1877,8 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
+  fnVersion = '2026-12-23'; await sf.p.click('[data-testid="try-fx-reader"]'); await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="ok"]').count().then(n => n === 1)); await sf.p.click('[data-testid="try-fx-mail"]'); await until(() => sf.p.locator('[data-fn="fx-mail"][data-state="old"]').count().then(n => n === 1));
+  chk('each is held to its own version: one that did not change is not said to be old', await sf.p.locator('[data-fn="fx-reader"][data-state="ok"]').count() === 1 && /expects 2026-12-25/.test(await sf.p.textContent('[data-fn="fx-mail"]')));
   fnVersion = '2026-12-25'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
