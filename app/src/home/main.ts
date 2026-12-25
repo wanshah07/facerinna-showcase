@@ -142,7 +142,7 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
   /* the page's own slides have a copy 1000 pixels wide for a phone; one chosen in the portal is used as it is */
   const small=matchMedia('(max-width: 640px)').matches, onPhone=u=>small?u.replace(/^(docs\/slide-[2-7])\.webp$/,'$1-1000.webp'):u;
   window.__FX_HERO_SLIDES=[
-    {src:saved.length?saved[0].img:(kv?kv.currentSrc||kv.getAttribute('src'):''), alt:saved.length?(saved[0].alt||''):(kv?kv.alt:''), title:saved[0]&&saved[0].title||'', caption:saved[0]&&saved[0].caption||'', tags:saved[0]&&saved[0].tags||[]},
+    {src:saved.length?saved[0].img:(kv?kv.currentSrc||(small?'hero-banner-1100.webp':kv.getAttribute('src')):''), alt:saved.length?(saved[0].alt||''):(kv?kv.alt:''), title:saved[0]&&saved[0].title||'', caption:saved[0]&&saved[0].caption||'', tags:saved[0]&&saved[0].tags||[]},
     ...SLIDE_OVERRIDES.map((o,i)=>{ const h=HEROES[i]||{}; const sv=saved[i+1]||{};
       return {src:docAsset(onPhone(o.img||h.img||'')), alt:o.alt||h.name||'', title:sv.title||'', caption:sv.caption||'', tags:sv.tags||[]}; }),
   ];
@@ -632,7 +632,7 @@ const GALLERY_DOCS = [
       window.__openBook(d);
     });
     /* a built-in document's picture comes from gallery-covers.ts, below */
-    el.innerHTML=(d.cover?'<img src="'+esc(d.cover)+'" alt="First page of '+esc(d.name)+'" loading="lazy">':'<img loading="lazy">')+
+    el.innerHTML=(d.cover?'<img src="'+esc(d.cover)+'" alt="First page of '+esc(d.name)+'" loading="lazy">':'<img alt="" loading="lazy">')+
       '<span class="fan-open">PDF</span>'+
       '<div class="fan-cap"><b>'+esc(d.name)+'</b><i>'+esc(d.meta)+'</i></div>';
     layout.appendChild(el);

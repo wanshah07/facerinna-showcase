@@ -415,7 +415,7 @@ This is the lesson that cost two PRs on Pack Drop.
   layer; it helps only once the blobs are gone.
 - Loop cost is measured by timing the RAF callback, not by eyeballing FPS.
 
-The main page on a phone (390 wide) loads about 2 MB before it is scrolled. What is far down the page is asked for when it comes near
+The main page on a phone (390 wide) loads about 2 MB before it is scrolled (3.8 MB in December 2026). What is far down the page is asked for when it comes near
 (`whenNear` in `src/home/main.ts`), a phone gets the small copy of a picture (`docs/slide-N-1000.webp`, `publications/*-800.webp`), and no
 library is added for one effect. A page of the portal is a file of its own (`later()` in `App.tsx`), the participant's pages too.
 
