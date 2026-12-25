@@ -1856,9 +1856,9 @@ console.log('\ntwo-step login for admins, and the Scripts page');
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
-  const wantFn = fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').match(/FUNCTION_VERSION = '([^']+)'/)[1];
+  const wantFn = [...fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').matchAll(/'(20\d\d-\d\d-\d\d)'/g)].map(m => m[1]).sort().at(-1);   // of the function that changed last
   const haveFn = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/version.ts', 'utf8').match(/VERSION = '([^']+)'/)[1];
-  chk('the function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
+  chk('the newest function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
   for (const fn of ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access', 'fx-telegram']) {
     const src = fs.readFileSync(ROOT + 'app/supabase/functions/' + fn + '/index.ts', 'utf8');
     chk(`${fn} answers ping, checks the caller through the shared sign-in module, and carries no key or address of its own`, /serveJson\(/.test(src) && /_shared\/auth\.ts/.test(src) && !/sb_secret|service_role_key\s*[:=]\s*'|GMAIL_APP_PASSWORD\s*=\s*'|AKfycb/.test(src));
