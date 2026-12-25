@@ -11,6 +11,7 @@ import { SEGMENTS } from '../lib/segments';
 import { todayHere } from '../lib/visits';
 import { WORK_COLS, dueOf, isLate, isNobodys, isSoon, stateOf, type WorkRow } from '../lib/workFigures';
 import { Unread } from './words';
+import ProductWatch from './ProductWatch';
 import { type Kpi } from '../components/ui/dash';
 import { FyCard, FyChip, HalfRing, PillBars, RowMark, StatCards, SwirlCard, type PillBar } from '../components/ui/fernly-dashboard';
 import { Avatar } from '../components/ui/avatar';
@@ -68,6 +69,7 @@ export default function HomeWork({ today }: { today?: ReactNode }) {
         {on('active') && <FyCard title={tt('Projects', 'Projek')} className="grow-[3] basis-[15rem]" testid="home-projects" side={<FyChip to="/work/projects/list?do=add" icon={Plus}>{pick('New', 'Baharu', '新建')}</FyChip>}>
           {projects.length === 0 ? <p className="text-sm text-ink-soft">{tt('No open projects.', 'Tiada projek terbuka.')}</p> : <ul className="grid gap-1">{projects.map((x, i) => <li key={x.id} className="min-w-0"><Link to={pageOf(x)} className="-mx-2 flex min-h-[2.75rem] items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-page"><RowMark i={i} icon={ICON.project} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{x.title}</span><span className={`block text-xs ${isLate(x, day) ? 'font-semibold text-rose-700' : 'text-ink-soft'}`}>{dueOf(x) ? `${tt('Due', 'Tarikh akhir')} ${dueText(x)}` : dueText(x)}</span></span></Link></li>)}</ul>}</FyCard>}
       </div>
+      <ProductWatch />
       {(on('workload') || on('status')) && <div className={row}>
         {on('workload') && <FyCard title={tt('Who is on what', 'Siapa membuat apa')} className="grow-[5] basis-[22rem]" testid="home-team" side={<FyChip to="/team">{tt('Team', 'Pasukan')}</FyChip>}>
           {team.length === 0 ? <p className="text-sm text-ink-soft">{tt('No open work is assigned to anyone yet.', 'Belum ada kerja terbuka yang diberikan kepada sesiapa.')}</p> : <ul className="grid gap-1">{team.map(m => <li key={m.id} className="min-w-0"><Link to={pageOf(m.x)} className="-mx-2 flex min-h-[2.75rem] items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-page"><Avatar name={people[m.id].name} avatar={people[m.id].avatar} size={38} />

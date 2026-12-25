@@ -70,7 +70,7 @@ function documents() {
   const row = $('fanLayout'), pubs = $('publications'); if (gone($('gallery')) || !row?.children.length || gone(pubs)) return;
   const cards = [...document.querySelectorAll<HTMLElement>('#pubTrack .pubx-card')]; if (!cards.length || !w.__pub) return;
   row.prepend(...cards.map((c, i) => {
-    const img = make('img'); img.src = c.querySelector('img')?.src ?? ''; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    const from = c.querySelector('img'), img = make('img'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; if (from?.srcset) { img.sizes = from.sizes; img.srcset = from.srcset; } img.src = from?.src ?? '';
     const b = make('button', 'ph-only ph-poster', '', make('span', '', '', img), make('b', '', c.getAttribute('aria-label') ?? '')); b.type = 'button'; b.addEventListener('click', () => w.__pub?.open(i)); return b;
   })); pubs!.classList.add('ph-merged');
 }

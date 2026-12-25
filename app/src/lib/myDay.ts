@@ -8,6 +8,7 @@ import { apptTime, useAppointments, type Appointment } from './clinicDay';
 import { todayHere, visitOn } from './visits';
 import { visitName } from './instruments';
 import { SEGMENTS } from './segments';
+import { endingSoon, type Product } from './products';
 import type { CalendarMarks, CalendarNotes, MarkTone, NoteColor } from '@/components/ui/tear-off-calendar';
 import type { ReminderTask } from '@/components/ui/reminders-task-card';
 import type { MyTicket } from './types';
@@ -29,21 +30,25 @@ function visitsOf(list: Ticket[], times: Appointment[], who: 'me' | 'clinic', ms
     return [{ id: `v:${t.id}:${d}`, day: on, at, tone: 'visit' as const, label: `${at ? `${apptTime(at)} · ` : ''}${visitName(d, ms)}${who === 'clinic' ? ` · ${t.full_name || t.ticket}` : ''}`, note: who === 'clinic' ? t.ticket : [t.study_code, t.ticket].filter(Boolean).join(' · '), to: who === 'clinic' ? `/doctor/patients?open=${t.id}` : '/my' }]; }); });
 }
 /** Everything with a date that concerns the person signed in: their visits; for a doctor or assessor those of their clinic's
-    patients; for staff the work they are on, and the events. null while it is being asked. */
+    patients; for staff the work they are on, the events, and the day a product's notification ends. null while it is being asked. */
 export function useMyDates(ms: boolean): DayThing[] | null {
   const { session, isStaff } = useAuth(); const uid = session?.user.id ?? ''; const invited = useMyStudy(); const { isDoctor, clinician, ready } = useDoctor(); const patient = Boolean(uid && invited && ready && !clinician);
-  const times = useAppointments(null, patient || isDoctor); const [mine, setMine] = useState<Ticket[] | null>(null); const [work, setWork] = useState<Work[] | null>(null);
+  const times = useAppointments(null, patient || isDoctor); const [mine, setMine] = useState<Ticket[] | null>(null); const [work, setWork] = useState<Work[] | null>(null); const [goods, setGoods] = useState<Product[]>([]);
   useEffect(() => { if (!uid || !ready) return; let live = true; setMine(null); if (!patient && !isDoctor) { setMine([]); return; }
     void supabase.rpc(isDoctor ? 'fx_doctor_patients' : 'fx_my_enrolments').then(({ data, error }) => { if (live) setMine(!error && Array.isArray(data) ? data as (Ticket & MyTicket)[] : []); }, () => { if (live) setMine([]); }); return () => { live = false; }; }, [uid, ready, patient, isDoctor]);
   useEffect(() => { if (!uid) return; if (!isStaff) { setWork([]); return; } let live = true;
-    void supabase.from('fx_items').select('id,kind,title,status,category,starts_on,ends_on,assignees,created_by').in('kind', ['project', 'event', 'training', 'activation']).limit(2000).then(({ data, error }) => { if (live) setWork(!error && Array.isArray(data) ? data as Work[] : []); }, () => { if (live) setWork([]); }); return () => { live = false; }; }, [uid, isStaff]);
+    void supabase.from('fx_items').select('id,kind,title,status,category,starts_on,ends_on,assignees,created_by').in('kind', ['project', 'event', 'training', 'activation']).limit(2000).then(({ data, error }) => { if (live) setWork(!error && Array.isArray(data) ? data as Work[] : []); }, () => { if (live) setWork([]); }); 
+    void supabase.from('fx_items').select('id,title,status,summary').eq('kind', 'product').eq('status', 'Active').limit(3000).then(({ data, error }) => { if (live && !error && Array.isArray(data)) setGoods(data as Product[]); }, () => undefined);
+    return () => { live = false; }; }, [uid, isStaff]);
   return useMemo(() => {
     if (!mine || !work) return null; const today = todayHere(); const out = visitsOf(mine, times, isDoctor ? 'clinic' : 'me', ms);
     for (const w of work) { if (!w.title || OVER.includes(w.status)) continue; const own = (w.assignees ?? []).includes(uid), event = w.kind === 'event' || (w.kind === 'training' && Boolean(w.starts_on)); const due = w.ends_on ?? w.starts_on;
       if (event && w.starts_on) out.push({ id: `e:${w.id}`, day: w.starts_on, tone: 'event', label: w.title, note: ms ? 'Acara' : z('Event'), to: pageOf(w) });
       if (own && due && !(event && due === w.starts_on)) out.push({ id: `w:${w.id}`, day: due, tone: due < today ? 'late' : 'work', label: w.title, note: due < today ? (ms ? 'Lewat' : z('Overdue')) : ms ? 'Tarikh akhir' : z('Due date'), to: pageOf(w) }); }
+    /* one that has ended stays on Home's own card, and is not late work of everybody's */
+    for (const g of endingSoon(goods, today, 1000)) if (g.days >= 0) out.push({ id: `p:${g.id}`, day: g.day, tone: 'work', label: g.title, note: ms ? 'Notifikasi tamat' : z('Notification ends'), to: '/products?ends=soon' });
     return out.sort((a, b) => a.day.localeCompare(b.day) || (a.at ?? '9').localeCompare(b.at ?? '9'));
-  }, [mine, work, times, isDoctor, uid, ms]);
+  }, [mine, work, goods, times, isDoctor, uid, ms]);
 }
 export const marksOf = (list: DayThing[]): CalendarMarks => list.reduce<CalendarMarks>((a, t) => { (a[t.day] ??= []).push({ label: t.label, tone: t.tone }); return a; }, {});
 

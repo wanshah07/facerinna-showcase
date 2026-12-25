@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronDown, FlaskConical, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Fragment } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
 import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
-import { LABELS, REGISTRY, daily, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
+import { ENDS_WITHIN, LABELS, REGISTRY, daily, endTone, endWords, endingSoon, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
 import { REPORT_CODES, linkReports, type Report, type SkuRow } from '../lib/reportLinks';
 import { registryChecks } from '../lib/registryChecks';
+import { todayHere } from '../lib/visits';
 import { keptRows, readRows, type VaultRows } from '../lib/vault';
 import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
@@ -71,7 +72,9 @@ export default function Products() {
   const links = useMemo(() => vault && rows ? linkReports(rows, vault.reports, vault.skus) : null, [vault, rows]);
   const checks = useMemo(() => isAdmin && rows ? registryChecks(rows) : [], [isAdmin, rows]);
 
-  const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!noReport || (links && r.status === 'Active' && !(links.get(r.id)?.length))) && (!q.trim() || (r.title + ' ' + r.summary).toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, noReport, links]);
+  /* those whose notification ends soon: Home, the calendar and the daily mail lead here with ?ends=soon */
+  const [address, setAddress] = useSearchParams(); const asked = address.get('ends') === 'soon'; const [onlyEnds, setOnlyEnds] = useState(asked); useEffect(() => { setOnlyEnds(asked); }, [asked]); const ends = useMemo(() => new Map(endingSoon(rows ?? [], todayHere()).map(e => [e.id, e])), [rows]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!onlyEnds || ends.has(r.id)) && (!noReport || (links && r.status === 'Active' && !(links.get(r.id)?.length))) && (!q.trim() || (r.title + ' ' + r.summary).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => (onlyEnds ? ends.get(a.id)!.days - ends.get(b.id)!.days : 0)), [rows, q, status, noReport, links, onlyEnds, ends]);
   async function update() { setBusy('sync'); setMsg(null); say(await syncProducts()); setBusy(''); }
   const open = (row: Product | null) => { setMsg(null); setEdit({ row, f: { title: row?.title ?? '', status: row?.status || 'Active', sku: row ? fact(row, LABELS.sku) : '', not: row ? fact(row, LABELS.not) : '', exp: row ? fact(row, LABELS.exp) : '', halal: row ? fact(row, LABELS.halal) : '', codes: row ? fact(row, REPORT_CODES) : '' } }); };
   async function save() {
@@ -123,6 +126,7 @@ export default function Products() {
         <div className="flex flex-wrap items-center gap-2">
           <input className="field min-w-0 max-w-sm flex-1 !py-2" type="search" placeholder={tt('Search name, SKU or notification', 'Cari nama, SKU atau notifikasi')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
           <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select>
+          {(ends.size > 0 || onlyEnds) && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyEnds} onChange={e => { const on = e.target.checked; setOnlyEnds(on); setAddress(o => { const n = new URLSearchParams(o); if (on) n.set('ends', 'soon'); else n.delete('ends'); return n; }, { replace: true }); }} data-testid="ends-only" />{tt(`Notification ends within ${ENDS_WITHIN} days (${ends.size})`, `Notifikasi tamat dalam ${ENDS_WITHIN} hari (${ends.size})`)}</label>}
           {links && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={noReport} onChange={e => setNoReport(e.target.checked)} data-testid="no-report" />{tt('Active, with no test report', 'Aktif, tanpa laporan ujian')}</label>}
           {rows && <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {rows.length}</span>}
         </div>
@@ -138,7 +142,7 @@ export default function Products() {
                   <TableCell className="min-w-[14rem] font-semibold">{r.title}{!r.source_key && r.category === 'Added by hand' && <span className="ml-2 text-xs font-normal text-ink-mute">{tt('added by hand', 'ditambah sendiri')}</span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.sku)}</TableCell>
                   <TableCell className="whitespace-nowrap">{fact(r, LABELS.not) || <span className="text-ink-mute">{tt('not yet notified', 'belum dinotifikasi')}</span>}</TableCell>
-                  <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.exp)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.exp)}{ends.has(r.id) && <span className="ml-2"><Badge tone={endTone(ends.get(r.id)!.days)}>{endWords(ends.get(r.id)!.days, tt)}</Badge></span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.halal)}</TableCell>
                   <TableCell><Badge tone={r.status === 'Active' ? 'green' : r.status === 'Coming' ? 'blue' : 'slate'}>{ms ? STATUS_MS[r.status] ?? r.status : z(r.status)}</Badge>{fact(r, LABELS.reg) && <span className="ml-2 text-xs text-ink-mute">{fact(r, LABELS.reg)}</span>}</TableCell>
                   {links && <TableCell className="whitespace-nowrap" data-reports={links.get(r.id)?.length ?? 0}>{(links.get(r.id)?.length ?? 0) > 0

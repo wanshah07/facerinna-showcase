@@ -14,6 +14,7 @@ import LoginSafety, { TwoStepBadge, useTwoStepOn } from './LoginSafety';
 import DataRights, { DataLog, NoAccountLookup } from './DataRights';
 import { useUnsaved } from './unsaved';
 import { Chips, Tabs } from '../components/ui/dash';
+import { useSearchParams } from 'react-router-dom';
 import { store, stored, useAddressTab, useAskedTo } from '../lib/addressTab';
 import { CopyText } from './words';
 import { memberInviteText } from '../lib/doctorInvite';
@@ -52,13 +53,13 @@ export function repeats(rows: Profile[]): { by: 'email' | 'phone'; who: string[]
 const adminAsk = (who: string, tt: (en: string, my: string) => string) => tt(`Make ${who} an admin? An admin sees every patient's record, changes the main page and the legal wordings, decides who is staff or admin, and can erase a person for good.`, `Jadikan ${who} admin? Admin melihat rekod setiap pesakit, mengubah laman utama dan teks undang-undang, menentukan siapa kakitangan atau admin, dan boleh memadam seseorang selama-lamanya.`);
 /** One person: a line that says who they are and what they may open, and, once pressed, everything that can be changed about them. What
     was changed and not saved stays, and is marked, when the line is closed again. */
-function Row({ p, d, clinics, me, two, onSaved, onErased }: { two: Set<string> | null; p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
+function Row({ p, d, clinics, me, two, show, onSaved, onErased }: { /** asked for by a link: opened as soon as it is drawn */ show?: boolean; two: Set<string> | null; p: Profile; d?: DoctorRow; clinics: Clinic[]; me: string; onSaved: () => void; onErased: () => void }) {
   /* the category is what an admin sees and sets; a doctor's or assessor's stored role stays "public" (lib/doctor.ts) */
   const who = p.email || p.full_name || p.id; const was = categoryOf(p.role, d); const [cat, setCat] = useState<Category>(was); const clinical = cat === 'doctor' || cat === 'assessor';
   const role: Role = cat === 'doctor' || cat === 'assessor' ? 'public' : cat;
   const wished = clinics.find(c => c.id === d?.clinic_wanted && isListed(c) && c.active)?.id ?? '';
   const [clinic, setClinic] = useState(d?.clinic_id ?? wished); const [areas, setAreas] = useState<Area[]>(p.areas); const [status, setStatus] = useState(p.status); const [vault, setVault] = useState(p.vault === true); const [products, setProducts] = useState(p.products === true);
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt(); const [rights, setRights] = useState(false); const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const { tt } = useTt(); const [rights, setRights] = useState(false); const [open, setOpen] = useState(Boolean(show)); useEffect(() => { if (show) setOpen(true); }, [show]);
   const dirty = cat !== was || (clinical && clinic !== (d?.clinic_id ?? '')) || role !== p.role || status !== p.status || vault !== (p.vault === true) || products !== (p.products === true) || areas.slice().sort().join() !== p.areas.slice().sort().join();
   useUnsaved(dirty);
   async function save() {
@@ -169,6 +170,9 @@ export default function Members() {
   const [added, setAdded] = useState(''); const [copied, setCopied] = useState(false); const [stale, setStale] = useState(false); const [logKey, setLogKey] = useState(0); const [inviting, setInviting] = useState(false); const [asksIn, setAsksIn] = useState(0); const box = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useAddressTab<Tab>(TABS, () => (stored(KEY) === 'all' ? 'all' : 'people'), t => store(KEY, t));
   const openInvite = () => { setInviting(true); setTimeout(() => box.current?.focus(), 30); }; useAskedTo('invite', openInvite);
+  /* the search leads to one person (?who=): the list is cut down to them, and their line is open */
+  const [address, setAddress] = useSearchParams(); const wanted = address.get('who'); const [asked, setAsked] = useState('');
+  useEffect(() => { if (!wanted || !rows) return; const p = rows.find(x => x.id === wanted); if (p) { setKind('all'); setQ(p.email || p.full_name || ''); setAsked(p.id); } setAddress(o => { const n = new URLSearchParams(o); n.delete('who'); return n; }, { replace: true }); }, [wanted, rows, setAddress]);
   const signupLink = `${PORTAL_URL}#/signup`;
 
   const load = useCallback(async () => {
@@ -247,7 +251,7 @@ export default function Members() {
         {stale && <div className="mb-3" data-testid="members-stale"><Note>{tt('Someone\'s data was just erased. This list has not changed yet.', 'Data seseorang baru sahaja dipadam. Senarai ini belum berubah.')} <button type="button" className="font-semibold text-brand-deep underline" onClick={() => { setStale(false); void load(); }}>{tt('Refresh the list', 'Muat semula senarai')}</button></Note></div>}
         {!rows && !err && <Spinner label={tt('Loading members', 'Memuatkan ahli')} />}
         {rows && shown.length === 0 && <Empty>{tt('Nobody here yet.', 'Belum ada sesiapa di sini.')}</Empty>}
-        {shown.length > 0 && <ul className="card grid grid-cols-1 divide-y divide-line overflow-hidden [&>*]:min-w-0" data-testid="member-list">{shown.map(p => <Row key={`${p.id}:${docs[p.id]?.status}:${docs[p.id]?.kind}:${docs[p.id]?.clinic_id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} d={docs[p.id]} clinics={clinics} me={profile?.id ?? ''} two={twoStep} onSaved={() => { void load(); setDocKey(k => k + 1); }} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>}
+        {shown.length > 0 && <ul className="card grid grid-cols-1 divide-y divide-line overflow-hidden [&>*]:min-w-0" data-testid="member-list">{shown.map(p => <Row key={`${p.id}:${docs[p.id]?.status}:${docs[p.id]?.kind}:${docs[p.id]?.clinic_id}:${p.role}:${p.status}:${p.areas.join()}:${p.vault === true}:${p.products === true}`} p={p} d={docs[p.id]} clinics={clinics} show={asked === p.id} me={profile?.id ?? ''} two={twoStep} onSaved={() => { void load(); setDocKey(k => k + 1); }} onErased={() => { setStale(true); setLogKey(k => k + 1); }} />)}</ul>}
         {twice.length === 0 && repeated}
       </section>
       {invites.length > 0 && <section className="card p-4" data-testid="invited"><h2 className="text-sm font-semibold">{tt('Invited, not signed up yet', 'Dijemput, belum mendaftar')} <Badge tone="slate">{invites.length}</Badge></h2>

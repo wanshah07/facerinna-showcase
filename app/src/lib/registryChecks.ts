@@ -1,9 +1,9 @@
-import { LABELS, fact, type Product } from './products';
+import { LABELS, fact, realDay, type Product } from './products';
 
 /* Problems in the registry rows, for an admin to put right in MYRA itself (the next update brings the fix in).
    Only products that came from the registry are checked. */
 export type Check = { key: string; en: string; ms: string; items: string[] };
-const dmy = (s: string) => { const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) return null; const d = new Date(+m[3], +m[2] - 1, +m[1]); return d.getDate() === +m[1] && d.getMonth() === +m[2] - 1 ? d : null; };
+const dmy = (s: string) => { const d = realDay(s); return d ? new Date(`${d}T00:00:00`) : null; };
 
 export function registryChecks(all: Product[], today = new Date()): Check[] {
   const rows = all.filter(p => p.source_key);

@@ -299,8 +299,22 @@ the owner at once, and a key must be replaced where it was issued.
   filed, because the registry's tab is rebuilt now and then and half of it looks like products taken out.
 - **Testimonials are written in a dialog** (`pages/Testimonials.tsx`, `ui/rating-dialog.tsx`): a joined 1 to 5 scale (`[data-star]`, arrow keys),
   the same fields, agreement and moderation as before. Nothing about the table changed.
-- **Resetting a password** (`auth/AuthPages.tsx`, `ui/reset-password-form.tsx`, migration `0066_fx_reset_code.sql`): the link always works. The six
-  code boxes show only when `auth.reset_code` is true (Admin > Content, admin only, public yes/no), which an admin switches on after adding
+- **Google** (`lib/google.ts`, `auth/AuthPages.tsx`): the button is drawn only when Supabase's own public settings say Google is on
+  (`GET /auth/v1/settings`), so switching it on there is all it takes and no button leads nowhere. Google gives a name, so `AuthProvider`
+  makes the account by itself only for a login the portal's own form started (`user_metadata.app === 'facerinna'`); everybody else gets
+  `FinishJoin`, which asks for the phone number, who they are and the three notices, and keeps the agreements with their time first.
+- **What nobody was told** (migration `0067_fx_watch.sql`): a night the product list did not come in (`fx_sync_keys.last_ok`, 26 hours; a
+  refused update leaves no row, so what is watched is the last good one), and product notifications that end (read from "Notification
+  expiry: DD/MM/YYYY"; Home and Products show 180 days, the daily mail counts 90 and is sent on its own only at 90, 60, 30, 14, 7, 1 and 0 days).
+- **Newsletter**: an address counts once its owner has pressed Confirm (`/confirm/`, `fx_subscribe_confirm`). The page asks `fx-mail`
+  (`news.ask`, nobody signed in); the database decides if a mail is due (`fx_subscribe_claim`: three at most, ten minutes apart, a hundred a day)
+  and the answer is the same either way. The page confirms on a press, never on opening: mail scanners open links.
+- **Many at once** (`work/BulkEdit.tsx`): only what is on the page counts as selected; what was changed can be put back.
+- **People in the search** (`QuickSearch.tsx`): for an admin only, asked of the database as it is typed, never kept on the device.
+- **Row rules**: write `(select auth.uid())` and `(select public.fx_can('...'))`, so that it is asked once and not for every row, and one rule for
+  one action with "or" in it. The self-test of 0067 checks both.
+- **Resetting a password** (`auth/AuthPages.tsx`, `ui/reset-password-form.tsx`, migration `0066_fx_reset_code.sql`): the link always works. The code
+  boxes (six, and up to eight for a longer code) show only when `auth.reset_code` is true (Admin > Content, admin only, public yes/no), which an admin switches on after adding
   `{{ .Token }}` to the reset e-mail in Supabase. The code is checked with `verifyOtp(type: 'recovery')`, which leads to the same new-password page.
 - **The newsletter in the footer** is a banner (`app/home/page.html` `#subscribe`, `css/2-page.css`, `site.ts` `subscribeForm`): a button (`#subOpen`,
   the editor's "Button" text) opens the e-mail capsule and the consent tick; the envelopes are decoration and are sealed (`.done`) once the address
@@ -401,6 +415,10 @@ This is the lesson that cost two PRs on Pack Drop.
   layer; it helps only once the blobs are gone.
 - Loop cost is measured by timing the RAF callback, not by eyeballing FPS.
 
+The main page on a phone (390 wide) loads about 2 MB before it is scrolled. What is far down the page is asked for when it comes near
+(`whenNear` in `src/home/main.ts`), a phone gets the small copy of a picture (`docs/slide-N-1000.webp`, `publications/*-800.webp`), and no
+library is added for one effect. A page of the portal is a file of its own (`later()` in `App.tsx`), the participant's pages too.
+
 ## Verification
 
 ```sh
@@ -413,7 +431,8 @@ On every pull request and every push to `main`, `.github/workflows/verify.yml` b
 Chromium: `tools/site-editor.test.mjs` (the portal, against a stand-in database), `tools/layout-sweep.test.mjs`,
 and the lighter page suites (mobile-render, overflow-layout, booth-config, contact, sw-fresh, reports-moved,
 vault-access). Any failed check fails the pull request, and each job keeps its log as an artifact. The same
-commands run here: `cd app && npm run build`, then `TEST_PORT=8341 node tools/site-editor.test.mjs`. The other
+commands run here: `cd app && npm run build`, then `TEST_PORT=8341 node tools/site-editor.test.mjs`. On a runner
+the portal suite goes in two halves (`tools/suite-part.mjs site-editor 1/2`). The other
 suites in `tools/` are still run by hand.
 
 Browser tests resolve files relative to the checkout, so they run from any cwd.

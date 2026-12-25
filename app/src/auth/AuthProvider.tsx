@@ -71,8 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let row = (data as Profile | null) ?? null;
     if (!row) {
       /* First sign-in after confirming the e-mail: finish what the sign-up form started. */
-      const m = (s.user.user_metadata ?? {}) as { full_name?: string; phone?: string; wants_staff?: boolean; staff_note?: string };
-      if (m.full_name) {
+      const m = (s.user.user_metadata ?? {}) as { app?: string; full_name?: string; phone?: string; wants_staff?: boolean; staff_note?: string };
+      /* only what the portal's own form started: Google gives a name as well, but no phone number and no agreement, and that person is
+         asked for them (FinishJoin) */
+      if (m.full_name && m.app === 'facerinna') {
         const r = await supabase.rpc('fx_join', { p_full_name: m.full_name, p_phone: m.phone ?? '', p_wants_staff: Boolean(m.wants_staff), p_staff_note: m.staff_note ?? '' });
         if (!r.error) { row = r.data as Profile; if (row?.wants_staff) tellTelegram(); }
         else {

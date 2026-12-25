@@ -18,7 +18,7 @@ register('data:text/javascript,' + encodeURIComponent(`
   }`));
 globalThis.__smtp = { opened: [], sent: [], fail: '' };
 const env = { SUPABASE_URL: 'https://db.test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-stand-in', SUPABASE_ANON_KEY: 'anon-stand-in', GMAIL_USER: 'system@test.invalid', GMAIL_APP_PASSWORD: 'stand-in' };
-globalThis.Deno = { env: { get: k => env[k] }, serve() {} };
+let handler = null; globalThis.Deno = { env: { get: k => env[k] }, serve(f) { handler = f; } };
 
 /* the database */
 const db = { digestOn: true, recent: false, counts: null, countsStatus: 200, admins: [{ email: 'admin.one@test.invalid' }, { email: 'Admin.Two@test.invalid' }], logs: [], failures: [], pruned: 0, claim: { rows: [] }, told: [] };
@@ -32,6 +32,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (p === 'rpc/fx_digest_counts') return db.countsStatus === 200 ? ok(db.counts) : ok({ message: 'no function' }, db.countsStatus);
   if (p === 'rpc/fx_reactions_claim') { if (db.claim === 404) return ok({ message: 'no function' }, 404); const c = db.claim; db.claim = { rows: [] }; return ok(c); }
   if (p === 'rpc/fx_reactions_told') { db.told.push(JSON.parse(init.body)); return ok(1); }
+  if (p === 'rpc/fx_subscribe_claim') { if (db.ask === 404) return ok({ message: 'no function' }, 404); db.asked = JSON.parse(init.body); return ok(db.ask ?? []); }
   if (p === 'fx_profiles') return ok(db.admins);
   if (p === 'fx_job_failures' && m === 'DELETE') { db.pruned++; return ok(undefined, 204); }
   if (p === 'fx_job_failures' && m === 'POST') { db.failures.push(JSON.parse(init.body)); return ok(undefined, 201); }
@@ -139,6 +140,32 @@ console.log('\nreactions: the mail to the team and the clinic');
   m = await go({ db: { claim: { rows: [] } } }); chk('switched off, or nothing to tell: nothing is sent and nothing is answered', m.length === 0 && db.told.length === 0);
   m = await go({ db: { claim: 404 } }); chk('a database without the migration is quiet', m.length === 0 && db.told.length === 0);
   const t = safetyMail([{ ticket: 'TEST-00-0000', visit: 14 }], 'team', true); chk('the test mail says it is one, in both languages', /^TEST: /.test(t.subject) && /No reaction was reported/.test(t.text) && /Tiada tindak balas dilaporkan/.test(t.text) && t.subject.length <= 150);
+}
+
+console.log('\nproducts: a notification that ends, and a night without an update');
+{
+  chk('a database from before they were counted: nothing is said of them', text.readCounts(ZERO).products_hours === null && text.readCounts(ZERO).expiring === 0 && text.composeDigest(text.readCounts(ZERO)) === null);
+  chk('a count that is no count is refused', text.readCounts({ ...ZERO, expiring: 'x' }) === null && text.readCounts({ ...ZERO, products_hours: -1 }) === null);
+  const c = o => text.composeDigest(text.readCounts({ ...ZERO, products_hours: 4, expiring: 0, expiry_today: 0, ...o }));
+  chk('25 hours since the last update is a normal night, 26 is a night missed', c({ products_hours: 25 }) === null && c({ products_hours: 26 }).kind === 'alert' && /not come in from the registry for 26 hours/.test(c({ products_hours: 26 }).text) && /selama 26 jam/.test(c({ products_hours: 26 }).text));
+  chk('the nightly update switched off is no fault', c({ products_hours: null }) === null);
+  chk('notifications that end soon do not send a mail every day', c({ expiring: 3 }) === null);
+  const d = c({ expiring: 3, expiry_today: 1 }); chk('...only on the days that are said: a short mail, in both languages, with the way there', d.kind === 'alert' && /ends soon/.test(d.subject) && /within 90 days, or have ended: 3/.test(d.text) && /tamat dalam 90 hari, atau sudah tamat: 3/.test(d.text) && /#\/products/.test(d.text) && !/Needs attention/.test(d.text), d);
+  chk('...and they are in any other mail that goes', /or have ended: 3/.test(c({ expiring: 3, staff: 1 }).text)); chk('no long dash in it', !/[\u2013\u2014]/.test(d.subject + d.text));
+}
+
+console.log('\nthe newsletter: a confirmation');
+{
+  await import(pathToFileURL(path.join(ROOT, 'app/supabase/functions/fx-mail/index.ts')).href); const K = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', smtp = globalThis.__smtp;
+  const ask = async (email, given) => { smtp.sent.length = 0; db.ask = given; db.asked = null; const r = await handler(new Request('https://fn.test.invalid/fx-mail', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://my.facerinna.com' }, body: JSON.stringify({ action: 'news.ask', email }) })); return { status: r.status, body: await r.json() }; };
+  smtp.fail = ''; smtp.refuse = ''; let r = await ask('New@Test.Invalid', [{ email: 'new@test.invalid', lang: 'en', confirm: K }]);
+  chk('nobody is signed in: the mail goes to the address the database handed over, with its own link', r.status === 200 && r.body.confirm === true && smtp.sent.length === 1 && smtp.sent[0].to === 'new@test.invalid' && smtp.sent[0].content.includes('https://my.facerinna.com/confirm/?k=' + K), { r, m: smtp.sent[0] });
+  chk('...and says what to do when it was somebody else: nothing', /do nothing/.test(smtp.sent[0].content));
+  r = await ask('ada@test.invalid', [{ email: 'ada@test.invalid', lang: 'ms', confirm: K }]); chk('in Bahasa Malaysia for who read the page in it', /tekan Sahkan/.test(smtp.sent[0].content)); r = await ask('zh@test.invalid', [{ email: 'zh@test.invalid', lang: 'zh', confirm: K }]); chk('...and in Chinese', /确认/.test(smtp.sent[0].content));
+  const none = await ask('known@test.invalid', []); chk('an address that is not due one gets none, and the answer is the same: it does not say who is on the list', smtp.sent.length === 0 && JSON.stringify(none) === JSON.stringify({ status: 200, body: { ok: true, confirm: true } }), none);
+  r = await ask('not an address', []); chk('what is no address is refused before the database is asked', r.status === 400 && db.asked === null);
+  r = await ask('x@test.invalid', 404); chk('before the migration: on the list at once, as it was', r.status === 200 && r.body.confirm === false && smtp.sent.length === 0);
+  smtp.fail = 'down'; r = await ask('x@test.invalid', [{ email: 'x@test.invalid', lang: 'en', confirm: K }]); chk('a mail that could not be sent is said', r.status === 502 && r.body.reason === 'sendfail'); smtp.fail = '';
 }
 
 console.log('\nthe failure record');

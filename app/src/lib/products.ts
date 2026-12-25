@@ -15,6 +15,26 @@ export const LABELS = { sku: 'SKU', not: 'NPRA notification', reg: 'Registry sta
 /** One fact out of a product's notes ("NPRA notification: NOT..."). */
 export const fact = (p: { summary: string }, label: string) => (p.summary.split('\n').find(l => l.startsWith(label + ': ')) ?? '').slice(label.length + 2);
 
+/** A real day out of DD/MM/YYYY, as YYYY-MM-DD; null for anything else. */
+export const realDay = (s: string): string | null => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s.trim()); if (!m) return null; const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); return d.getUTCDate() === +m[1] && d.getUTCMonth() === +m[2] - 1 ? d.toISOString().slice(0, 10) : null; };
+/** The products still sold whose NPRA notification ends within this many days, or has ended, soonest first. The daily mail counts the last
+    90 days the same way (fx_digest_counts, migration 0067). */
+export const ENDS_WITHIN = 180;
+export interface Ending { id: string; title: string; day: string; days: number }
+export function endingSoon(rows: Pick<Product, 'id' | 'title' | 'status' | 'summary'>[], today: string, within = ENDS_WITHIN): Ending[] {
+  return rows.flatMap(p => { const day = p.status === 'Active' ? realDay(fact(p, LABELS.exp)) : null; if (!day) return []; const days = Math.round((Date.parse(day) - Date.parse(today)) / 86400000); return days <= within ? [{ id: p.id, title: p.title, day, days }] : []; })
+    .sort((a, b) => a.days - b.days || a.title.localeCompare(b.title));
+}
+export const endTone = (days: number): 'red' | 'amber' | 'slate' => (days <= 30 ? 'red' : days <= 90 ? 'amber' : 'slate');
+export const endWords = (days: number, tt: (en: string, my: string) => string) => (days < 0 ? tt('Ended', 'Sudah tamat') : days === 0 ? tt('Ends today', 'Tamat hari ini') : days === 1 ? tt('1 day left', '1 hari lagi') : tt(`${days} days left`, `${days} hari lagi`));
+/** Whole hours since the list last came in from MYRA; null while the nightly update is off, or when it cannot be told (not an admin, or
+    before migration 0067). The update runs once a night, so 26 hours without one is a night missed. */
+export const SYNC_LATE_HOURS = 26;
+export async function syncAge(): Promise<{ hours: number; at: string } | null> {
+  const { data, error } = await supabase.rpc('fx_products_state').then(r => r, () => ({ data: null, error: true })); const v = data as { on?: boolean; last_ok?: string } | null;
+  const at = !error && v?.on === true ? Date.parse(v.last_ok ?? '') : NaN; return Number.isNaN(at) ? null : { hours: Math.floor((Date.now() - at) / 3600000), at: v!.last_ok! };
+}
+
 export type SyncResult = { ok: true; added: number; changed: number; removed: number; total: number } | { ok: false; why: 'signedout' | 'noaccess' | 'old' | 'readfail' | 'down' | 'save'; detail?: string };
 
 /** Reads the registry through the script and has the portal file it (fx_products_apply). For an admin only: the script and the database both check. */

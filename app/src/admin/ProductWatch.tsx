@@ -1,0 +1,31 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CalendarClock, TriangleAlert } from 'lucide-react';
+import { useAuth } from '../auth/AuthProvider';
+import { curLang, dateLocale, useLang, z } from '../lib/i18n';
+import { supabase } from '../lib/supabase';
+import { SYNC_LATE_HOURS, endTone, endWords, endingSoon, syncAge, type Ending, type Product } from '../lib/products';
+import { todayHere } from '../lib/visits';
+import { Badge, fmtDate } from '../components/ui';
+import { FyCard, FyChip } from '../components/ui/fernly-dashboard';
+
+/** On the team's Home: the notifications that end within half a year, soonest first, and for an admin the night the product list did not
+    come in from MYRA. Nothing to say: nothing is drawn. */
+export default function ProductWatch() {
+  const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
+  const [ends, setEnds] = useState<Ending[]>([]); const [late, setLate] = useState('');
+  useEffect(() => { let live = true;
+    void supabase.from('fx_items').select('id,title,status,summary').eq('kind', 'product').eq('status', 'Active').limit(3000).then(({ data, error }) => { if (live && !error && Array.isArray(data)) setEnds(endingSoon(data as Product[], todayHere())); }, () => undefined);
+    if (isAdmin) void syncAge().then(a => { if (live) setLate(a && a.hours >= SYNC_LATE_HOURS ? a.at : ''); });
+    return () => { live = false; }; }, [isAdmin]);
+  if (!ends.length && !late) return null; const more = ends.length - 5;
+  return (
+    <div className="grid gap-3 sm:gap-4" data-testid="product-watch">
+      {late && <Link to="/products" className="flex min-h-[2.75rem] items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm transition hover:border-amber-400" data-testid="sync-late">
+        <TriangleAlert className="h-5 w-5 shrink-0 text-amber-800" aria-hidden /><span className="min-w-0"><span className="block font-semibold text-amber-900">{tt('The nightly product update did not come in', 'Kemas kini produk malam tadi tidak masuk')}</span>
+          <span className="block text-ink-soft">{tt('The list is still the one of', 'Senarai masih yang bertarikh')} {new Date(late).toLocaleString(curLang() === 'en' ? 'en-GB' : dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}. {tt('Open Products to see why, or to update it now.', 'Buka Produk untuk melihat sebabnya, atau untuk mengemas kini sekarang.')}</span></span></Link>}
+      {ends.length > 0 && <FyCard testid="ends-soon" title={<span className="inline-flex items-center gap-2"><CalendarClock className="h-5 w-5 text-brand-deep" aria-hidden />{tt('Notifications that end soon', 'Notifikasi yang hampir tamat')}</span>} side={<FyChip to="/products?ends=soon">{more > 0 ? tt(`See all ${ends.length}`, `Lihat semua ${ends.length}`) : tt('Open the products', 'Buka produk')}</FyChip>}>
+        <ul className="grid gap-x-8 lg:grid-cols-2">{ends.slice(0, more === 1 ? 6 : 5).map(e => <li key={e.id} className="flex min-h-[2.75rem] min-w-0 items-center gap-3 border-b border-line/60 py-1.5 text-sm last:border-0"><span className="min-w-0 flex-1"><span className="block truncate font-semibold">{e.title}</span><span className="block text-xs text-ink-soft">{fmtDate(e.day)}</span></span><Badge tone={endTone(e.days)}>{endWords(e.days, tt)}</Badge></li>)}</ul></FyCard>}
+    </div>
+  );
+}

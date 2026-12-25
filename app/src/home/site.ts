@@ -114,7 +114,7 @@ function subscribeForm() {
   /* the button opens into the capsule: the e-mail box, its arrow and the consent tick */
   open.addEventListener('click', () => { fields.hidden = false; open.hidden = true; open.setAttribute('aria-expanded', 'true'); box.classList.add('open'); mail.focus({ preventScroll: true }); });
   /* on the list: the capsule goes, the thanks stay, and the envelope is sealed */
-  const thank = () => { say(inLang('Thank you. You are on the list.')); form.reset(); fields.hidden = true; box.classList.remove('open'); box.classList.add('done'); };
+  const thank = (t = 'Thank you. You are on the list.') => { say(inLang(t)); form.reset(); fields.hidden = true; box.classList.remove('open'); box.classList.add('done'); };
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const email = mail.value.trim().toLowerCase();
@@ -126,7 +126,15 @@ function subscribeForm() {
       const base = typeof window.__PORTAL_DB === 'string' ? window.__PORTAL_DB : DB;
       const r = await fetch(base + '/rest/v1/rpc/fx_subscribe', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_email: email, p_lang: lang() !== 'en' ? lang() : /^ms\b/i.test(navigator.language || '') ? 'ms' : 'en', p_agreed: true }) });
-      if (r.ok) thank();
+      if (r.ok) {
+        /* the address counts once its owner has pressed Confirm in the mail this asks for (fx-mail, news.ask). The answer is the same for an
+           address that is already on the list. A mail function from before that knows no such thing: then the address is on the list at once. */
+        const c = await fetch(base + '/functions/v1/fx-mail', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'news.ask', email }) });
+        const j = await c.json().catch(() => ({}));
+        if (c.ok && j.confirm === true) thank('Almost done. Open the e-mail we have just sent you and press Confirm.');
+        else if ((c.ok && j.confirm === false) || c.status === 401) thank();
+        else say(inLang('We could not send the e-mail to confirm your address. Please try again in ten minutes.'), true);
+      }
       else { const j = await r.json().catch(() => ({})); say(r.status === 400 && j && typeof j.message === 'string' && j.message.length < 120 ? j.message : inLang('That did not work just now. Please try again later.'), true); }
     } catch (err) { say(inLang('That did not work just now. Please check your connection and try again.'), true); }
     go.disabled = false;
