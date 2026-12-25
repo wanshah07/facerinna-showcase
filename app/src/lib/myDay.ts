@@ -8,7 +8,7 @@ import { apptTime, useAppointments, type Appointment } from './clinicDay';
 import { todayHere, visitOn } from './visits';
 import { visitName } from './instruments';
 import { SEGMENTS } from './segments';
-import { endingSoon, type Product } from './products';
+import { endingSoon, soldProducts, type Product } from './products';
 import type { CalendarMarks, CalendarNotes, MarkTone, NoteColor } from '@/components/ui/tear-off-calendar';
 import type { ReminderTask } from '@/components/ui/reminders-task-card';
 import type { MyTicket } from './types';
@@ -38,7 +38,7 @@ export function useMyDates(ms: boolean): DayThing[] | null {
     void supabase.rpc(isDoctor ? 'fx_doctor_patients' : 'fx_my_enrolments').then(({ data, error }) => { if (live) setMine(!error && Array.isArray(data) ? data as (Ticket & MyTicket)[] : []); }, () => { if (live) setMine([]); }); return () => { live = false; }; }, [uid, ready, patient, isDoctor]);
   useEffect(() => { if (!uid) return; if (!isStaff) { setWork([]); return; } let live = true;
     void supabase.from('fx_items').select('id,kind,title,status,category,starts_on,ends_on,assignees,created_by').in('kind', ['project', 'event', 'training', 'activation']).limit(2000).then(({ data, error }) => { if (live) setWork(!error && Array.isArray(data) ? data as Work[] : []); }, () => { if (live) setWork([]); }); 
-    void supabase.from('fx_items').select('id,title,status,summary').eq('kind', 'product').eq('status', 'Active').limit(3000).then(({ data, error }) => { if (live && !error && Array.isArray(data)) setGoods(data as Product[]); }, () => undefined);
+    void soldProducts().then(l => { if (live) setGoods(l); });
     return () => { live = false; }; }, [uid, isStaff]);
   return useMemo(() => {
     if (!mine || !work) return null; const today = todayHere(); const out = visitsOf(mine, times, isDoctor ? 'clinic' : 'me', ms);

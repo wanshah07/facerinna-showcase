@@ -25,6 +25,13 @@ export function endingSoon(rows: Pick<Product, 'id' | 'title' | 'status' | 'summ
   return rows.flatMap(p => { const day = p.status === 'Active' ? realDay(fact(p, LABELS.exp)) : null; if (!day) return []; const days = Math.round((Date.parse(day) - Date.parse(today)) / 86400000); return days <= within ? [{ id: p.id, title: p.title, day, days }] : []; })
     .sort((a, b) => a.days - b.days || a.title.localeCompare(b.title));
 }
+/** The products still sold, for the parts of one page that each say something of their dates (Home's card, its calendar): read once for all
+    of them. Kept for ten seconds only, so a page opened after a change reads again. Empty when it cannot be read. */
+let sold: { at: number; list: Promise<Product[]> } | null = null;
+export function soldProducts(): Promise<Product[]> {
+  if (!sold || Date.now() - sold.at > 10000) sold = { at: Date.now(), list: Promise.resolve(supabase.from('fx_items').select('id,title,status,summary').eq('kind', 'product').eq('status', 'Active').limit(3000)).then(({ data, error }) => { if (error || !Array.isArray(data)) { sold = null; return []; } return data as Product[]; }, () => { sold = null; return []; }) };
+  return sold.list;
+}
 export const endTone = (days: number): 'red' | 'amber' | 'slate' => (days <= 30 ? 'red' : days <= 90 ? 'amber' : 'slate');
 export const endWords = (days: number, tt: (en: string, my: string) => string) => (days < 0 ? tt('Ended', 'Sudah tamat') : days === 0 ? tt('Ends today', 'Tamat hari ini') : days === 1 ? tt('1 day left', '1 hari lagi') : tt(`${days} days left`, `${days} hari lagi`));
 /** Whole hours since the list last came in from MYRA; null while the nightly update is off, or when it cannot be told (not an admin, or

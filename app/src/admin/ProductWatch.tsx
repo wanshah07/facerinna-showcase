@@ -3,8 +3,7 @@ import { Link } from 'react-router-dom';
 import { CalendarClock, TriangleAlert } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { curLang, dateLocale, useLang, z } from '../lib/i18n';
-import { supabase } from '../lib/supabase';
-import { SYNC_LATE_HOURS, endTone, endWords, endingSoon, syncAge, type Ending, type Product } from '../lib/products';
+import { SYNC_LATE_HOURS, endTone, endWords, endingSoon, soldProducts, syncAge, type Ending } from '../lib/products';
 import { todayHere } from '../lib/visits';
 import { Badge, fmtDate } from '../components/ui';
 import { FyCard, FyChip } from '../components/ui/fernly-dashboard';
@@ -15,7 +14,7 @@ export default function ProductWatch() {
   const { isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [ends, setEnds] = useState<Ending[]>([]); const [late, setLate] = useState('');
   useEffect(() => { let live = true;
-    void supabase.from('fx_items').select('id,title,status,summary').eq('kind', 'product').eq('status', 'Active').limit(3000).then(({ data, error }) => { if (live && !error && Array.isArray(data)) setEnds(endingSoon(data as Product[], todayHere())); }, () => undefined);
+    void soldProducts().then(l => { if (live) setEnds(endingSoon(l, todayHere())); });
     if (isAdmin) void syncAge().then(a => { if (live) setLate(a && a.hours >= SYNC_LATE_HOURS ? a.at : ''); });
     return () => { live = false; }; }, [isAdmin]);
   if (!ends.length && !late) return null; const more = ends.length - 5;

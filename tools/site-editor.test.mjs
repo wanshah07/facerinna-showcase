@@ -5073,7 +5073,8 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
 
   /* what is not kept yet is asked about */
   await part(t.p, 'note'); await t.p.fill('[data-testid="feedback"] textarea', 'Half a note'); t.asks.length = 0; t.yes = false; await t.p.click('header button[aria-label="Menu"]'); await t.p.click('.fixed aside a[href="#/faq"]'); await sleep(200); chk('typed feedback is asked about before a link leaves the page', /not been added yet/.test(t.asks.join()) && /#\/my/.test(t.p.url()), [t.asks, t.p.url()]);
-  await t.p.keyboard.press('Escape'); t.asks.length = 0; await t.p.goBack(); await sleep(250); chk('...and before Back does', t.asks.length === 1 && /#\/my/.test(t.p.url()) && await t.p.inputValue('[data-testid="feedback"] textarea') === 'Half a note', [t.asks, t.p.url()]); chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
+  /* the menu is a step of its own, and takes it back a moment after it has closed: Back is pressed after that */
+  await t.p.keyboard.press('Escape'); await until(() => t.p.evaluate(() => !document.querySelector('.fixed aside') && !(history.state || {}).fxWindow)); await sleep(150); t.asks.length = 0; await t.p.goBack(); await sleep(250); chk('...and before Back does', t.asks.length === 1 && /#\/my/.test(t.p.url()) && await t.p.inputValue('[data-testid="feedback"] textarea') === 'Half a note', [t.asks, t.p.url()]); chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
 
   /* no connection */
   marks = []; drafts = []; const o = await go('#/my', 'public'); await there(o, F('reaction')); await sleep(400); i = writes.length; net.off = true; await o.p.click(F('reaction') + ' [data-testid="form-open"]'); await yesNo(o, { stinging: 0, redness: 1, itching: 0, swelling: 0 }); await sleep(150); await o.p.click(F('reaction') + ' [data-testid="form-close"]'); await there(o, F('reaction') + ' [data-testid="form-unsent"]');
