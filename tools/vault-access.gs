@@ -121,7 +121,7 @@ function sheetId_() {
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-24';
+var SCRIPT_VERSION = '2026-12-25';
 
 /* Where the reports are read: inside the portal, behind its sign-in. The approval mail sends people here.
    VAULT_URL is the old name for the same thing, kept so nothing that reads it breaks. */
@@ -637,21 +637,39 @@ function sha256Hex_(s) {
     .map(function (x) { return ('0' + (x & 0xff).toString(16)).slice(-2); }).join('');
 }
 
-/* Run by the timer once a day, and at once when switched on. Never throws: what happened is kept. */
-function myraDaily_() {
+/* The registry's tab is a copy that is rebuilt from the brands' own tabs from time to time. Read in the middle of that, it holds only a part of
+   the list, and a part looks just like products that were taken out. So the timer, which nobody is waiting for, reads until two readings in a
+   row are the same and are not much shorter than the last one that was filed. If they never are, the last reading goes in as it is, and the
+   portal's own guard decides. Somebody at the screen (Switch on, Update now) gets one reading, as before: they see at once what it did. */
+var MYRA_TRIES = 5, MYRA_WAIT = 40000;
+function myraSteady_(timed) {
+  var rows = myraRows_(); if (!timed) return rows;
+  var good = parseInt(PropertiesService.getScriptProperties().getProperty('myra-good') || '0', 10) || 0;
+  for (var i = 1; i < MYRA_TRIES; i++) {
+    var was = JSON.stringify(rows); Utilities.sleep(MYRA_WAIT);
+    BOOKS_ = {}; try { SpreadsheetApp.flush(); } catch (e) {}   /* opened afresh, or the same reading comes back */
+    try { rows = myraRows_(); } catch (err) { if (i === MYRA_TRIES - 1) throw err; rows = []; continue; }
+    if (rows.length && JSON.stringify(rows) === was && rows.length >= good * 0.9) break;
+  }
+  return rows;
+}
+
+/* Run by the timer once a day (it hands over an event), and at once when switched on. Never throws: what happened is kept. */
+function myraDaily_(event) {
   var props = PropertiesService.getScriptProperties();
   var out = { at: new Date().toISOString(), ok: false };
   try {
     var secret = props.getProperty('myra-secret');
     if (!secret) { out.reason = 'off'; }
     else {
-      var rows = myraRows_();
+      var rows = myraSteady_(!!event);
       if (!rows.length) out.reason = 'empty';
       else {
         var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_products_sync', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
           headers: { apikey: PORTAL_KEY, Authorization: 'Bearer ' + PORTAL_KEY }, payload: JSON.stringify({ p_secret: secret, p_rows: rows }) });
         var body = {}; try { body = JSON.parse(r.getContentText() || '{}'); } catch (x) { body = {}; }
         if (r.getResponseCode() >= 200 && r.getResponseCode() < 300 && body && typeof body.total === 'number') {
+          props.setProperty('myra-good', String(rows.length));
           out.ok = true; out.total = body.total; out.added = body.added; out.changed = body.changed; out.removed = body.removed;
         } else { out.reason = 'refused'; out.detail = String(body.message || '').slice(0, 200); }
       }

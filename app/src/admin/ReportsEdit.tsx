@@ -104,7 +104,7 @@ export default function ReportsEdit() {
           <div className="flex rounded-xl border border-line bg-white p-0.5" role="tablist">{(Object.keys(TABS) as TabKey[]).map(k => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} data-tab={k} onClick={() => { setTab(k); setQ(''); }}
               className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${tab === k ? 'bg-brand-deep text-white' : 'text-ink-soft hover:bg-page'}`}>{tt(TABS[k].en, TABS[k].ms)}{data ? ` (${data[k].length})` : ''}</button>))}</div>
-          <input className="field min-w-0 max-w-xs flex-1 !py-2" type="search" placeholder={tt('Search', 'Cari')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
+          <input className="field min-w-[min(100%,14rem)] flex-1 !py-2 sm:max-w-xs" type="search" placeholder={tt('Search', 'Cari')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
           <button type="button" className="btn ml-auto !py-2" disabled={state !== 'ready' || busy} onClick={() => open(null)} data-testid="reports-add"><Plus className="h-4 w-4" aria-hidden />{tt(`Add a ${spec.one}`, `Tambah ${spec.oneMs}`)}</button>
         </div>
         {state === 'ready' && <ReportAI onRow={(row, file) => { setTab('reports'); setQ(''); setMsg(null); setEdit({ row: null, ai: file, f: Object.fromEntries(TABS.reports.fields.map(x => [x.k, String(row[x.k] ?? '')])) }); }} />}

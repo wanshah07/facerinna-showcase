@@ -64,10 +64,10 @@ export function Zoom({ src, alt, onClose }: { src: string; alt: string; onClose:
       </div>
       <div className="absolute bottom-5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-white/95 p-1 shadow-lg">
         <button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label={two(['Zoom out', 'Zum keluar'])} onClick={() => zoomTo(k - 0.5)} disabled={k <= 1}><Minus size={18} /></button>
-        <span className="w-14 text-center text-sm font-semibold tabular-nums text-slate-800" aria-live="polite">{Math.round(k * 100)}%</span>
+        <span className="w-14 text-center text-sm font-semibold tabular-nums text-ink" aria-live="polite">{Math.round(k * 100)}%</span>
         <button type="button" className="grid h-10 w-10 place-items-center rounded-full hover:bg-black/5" aria-label={two(['Zoom in', 'Zum masuk'])} onClick={() => zoomTo(k + 0.5)} disabled={k >= 6}><Plus size={18} /></button>
       </div>
-      <button ref={closeBtn} type="button" className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-slate-800 shadow-lg hover:bg-white" aria-label={two(['Close', 'Tutup'])} onClick={onClose}><X size={20} /></button>
+      <button ref={closeBtn} type="button" className="absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-ink shadow-lg hover:bg-white" aria-label={two(['Close', 'Tutup'])} onClick={onClose}><X size={20} /></button>
     </div>,
     document.body,
   );

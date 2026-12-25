@@ -846,7 +846,7 @@ const SheetFace = React.memo(function SheetFace(props: FaceProps) {
 
         <div className="toc-soft mt-3 grid grid-cols-12 text-center text-[11px] font-medium">
           {names.monthsShort.map((label, i) => (
-            <button key={i} type="button" className="toc-tick" aria-current={i === month} aria-label={`${w.goTo} ${names.monthsLong[i]}`} disabled={!interactive} tabIndex={interactive ? 0 : -1} onClick={() => onJump(i)}>
+            <button key={i} type="button" className="toc-tick w-full" aria-current={i === month} aria-label={`${w.goTo} ${names.monthsLong[i]}`} disabled={!interactive} tabIndex={interactive ? 0 : -1} onClick={() => onJump(i)}>
               <span className="hidden min-[520px]:inline">{label}</span>
               <span className="min-[520px]:hidden">{names.monthsNarrow[i]}</span>
             </button>

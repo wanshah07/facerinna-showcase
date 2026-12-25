@@ -14,7 +14,7 @@ export type FlowEdge = { from: string; to: string; label?: string };
 
 const TONES: Record<FlowTone, { pill: string; icon: string }> = {
   violet: { pill: 'bg-violet-500/10 text-violet-700', icon: 'bg-violet-500/10 text-violet-600 ring-violet-500/20' },
-  amber: { pill: 'bg-amber-500/15 text-amber-700', icon: 'bg-amber-500/10 text-amber-600 ring-amber-500/20' },
+  amber: { pill: 'bg-amber-500/15 text-amber-800', icon: 'bg-amber-500/10 text-amber-600 ring-amber-500/20' },
   emerald: { pill: 'bg-emerald-500/10 text-emerald-700', icon: 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20' },
   sky: { pill: 'bg-sky-500/10 text-sky-700', icon: 'bg-sky-500/10 text-sky-600 ring-sky-500/20' },
   rose: { pill: 'bg-rose-500/10 text-rose-700', icon: 'bg-rose-500/10 text-rose-600 ring-rose-500/20' },

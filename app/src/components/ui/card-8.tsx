@@ -22,7 +22,7 @@ export function AlertCard({ icon, title, description, buttonText, onButtonClick,
             {onDismiss && <motion.button variants={item} type="button" onClick={onDismiss} aria-label={dismissLabel} className="absolute right-1.5 top-1.5 grid h-11 w-11 place-items-center rounded-full hover:bg-white/20"><X className="h-4 w-4" aria-hidden /></motion.button>}
           </div>
           <motion.div variants={item} className="mt-2 break-words text-sm text-white/90">{description}</motion.div>
-          <motion.div variants={item} className="mt-4"><button type="button" onClick={onButtonClick} className="min-h-[2.75rem] w-full rounded-full bg-white px-4 py-2.5 text-[0.9375rem] font-semibold text-slate-900 shadow transition hover:bg-white/90 active:scale-[.98] dark:!bg-white">{buttonText}</button></motion.div>
+          <motion.div variants={item} className="mt-4"><button type="button" onClick={onButtonClick} className="min-h-[2.75rem] w-full rounded-full bg-white px-4 py-2.5 text-[0.9375rem] font-semibold text-ink shadow transition hover:bg-white/90 active:scale-[.98] dark:!bg-white">{buttonText}</button></motion.div>
         </motion.section>
       )}
     </AnimatePresence>

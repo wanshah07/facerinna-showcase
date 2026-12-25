@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Wait } from '../lib/later';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, LogOut, Menu, X } from 'lucide-react';
@@ -9,6 +9,8 @@ import { TwoStepGate } from './TwoStep';
 import IdleGuard from './IdleGuard';
 import { aheadRows } from '../lib/vault';
 import { useItems, type Item } from './menu';
+import { useHeld } from './ui/window';
+import { useStep } from './ui/guard';
 import { SearchButton, useQuickSearch } from './QuickSearch';
 import { useLang, LANGS, type Key, two, z } from '../lib/i18n';
 import { AppearancePanel, ModeSwitch } from './Appearance';
@@ -75,7 +77,7 @@ function Sidebar({ onNavigate, search }: { onNavigate?: () => void; /** on a pho
   const groups: [Item['group'], Key][] = [['study', 'grpStudy'], ['work', 'grpWork'], ['admin', 'grpAdmin'], ['account', 'grpAccount']];
   return (
     <div className="flex h-full flex-col">
-      <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink></div>
+      <div className="px-4 pb-3 pt-4"><NavLink to="/" onClick={onNavigate} replace={Boolean(onNavigate)} aria-label={two(['FACERINNA Portal home', 'Laman utama Portal FACERINNA'])}><Wordmark /></NavLink></div>
       {search && <div className="px-4 pb-3">{search}</div>}
       <nav data-tour="menu" className="flex-1 space-y-4 overflow-y-auto px-2.5 pb-4" aria-label={two(['Portal', 'Portal'])}>
         {groups.map(([g, label]) => { const list = items.filter(i => i.group === g); if (!list.length) return null; return (
@@ -84,7 +86,7 @@ function Sidebar({ onNavigate, search }: { onNavigate?: () => void; /** on a pho
             <ul className="space-y-0.5">
               {list.map(i => (
                 <li key={i.to}>
-                  <NavLink to={i.to} end={i.end} onClick={onNavigate} data-group={g}
+                  <NavLink to={i.to} end={i.end} onClick={onNavigate} replace={Boolean(onNavigate)} data-group={g}
                     className={({ isActive }) => `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${isActive ? 'bg-brand-soft text-ink' : 'text-ink-soft hover:bg-slate-900/[0.04] hover:text-ink'}`}>
                     <i.icon className="h-[1.0625rem] w-[1.0625rem] shrink-0" strokeWidth={1.75} aria-hidden /><span className="min-w-0 break-words leading-tight">{i.label}</span><Count i={i} />
                   </NavLink>
@@ -98,6 +100,23 @@ function Sidebar({ onNavigate, search }: { onNavigate?: () => void; /** on a pho
       </div>
     </div>
   );
+}
+
+/** The menu of a phone, over the page. It closes with its button, with a press beside it, with Esc and with the phone's Back. Being open is one step
+    in the browser's history (ui/guard.ts), and a page chosen in it takes that step's place, so Back then goes to the page before and not to
+    the menu. Wide enough for the menu at the side: it closes by itself, so it never holds a page it is not drawn on. */
+function Drawer({ close, search }: { close: () => void; search?: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null), done = useRef(close); done.current = close;
+  useStep(() => true, () => done.current(), () => false); useHeld(root, panel, close);
+  useEffect(() => { const q = matchMedia('(min-width: 1024px)'); const on = () => { if (q.matches) done.current(); }; q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
+  return (
+    <div ref={root} className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label={two(['Menu', 'Menu'])} data-testid="menu-drawer">
+      <div className="absolute inset-0 bg-ink/40" onClick={close} />
+      <aside ref={panel} tabIndex={-1} className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl outline-none">
+        <button type="button" onClick={close} className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-ink-soft hover:bg-page" aria-label={two(['Close menu', 'Tutup menu'])}><X className="h-5 w-5" /></button>
+        <Sidebar onNavigate={close} search={search} />
+      </aside>
+    </div>);
 }
 
 /** Signed in: a sidebar on the left, the page on the right (a drawer on a phone). */
@@ -115,13 +134,7 @@ function Workspace() {
     <div className="flex min-h-screen">
       <aside className="glass sticky top-0 hidden h-screen w-60 shrink-0 border-r border-line lg:block"><Sidebar /></aside>
       {open && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-ink/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl">
-            <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-soft hover:bg-page" aria-label={two(['Close menu', 'Tutup menu'])}><X className="h-5 w-5" /></button>
-            <Sidebar onNavigate={() => setOpen(false)} search={search.offered && <SearchButton full className="w-full" onClick={() => { setOpen(false); search.show(); }} />} />
-          </aside>
-        </div>
+        <Drawer close={() => setOpen(false)} search={search.offered && <SearchButton full className="w-full" onClick={() => { setOpen(false); search.show(); }} />} />
       )}
       <div className="min-w-0 flex-1">
         <header className="glass sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line px-3 sm:px-5">
@@ -161,7 +174,7 @@ function Crumbs() {
   return (
     <Breadcrumb aria-label={two(['Where you are', 'Anda di sini'])} className="-mb-4 px-4 pt-2 sm:-mb-5 sm:px-6 sm:pt-3 2xl:px-10 print:hidden" data-testid="crumbs"><BreadcrumbList>
       <BreadcrumbItem><BreadcrumbLink to="/">{t('home')}</BreadcrumbLink></BreadcrumbItem>
-      {at && <><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem className="hidden sm:inline-flex">{t(group[at.group])}</BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem>{sub && from ? <BreadcrumbLink to={from}>{at.label}</BreadcrumbLink> : <BreadcrumbPage>{at.label}</BreadcrumbPage>}</BreadcrumbItem></>}
+      {at && <>{/* the Account page sits in the part of the same name: said once */}{t(group[at.group]) !== at.label && <><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem className="hidden sm:inline-flex">{t(group[at.group])}</BreadcrumbItem></>}<BreadcrumbSeparator /><BreadcrumbItem>{sub && from ? <BreadcrumbLink to={from}>{at.label}</BreadcrumbLink> : <BreadcrumbPage>{at.label}</BreadcrumbPage>}</BreadcrumbItem></>}
       {sub && <><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{two(sub[1])}</BreadcrumbPage></BreadcrumbItem></>}
     </BreadcrumbList></Breadcrumb>
   );

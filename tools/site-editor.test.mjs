@@ -90,7 +90,7 @@ let prodItems = null, myraRows = null;
 let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-24';
+let dailyOn = false, pingVersion = '2026-12-25';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
 let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-23', fnDown = []; const fnAsked = [];
@@ -1849,7 +1849,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
     && /2026-12-09/.test(bkText) && (await sc.p.textContent('[data-testid="backup-size"]')) === '12.3 MB' && /41/.test(bkText) && /87/.test(bkText) && /2026-12-20/.test(bkText), bkText);
   chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
   chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
-  await sc.c.close(); pingVersion = '2026-12-24';
+  await sc.c.close(); pingVersion = '2026-12-25';
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
@@ -6050,6 +6050,43 @@ console.log('\nthis round: the calendar and the products on every Home, a partic
   if (process.env.SHOTS) await y.p.screenshot({ path: process.env.SHOTS + 'round-new-password.png' });
   chk('the reset pages: no errors', y.errs.filter(e => !/403/.test(e)).length === 0, y.errs.find(e => !/403/.test(e))); await y.c.close();
   ({ asRole, joinOn, docClinic, docPatients, marks, notJoined, myExtra, drafts } = keep);
+}
+
+console.log('\nwalked as patient, doctor, staff and admin: the phone\'s menu, an MMC number, December, and what is read in dark mode');
+{
+  const keep = { asRole, joinOn, docClinic, marks, notJoined, myExtra, vaultRows }; const go = async (hash, role, w = 390) => { asRole = role; joinOn = role === 'public'; docClinic = 'cl1'; const x = await open('/portal/#/', { signedIn: true }); await x.p.setViewportSize({ width: w, height: 844 }); await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); await until(() => x.p.evaluate(() => (document.querySelector('main')?.textContent || '').length > 40)); return x; };
+  const D = '[data-testid="menu-drawer"]', M = 'header [data-tour="menu"]', n = x => x.p.locator(D).count(), gone = x => until(() => n(x).then(v => v === 0)), hash = x => x.p.evaluate(() => location.hash);
+  marks = [{ id: 'm1', visit: 0, instrument: 'itch_nrs', rater: 'patient', scores: { itch: 4 }, total: 4, note: '', done_on: '2026-12-01', updated_at: '2026-12-01T00:00:00Z' }]; notJoined = false; myExtra = {};
+  let x = await go('#/faq', 'public'); const menu = async () => { await x.p.click(M); await until(() => n(x).then(v => v === 1)); };
+  await menu(); const d = await x.p.evaluate(q => { const e = document.querySelector(q), c = e.querySelector('button').getBoundingClientRect(); return { role: e.getAttribute('role'), modal: e.getAttribute('aria-modal'), name: e.getAttribute('aria-label'), held: getComputedStyle(document.documentElement).overflow, inside: e.contains(document.activeElement), close: Math.min(c.width, c.height) }; }, D);
+  chk('the phone\'s menu is a dialog with a name, it holds the page still and the keyboard inside, and its cross fits a thumb', d.role === 'dialog' && d.modal === 'true' && d.name === 'Menu' && d.held === 'hidden' && d.inside && d.close >= 44, d);
+  await x.p.keyboard.press('Escape'); await gone(x); chk('Esc closes it, and the keyboard is back on its button', await n(x) === 0 && await x.p.evaluate(q => document.activeElement === document.querySelector(q), M));
+  await menu(); await x.p.goBack(); await gone(x); chk('the phone\'s Back closes it and stays on the page', await n(x) === 0 && await hash(x) === '#/faq');
+  await menu(); await x.p.click(D + ' a[href="#/guide"]'); await until(() => hash(x).then(h => h === '#/guide')); await gone(x); await x.p.goBack(); await sleep(400); chk('a page chosen in it is one step: Back goes to the page before', await hash(x) === '#/faq' && await n(x) === 0, await hash(x));
+  chk('on the Account page the line above says its name once', await (async () => { await x.p.setViewportSize({ width: 1280, height: 900 }); await x.p.goto(BASE + '/portal/#/account'); await until(() => x.p.locator('[data-testid="crumbs"]').textContent().then(t => /Account/.test(t))); return ((await x.p.textContent('[data-testid="crumbs"]')).match(/Account/g) || []).length === 1; })());
+  await x.p.setViewportSize({ width: 390, height: 844 }); await x.p.goto(BASE + '/portal/#/calendar'); await until(() => x.p.locator('.toc-tick').count().then(v => v >= 12)); await sleep(600); const months = await x.p.evaluate(() => { const g = document.querySelector('.toc-tick').parentElement, r = g.getBoundingClientRect(), t = [...g.children].map(k => k.getBoundingClientRect()); return { over: g.scrollWidth - g.clientWidth, last: Math.round(t[11].right - r.right), even: Math.max(...t.map(k => k.width)) - Math.min(...t.map(k => k.width)) }; });
+  chk('the twelve months of the calendar stand in their row on a phone: December is not cut', months.over <= 1 && months.last <= 1 && months.even <= 1, months);
+  /* the answers that hang over the next line */
+  await x.p.setViewportSize({ width: 1280, height: 900 }); await x.p.goto(BASE + '/portal/#/my'); await until(() => x.p.locator('[data-form="itch_nrs"] [data-result]').count().then(v => v > 0)); await x.p.hover('[data-form="itch_nrs"]'); await until(() => x.p.locator('[data-testid="form-peek"]').count().then(v => v === 1));
+  chk('answers that hang over the next line let the pointer through to its button', await x.p.evaluate(() => { const q = document.querySelector('[data-testid="form-peek"]').getBoundingClientRect(), e = document.elementFromPoint(q.left + q.width / 2, q.bottom - 4); return !e.closest('[data-testid="form-peek"]'); }));
+  /* dark mode: letters against what they stand on, where the fault was */
+  const low = (sel, w) => x.p.evaluate(([q, want]) => { const num = c => (c.match(/[\d.]+/g) || []).map(Number), lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); }; return [...document.querySelectorAll(q)].map(e => { const c = getComputedStyle(e), a = lum(num(c.color)), b = lum(num(c.backgroundColor)); return [(Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), e.textContent.trim().slice(0, 20)]; }).filter(v => v[0] < want); }, [sel, w ?? 4.5]);
+  const dark = async h => { await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/' + h, { waitUntil: 'load' }); await sleep(900); await x.p.evaluate(() => document.documentElement.classList.add('dark')); await sleep(500); };
+  await dark('#/account'); const th = await low('label[for^="theme-"] span.inline-flex'); chk('dark: the names on the theme cards can be read', await x.p.locator('label[for^="theme-"] span.inline-flex').count() === 3 && !th.length, th);
+  await dark('#/'); await until(() => x.p.locator('[data-testid="shelf-cta"]').count().then(v => v > 0)); const cta = await low('[data-testid="shelf-cta"] > span'); const dot = await x.p.evaluate(() => { const l = [...document.querySelectorAll('[data-testid="product-shelf"] [aria-hidden] button > span')].map(e => getComputedStyle(e).backgroundColor); return l.length > 3 && l.every(c => /^rgba?\(255, 255, 255/.test(c)); }); chk('dark: the button and the dots of the products can be seen', !cta.length && dot, [cta, dot]);
+  await dark('#/no-such-page'); const nf = await low('a.rounded-full[href]:not([class*="border"])'); chk('dark: the way back from a page that is not there can be read', await x.p.locator('a.rounded-full[href]:not([class*="border"])').count() >= 1 && !nf.length, nf);
+  chk('no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  /* an MMC number */
+  x = await go('#/doctor/profile', 'doctor', 1280); await until(() => x.p.locator('#dp-mmc').count().then(v => v === 1)); const mmc = async v => { await x.p.fill('#dp-mmc', v); return x.p.evaluate(() => document.getElementById('dp-mmc').checkValidity()); };
+  chk('an MMC number is checked by the browser: figures, letters, a stroke or a dash, and nothing else', await mmc('12345') && await mmc('MMC 12-345/6') && !await mmc('12345<b>') && !await mmc('no@number'));
+  const bad = []; for (const f of ['src/components/DoctorRequest.tsx', 'src/pages/DoctorProfile.tsx', 'src/components/Doctors.tsx', 'src/pages/Join.tsx', 'src/admin/Studies.tsx', 'src/components/ui/reset-password-form.tsx']) for (const m of fs.readFileSync(ROOT + 'app/' + f, 'utf8').matchAll(/ pattern="([^"]+)"/g)) { try { new RegExp(m[1], 'v'); } catch (e) { bad.push(m[1]); } } chk('...and no field has a rule the browser throws away', bad.length === 0, bad); await x.c.close();
+  /* the reports editor on a phone */
+  vaultRows = { reports: [{ no: 1, code: 'T1C', sku: 'Test serum', reportNo: 'LAB/1', lab: 'Test lab', date: '1 May 2026', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }], series: [], skus: [] };
+  x = await go('#/reports/edit', 'admin'); await until(() => x.p.locator('[data-testid="reports-edit"] input[type="search"]').count().then(v => v === 1)); await sleep(400); const sw = await x.p.evaluate(() => document.querySelector('[data-testid="reports-edit"] input[type="search"]').getBoundingClientRect().width); chk('the search of the reports editor is wide enough to type in on a phone', sw >= 200, sw); await x.c.close();
+  /* the bar that says there are unsaved changes, in the longer language */
+  await (async () => { const y = await open('/portal/#/admin/site', { signedIn: true, init: "try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {}" }); await y.p.setViewportSize({ width: 360, height: 780 }); await until(() => y.p.locator('main select').count().then(v => v > 0)); await y.p.locator('main select').first().selectOption({ index: 1 }); await until(() => y.p.locator('[data-testid="toast-save"] button').count().then(v => v === 2)); await sleep(900);
+    const bar = await y.p.evaluate(() => { const t = document.querySelector('[data-testid="toast-save"]'), r = t.getBoundingClientRect(); return { inside: [...t.querySelectorAll('button')].every(b => { const q = b.getBoundingClientRect(); return q.right <= r.right + 0.5 && q.left >= r.left && b.scrollWidth <= b.clientWidth + 1; }), right: r.right <= innerWidth && r.left >= 0, words: t.innerText.replace(/\s+/g, ' ') }; }); chk('in Bahasa Malaysia on a phone the bar of unsaved changes still shows the whole of Simpan', bar.inside && bar.right && /Set semula/.test(bar.words) && /Simpan/.test(bar.words), bar); await y.c.close(); })();
+  ({ asRole, joinOn, docClinic, marks, notJoined, myExtra, vaultRows } = keep);
 }
 
 await b.close(); srv.close();
