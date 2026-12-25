@@ -4,7 +4,7 @@ import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { BOOTH_API } from '../lib/booth';
 import { VAULT_API } from '../lib/vault';
 import { SCRIPT_FILES, SCRIPT_VERSIONS, ping, type Ping, type ScriptKey } from '../lib/scripts';
-import { FN_OF, FUNCTIONS, FUNCTION_VERSION, JOBS, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
+import { FN_OF, FUNCTIONS, JOBS, expectedVersion, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
 import { message } from '../lib/supabase';
 import { daily, type Daily } from '../lib/products';
 import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
@@ -110,7 +110,7 @@ export default function Scripts() {
         <ul className="mt-2 grid grid-cols-1 gap-2 [&>*]:min-w-0">{FUNCTIONS.map(fn => { const p = fnRes[fn]; return (
           <li key={fn} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line p-3" data-fn={fn} data-state={!p ? 'idle' : p === 'trying' ? 'trying' : p.state}>
             <div className="min-w-0 flex-1 basis-52"><h4 className="flex flex-wrap items-center gap-2 font-mono font-semibold">{fn}{fnBadge(p)}</h4><p className="text-ink-soft">{tt(FN_NOTE[fn][0], FN_NOTE[fn][1])}</p>
-              {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${FUNCTION_VERSION}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${FUNCTION_VERSION}. Deploy semula.`)}</p>}
+              {p && p !== 'trying' && p.state === 'old' && <p className="mt-1 text-amber-800">{tt(`It answers version ${p.version}; this portal expects ${expectedVersion(fn)}. Deploy it again.`, `Ia menjawab versi ${p.version}; portal ini menjangka ${expectedVersion(fn)}. Deploy semula.`)}</p>}
               {p && p !== 'trying' && p.state === 'down' && <p className="mt-1 text-rose-700">{tt('No answer. Deploy it (see app/supabase/functions/README.md), then try again.', 'Tiada jawapan. Deploy (lihat app/supabase/functions/README.md), kemudian cuba lagi.')}</p>}</div>
             <dl className="grid grid-cols-[auto_auto] gap-x-3"><dt className="text-ink-mute">{tt('Version', 'Versi')}</dt><dd className="font-mono">{p && p !== 'trying' ? p.version ?? '-' : '-'}</dd>
               <dt className="text-ink-mute">{tt('Answer', 'Jawapan')}</dt><dd>{p && p !== 'trying' && p.ms != null ? `${(p.ms / 1000).toFixed(1)} s` : '-'}</dd></dl>
@@ -224,8 +224,8 @@ function DailyMail({ dg, tt, reload }: { dg: DigestState | { why: string } | nul
     <section className="card mt-4 p-4 text-sm" data-testid="digest" data-state={!dg ? 'checking' : known ? (known.on === null ? 'unset' : known.on ? 'on' : 'off') : 'unknown'}>
       <h2 className="flex flex-wrap items-center gap-2 font-semibold">{tt('Daily mail', 'E-mel harian')}
         {known && (known.on === true ? <Badge tone="green">{tt('on', 'hidup')}</Badge> : known.on === false ? <Badge tone="slate">{tt('off', 'mati')}</Badge> : <Badge tone="amber">{tt('not set up', 'belum disediakan')}</Badge>)}</h2>
-      <p className="text-ink-soft">{tt('Once a day, one plain mail to the admins says how many requests wait in Waiting for you (counts only: no names, no details). It also says when mails could not be sent three or more times in a day, or no backup completed in 36 hours. Nothing is sent when nothing waits and nothing is wrong. The daily call comes from tools/digest-trigger.gs.',
-        'Sekali sehari, satu e-mel ringkas kepada admin menyatakan berapa permintaan menunggu di Menunggu anda (bilangan sahaja: tiada nama, tiada butiran). Ia juga memberitahu apabila e-mel tidak dapat dihantar tiga kali atau lebih dalam sehari, atau tiada sandaran yang selesai dalam 36 jam. Tiada apa dihantar apabila tiada yang menunggu dan tiada yang tidak kena. Panggilan harian datang daripada tools/digest-trigger.gs.')}</p>
+      <p className="text-ink-soft">{tt('Once a day, one plain mail to the admins says how many requests wait in Waiting for you (counts only: no names, no details). It also says when mails could not be sent three or more times in a day, no backup completed in 36 hours, or the product list did not come in from MYRA overnight, and it counts the product notifications that end within 90 days. Nothing is sent when nothing waits, nothing is wrong and no notification has reached 90, 60, 30, 14, 7 or 1 day. The daily call comes from tools/digest-trigger.gs.',
+        'Sekali sehari, satu e-mel ringkas kepada admin menyatakan berapa permintaan menunggu di Menunggu anda (bilangan sahaja: tiada nama, tiada butiran). Ia juga memberitahu apabila e-mel tidak dapat dihantar tiga kali atau lebih dalam sehari, tiada sandaran yang selesai dalam 36 jam, atau senarai produk tidak masuk daripada MYRA pada waktu malam, dan ia mengira notifikasi produk yang tamat dalam 90 hari. Tiada apa dihantar apabila tiada yang menunggu, tiada yang tidak kena dan tiada notifikasi yang mencapai 90, 60, 30, 14, 7 atau 1 hari. Panggilan harian datang daripada tools/digest-trigger.gs.')}</p>
       {!dg ? <p className="mt-2 text-ink-mute">{tt('Checking…', 'Menyemak…')}</p>
         : !known ? <p className="mt-2 text-ink-soft">{tt('Not known: the settings could not be read.', 'Tidak diketahui: tetapan tidak dapat dibaca.')}</p>
         : <>

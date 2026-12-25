@@ -4,6 +4,11 @@
    Body: {action:'study.stop'}                  a participant said they may stop: one notice to the team
    Body: {action:'study.remind'}                visit reminders to participants whose forms are due
    Body: {action:'news.send', news:<id>}        one piece of news to the subscribers who have not had it
+   Body: {action:'news.ask', email}             nobody is signed in: the Confirm mail to an address that has just been left in the
+                                                Subscribe box of the main page. The database says whether one is due (not confirmed
+                                                yet, at most three, ten minutes apart, a hundred a day in all: fx_subscribe_claim,
+                                                migration 0067), and the answer is the same when none is, so it tells nobody who
+                                                is on the list.
    Body: {action:'test'}                        an admin sends themselves one mail to prove the account works
    Body: {action:'doctor.invite', email}        an admin: the invitation to the doctor workspace, to an address an
                                                 admin has invited (the invite row is read here; the address in the
@@ -41,6 +46,7 @@ import { VERSION } from '../_shared/version.ts';
 const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
 const PORTAL_SIGNIN = 'https://my.facerinna.com/portal/';
 const UNSUB_URL = 'https://my.facerinna.com/unsubscribe/';
+const CONFIRM_URL = 'https://my.facerinna.com/confirm/';
 const REMIND_MAX = 30;   /* reminders in one go, as the script */
 const NEWS_MAX = 80;     /* the database hands over at most 80 subscribers at a time */
 const STOP_GAP_MS = 6 * 3600000;
@@ -98,6 +104,32 @@ async function studyRemind(token: string): Promise<Record<string, unknown>> {
     } catch { left++; }
   }
   return { ok: true, sent, left };
+}
+
+/* The Confirm mail, in the language the page was read in. It says what to do for somebody who never asked: nothing. */
+const ASK: Record<'en' | 'ms' | 'zh', { subject: string; before: string; after: string }> = {
+  en: { subject: 'Please confirm: FACERINNA news by e-mail', before: 'Hello,\n\nSomebody, we hope you, asked for FACERINNA news at this address on my.facerinna.com. To start getting it, open this link and press Confirm:',
+    after: 'If it was not you, do nothing. No news is sent to this address, and it is removed from our list after 30 days.' },
+  ms: { subject: 'Sila sahkan: berita FACERINNA melalui e-mel', before: 'Helo,\n\nSeseorang, kami harap anda, meminta berita FACERINNA pada alamat ini di my.facerinna.com. Untuk mula menerimanya, buka pautan ini dan tekan Sahkan:',
+    after: 'Jika bukan anda, tidak perlu buat apa-apa. Tiada berita dihantar ke alamat ini, dan ia dibuang daripada senarai kami selepas 30 hari.' },
+  zh: { subject: '请确认：FACERINNA 电邮资讯', before: '您好：\n\n有人（希望是您本人）在 my.facerinna.com 用此邮箱订阅了 FACERINNA 资讯。请打开以下链接并按“确认”，即可开始接收：',
+    after: '如果不是您本人操作，无需理会。我们不会向此邮箱发送资讯，并会在 30 天后将其从名单中移除。' },
+};
+async function newsAsk(req: Request, emailIn: unknown): Promise<Response> {
+  const email = cleanEmail(emailIn);
+  if (!email) return refuse(req, 'bademail');
+  if (!mailReady()) return refuse(req, 'notset', 503);
+  const r = await asService('rpc/fx_subscribe_claim', { method: 'POST', body: JSON.stringify({ p_email: email }) });
+  if (r.status === 404) return json(req, { ok: true, confirm: false });   // before migration 0067 an address is on the list at once
+  if (r.status !== 200) return refuse(req, 'error', 502);
+  const rows = await r.json().catch(() => []) as { email?: string; lang?: string; confirm?: string }[];
+  const row = Array.isArray(rows) ? rows[0] : undefined, to = cleanEmail(row?.email), key = String(row?.confirm ?? '');
+  if (to && UUID.test(key)) {
+    const w = ASK[row?.lang === 'ms' || row?.lang === 'zh' ? row.lang : 'en'];
+    try { await sendMail({ to, fromName: 'FACERINNA Malaysia', subject: w.subject, text: `${w.before}\n\n${CONFIRM_URL}?k=${key}\n\n${w.after}\n\nFACERINNA Malaysia`, job: 'fx-mail', kind: 'news.ask' }); }
+    catch { return refuse(req, 'sendfail', 502); }
+  }
+  return json(req, { ok: true, confirm: true });
 }
 
 async function newsSend(token: string, news: string): Promise<Record<string, unknown>> {
@@ -205,6 +237,7 @@ async function digestCall(req: Request, body: Record<string, unknown>): Promise<
 serveJson('fx-mail', VERSION, async (req, body) => {
   const action = String(body.action ?? '');
   if (action === 'digest') return digestCall(req, body);
+  if (action === 'news.ask') { try { return await newsAsk(req, body.email); } finally { await closeMail(); } }
   const token = tokenOf(req, body);
   if (!token) return refuse(req, 'signedout', 401, { error: 'signed out' });
   if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });

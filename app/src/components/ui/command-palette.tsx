@@ -23,7 +23,7 @@ function Lit({ text, q }: { text: string; q: string }) {
 }
 const Cap = ({ children }: { children: ReactNode }) => <kbd className="grid h-5 min-w-5 place-items-center rounded border border-line bg-white px-1 font-sans text-[0.6875rem] font-semibold text-ink-soft">{children}</kbd>;
 
-export function CommandPalette({ open, onClose, commands, words, onPicked, lost }: { open: boolean; onClose: () => void; commands: Command[]; words: CommandWords; onPicked?: (c: Command) => void; /** something that could not be looked through is said */ lost?: string }) {
+export function CommandPalette({ open, onClose, commands, words, onPicked, onType, lost }: { open: boolean; onClose: () => void; commands: Command[]; words: CommandWords; onPicked?: (c: Command) => void; /** what is typed, for a caller that looks some of it up */ onType?: (q: string) => void; /** something that could not be looked through is said */ lost?: string }) {
   const [q, setQ] = useState(''); const [at, setAt] = useState(0); const id = useId(); const list = useRef<HTMLDivElement>(null);
   useEffect(() => { if (open) { setQ(''); setAt(0); } }, [open]);
   const found = useMemo(() => { const typed = q.trim();
@@ -50,7 +50,7 @@ export function CommandPalette({ open, onClose, commands, words, onPicked, lost 
         <div className="flex items-center gap-2 border-b border-line pl-4 pr-1.5 focus-within:border-brand">
           <Search className="h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
           <input type="text" role="combobox" aria-expanded aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={flat.length ? opt(now) : undefined} aria-label={words.title} autoFocus autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
-            className="h-14 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-mute" placeholder={words.placeholder} value={q} onChange={e => { setQ(e.target.value); setAt(0); }} onKeyDown={key} />
+            className="h-14 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-mute" placeholder={words.placeholder} value={q} onChange={e => { setQ(e.target.value); setAt(0); onType?.(e.target.value); }} onKeyDown={key} />
           <DialogPrimitive.Close className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-page" aria-label={words.close}><X className="h-5 w-5" aria-hidden /></DialogPrimitive.Close>
         </div>
         <div ref={list} id={`${id}-list`} role="listbox" aria-label={words.title} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">

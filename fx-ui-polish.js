@@ -9,9 +9,9 @@ if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.Leni
     A second handler here that called lenis.scrollTo(el) took the click first, measured once, and
     landed up to half a screen off on wide screens, where the layout shifts while the page scrolls. */
 }
-if(window.lucide) lucide.createIcons({attrs:{'aria-hidden':'true',width:20,height:20}});
-if(window.Motion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+/* the browser's own animation: it does this one fade without a library of 380 KB */
+if(Element.prototype.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
  var cards=document.querySelectorAll('.card, .hero-card, .product-card');
- if(cards.length) Motion.animate(cards,{opacity:[0,1],transform:['translateY(8px)','translateY(0)']},{duration:.35,easing:'ease-out'});
+ cards.forEach(function(c){ c.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}],{duration:350,easing:'ease-out'}); });
 }
 })();

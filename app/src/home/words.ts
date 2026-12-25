@@ -273,6 +273,8 @@ export const WORDS: Record<string, readonly [ms: string, zh: string]> = {
   "Please enter your e-mail address.": ["Sila masukkan alamat e-mel anda.", "请输入您的电邮地址。"],
   "Please tick the box to agree first.": ["Sila tandakan kotak persetujuan dahulu.", "请先勾选同意。"],
   "Thank you. You are on the list.": ["Terima kasih. Anda telah berada dalam senarai.", "谢谢。您已加入名单。"],
+  "Almost done. Open the e-mail we have just sent you and press Confirm.": ["Hampir selesai. Buka e-mel yang baru kami hantar dan tekan Sahkan.", "即将完成。请打开我们刚发送的电邮并按“确认”。"],
+  "We could not send the e-mail to confirm your address. Please try again in ten minutes.": ["E-mel pengesahan tidak dapat dihantar. Sila cuba lagi dalam sepuluh minit.", "确认电邮未能发送，请十分钟后再试。"],
   "One moment…": ["Sebentar…", "请稍候…"],
   "That did not work just now. Please try again later.": ["Tidak berjaya buat masa ini. Sila cuba lagi kemudian.", "刚才未能成功。请稍后再试。"],
   "That did not work just now. Please check your connection and try again.": ["Tidak berjaya buat masa ini. Sila semak sambungan anda dan cuba lagi.", "刚才未能成功。请检查网络连接后重试。"],

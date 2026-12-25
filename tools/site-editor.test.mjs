@@ -93,13 +93,14 @@ const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, 
 let dailyOn = false, pingVersion = '2026-12-25';
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
-let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-23', fnDown = []; const fnAsked = [];
+let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '2026-12-25', fnDown = []; const fnAsked = [];
 let accessRows = null;
 function fnAnswer(fn, q) {
   if (q.action === 'ping') return { ok: true, fn, version: fnVersion };
   if (fn === 'fx-mmc-check') return mmcSays || { ok: false, reason: 'unreachable' };
   if (fn === 'fx-reader') return q.action === 'ai.config' ? { ok: true, baseUrl: 'https://ai.test.invalid/v1', model: 'test-model', hasKey: true, keyEnd: 'ab12', keyWhere: 'secret' } : { ok: true, row: {} };
   if (fn === 'fx-vault-access') { const r = (accessRows || []).find(x => x.id === q.id); if (r && q.action === 'approve') { r.status = 'approved'; r.decided_at = '2026-12-10T12:00:00Z'; r.told_at = '2026-12-10T12:00:01Z'; return { ok: true, status: 'approved', told: true }; } if (r && q.action === 'decline') { r.status = 'declined'; r.decided_at = '2026-12-10T12:00:00Z'; return { ok: true, status: 'declined', told: false }; } return { ok: false, reason: 'bad' }; }
+  if (q.action === 'news.ask') return { ok: true, confirm: true };
   if (q.action === 'test') return { ok: true, sent: 1 };
   if (q.action === 'news.send') { newsSent = [{ news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }, { news_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee' }]; return { ok: true, sent: 2, left: false }; }
   if (q.action === 'study.remind') { const n = dueList.length; dueList = []; return { ok: true, sent: n, left: 0 }; }
@@ -122,6 +123,7 @@ function vaultEdit(q) {
   return { ok: true, no: q.no };
 }
 let notJoined = false;
+let googleOn = false;   // the log in service's own answer to "which ways in do you offer"
 let zhLegal = false;   // true: the database holds Chinese wordings for the notice and the two consents
 let notes = [];
 let testi = [];   // testimonials: rows of fx_testimonials
@@ -278,11 +280,12 @@ async function db(route) {
   }
   if (p === '/rest/v1/fx_vault_requests') return send(accessRows || []);
   if (p === '/rest/v1/fx_content') return send(u.searchParams.get('key') === 'eq.auth.turnstile_site_key' ? (one ? { value: turnstileKey } : [{ value: turnstileKey }]) : []);
+  if (p === '/auth/v1/settings') return send({ external: { email: true, google: googleOn } });
   if (p.startsWith('/auth/v1/')) return send(SESSION);
   if (p === '/rest/v1/fx_items' && evItems) {
     const ids = (u.searchParams.get('id') || '').replace(/^(eq\.|in\.\()/, '').replace(/\)$/, '').split(',').map(x => x.replace(/"/g, '')).filter(Boolean);
     if (m === 'POST') { const rows = [].concat(JSON.parse(req.postData() || '[]')); for (const r of rows) evItems.push(evRow({ id: '00000000-0000-4000-8000-0000000009' + String(evItems.length).padStart(2, '0'), ...r })); writes.push(['ev-add', rows]); return send([], 201); }
-    if (m === 'PATCH') { const patch = JSON.parse(req.postData() || '{}'); for (const x of evItems) if (ids.includes(x.id)) Object.assign(x, patch); writes.push(['ev-change', ids[0], patch]); return send([]); }
+    if (m === 'PATCH') { const patch = JSON.parse(req.postData() || '{}'); for (const x of evItems) if (ids.includes(x.id)) Object.assign(x, patch); writes.push(['ev-change', ids[0], patch, ids]); return send(u.searchParams.get('select') ? evItems.filter(x => ids.includes(x.id)).map(x => ({ id: x.id })) : []); }
     if (m === 'DELETE') { evItems = evItems.filter(x => !ids.includes(x.id)); writes.push(['ev-del', ids]); return send([]); }
     return send(evItems.filter(x => 'eq.' + x.kind === u.searchParams.get('kind')));
   }
@@ -784,8 +787,8 @@ console.log('\nsubscribe, the hover menus, and the header for someone already lo
   await until(() => writes.some(w => w[0] === 'subscribe'));
   const sent = (writes.find(w => w[0] === 'subscribe') || [])[1];
   chk('with it, the address goes to the portal, lower case, marked as agreed', sent && sent.p_email === 'visitor@test.invalid' && sent.p_agreed === true, sent);
-  await until(() => v.p.textContent('#subSay').then(t => /on the list/.test(t)));
-  chk('the visitor is thanked and the form is emptied', /on the list/.test(await v.p.textContent('#subSay')) && await v.p.inputValue('#subEmail') === '');
+  await until(() => v.p.textContent('#subSay').then(t => /press Confirm/.test(t)));
+  chk('the visitor is told to confirm and the form is emptied', /press Confirm/.test(await v.p.textContent('#subSay')) && await v.p.inputValue('#subEmail') === '');
   await sleep(900);
   chk('...the capsule goes and the envelope is sealed', await v.p.evaluate(() => { const b = document.getElementById('subscribe'); return b.classList.contains('done') && document.getElementById('subFields').hidden && getComputedStyle(b.querySelector('.env-seal')).opacity === '1' && getComputedStyle(b.querySelector('.env-up')).opacity === '0'; }));
   for (const w of [390, 1920]) { await v.p.setViewportSize({ width: w, height: 900 }); await sleep(300); chk(`Subscribe fits a ${w} wide screen`, await v.p.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 1); }
@@ -1853,9 +1856,9 @@ console.log('\ntwo-step login for admins, and the Scripts page');
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
-  const wantFn = fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').match(/FUNCTION_VERSION = '([^']+)'/)[1];
+  const wantFn = [...fs.readFileSync(ROOT + 'app/src/lib/jobs.ts', 'utf8').matchAll(/'(20\d\d-\d\d-\d\d)'/g)].map(m => m[1]).sort().at(-1);   // of the function that changed last
   const haveFn = fs.readFileSync(ROOT + 'app/supabase/functions/_shared/version.ts', 'utf8').match(/VERSION = '([^']+)'/)[1];
-  chk('the function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
+  chk('the newest function version the portal expects is the version in the functions', wantFn === haveFn, { wantFn, haveFn });
   for (const fn of ['fx-mail', 'fx-mmc-check', 'fx-reader', 'fx-vault-access', 'fx-telegram']) {
     const src = fs.readFileSync(ROOT + 'app/supabase/functions/' + fn + '/index.ts', 'utf8');
     chk(`${fn} answers ping, checks the caller through the shared sign-in module, and carries no key or address of its own`, /serveJson\(/.test(src) && /_shared\/auth\.ts/.test(src) && !/sb_secret|service_role_key\s*[:=]\s*'|GMAIL_APP_PASSWORD\s*=\s*'|AKfycb/.test(src));
@@ -1874,7 +1877,9 @@ console.log('\ntwo-step login for admins, and the Scripts page');
   await sf.p.click('[data-testid="try-fx-reader"]');
   await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="old"]').count().then(n => n === 1));
   chk('a function left on an older deployment is said to be', /Deploy it again/.test(await sf.p.textContent('[data-fn="fx-reader"]')));
-  fnVersion = '2026-12-23'; fnDown = ['fx-vault-access'];
+  fnVersion = '2026-12-23'; await sf.p.click('[data-testid="try-fx-reader"]'); await until(() => sf.p.locator('[data-fn="fx-reader"][data-state="ok"]').count().then(n => n === 1)); await sf.p.click('[data-testid="try-fx-mail"]'); await until(() => sf.p.locator('[data-fn="fx-mail"][data-state="old"]').count().then(n => n === 1));
+  chk('each is held to its own version: one that did not change is not said to be old', await sf.p.locator('[data-fn="fx-reader"][data-state="ok"]').count() === 1 && /expects 2026-12-25/.test(await sf.p.textContent('[data-fn="fx-mail"]')));
+  fnVersion = '2026-12-25'; fnDown = ['fx-vault-access'];
   await sf.p.click('[data-testid="try-fx-vault-access"]');
   await until(() => sf.p.locator('[data-fn="fx-vault-access"][data-state="down"]').count().then(n => n === 1), 25000);
   chk('one that does not answer is said to be, with where the deploy notes are', /README\.md/.test(await sf.p.textContent('[data-fn="fx-vault-access"]')));
@@ -2344,8 +2349,8 @@ console.log('\nthe front door: the newsletter in the footer, the eye on password
   await fo.p.check('#subAgree'); await fo.p.click('#subGo');
   await until(() => writes.filter(w => w[0] === 'subscribe').length > before);
   const fsent = (writes.filter(w => w[0] === 'subscribe').pop() || [])[1];
-  await until(() => fo.p.textContent('#subSay').then(t => /on the list/.test(t)));
-  chk('...and with it the address is sent, lower case and marked as agreed, and the visitor is thanked', fsent && fsent.p_email === 'footer@test.invalid' && fsent.p_agreed === true && /on the list/.test(await fo.p.textContent('#subSay')), fsent);
+  await until(() => fo.p.textContent('#subSay').then(t => /press Confirm/.test(t)));
+  chk('...and with it the address is sent, lower case and marked as agreed, and the visitor is told to confirm', fsent && fsent.p_email === 'footer@test.invalid' && fsent.p_agreed === true && /press Confirm/.test(await fo.p.textContent('#subSay')), fsent);
   chk('main page with the footer box: no errors', fo.errs.length === 0, fo.errs[0]);
   await fo.c.close();
   const se = await open('/portal/#/admin/site', { signedIn: true });
@@ -3308,8 +3313,8 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await m.p.fill('#subEmail', 'reader@test.invalid'); await m.p.check('#subAgree'); writes.length = 0; await m.p.click('#subGo');
   await until(() => writes.some(w => w[0] === 'subscribe'));
   /* the thank-you line replaces the busy label a moment after the answer comes back: wait for it, do not read at once */
-  await until(async () => /Terima kasih/.test(await mainText(m.p, '#subSay')));
-  chk('a subscriber is kept with the language they were reading', (writes.find(w => w[0] === 'subscribe') || [])[1]?.p_lang === 'ms' && /Terima kasih/.test(await mainText(m.p, '#subSay')), await mainText(m.p, '#subSay'));
+  await until(async () => /tekan Sahkan/.test(await mainText(m.p, '#subSay')));
+  chk('a subscriber is kept with the language they were reading', (writes.find(w => w[0] === 'subscribe') || [])[1]?.p_lang === 'ms' && /tekan Sahkan/.test(await mainText(m.p, '#subSay')), await mainText(m.p, '#subSay'));
   chk('main page: no errors in any language', m.errs.length === 0, m.errs[0]);
 
   /* the portal reads the same choice, and its own picker changes it */
@@ -5070,7 +5075,8 @@ console.log('\nthe review, patients and doctors: what to do about a reaction, an
 
   /* what is not kept yet is asked about */
   await part(t.p, 'note'); await t.p.fill('[data-testid="feedback"] textarea', 'Half a note'); t.asks.length = 0; t.yes = false; await t.p.click('header button[aria-label="Menu"]'); await t.p.click('.fixed aside a[href="#/faq"]'); await sleep(200); chk('typed feedback is asked about before a link leaves the page', /not been added yet/.test(t.asks.join()) && /#\/my/.test(t.p.url()), [t.asks, t.p.url()]);
-  await t.p.keyboard.press('Escape'); t.asks.length = 0; await t.p.goBack(); await sleep(250); chk('...and before Back does', t.asks.length === 1 && /#\/my/.test(t.p.url()) && await t.p.inputValue('[data-testid="feedback"] textarea') === 'Half a note', [t.asks, t.p.url()]); chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
+  /* the menu is a step of its own, and takes it back a moment after it has closed: Back is pressed after that */
+  await t.p.keyboard.press('Escape'); await until(() => t.p.evaluate(() => !document.querySelector('.fixed aside') && !(history.state || {}).fxWindow)); await sleep(150); t.asks.length = 0; await t.p.goBack(); await sleep(250); chk('...and before Back does', t.asks.length === 1 && /#\/my/.test(t.p.url()) && await t.p.inputValue('[data-testid="feedback"] textarea') === 'Half a note', [t.asks, t.p.url()]); chk('no errors', t.errs.length === 0, t.errs[0]); await t.c.close();
 
   /* no connection */
   marks = []; drafts = []; const o = await go('#/my', 'public'); await there(o, F('reaction')); await sleep(400); i = writes.length; net.off = true; await o.p.click(F('reaction') + ' [data-testid="form-open"]'); await yesNo(o, { stinging: 0, redness: 1, itching: 0, swelling: 0 }); await sleep(150); await o.p.click(F('reaction') + ' [data-testid="form-close"]'); await there(o, F('reaction') + ' [data-testid="form-unsent"]');
@@ -5672,7 +5678,8 @@ console.log('\nthe review, staff and admin: who left is out of the results, a fa
       const who = (id, o) => ({ id, email: 'x@test.invalid', full_name: 'Test Editor', phone: '0', role, status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: at('2026-01-01'), vault: false, products: false, ...o }), me = who(UID, { email: 'editor@test.invalid', areas });
       return json(r, /vnd\.pgrst\.object/.test(q.headers().accept || '') ? me : u.searchParams.get('id') ? [me] : [me, who('u-staff', { email: 'staff@test.invalid', full_name: 'Test Staff', role: 'staff' })]); });
     x.p.on('dialog', d => { if (d.type() === 'beforeunload') return void d.accept(); x.said.push(d.message()); return void (x.yes ? d.accept() : d.dismiss()); });
-    let n = 0; x.go = async (hash, sel) => { await x.p.goto(`${BASE}/portal/?r=${++n}#${hash}`, { waitUntil: 'load' }); await until(() => x.p.locator(sel).count().then(k => k > 0)); await sleep(250); };
+    let n = 0; x.go = async (hash, sel) => { const at = `${BASE}/portal/?r=${++n}#${hash}`; await x.p.goto(at, { waitUntil: 'load' }).catch(e => { if (!/ERR_ABORTED/.test(e.message)) throw e; return x.p.goto(at, { waitUntil: 'load' }); });   /* a window that is just closing can still take its own step back */ 
+     await until(() => x.p.locator(sel).count().then(k => k > 0)); await sleep(250); };
     x.has = (sel, ms) => until(() => x.p.locator(sel).count().then(k => k > 0), ms); x.gone = sel => until(() => x.p.locator(sel).count().then(k => k === 0), 4000); x.text = sel => x.p.locator(sel).first().innerText().catch(() => ''); x.last = () => x.said.at(-1) || '';
     x.says = (sel, re) => until(async () => re.test(await x.text(sel)), 5000); return x;
   }
@@ -6087,6 +6094,106 @@ console.log('\nwalked as patient, doctor, staff and admin: the phone\'s menu, an
   await (async () => { const y = await open('/portal/#/admin/site', { signedIn: true, init: "try { localStorage.setItem('fx.portal.lang', 'ms'); } catch (e) {}" }); await y.p.setViewportSize({ width: 360, height: 780 }); await until(() => y.p.locator('main select').count().then(v => v > 0)); await y.p.locator('main select').first().selectOption({ index: 1 }); await until(() => y.p.locator('[data-testid="toast-save"] button').count().then(v => v === 2)); await sleep(900);
     const bar = await y.p.evaluate(() => { const t = document.querySelector('[data-testid="toast-save"]'), r = t.getBoundingClientRect(); return { inside: [...t.querySelectorAll('button')].every(b => { const q = b.getBoundingClientRect(); return q.right <= r.right + 0.5 && q.left >= r.left && b.scrollWidth <= b.clientWidth + 1; }), right: r.right <= innerWidth && r.left >= 0, words: t.innerText.replace(/\s+/g, ' ') }; }); chk('in Bahasa Malaysia on a phone the bar of unsaved changes still shows the whole of Simpan', bar.inside && bar.right && /Set semula/.test(bar.words) && /Simpan/.test(bar.words), bar); await y.c.close(); })();
   ({ asRole, joinOn, docClinic, marks, notJoined, myExtra, vaultRows } = keep);
+}
+
+console.log('\nGoogle, longer codes, many at once, people in the search, what ends soon, and a newsletter that is confirmed');
+{
+  const keep = { asRole, evItems, prodItems, googleOn, withGuest };
+  const json = (rt, body, status = 200) => rt.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' }, body: JSON.stringify(body) });
+  const n = (x, q) => x.p.locator(q).count(), txt = (x, q) => x.p.textContent(q), there = (x, q) => until(() => n(x, q).then(v => v > 0));
+  const route = (x, re, f) => x.c.route(re, rt => (rt.request().method() === 'OPTIONS' ? json(rt, {}) : f(rt)));
+  const shot = async (x, name) => { if (process.env.SHOTS) await x.p.screenshot({ path: process.env.SHOTS + name + '.png' }); };
+
+  /* ── Google ── */
+  googleOn = false; let x = await open('/portal/#/login', {}); await there(x, '#li-email'); await sleep(500);
+  chk('no Google button while the log in service does not offer it', await n(x, '[data-testid="google-go"]') === 0); await x.c.close();
+  googleOn = true; x = await open('/portal/#/login?next=%2Fcalendar', {}); await there(x, '[data-testid="google-go"]'); let sent = '';
+  await x.c.route(/\/auth\/v1\/authorize/, rt => { sent = rt.request().url(); return rt.fulfill({ contentType: 'text/html', body: 'google' }); });
+  chk('switched on there, it is under the log in form', /Continue with Google/.test(await txt(x, '[data-testid="google-go"]'))); await shot(x, 'r29-google-login');
+  await x.p.click('[data-testid="google-go"]'); await until(() => Promise.resolve(sent !== '')); const to = new URL(sent || 'http://x');
+  chk('...and leads to Google by way of the log in service, and back to the portal', to.searchParams.get('provider') === 'google' && /\/portal\/$/.test(to.searchParams.get('redirect_to') || ''), sent);
+  await x.p.goto(BASE + '/portal/#error=access_denied&error_description=The+user+denied+access'); await until(() => txt(x, 'body').then(t => /did not finish/.test(t))); chk('a log in with Google that was stopped is said as that, not as an old link', /Log in with Google did not finish/.test(await txt(x, 'body'))); await x.c.close();
+  x = await open('/portal/#/signup', {}); const SU = 'form[aria-labelledby="su-title"] [data-testid="google-go"]'; await there(x, SU); chk('it is on the first step of sign up as well', await x.p.locator(SU).isVisible()); await shot(x, 'r29-google-signup'); await x.c.close();
+
+  /* somebody Google has just let in: a name, and nothing else of what the portal asks */
+  asRole = 'public'; let joined = null, kept = null; const guest = { ...USER, user_metadata: { full_name: 'Gina Guest', avatar_url: 'https://g.test.invalid/a.png' } };
+  x = await open('/portal/#/', { signedIn: true, init: `try { const k = Object.keys(localStorage).find(k => k === 'fx.portal.auth'); const s = JSON.parse(localStorage.getItem('fx.portal.auth')); s.user = ${JSON.stringify(guest)}; localStorage.setItem('fx.portal.auth', JSON.stringify(s)); sessionStorage.setItem('fx.google.next', '/calendar'); } catch (e) {}` });
+  await route(x, /\/rest\/v1\/fx_profiles/, rt => json(rt, joined ? { id: UID, full_name: joined.p_full_name, phone: joined.p_phone, role: 'public', status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-12-10T00:00:00Z' } : null));
+  await route(x, /\/rest\/v1\/rpc\/fx_join/, rt => { joined = JSON.parse(rt.request().postData()); return json(rt, { id: UID, full_name: joined.p_full_name, phone: joined.p_phone, role: 'public', status: 'active', areas: [], prefs: {}, wants_staff: false, created_at: '2026-12-10T00:00:00Z' }); });
+  await route(x, /\/auth\/v1\/user/, rt => { if (rt.request().method() === 'PUT') { kept = JSON.parse(rt.request().postData()).data; return json(rt, { ...guest, user_metadata: { ...guest.user_metadata, ...kept } }); } return json(rt, guest); });
+  await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/#/', { waitUntil: 'load' }); await there(x, '[data-testid="finish-join"]'); await sleep(400);
+  chk('a new person from Google is not made a member behind their back: the phone number and the three notices are asked first', joined === null && await x.p.inputValue('#fj-name') === 'Gina Guest' && await n(x, '[data-testid="finish-join"] [data-testid="legal"] input') === 3); await shot(x, 'r29-finish-join');
+  await x.p.fill('#fj-phone', '0123456789'); await x.p.click('[data-testid="finish-join"] button.btn'); await sleep(300); chk('...and without the ticks nothing is sent', joined === null && kept === null);
+  for (const k of ['pdpa', 'cookies', 'terms']) await x.p.check(`[name="agree-${k}"]`); await x.p.click('[data-testid="finish-join"] button.btn'); await until(() => Promise.resolve(joined !== null));
+  chk('with them, the agreements are kept with the time, and then the account is made', kept && kept.app === 'facerinna' && kept.agreed && !Number.isNaN(Date.parse(kept.agreed.terms)) && Boolean(kept.agreed.privacy) && joined.p_phone === '0123456789' && joined.p_wants_staff === false, { kept, joined });
+  await until(() => x.p.evaluate(() => location.hash).then(h => h === '#/calendar')); chk('they land where they were going when they pressed the button', await x.p.evaluate(() => location.hash) === '#/calendar'); chk('Google: no errors', x.errs.length === 0, x.errs[0]); await x.c.close(); googleOn = false;
+
+  /* ── a code of up to eight digits ── */
+  x = await open('/portal/#/forgot', {}); await route(x, /\/rest\/v1\/fx_content\?.*auth\.reset_code/, rt => json(rt, [{ key: 'auth.reset_code', value: true }])); let code = null; await route(x, /\/auth\/v1\/verify/, rt => { code = JSON.parse(rt.request().postData()); return json(rt, { code: 403, error_code: 'otp_expired', msg: 'no' }, 403); });
+  await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/#/forgot', { waitUntil: 'load' }); await until(() => x.p.textContent('[data-testid="reset-send"]').then(t => /Send the code/.test(t))); await x.p.fill('#fg-email', 'a@test.invalid'); await x.p.click('[data-testid="reset-send"]'); const B = '[data-testid="code-boxes"]'; await there(x, B); const val = () => x.p.getAttribute(B, 'data-code');
+  await x.p.focus('#fg-code-1'); await x.p.keyboard.type('123456'); chk('six digits are enough to go on', await val() === '123456' && await n(x, B + ' input') === 6 && await x.p.isEnabled('[data-testid="reset-code-go"]'));
+  await x.p.keyboard.type('78'); chk('a longer code gets more boxes as it is typed, and none of its digits is lost', await val() === '12345678' && await n(x, B + ' input') === 8, await val()); await x.p.keyboard.type('9'); chk('...up to eight', (await val()).length === 8, await val());
+  await x.p.keyboard.press('Backspace'); await x.p.keyboard.press('Backspace'); chk('...and Backspace takes them away again', await n(x, B + ' input') === (await val()).length, await val());
+  await x.p.evaluate(() => { const e = new Event('paste', { bubbles: true, cancelable: true }); e.clipboardData = { getData: () => '8765 4321' }; document.getElementById('fg-code-1').dispatchEvent(e); }); await sleep(150); await x.p.setViewportSize({ width: 360, height: 740 }); await sleep(250);
+  chk('eight pasted digits fit a small phone', await val() === '87654321' && await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1 && [...document.querySelectorAll('[data-testid="code-boxes"] input')].every(i => i.getBoundingClientRect().width >= 26 && i.getBoundingClientRect().height >= 44))); await shot(x, 'r29-code-8');
+  await x.p.click('[data-testid="reset-code-go"]'); await until(() => Promise.resolve(code !== null)); chk('...and are sent whole', code.token === '87654321', code); await x.c.close();
+
+  /* ── many pieces of work at once ── */
+  asRole = 'admin'; const id = i => '00000000-0000-4000-8000-00000000080' + i;
+  evItems = [evRow({ id: id(1), kind: 'event', title: 'Alpha talk', status: 'Planned', starts_on: '2027-03-01' }), evRow({ id: id(2), kind: 'event', title: 'Beta talk', status: 'Planned' }), evRow({ id: id(3), kind: 'event', title: 'Gamma talk', status: 'Confirmed', owner_name: 'Dr A' }), evRow({ id: id(4), kind: 'event', title: 'Delta talk', status: 'Done' })];
+  x = await open('/portal/#/work/events', { signedIn: true }); await there(x, '[data-item="Alpha talk"]'); if (await n(x, '[data-view="table"][aria-pressed="false"]')) await x.p.click('[data-view="table"]');
+  chk('the open entries with nobody on them are counted, and one press lists them', /\(2\)/.test(await txt(x, '[data-testid="no-person"]')));
+  await x.p.click('[data-testid="no-person"]'); await until(() => n(x, '[data-item]').then(v => v === 2)); await x.p.click('[data-testid="no-person"]');
+  await x.p.click('[data-testid="bulk-open"]'); await there(x, '[data-testid="bulk"]'); chk('with nothing chosen there is nothing to change', await x.p.isDisabled('[data-testid="bulk-go"]'));
+  await x.p.click('[data-item="Alpha talk"]'); await x.p.focus('[data-item="Beta talk"]'); await x.p.keyboard.press('Space'); await x.p.click('[data-item="Gamma talk"]'); await sleep(150);
+  chk('a press chooses a line and opens nothing, by the keyboard too', /3 selected/.test(await txt(x, '[data-testid="bulk-n"]')) && await n(x, '[role="dialog"]') === 0, await txt(x, '[data-testid="bulk-n"]'));
+  const at = writes.length; await x.p.fill('[data-testid="bulk-due"]', '2027-02-10'); await x.p.selectOption('[data-testid="bulk-who"]', UID); await x.p.selectOption('[data-testid="bulk-step"]', 'Confirmed'); await shot(x, 'r29-bulk'); await x.p.click('[data-testid="bulk-go"]'); await there(x, '[data-testid="bulk-said"]');
+  const row = i => evItems.find(r => r.id === id(i));
+  chk('one press changes them all: the person, the step, the date', /3 changed/.test(await txt(x, '[data-testid="bulk-said"]')) && [1, 2, 3].every(i => row(i).assignees.includes(UID) && row(i).status === 'Confirmed') && row(2).ends_on === '2027-02-10' && row(3).ends_on === '2027-02-10', evItems);
+  chk('...a name already typed is kept, an empty one is filled in, one that begins later keeps its dates, and that is said', row(3).owner_name === 'Dr A' && row(2).owner_name === 'Test Editor' && row(1).ends_on === null && /dates of 1/.test(await txt(x, '[data-testid="bulk-said"]')), await txt(x, '[data-testid="bulk-said"]'));
+  chk('...and the one not chosen is as it was', row(4).status === 'Done' && !row(4).assignees.length && writes.slice(at).filter(w => w[0] === 'ev-change').every(w => !w[3].includes(id(4))));
+  await x.p.click('[data-testid="bulk-undo"]'); await until(() => txt(x, '[data-testid="bulk-said"]').then(t => /Put back/.test(t))); chk('Undo puts every one back', row(1).status === 'Planned' && row(2).ends_on === null && row(2).owner_name === '' && row(3).status === 'Confirmed' && [1, 2, 3].every(i => !row(i).assignees.length), evItems);
+  await x.p.fill('input[placeholder="Search"]', 'Beta'); await sleep(200); chk('what a filter takes off the page is taken out of the change', /1 selected/.test(await txt(x, '[data-testid="bulk-n"]')), await txt(x, '[data-testid="bulk-n"]')); await x.p.fill('input[placeholder="Search"]', '');
+  await x.p.click('[data-view="cards"]'); await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(400); await x.p.click('[data-testid="bulk-all"]'); await sleep(150); chk('on a phone, on cards: all of them with one press, and nothing sticks out', /4 selected/.test(await txt(x, '[data-testid="bulk-n"]')) && await n(x, 'button[data-item][aria-pressed="true"]') === 4 && await x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1)); await shot(x, 'r29-bulk-phone');
+  const tall = await x.p.evaluate(() => document.querySelector('[data-testid="bulk"]').offsetHeight); chk('...the list can still be seen: the boxes open when they are asked for', tall < 190 && !await x.p.locator('[data-testid="bulk-who"]').isVisible(), tall); await x.p.click('[data-testid="bulk-form"]'); chk('...and then they are there', await x.p.locator('[data-testid="bulk-who"]').isVisible() && await x.p.locator('[data-testid="bulk-go"]').isVisible());
+  chk('many at once: no errors', x.errs.length === 0, x.errs[0]); await x.c.close(); evItems = keep.evItems;
+
+  /* ── people in the search ── */
+  const looked = []; const folk = async (role, init) => { asRole = role; const y = await open('/portal/#/', { signedIn: true, init }); await route(y, /\/rest\/v1\/fx_profiles\?.*ilike/, rt => { looked.push(decodeURIComponent(rt.request().url())); return json(rt, [{ id: '99999999-9999-4999-8999-999999999999', full_name: 'Gina Guest', email: 'guest@test.invalid', role: 'public' }]); }); await route(y, /\/rest\/v1\/fx_enrolments\?.*ilike/, rt => { looked.push(decodeURIComponent(rt.request().url())); return json(rt, [{ id: 'en1', ticket: 'FX-TEST-0001', full_name: 'Gina Patient' }]); }); return y; };
+  const Q = '[data-testid="quick-search"]'; withGuest = true; x = await folk('admin'); await there(x, '[data-testid="search-open"]:visible'); await x.p.locator('[data-testid="search-open"]:visible').first().click(); await there(x, Q); await x.p.fill(Q + ' input', 'g'); await sleep(500); chk('one letter looks nobody up', looked.length === 0);
+  await x.p.fill(Q + ' input', 'gina,(x)*%'); await there(x, Q + ' [data-group="Members"]').catch(() => undefined); await sleep(400); chk('the signs of a filter are taken out of what is typed', looked.length === 2 && looked.every(l => !/gina,|\*|\(x\)/.test(l)), looked); await x.p.fill(Q + ' input', 'gina'); await there(x, Q + ' [data-group="Patients"]');
+  chk('an admin finds a member and a participant by name', /Gina Guest/.test(await txt(x, Q + ' [data-group="Members"]')) && /Gina Patient/.test(await txt(x, Q + ' [data-group="Patients"]')) && /FX-TEST-0001/.test(await txt(x, Q + ' [data-group="Patients"]'))); await shot(x, 'r29-search-people');
+  await x.p.click(Q + ' [data-group="Members"] [data-command]'); await there(x, '[data-member="guest@test.invalid"][data-open="true"]'); chk('...and lands on that member, opened, with the list cut down to them', await n(x, '[data-member]') === 1 && !/who=/.test(await x.p.evaluate(() => location.hash)));
+  chk('who was looked up is not kept on the device', !/99999999|gina|who:/i.test(await x.p.evaluate(() => JSON.stringify({ ...localStorage })))); chk('people in the search: no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  looked.length = 0; x = await folk('staff'); await there(x, '[data-testid="search-open"]:visible'); await x.p.locator('[data-testid="search-open"]:visible').first().click(); await there(x, Q); await x.p.fill(Q + ' input', 'gina'); await sleep(700); chk('staff are not offered people, and nothing is asked', looked.length === 0 && await n(x, Q + ' [data-group="Members"]') === 0); await x.c.close(); withGuest = keep.withGuest;
+
+  /* ── what ends soon, and a night without an update ── */
+  x = await open('/portal/#/login', {}); const NOW = await x.p.evaluate(() => Date.now()); await x.c.close();   // the pages' clock, not this machine's
+  const dmy = d => { const t = new Date(Date.parse(new Date(NOW).toLocaleDateString('en-CA', { timeZone: 'Asia/Kuala_Lumpur' })) + d * 864e5); return [t.getUTCDate(), t.getUTCMonth() + 1].map(v => String(v).padStart(2, '0')).join('/') + '/' + t.getUTCFullYear(); };
+  const prod = (i, title, days, status = 'Active') => evRow({ id: id(i), kind: 'product', title, status, category: 'MYRA registry', source_key: 'k' + i, summary: `SKU: S${i}\nNPRA notification: NOT12345678${i}K\nNotification expiry: ${typeof days === 'number' ? dmy(days) : days}` });
+  const goods = [prod(1, 'Serum far', 400), prod(2, 'Serum soon', 20), prod(3, 'Serum later', 150), prod(4, 'Serum gone', 5, 'Discontinued'), prod(5, 'Serum odd', '31/02/2027'), prod(6, 'Serum over', -3)];
+  const watch = async (role, hash, state) => { asRole = role; const y = await open('/portal/' + hash, { signedIn: true }); await route(y, /\/rest\/v1\/fx_items\?.*kind=eq\.product/, rt => json(rt, goods.filter(g => !/status=eq\.Active/.test(rt.request().url()) || g.status === 'Active'))); await route(y, /\/rest\/v1\/rpc\/fx_products_state/, rt => (state ? json(rt, state) : json(rt, { code: 'PGRST202', message: 'no' }, 404))); await y.p.goto('about:blank'); await y.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return y; };
+  x = await watch('admin', '#/', { on: true, last_ok: new Date(NOW - 30 * 3600e3).toISOString() }); await there(x, '[data-testid="ends-soon"]'); await there(x, '[data-testid="sync-late"]'); const names = await x.p.locator('[data-testid="ends-soon"] li').allTextContents();
+  chk('Home lists the notifications that end within half a year, soonest first; not one that is no longer sold, nor a date that is none', names.length === 3 && /Serum over.*Ended/.test(names[0]) && /Serum soon.*20 days left/.test(names[1]) && /Serum later.*150 days left/.test(names[2]), names);
+  chk('an admin is told of a night the product list did not come in', /did not come in/.test(await txt(x, '[data-testid="sync-late"]')) && await x.p.getAttribute('[data-testid="sync-late"]', 'href') === '#/products'); await x.p.locator('[data-testid="product-watch"]').scrollIntoViewIfNeeded(); await shot(x, 'r29-ends');
+  await x.p.click('[data-testid="ends-soon"] a[href*="ends=soon"]'); await there(x, '[data-product="Serum soon"]'); chk('...and the link leads to exactly those on Products, soonest first', JSON.stringify(await x.p.locator('[data-product]').evaluateAll(l => l.map(e => e.dataset.product))) === JSON.stringify(['Serum over', 'Serum soon', 'Serum later']) && await x.p.isChecked('[data-testid="ends-only"]'));
+  await x.p.uncheck('[data-testid="ends-only"]'); await until(() => n(x, '[data-product]').then(v => v === 6)); chk('unticked, every product is back', await n(x, '[data-product]') === 6); chk('what ends soon: no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  x = await watch('admin', '#/', { on: true, last_ok: new Date(NOW - 20 * 3600e3).toISOString() }); await there(x, '[data-testid="ends-soon"]'); await sleep(400); chk('a night that went well is not mentioned', await n(x, '[data-testid="sync-late"]') === 0); await x.c.close();
+  x = await watch('staff', '#/calendar', null); await until(() => txt(x, 'body').then(t => /Serum soon/.test(t))).catch(() => undefined); chk('staff have the day a notification ends in their calendar', /Notification ends/.test(await txt(x, 'body'))); await x.c.close();
+
+  /* ── the newsletter, confirmed ── */
+  let ask = null, answer = [{ ok: true, confirm: true }, 200];
+  const main = async () => { const y = await open('/', {}); await route(y, /\/functions\/v1\/fx-mail/, rt => { ask = JSON.parse(rt.request().postData()); return json(rt, ...answer); });
+    await y.c.addInitScript(v => { try { localStorage.setItem('fx.site.preview', v); } catch (e) {} }, JSON.stringify({ subscribe: {} })); await y.p.goto(BASE + '/?site-preview', { waitUntil: 'load' }); await until(() => y.p.locator('#subOpen').isVisible()); await y.p.locator('#subOpen').scrollIntoViewIfNeeded(); await y.p.click('#subOpen'); await y.p.fill('#subEmail', 'New@Test.Invalid'); await y.p.check('#subAgree'); await y.p.click('#subGo'); await until(() => y.p.textContent('#subSay').then(t => t && !/One moment/.test(t))); return y; };
+  x = await main(); chk('an address left on the main page is asked to confirm, by e-mail', ask && ask.action === 'news.ask' && ask.email === 'new@test.invalid' && /press Confirm/.test(await txt(x, '#subSay')), ask); chk('...with no error on the page', x.errs.length === 0, x.errs[0]); await x.c.close();
+  answer = [{ ok: false, reason: 'signedout' }, 401]; x = await main(); chk('a mail function from before this knows no such step: thanked as before', /You are on the list/.test(await txt(x, '#subSay'))); await x.c.close();
+  answer = [{ ok: false, reason: 'sendfail' }, 502]; x = await main(); chk('a confirmation that could not be sent is said, with what to do', /could not send the e-mail/.test(await txt(x, '#subSay')) && await x.p.locator('#subFields').isVisible()); await x.c.close();
+  x = await open('/confirm/?k=bad', {}); await sleep(300); chk('the Confirm page refuses a link that is not whole', await x.p.locator('#go').isDisabled() && /not complete/.test(await txt(x, '#said'))); let key = null, known = true;
+  await x.c.route('https://hjnqcunyjfnpnunkiacw.supabase.co/rest/v1/rpc/fx_subscribe_confirm', rt => { key = JSON.parse(rt.request().postData() || '{}'); return json(rt, known); }); await x.p.goto(BASE + '/confirm/?k=cccccccc-cccc-4ccc-8ccc-cccccccccccc'); await sleep(300); chk('opening the link confirms nothing by itself (a mail scanner opens links too)', key === null);
+  await x.p.click('#go'); await until(() => txt(x, '#said').then(t => /on the list/.test(t))); chk('...one press does', key.p_key === 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' && /Anda sudah berada dalam senarai/.test(await txt(x, '#said'))); known = false; await x.p.reload(); await x.p.click('#go'); await until(() => txt(x, '#said').then(t => /no longer in use/.test(t))); chk('a link that is no longer in use says to subscribe again', /subscribe again/.test(await txt(x, '#said'))); await x.c.close();
+  asRole = 'admin'; x = await open('/portal/#/admin/subscribers', { signedIn: true }); await route(x, /\/rest\/v1\/fx_subscribers/, rt => json(rt, [{ id: 's1', email: 'yes@test.invalid', lang: 'en', source: 'main', agreed_at: '2026-12-01T00:00:00Z', confirmed_at: '2026-12-01T01:00:00Z' }, { id: 's2', email: 'wait@test.invalid', lang: 'ms', source: 'main', agreed_at: '2026-12-02T00:00:00Z', confirmed_at: null }])); await x.p.goto('about:blank'); await x.p.goto(BASE + '/portal/#/admin/subscribers', { waitUntil: 'load' }); await until(() => txt(x, 'body').then(t => /wait@test/.test(t)));
+  chk('the list of subscribers says who has confirmed', /Not yet/.test(await x.p.locator('tr', { hasText: 'wait@test.invalid' }).textContent()) && !/Not yet/.test(await x.p.locator('tr', { hasText: 'yes@test.invalid' }).textContent())); await x.p.fill('[data-testid="news"] input', 'Our news'); await x.p.fill('[data-testid="news"] textarea', 'Hello everybody out there.'); let said = ''; x.p.once('dialog', d => { said = d.message(); void d.dismiss(); }); await x.p.click('[data-testid="news"] button.btn'); await until(() => Promise.resolve(said !== '')); chk('...and news is counted for them alone', /all 1 sub/.test(said), said); await x.c.close();
+  ({ asRole, evItems, prodItems, googleOn, withGuest } = keep);
 }
 
 await b.close(); srv.close();

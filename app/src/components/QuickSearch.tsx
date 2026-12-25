@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BadgeCheck, Building2, CalendarPlus, ClipboardPlus, CornerDownRight, FolderKanban, FolderPlus, GraduationCap, Languages, LogOut, Moon, Search, Sun, UserPlus } from 'lucide-react';
+import { BadgeCheck, Building2, CalendarPlus, ClipboardPlus, CornerDownRight, FolderKanban, FolderPlus, GraduationCap, Languages, LogOut, Moon, Search, Sun, Ticket, UserPlus, UserRound } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { LANGS, useLang, z } from '../lib/i18n';
 import { Wait, later } from '../lib/later';
@@ -10,11 +10,13 @@ import { SEGMENTS, catName } from '../lib/segments';
 import { store, stored } from '../lib/addressTab';
 import { supabase } from '../lib/supabase';
 import type { Command } from './ui/command-palette';
+import { CATEGORY_WORDS, type Category } from '../lib/doctor';
 import { useItems } from './menu';
 
 /* Quick search (Ctrl+K): every page of the menu and the parts of the long ones, what this person can start from here, and for the team
-   every piece of work by its title. It is made of what the menu already allows, so it offers nothing the person may not open; the
-   database refuses it anyway. No patient, participant or member is searched here. The palette is fetched when it is first opened. */
+   every piece of work by its title. For an admin it also finds a member or a participant by name, which is asked of the database as it is typed
+   and never kept on this device. It is made of what the menu already allows, so it offers nothing the person may not open; the
+   database refuses it anyway. Nobody but an admin finds a person here. The palette is fetched when it is first opened. */
 const CommandPalette = later(() => import('./ui/command-palette').then(m => ({ default: m.CommandPalette })));
 const LAST = 'fx.search.last', PAGE: Record<string, string> = { project: '/work/projects/list', event: '/work/events', training: '/work/training', product: '/products' };
 interface Work { id: string; kind: string; title: string; category: string; status: string }
@@ -52,17 +54,35 @@ function useCommands(work: Work[]): Command[] {
   }, [items, isAdmin, isStaff, can, lang, setLang, prefs.mode, set, isDoctor, work, signOut]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** Members and participants whose name (or e-mail, or ticket) has what is typed: from two letters on, a moment after the last key. */
+function useFolk(q: string, on: boolean): { folk: Command[]; lost: boolean } {
+  const { lang } = useLang(); const [got, setGot] = useState<{ folk: Command[]; lost: boolean }>({ folk: [], lost: false });
+  /* the signs that mean something in the address of a filter are left out of it */
+  const typed = on ? q.replace(/[^\p{L}\p{N}\p{M}@.'\- ]/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+  useEffect(() => { if (typed.length < 2) { setGot(o => (o.folk.length || o.lost ? { folk: [], lost: false } : o)); return; }
+    let live = true; const ms = lang === 'ms', tt = (en: string, my: string) => (ms ? my : z(en)), like = `"%${typed}%"`;
+    const t = setTimeout(() => { void Promise.all([
+      supabase.from('fx_profiles').select('id,full_name,email,role').or(`full_name.ilike.${like},email.ilike.${like}`).order('full_name').limit(8),
+      supabase.from('fx_enrolments').select('id,ticket,full_name').or(`full_name.ilike.${like},ticket.ilike.${like}`).order('consented_at', { ascending: false }).limit(8),
+    ]).then(([m, p]) => { if (!live) return; const c = 'h-4 w-4';
+      setGot({ lost: Boolean((m.error && !notThere(m.error)) || (p.error && !notThere(p.error))), folk: [
+        ...((m.data ?? []) as { id: string; full_name: string | null; email: string | null; role: Category }[]).map((x): Command => ({ id: `who:${x.id}`, group: tt('Members', 'Ahli'), label: x.full_name || x.email || '', note: [x.email, CATEGORY_WORDS[x.role] && tt(...CATEGORY_WORDS[x.role])].filter(Boolean).join(' · '), icon: <UserRound className={c} />, to: `/admin/members?tab=people&who=${x.id}`, typed: true })),
+        ...((p.data ?? []) as { id: string; full_name: string | null; ticket: string }[]).map((x): Command => ({ id: `who:${x.id}`, group: tt('Patients', 'Pesakit'), label: x.full_name || x.ticket, note: x.ticket, icon: <Ticket className={c} />, to: `/admin/case-studies?ticket=${encodeURIComponent(x.ticket)}`, typed: true }))].filter(x => x.label) }); }, () => { if (live) setGot({ folk: [], lost: true }); }); }, 250);
+    return () => { live = false; clearTimeout(t); }; }, [typed, lang]);
+  return got;
+}
+
 function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { isStaff } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms', tt = (en: string, my: string) => (ms ? my : z(en)); const [work, setWork] = useState<Work[]>([]); const [lost, setLost] = useState(false);
+  const { isStaff, isAdmin } = useAuth(); const { lang } = useLang(); const ms = lang === 'ms', tt = (en: string, my: string) => (ms ? my : z(en)); const [q, setQ] = useState(''); useEffect(() => { if (open) setQ(''); }, [open]); const { folk, lost: folkLost } = useFolk(q, open && isAdmin); const [work, setWork] = useState<Work[]>([]); const [lost, setLost] = useState(false);
   useEffect(() => { if (!open || !isStaff) return; let live = true;
     void supabase.from('fx_items').select('id,kind,title,category,status').order('updated_at', { ascending: false }).limit(1000).then(({ data, error }) => { if (!live) return; setLost(Boolean(error && !notThere(error))); if (!error && Array.isArray(data)) setWork((data as Work[]).filter(w => w.title)); }, () => { if (live) setLost(true); });
     return () => { live = false; }; }, [open, isStaff]);
   const all = useCommands(work);
   /* the last few places this person went to from here come first, on this device only: what they are called is looked up again each time */
-  const commands = useMemo(() => { if (!open) return all; const last = stored(LAST).split('|').map(id => all.find(c => c.id === id)).filter((c): c is Command => c !== undefined && !c.run); return [...last.map(c => ({ ...c, id: `last:${c.id}`, group: tt('Last used', 'Terakhir digunakan'), typed: false })), ...all]; }, [open, all]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <CommandPalette open={open} onClose={onClose} commands={commands} lost={lost ? tt('The titles of the work could not be read just now.', 'Tajuk kerja tidak dapat dibaca buat masa ini.') : undefined}
-    onPicked={c => { if (c.run) return; const id = c.id.replace(/^last:/, ''); store(LAST, [id, ...stored(LAST).split('|').filter(x => x && x !== id)].slice(0, 4).join('|')); }}
-    words={{ title: tt('Search the portal', 'Cari dalam portal'), placeholder: isStaff ? tt('Page, action or title of work', 'Halaman, tindakan atau tajuk kerja') : tt('Page or setting', 'Halaman atau tetapan'), close: tt('Close', 'Tutup'),
+  const commands = useMemo(() => { if (!open) return all; const last = stored(LAST).split('|').map(id => all.find(c => c.id === id)).filter((c): c is Command => c !== undefined && !c.run); return [...last.map(c => ({ ...c, id: `last:${c.id}`, group: tt('Last used', 'Terakhir digunakan'), typed: false })), ...all, ...folk]; }, [open, all, folk]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <CommandPalette open={open} onClose={onClose} commands={commands} onType={setQ} lost={lost ? tt('The titles of the work could not be read just now.', 'Tajuk kerja tidak dapat dibaca buat masa ini.') : folkLost ? tt('The names could not be looked up just now.', 'Nama tidak dapat dicari buat masa ini.') : undefined}
+    onPicked={c => { if (c.run || c.id.startsWith('who:')) return; const id = c.id.replace(/^last:/, ''); store(LAST, [id, ...stored(LAST).split('|').filter(x => x && x !== id)].slice(0, 4).join('|')); }}
+    words={{ title: tt('Search the portal', 'Cari dalam portal'), placeholder: isAdmin ? tt('Page, work, or the name of a person', 'Halaman, kerja, atau nama orang') : isStaff ? tt('Page, action or title of work', 'Halaman, tindakan atau tajuk kerja') : tt('Page or setting', 'Halaman atau tetapan'), close: tt('Close', 'Tutup'),
       none: q => (ms ? `Tiada yang sepadan dengan "${q}". Cuba satu perkataan sahaja.` : `${z('Nothing matches')} "${q}". ${z('Try a single word.')}`), count: n => (ms ? `${n} hasil` : z(`${n} ${n === 1 ? 'result' : 'results'}`)), move: tt('Move', 'Gerak'), open: tt('Open it', 'Buka') }} />;
 }
 

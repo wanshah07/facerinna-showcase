@@ -13,14 +13,14 @@ export default function run() {
       full: 'Efficacy and Safety of a Combination Serum Containing 2% Salicylic Acid and 2% Niacinamide as Adjuvant Therapy for Mild and Moderate Acne Vulgaris in Ethnic Skin',
       credit: 'Kusumawardani et al.',
       meta: ['Randomised trial', '102 adults', '4 weeks'],
-      card: 'publications/sn2-serum-poster-1600.webp',
+      card: 'publications/sn2-serum-poster-1600.webp', small: 'publications/sn2-serum-poster-800.webp',
       image: 'publications/sn2-serum-poster.webp',
       accent: '#12503c' },
     { title: 'Ceramide and\nD-panthenol moisturiser',
       full: 'Integrated In Vitro and Clinical Evaluation of a Ceramide- and D-Panthenol-Based Moisturiser',
       credit: 'INBIOSIS, UKM',
       meta: ['In vitro and clinical', '16 women', '4 weeks'],
-      card: 'publications/ceramide-panthenol-poster-1600.webp',
+      card: 'publications/ceramide-panthenol-poster-1600.webp', small: 'publications/ceramide-panthenol-poster-800.webp',
       image: 'publications/ceramide-panthenol-poster.webp',
       accent: '#173a5e' }
   ];
@@ -49,6 +49,8 @@ export default function run() {
     b.type = 'button'; b.className = 'pubx-card';
     b.setAttribute('aria-label', p.title.replace(/\n/g, ' ') + ' poster');
     var im = document.createElement('img');
+    /* on the card a phone gets the smaller copy; the opened poster is the large one */
+    if(p.small){ im.sizes = '(max-width: 640px) 60vw, 900px'; im.srcset = p.small+' 800w, '+p.card+' 1600w'; }
     im.src = p.card; im.alt = ''; im.draggable = false; im.loading = 'lazy'; im.decoding = 'async';
     b.appendChild(im);
     b.addEventListener('click', function(e){
@@ -123,7 +125,7 @@ export default function run() {
     var layer = document.createElement('div');
     layer.className = 'pubx-bgl';
     layer.innerHTML = '<img alt="" aria-hidden="true" draggable="false"><div class="pubx-hue"></div><div class="pubx-mul"></div>';
-    layer.querySelector('img').src = p.card;
+    layer.querySelector('img').src = p.small || p.card;   /* blown up and blurred: the small copy looks the same */
     layer.querySelector('.pubx-hue').style.backgroundColor = p.accent;
     layer.querySelector('.pubx-mul').style.backgroundColor = p.accent;
     stage.insertBefore(layer, stage.querySelector('.pubx-wash'));

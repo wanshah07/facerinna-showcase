@@ -16,6 +16,11 @@ export default function run() {
    window.__DOCASSETS, and everything resolves through here. With no map,
    the path is used as it stands. */
 const docAsset = u => (window.__DOCASSETS && window.__DOCASSETS[u]) || u;
+/* Runs `f` once, when `el` is within a screen of being seen. A picture's own loading="lazy" starts up to three screens ahead on a phone. */
+const whenNear = (el, f) => {
+  if (!('IntersectionObserver' in window)) { f(); return; }
+  const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: '100% 0px' }); io.observe(el);
+};
 
 /* ============================================================
    DATA — real FACERINNA catalogue (from the Brand Intro deck)
@@ -134,10 +139,12 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
   }
   /* The orbit hero (src/home/islands.tsx) shows the same slides; this slideshow then only keeps slide 01
      on screen until the orbit is up. */
+  /* the page's own slides have a copy 1000 pixels wide for a phone; one chosen in the portal is used as it is */
+  const small=matchMedia('(max-width: 640px)').matches, onPhone=u=>small?u.replace(/^(docs\/slide-[2-7])\.webp$/,'$1-1000.webp'):u;
   window.__FX_HERO_SLIDES=[
-    {src:saved.length?saved[0].img:(kv?kv.currentSrc||kv.getAttribute('src'):''), alt:saved.length?(saved[0].alt||''):(kv?kv.alt:''), title:saved[0]&&saved[0].title||'', caption:saved[0]&&saved[0].caption||'', tags:saved[0]&&saved[0].tags||[]},
+    {src:saved.length?saved[0].img:(kv?kv.currentSrc||(small?'hero-banner-1100.webp':kv.getAttribute('src')):''), alt:saved.length?(saved[0].alt||''):(kv?kv.alt:''), title:saved[0]&&saved[0].title||'', caption:saved[0]&&saved[0].caption||'', tags:saved[0]&&saved[0].tags||[]},
     ...SLIDE_OVERRIDES.map((o,i)=>{ const h=HEROES[i]||{}; const sv=saved[i+1]||{};
-      return {src:docAsset(o.img||h.img||''), alt:o.alt||h.name||'', title:sv.title||'', caption:sv.caption||'', tags:sv.tags||[]}; }),
+      return {src:docAsset(onPhone(o.img||h.img||'')), alt:o.alt||h.name||'', title:sv.title||'', caption:sv.caption||'', tags:sv.tags||[]}; }),
   ];
   if((HERO.style||'orbit')==='orbit') return;
 
@@ -625,7 +632,7 @@ const GALLERY_DOCS = [
       window.__openBook(d);
     });
     /* a built-in document's picture comes from gallery-covers.ts, below */
-    el.innerHTML=(d.cover?'<img src="'+esc(d.cover)+'" alt="First page of '+esc(d.name)+'" loading="lazy">':'<img loading="lazy">')+
+    el.innerHTML=(d.cover?'<img src="'+esc(d.cover)+'" alt="First page of '+esc(d.name)+'" loading="lazy">':'<img alt="" loading="lazy">')+
       '<span class="fan-open">PDF</span>'+
       '<div class="fan-cap"><b>'+esc(d.name)+'</b><i>'+esc(d.meta)+'</i></div>';
     layout.appendChild(el);
@@ -633,8 +640,8 @@ const GALLERY_DOCS = [
   });
 
   /* The built-in documents' first pages are embedded pictures, most of the weight of the page's script,
-     so they are a file of their own (gallery-covers.ts): asked for once the page has loaded, or sooner if
-     the gallery comes near first, and put on their cards when they arrive. */
+     so they are a file of their own (gallery-covers.ts): asked for when the gallery comes near, and put on their cards when they arrive. Somebody who
+     never scrolls that far does not pay for them; for a booth without a connection the service worker keeps them. */
   if(docs.some(d=>!d.cover)){
     let asked=false, near=null;
     const fill=function(){
@@ -653,7 +660,7 @@ const GALLERY_DOCS = [
       near=new IntersectionObserver(function(es){ if(es.some(e=>e.isIntersecting)) fill(); },{rootMargin:'100% 0px'});
       near.observe(layout);
     }
-    if(document.readyState==='complete') fill(); else addEventListener('load', fill, {once:true});
+    else if(document.readyState==='complete') fill(); else addEventListener('load', fill, {once:true});
   }
 
   const ctl=document.getElementById('fanCtl');
@@ -3526,7 +3533,7 @@ function launchConfetti(){
   };
   var thumb=document.getElementById('flyerThumb');
   var view=document.getElementById('flyerView');
-  if(thumb && thumb.dataset.src) thumb.src=docAsset(thumb.dataset.src);
+  if(thumb && thumb.dataset.src) whenNear(thumb, function(){ thumb.src=docAsset(thumb.dataset.src); });
   function open(){ if(window.__openBook) window.__openBook(BROCHURE); }
   if(thumb) thumb.addEventListener('click', open);
   if(view) view.addEventListener('click', open);
@@ -3543,7 +3550,7 @@ function launchConfetti(){
   };
   var thumb=document.getElementById('talkThumb');
   var view=document.getElementById('talkView');
-  if(thumb && thumb.dataset.src) thumb.src=docAsset(thumb.dataset.src);
+  if(thumb && thumb.dataset.src) whenNear(thumb, function(){ thumb.src=docAsset(thumb.dataset.src); });
   function open(){ if(window.__openBook) window.__openBook(POSTER); }
   if(thumb) thumb.addEventListener('click', open);
   if(view) view.addEventListener('click', open);

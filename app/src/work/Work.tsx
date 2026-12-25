@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAskedTo } from '../lib/addressTab';
-import { ExternalLink, FolderPlus, GanttChart, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
+import { Check, ExternalLink, FolderPlus, GanttChart, ListChecks, LayoutGrid, Workflow, Paperclip, Plus, Rows3, Search, Trash2, X } from 'lucide-react';
 import { InteractiveHoverButton } from '@/components/ui/interactive-hover-button';
 import { AvatarGroup } from '@/components/ui/avatar';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -18,6 +18,7 @@ import { AnimatedRow } from '@/components/ui/animated-table-rows';
 import { SEGMENTS, catName, stepOf, type Segment } from '../lib/segments';
 import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
 import { saidSaved } from '../lib/toast';
+import BulkEdit from './BulkEdit';
 
 /* the template and the upload are only fetched on Events and on Training and slides */
 const SheetUpload = lazy(() => import('./SheetUpload'));
@@ -116,7 +117,9 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
   const [rows, setRows] = useState<Item[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Item | null>(null); const [edit, setEdit] = useState<Item | 'new' | null>(null);
-  const dir = useDirectory(); const me = session?.user.id ?? ''; const [who, setWho] = useState<'' | 'to' | 'by'>(''); const [undated, setUndated] = useState(false);
+  const dir = useDirectory(); const me = session?.user.id ?? ''; const [who, setWho] = useState<'' | 'to' | 'by'>(''); const [undated, setUndated] = useState(false); const [nobody, setNobody] = useState(false);
+  /* many at once: null while nothing is being selected */
+  const [picks, setPicks] = useState<Set<string> | null>(null); const toggle = (id: string) => setPicks(o => { const n = new Set(o ?? []); if (!n.delete(id)) n.add(id); return n; });
   const [quickErr, setQuickErr] = useState('');
   /* a due date or a person, set from the card itself without opening the form */
   async function quick(r: Item, patch: Partial<Item>) {
@@ -131,7 +134,7 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
     const mine = (data as Item[]).filter(x => !segment || segment.cats.includes(x.category)).map(x => ({ ...x, status: flowStatus(kind, x.category, x.status) }));
     setRows(mine); setOpen(o => o ? mine.find(x => x.id === o.id) ?? null : null);
   }, [kind, segment]);
-  useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); load(); }, [load]);
+  useEffect(() => { setRows(null); setQ(''); setStatus(''); setCat(''); setOpen(null); setEdit(null); setErr(''); setPicks(null); setNobody(false); load(); }, [load]);
 
   /* a link that names a record (Overview) opens it, once: the name is taken out of the address */
   const [address, setAddress] = useSearchParams(); const wanted = address.get('open');
@@ -150,11 +153,13 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
   const cats = useMemo(() => segment ? (segment.cats.length > 1 ? segment.cats : []) : [...new Set((rows ?? []).map(r => r.category).filter(Boolean))].sort(), [rows, segment]);
   const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!cat || r.category === cat)
     && (!who || (who === 'to' ? r.assignees.includes(me) : r.assigned_by === me))
-    && (!undated || (!dueOf(r, cfg) && isPending(r, cfg)))
-    && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category, names(r.assignees, dir)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat, who, me, dir, undated, cfg]);
+    && (!undated || (!dueOf(r, cfg) && isPending(r, cfg))) && (!nobody || hasNobody(r, cfg))
+    && (!q.trim() || [r.title, r.place, r.owner_name, r.summary, r.category, names(r.assignees, dir)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))), [rows, q, status, cat, who, me, dir, undated, nobody, cfg]);
   if (!isStaff) return <Navigate to="/" replace />;
 
   const pending = (r: Item) => isPending(r, cfg);
+  /* only what is on the page counts as selected: a filter chosen afterwards takes the rest out of the change */
+  const chosen = picks ? shown.filter(r => picks.has(r.id)) : []; const ways = [...new Set(chosen.map(r => stepsFor(cfg, kind, r.category).statuses.join('|')))];
   const overdue = (r: Item) => pending(r) && (dueOf(r, cfg) ?? '9999') < today();
   const all = rows ?? []; const held = kind === 'event' || segment?.key === 'cme';   // these are held on a day; the rest is work that is open until it is done
   const statuses = [...cfg.statuses, ...new Set(all.map(r => r.status).filter(x => x && !cfg.statuses.includes(x)))];
@@ -197,6 +202,8 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
           <select className="field !w-auto max-w-full !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{statuses.map(s => <option key={s} value={s}>{L(s)}</option>)}</select>
           {kind === 'project' && <select className="field !w-auto max-w-full !py-2" aria-label={tt('Whose work', 'Kerja siapa')} value={who} onChange={e => setWho(e.target.value as '' | 'to' | 'by')}><option value="">{tt("Everyone's", 'Semua orang')}</option><option value="to">{tt('My work', 'Kerja saya')}</option><option value="by">{tt('Assigned by me', 'Diberikan oleh saya')}</option></select>}
           {cfg.dates !== 'none' && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${undated ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={undated} onClick={() => setUndated(v => !v)} data-testid="no-due">{tt('No due date', 'Tiada tarikh akhir')} ({all.filter(r => pending(r) && !dueOf(r, cfg)).length})</button>}
+          {all.length > 0 && <button type="button" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${nobody ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={nobody} onClick={() => setNobody(v => !v)} data-testid="no-person">{tt('Nobody on it', 'Tiada orang')} ({all.filter(r => hasNobody(r, cfg)).length})</button>}
+          {all.length > 1 && <button type="button" className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold ${picks ? 'border-brand bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft'}`} aria-pressed={Boolean(picks)} onClick={() => { if (!picks && view === 'timeline') setView('table'); setPicks(picks ? null : new Set()); }} data-testid="bulk-open"><ListChecks className="h-4 w-4" aria-hidden />{tt('Select many', 'Pilih banyak')}</button>}
           {cats.length > 0 && <select className="field !w-auto max-w-full !py-2" aria-label={L(cfg.categoryLabel)} value={cat} onChange={e => setCat(e.target.value)}><option value="">{pickOf(`Every ${cfg.categoryLabel.toLowerCase()}`, `Semua ${L(cfg.categoryLabel).toLowerCase()}`, `所有${L(cfg.categoryLabel)}`)}</option>{cats.map(s => <option key={s} value={s}>{catName(s)}</option>)}</select>}
           <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {all.length}</span>
           <div className="ml-auto inline-flex max-w-full rounded-xl border border-line bg-white p-0.5 max-sm:w-full" role="group" aria-label={tt('Show as', 'Tunjukkan sebagai')} data-testid="view-toggle">
@@ -219,7 +226,7 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
           return <div><p className="mb-2 text-sm text-ink-soft">{ms ? `Aliran ${L(cfg.one)}. Tekan satu langkah untuk senaraikan apa yang ada di situ.` : z(`The flow of ${/^[aeiou]/.test(cfg.one) ? 'an' : 'a'} ${cfg.one}. Press a step to list what stands there.`)}</p><Flowchart steps={steps} edges={edges} selected={status || null} onSelect={id => setStatus(id ?? '')} /></div>;
         })()}
         {shown.length === 0 ? (all.length ? <Empty icon={Search} title={tt('Nothing matches.', 'Tiada yang sepadan.')}>{tt('Try another word, or clear the filters.', 'Cuba perkataan lain, atau kosongkan penapis.')}</Empty>
-          : <Empty icon={FolderPlus} title={tt(`Add your first ${cfg.one}`, `Tambah ${L(cfg.one)} pertama anda`)} action={<InteractiveHoverButton data-testid="work-empty-add" onClick={() => setEdit('new')}>{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</InteractiveHoverButton>}>{tt('Nothing here yet. What you add shows on this page, on the timeline and on the board.', 'Belum ada apa-apa. Apa yang anda tambah dipaparkan di halaman ini, pada garis masa dan pada papan.')}</Empty>) : view === 'timeline' ? (
+          : <Empty icon={FolderPlus} title={tt(`Add your first ${cfg.one}`, `Tambah ${L(cfg.one)} pertama anda`)} action={<InteractiveHoverButton data-testid="work-empty-add" onClick={() => setEdit('new')}>{tt(`Add ${cfg.one}`, `Tambah ${L(cfg.one)}`)}</InteractiveHoverButton>}>{tt('Nothing here yet. What you add shows on this page, on the timeline and on the board.', 'Belum ada apa-apa. Apa yang anda tambah dipaparkan di halaman ini, pada garis masa dan pada papan.')}</Empty>) : view === 'timeline' && !picks ? (
           <ProjectTimeline today={today()} title={ms ? `Garis masa ${L(cfg.title)}` : z(`${cfg.title} timeline`)} description={tt('From start to due date. A dashed bar has no due date yet. Press a bar to open it.', 'Dari mula hingga tarikh akhir. Bar putus-putus belum ada tarikh akhir. Tekan bar untuk membukanya.')} onSelect={id => { const r = shown.find(x => x.id === id); if (r) setOpen(r); }}
             items={shown.map(r => { const start = r.starts_on ?? r.created_at.slice(0, 10); const end = r.ends_on && r.ends_on >= start ? r.ends_on : new Date(new Date(start + 'T00:00:00').getTime() + 13 * 86400000).toISOString().slice(0, 10);
               return { id: r.id, title: r.title, start, end, undated: !r.ends_on, progress: progressOf(r, stepsFor(cfg, kind, r.category)), status: L(r.status), accent: ACCENT[TONE[r.status] ?? 'slate'], owner: kind === 'project' ? <Faces ids={r.assignees} size={14} /> : undefined }; })} />
@@ -230,9 +237,10 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
               const who = kind === 'project' ? (r.assignees.length ? names(r.assignees, dir, ms) : '') : r.owner_name;
               return (
                 <li key={r.id} className="flex min-w-0 flex-col">
-                  <button type="button" onClick={() => setOpen(r)} data-item={r.title}
-                    className="card relative z-[1] flex w-full flex-1 flex-col gap-2 p-4 text-left transition hover:border-brand focus:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand">
+                  <button type="button" onClick={() => (picks ? toggle(r.id) : setOpen(r))} data-item={r.title} aria-pressed={picks ? picks.has(r.id) : undefined}
+                    className={`${picks?.has(r.id) ? '!border-brand ring-2 ring-brand ' : ''}card relative z-[1] flex w-full flex-1 flex-col gap-2 p-4 text-left transition hover:border-brand focus:outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand`}>
                     <div className="flex items-start justify-between gap-2">
+                      {picks && <Tick on={picks.has(r.id)} />}
                       <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
                       {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge>}
                     </div>
@@ -245,7 +253,7 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
                       {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</div>}
                     </dl>
                   </button>
-                  {cfg.dates !== 'none' && pending(r) && <div className="-mt-2 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-line bg-page/60 px-4 pb-2.5 pt-4 text-sm" data-quick={r.title}>
+                  {cfg.dates !== 'none' && !picks && pending(r) && <div className="-mt-2 flex flex-wrap items-center gap-2 rounded-b-2xl border border-t-0 border-line bg-page/60 px-4 pb-2.5 pt-4 text-sm" data-quick={r.title}>
                     <label className="inline-flex items-center gap-1.5 text-ink-soft">{cfg.dates === 'due' || kind === 'project' ? tt('Due', 'Tarikh akhir') : tt('Ends', 'Tamat')}
                       <DueBox value={r.ends_on ?? ''} from={cfg.dates === 'range' ? r.starts_on ?? '' : ''} label={tt(`Due date of ${r.title}`, `Tarikh akhir ${r.title}`)} onSet={v => void quick(r, { ends_on: v || null })} /></label>
                     {kind === 'project' && !r.assignees.includes(me) && me && <button type="button" className="ml-auto font-semibold text-brand-deep hover:underline" onClick={() => void quick(r, { assignees: [...r.assignees, me] })}>{tt('Take it', 'Saya ambil')}</button>}
@@ -258,13 +266,13 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
           <div className="card overflow-x-auto">
             <table className="w-full min-w-[40rem] text-left text-sm">
               <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
-                <th className="px-3 py-2.5">{cfg.title === 'Products' ? tt('Product', 'Produk') : tt('Title', 'Tajuk')}</th><th className="px-3 py-2.5">{L(cfg.categoryLabel)}</th>
+                {picks && <th className="w-10 py-2.5 pl-3"><span className="sr-only">{tt('Selected', 'Dipilih')}</span></th>}<th className="px-3 py-2.5">{cfg.title === 'Products' ? tt('Product', 'Produk') : tt('Title', 'Tajuk')}</th><th className="px-3 py-2.5">{L(cfg.categoryLabel)}</th>
                 {cfg.dates !== 'none' && <th className="px-3 py-2.5">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</th>}
                 {cfg.place && <th className="px-3 py-2.5">{tt('Place', 'Tempat')}</th>}{kind === 'project' ? <><th className="px-3 py-2.5">{tt('Assigned to', 'Diberikan kepada')}</th><th className="px-3 py-2.5">{tt('Assigned by', 'Diberikan oleh')}</th></> : <th className="px-3 py-2.5">{L(cfg.ownerLabel)}</th>}<th className="px-3 py-2.5">{tt('Status', 'Status')}</th>
               </tr></thead>
               <tbody><AnimatePresence initial={false}>{shown.map((r, i) => (
-                <AnimatedRow index={i} key={r.id} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer last:border-0 hover:bg-brand-soft/40 focus:outline-none focus-visible:bg-brand-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" data-item={r.title}>
-                  <td className="max-w-[21.25rem] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
+                <AnimatedRow index={i} key={r.id} onClick={() => (picks ? toggle(r.id) : setOpen(r))} tabIndex={0} aria-selected={picks ? picks.has(r.id) : undefined} onKeyDown={e => { if (picks && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(r.id); } else if (e.key === 'Enter') setOpen(r); }} className="cursor-pointer aria-selected:bg-brand-soft/60 last:border-0 hover:bg-brand-soft/40 focus:outline-none focus-visible:bg-brand-soft/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" data-item={r.title}>
+                  {picks && <td className="py-2.5 pl-3"><Tick on={picks.has(r.id)} /></td>}<td className="max-w-[21.25rem] px-3 py-2.5 font-semibold"><span className="line-clamp-2 break-words">{r.title}</span>{r.links.length > 0 && <span className="ml-0 mt-0.5 flex items-center gap-1 text-xs font-normal text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</span>}</td>
                   <td className="px-3 py-2.5 text-ink-soft">{catName(r.category) || '-'}</td>
                   {cfg.dates !== 'none' && <td className={`whitespace-nowrap px-3 py-2.5 ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{(cfg.dates === 'due' ? [day(r.ends_on), r.when_note].filter(Boolean).join(' · ') : when(r)) || '-'}{overdue(r) && tt(' (overdue)', ' (lewat)')}</td>}
                   {cfg.place && <td className="max-w-[12.5rem] px-3 py-2.5 text-ink-soft"><span className="line-clamp-2">{r.place || '-'}</span></td>}
@@ -275,6 +283,8 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
                 </AnimatedRow>))}</AnimatePresence></tbody>
             </table>
           </div>)}
+        {picks && <BulkEdit picked={chosen} shown={shown.length} people={dir} steps={ways.length === 1 ? ways[0].split('|') : []} stepName={L} dates={cfg.dates !== 'none'} onClose={() => setPicks(null)} onChanged={load}
+          onAll={() => setPicks(chosen.length >= shown.length ? new Set() : new Set(shown.map(r => r.id)))} />}
       </div>}
       {open && !edit && <Detail dir={dir} item={open} cfg={cfg} canRemove={isAdmin || open.created_by === session?.user.id} isAdmin={isAdmin} me={session?.user.id ?? ''} onClose={() => setOpen(null)} onEdit={() => setEdit(open)} onMoved={load} onGone={() => { setOpen(null); load(); }} />}
       {edit && <Editor dir={dir} me={me} kind={kind} cfg={cfg} item={edit === 'new' ? null : edit} cats={segment ? segment.cats : cats} fixedCats={!!segment} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
@@ -286,6 +296,9 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
 const dueOf = (r: Item, cfg: Config) => r.ends_on ?? (cfg.dates === 'range' ? r.starts_on : null);
 /* a clinic that declined is as finished as one that is done, on the page of all brand activation too */
 const isPending = (r: Item, cfg: Config) => !cfg.done.includes(r.status) && !cfg.stopped.includes(r.status) && r.status !== 'Declined';
+/** open, with nobody picked from the team and no name typed (as isNobodys in lib/workFigures.ts counts it) */
+const hasNobody = (r: Item, cfg: Config) => isPending(r, cfg) && !r.assignees.length && !r.owner_name?.trim();
+const Tick = ({ on }: { on: boolean }) => <span className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border-2 ${on ? 'border-brand-deep bg-brand-deep text-white' : 'border-ink-mute'}`} aria-hidden>{on && <Check className="h-3.5 w-3.5" strokeWidth={3} />}</span>;
 const YEARS = { min: '2000-01-01', max: '2099-12-31' };
 /** A due date on a card. It is saved when the box is left, or with Enter: while a date is being typed the browser hands out one half-typed
     date after another (the year 0002, then nothing), and each of them used to be saved. */

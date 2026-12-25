@@ -172,6 +172,8 @@ const D = {
   uNeed: ['Choose a file, or write your result.', 'Pilih fail, atau tulis keputusan anda.'], uBig: ['That file is larger than 6 MB.', 'Fail itu melebihi 6 MB.'],
   uRemove: ['Remove', 'Buang'], uRemoveAsk: ['Remove this entry?', 'Buang entri ini?'], uOpen: ['Open file', 'Buka fail'], uBad: ['This picture cannot be read. Please use a JPEG or PNG photograph.', 'Gambar ini tidak dapat dibaca. Sila gunakan gambar JPEG atau PNG.'],
   loadFailed: ['We could not load your account. Check your connection and try again.', 'Akaun anda tidak dapat dimuatkan. Semak sambungan anda dan cuba lagi.'],
+  or: ['or', 'atau'], withGoogle: ['Continue with Google', 'Teruskan dengan Google'],
+  googleFailed: ['Log in with Google did not finish. Please try again, or log in with your e-mail and password.', 'Log masuk dengan Google tidak selesai. Sila cuba lagi, atau log masuk dengan e-mel dan kata laluan anda.'],
   linkExpired: ['This link has expired or was already used. Log in, or ask for a new link.', 'Pautan ini telah tamat tempoh atau telah digunakan. Log masuk, atau minta pautan baharu.'],
   adultConfirm: ['By signing, I confirm that I am 18 years old or older.', 'Dengan menandatangani, saya mengesahkan bahawa saya berumur 18 tahun ke atas.'],
 } as const;
