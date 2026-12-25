@@ -25,7 +25,7 @@ function ItemEditor({ item, n, onChange, onRemove }: { item: FormItem; n: number
     <li className="grid gap-3 rounded-xl border border-line bg-white p-3" data-item={item.k}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-semibold">{tt('Question', 'Soalan')} {n}</span>
-        <select className="field !w-auto !py-1.5 text-sm" aria-label={tt(`Kind of question ${n}`, `Jenis soalan ${n}`)} value={item.type} onChange={e => kind(e.target.value)}>
+        <select className="field !w-auto min-w-0 max-w-full !py-1.5 text-sm" aria-label={tt(`Kind of question ${n}`, `Jenis soalan ${n}`)} value={item.type} onChange={e => kind(e.target.value)}>
           <option value="choice">{tt('Grades to choose from', 'Gred untuk dipilih')}</option><option value="scale">{tt('A scale from 0', 'Skala dari 0')}</option><option value="yesno">{tt('Yes or no', 'Ya atau tidak')}</option><option value="number">{tt('A figure read off a machine', 'Angka yang dibaca pada mesin')}</option></select>
         {onRemove && <button type="button" className="ml-auto rounded-lg p-1.5 text-ink-soft hover:bg-rose-50 hover:text-rose-700" aria-label={tt(`Remove question ${n}`, `Buang soalan ${n}`)} onClick={onRemove}><Trash2 className="h-4 w-4" /></button>}
       </div>

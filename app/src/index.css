@@ -148,7 +148,9 @@
 
 /* ---------- Dark mode: the light utility colours used across the pages, remapped ---------- */
 .dark .bg-white, .dark .field, .dark .btn-ghost { background-color: rgb(var(--surface)); }
-.dark [class*="bg-white/"] { background-color: rgb(var(--surface) / 0.82); }
+/* white that stands for paper (bg-white/60 and up). A thin veil of white over a coloured card (/10 to /30) stays white. What has to be white in
+   both, a button on a dark picture, is written bg-[#fff]. */
+.dark :is([class*="bg-white/6"], [class*="bg-white/7"], [class*="bg-white/8"], [class*="bg-white/9"]) { background-color: rgb(var(--surface) / 0.82); }
 .dark .card, .dark .glass { box-shadow: 0 8px 32px rgb(0 0 0 / 0.35); }
 /* in the dark the deep brand colour is a light tint (it is used for text), so what sits on it must be dark */
 .dark .seg, .dark .pick { background-color: rgb(var(--surface)); }
@@ -170,6 +172,7 @@
 .dark [class*="text-amber-"] { color: rgb(252 211 77); }
 .dark [class*="text-emerald-"] { color: rgb(110 231 183); }
 .dark [class*="text-violet-"] { color: rgb(196 181 253); }
+.dark [class*="text-sky-"] { color: rgb(125 211 252); }
 .dark select.field option { background: rgb(var(--surface)); color: rgb(var(--ink)); }
 .dark [class*="hover:bg-slate-900"]:hover { background-color: rgb(255 255 255 / 0.07); }
 

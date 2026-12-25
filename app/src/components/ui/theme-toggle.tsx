@@ -36,7 +36,7 @@ export function ThemeToggle({ className }: { className?: string }) {
                   <span className="block overflow-hidden rounded-t-sm border border-b-0 border-black/10 shadow-xl shadow-black/20"><Icon /></span>
                   <span className="absolute inset-x-0 bottom-2 flex justify-center">
                     <span className="relative">
-                      <span className="inline-flex h-[1.875rem] items-center rounded-md bg-white px-3 text-[0.8125rem] font-semibold text-slate-900 shadow">{two(t.label)}</span>
+                      <span className="inline-flex h-[1.875rem] items-center rounded-md bg-white px-3 text-[0.8125rem] font-semibold text-ink shadow">{two(t.label)}</span>
                       {on && <motion.span className="absolute inset-x-1.5 -bottom-2 h-0.5 rounded-full bg-brand" layoutId="activeTheme" />}
                     </span>
                   </span>

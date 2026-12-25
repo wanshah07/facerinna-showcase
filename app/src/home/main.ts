@@ -442,23 +442,23 @@ addEventListener('resize', sizeHeroPeek);
 (function(){
   const ba=document.getElementById('ba'), top=document.getElementById('baTop'), handle=document.getElementById('baHandle');
   if(!ba) return;
-  let dragging=false;
+  let dragging=false, demo=0, demoed=false;
   function setPct(p){p=Math.max(0,Math.min(100,p));top.style.width=p+'%';handle.style.left=p+'%';}
   function fromEvent(e){
     const r=ba.getBoundingClientRect();
     const x=(e.touches?e.touches[0].clientX:e.clientX)-r.left;
     setPct(x/r.width*100);
   }
-  ba.addEventListener('pointerdown',e=>{dragging=true;ba.setPointerCapture(e.pointerId);fromEvent(e);});
+  ba.addEventListener('pointerdown',e=>{demoed=true;clearInterval(demo);dragging=true;ba.setPointerCapture(e.pointerId);fromEvent(e);});
   ba.addEventListener('pointermove',e=>{if(dragging)fromEvent(e);});
   ba.addEventListener('pointerup',()=>dragging=false);
   ba.addEventListener('pointercancel',()=>dragging=false);
-  // gentle auto-demo on first reveal
-  let demoed=false;
+  // gentle auto-demo on first reveal: it stops for good the moment somebody takes the slider, and is not played for less motion
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const io=new IntersectionObserver(es=>es.forEach(e=>{
     if(e.isIntersecting && !demoed){demoed=true;
       let p=50,dir=-1,steps=0;
-      const t=setInterval(()=>{p+=dir*2.2;if(p<=30||p>=68)dir*=-1;setPct(p);if(++steps>28){clearInterval(t);setPct(50);}},28);
+      demo=setInterval(()=>{p+=dir*2.2;if(p<=30||p>=68)dir*=-1;setPct(p);if(++steps>28){clearInterval(demo);setPct(50);}},28);
       io.disconnect();}
   }),{threshold:.5});
   io.observe(ba);

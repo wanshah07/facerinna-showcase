@@ -291,6 +291,12 @@ the owner at once, and a key must be replaced where it was issued.
   line (`form-peek`, never for touch, never opens a form to fill) and are pinned by a press. Bars of `PillBars` open the same way.
 - **An empty page says the first step**: `Empty` takes `title`, `icon` and `action` (the round `InteractiveHoverButton`/`Link`); `Note` is the
   pasted alert (`ui/alert-1.tsx`) with a mark per tone. The main action of a page uses the hover button, one per page.
+- **The menu of a phone** (`Drawer` in `components/Shell.tsx`) is a dialog: `useHeld` (`ui/window.tsx`) keeps the keyboard in and the page still, `useStep`
+  makes it one step of the browser's history, and its links use `replace`, so Back after choosing a page goes to the page before.
+- **White in dark mode**: `bg-white` and `bg-white/60` and up become the dark surface; `/10` to `/30` stay a white veil. A chip or button that has to be
+  white in both is `bg-[#fff]`, never `bg-white` with a fixed dark text colour. A field's `pattern` must be valid with the `v` flag (escape `/` and `-`).
+- **The nightly registry update** (`myraSteady_` in `tools/vault-access.gs`) reads until two readings agree and are not much shorter than the last one
+  filed, because the registry's tab is rebuilt now and then and half of it looks like products taken out.
 - **Testimonials are written in a dialog** (`pages/Testimonials.tsx`, `ui/rating-dialog.tsx`): a joined 1 to 5 scale (`[data-star]`, arrow keys),
   the same fields, agreement and moderation as before. Nothing about the table changed.
 - **Resetting a password** (`auth/AuthPages.tsx`, `ui/reset-password-form.tsx`, migration `0066_fx_reset_code.sql`): the link always works. The six

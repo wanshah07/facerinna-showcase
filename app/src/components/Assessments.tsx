@@ -225,7 +225,8 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
                 ? <Note tone="warn"><b>{ms ? 'Pasukan belum dimaklumkan.' : z('The team has not been told yet.')}</b> {keptText(ms)}</Note>
                 : <Note tone="ok"><b>{ms ? 'Pasukan telah dimaklumkan.' : z('The team has been told.')}</b> {ms ? 'Ia berada dalam senarai mereka untuk susulan.' : z('It is on their list to follow up.')}</Note>}<Advice strong={false} /></div>}
               {pinned && <Answers f={f} row={row!} tx={tx} ms={ms} />}
-              {hangs && <div className="absolute inset-x-0 top-full z-20 -mt-1 rounded-xl bg-white p-2 shadow-[0_12px_32px_rgba(29,52,78,0.22)] ring-1 ring-line" data-testid="form-peek"><Answers f={f} row={row!} tx={tx} ms={ms} /></div>}
+              {/* the pointer goes through it: it lies over the next line, whose button has to stay in reach */}
+              {hangs && <div className="pointer-events-none absolute inset-x-0 top-full z-20 -mt-1 rounded-xl bg-white p-2 shadow-[0_12px_32px_rgba(29,52,78,0.22)] ring-1 ring-line" data-testid="form-peek"><Answers f={f} row={row!} tx={tx} ms={ms} /></div>}
               {row && !editing && row.note && <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{row.note}</p>}
               {trail && !editing && <GradeTrail f={f} tx={tx} items={trail.filter(h => h.visit === visit && h.instrument === f.key && h.rater === f.rater)} result={h => <Result f={f} row={h} tx={tx} />} />}
             </li>); })}

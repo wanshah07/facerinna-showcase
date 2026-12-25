@@ -802,6 +802,13 @@ console.log('\nthe daily registry update, and the ping');
   books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head')];
   const none = m.myraDaily_();
   check('a reading with no FACERINNA rows is not handed over: nothing would be taken out', none.ok === false && none.reason === 'empty' && SYNC.calls.length === 3);
+  /* the timer meets the tab in the middle of being rebuilt */
+  const row = n => { const x = r.slice(); x[4] = 'Serum ' + n; x[14] = 'NOT' + n; return x; }, whole = Array.from({ length: 20 }, (_, i) => row(i + 1)), tab = l => { books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), ...l]; }; const push = SLEPT.push;
+  tab(whole); SLEPT.length = 0; const full = m.myraDaily_({ triggerUid: 't' }); check('the timer reads twice, and hands over a list that has stopped changing', full.ok === true && full.total === 20 && SLEPT.length === 1 && PROPS['myra-good'] === '20', [full, SLEPT.length]);
+  let n = SYNC.calls.length; tab(whole.slice(0, 4)); SLEPT.length = 0; SLEPT.push = function (ms) { push.call(this, ms); if (this.length === 2) tab(whole); return this.length; };
+  const mid = m.myraDaily_({ triggerUid: 't' }); check('a list that is suddenly short, though it stands still, is waited for: only the whole one is handed over, once', mid.ok === true && mid.total === 20 && SYNC.calls.length === n + 1 && SYNC.calls.at(-1).p_rows.length === 20 && SLEPT.length === 3, [mid, SLEPT.length]);
+  SLEPT.push = push; SLEPT.length = 0; n = SYNC.calls.length; tab(whole.slice(0, 12)); const fewer = m.myraDaily_({ triggerUid: 't' }); check('one that stays short goes in after the last try, and the portal\'s guard decides', SYNC.calls.length === n + 1 && SYNC.calls.at(-1).p_rows.length === 12 && SLEPT.length === 4 && SLEPT.reduce((a, b) => a + b, 0) < 240000, [fewer, SLEPT.length]);
+  SLEPT.length = 0; m.myraDaily_(); check('somebody at the screen does not wait', SLEPT.length === 0);
   books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), r];
   SYNC.hash = 'f'.repeat(64);
   const refused = m.myraDaily_();

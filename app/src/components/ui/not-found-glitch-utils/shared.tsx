@@ -31,7 +31,7 @@ export function NotFoundStage({ className, children }: { className?: string; chi
 export function NotFoundActions({ homeHref = NOT_FOUND_DEFAULTS.homeHref, homeLabel = NOT_FOUND_DEFAULTS.homeLabel, browseHref = NOT_FOUND_DEFAULTS.browseHref, browseLabel = NOT_FOUND_DEFAULTS.browseLabel }: Pick<NotFoundProps, "homeHref" | "homeLabel" | "browseHref" | "browseLabel">) {
   return (
     <div className="flex flex-wrap items-center justify-center gap-3">
-      <a href={homeHref} className="inline-flex items-center rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#0B2A55] transition hover:bg-white/85">{homeLabel}</a>
+      <a href={homeHref} className="inline-flex items-center rounded-full bg-[#fff] px-5 py-2.5 text-sm font-semibold text-[#0B2A55] transition hover:brightness-90">{homeLabel}</a>
       {browseHref && <a href={browseHref} className="inline-flex items-center rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">{browseLabel}</a>}
     </div>
   );

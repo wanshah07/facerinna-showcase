@@ -32,11 +32,11 @@ export function CoverFlowCarousel({ items, words, cta, delay = 5000, className, 
           const transform = front ? 'translateX(0) scale(1) rotateY(0deg)' : `translateX(${Math.sign(side) * (far === 1 ? step : step * 1.78)}px) scale(${far === 1 ? 0.84 : 0.68}) rotateY(${-Math.sign(side) * (far === 1 ? 24 : 38)}deg)`;
           const body = (<>
             <span className="relative block h-[56%] w-full bg-gradient-to-b from-white to-[#dcebf8]"><img src={it.img} alt={front ? it.alt ?? '' : ''} loading="lazy" draggable={false} className="absolute inset-x-0 bottom-0 top-3 mx-auto h-[calc(100%-0.75rem)] max-w-[70%] object-contain drop-shadow-[0_10px_16px_rgba(16,40,63,0.28)]" />
-              {it.tag && <span lang={it.asIs?.tag} className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[0.6875rem] font-bold text-[#1d4f7d]">{it.tag}</span>}</span>
+              {it.tag && <span lang={it.asIs?.tag} className="absolute right-3 top-3 rounded-full bg-[rgb(255_255_255/0.92)] px-2.5 py-1 text-[0.6875rem] font-bold text-[#1d4f7d]">{it.tag}</span>}</span>
             <span className={cn('flex h-[44%] w-full flex-col items-center justify-center gap-1 px-4 pb-3 pt-2 text-center transition-opacity duration-500', front ? 'opacity-100' : 'opacity-0')}>
               <span className="line-clamp-2 text-[1.0625rem] font-extrabold leading-tight tracking-tight text-white" data-name>{it.title}</span>
               {it.line && <span lang={it.asIs?.line} className="line-clamp-1 text-xs font-semibold uppercase tracking-wider text-white/85">{it.line}</span>}
-              <span className="my-0.5 h-0.5 w-8 rounded bg-white/70" aria-hidden />
+              <span className="my-0.5 h-0.5 w-8 rounded bg-[rgb(255_255_255/0.7)]" aria-hidden />
               {it.desc && <span lang={it.asIs?.desc} className="line-clamp-2 text-[0.8125rem] leading-snug text-white/90">{it.desc}</span>}
               {front && cta && <span className="mt-1.5">{cta(it)}</span>}</span></>);
           const cls = 'absolute flex flex-col overflow-hidden rounded-[1.125rem] border border-white/15 text-left transition-all duration-700 ease-[cubic-bezier(0.25,1,0.5,1)] motion-reduce:transition-none';
@@ -46,9 +46,9 @@ export function CoverFlowCarousel({ items, words, cta, delay = 5000, className, 
         {n > 1 && <><button type="button" onClick={prev} aria-label={words.prev} className={cn(round, 'left-1 sm:left-3')}><ChevronLeft className="h-5 w-5" aria-hidden /></button>
           <button type="button" onClick={next} aria-label={words.next} className={cn(round, 'right-1 sm:right-3')}><ChevronRight className="h-5 w-5" aria-hidden /></button></>}
       </div>
-      {n > 1 && <div className="mt-1 flex flex-wrap items-center justify-center" aria-hidden>{items.map((it, i) => <button key={it.key} type="button" tabIndex={-1} onClick={() => setAt(i)} className="grid h-6 place-items-center px-1"><span className={cn('block h-2 rounded-full transition-all duration-300', i === at ? 'w-7 bg-white' : 'w-2 bg-white/30')} /></button>)}</div>}
+      {n > 1 && <div className="mt-1 flex flex-wrap items-center justify-center" aria-hidden>{items.map((it, i) => <button key={it.key} type="button" tabIndex={-1} onClick={() => setAt(i)} className="grid h-6 place-items-center px-1"><span className={cn('block h-2 rounded-full transition-all duration-300', i === at ? 'w-7 bg-[#fff]' : 'w-2 bg-white/30')} /></button>)}</div>}
     </section>
   );
 }
 /** The round-ended button of the card in front. */
-export const CoverflowCta = ({ children }: { children: ReactNode }) => <span className="inline-flex min-h-[2.25rem] items-center gap-1.5 rounded-full bg-white px-4 text-xs font-extrabold uppercase tracking-wider text-[#10283f] transition group-hover:brightness-95">{children}<ArrowRight className="h-3.5 w-3.5" aria-hidden /></span>;
+export const CoverflowCta = ({ children }: { children: ReactNode }) => <span className="inline-flex min-h-[2.25rem] items-center gap-1.5 rounded-full bg-[#fff] px-4 text-xs font-extrabold uppercase tracking-wider text-[#10283f] transition group-hover:brightness-95">{children}<ArrowRight className="h-3.5 w-3.5" aria-hidden /></span>;
