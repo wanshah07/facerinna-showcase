@@ -24,7 +24,8 @@
                                                 caller. Tells the team and the ticket's clinic by mail what nobody has been
                                                 told yet, if an admin has switched that on (_shared/safety.ts). The answer
                                                 is {ok:true} and nothing about what was found. The daily digest call does
-                                                the same, for what was missed.
+                                                the same, for what was missed, and sends the visit reminders
+                                                that are due (_shared/remind.ts) while an admin has that on.
    Body: {action:'safety.test'}                 an admin sends themselves one mail as it would read, marked as a test
    Body: {action:'ping'}                        {ok:true, fn, version}
 
@@ -38,16 +39,15 @@ import { sendMail, closeMail, cleanEmail, mailReady, NOTIFY_TO } from '../_share
 import { noAddress } from '../_shared/failures.ts';
 import { sameKey, callerAddress, paused, wrongTry } from '../_shared/key.ts';
 import { runDigest } from '../_shared/digest.ts';
+import { REMIND_MAX, remindMail, runReminders } from '../_shared/remind.ts';
 import { sweepTelegram } from '../_shared/telegram.ts';
 import { runSafetyAlerts } from '../_shared/safety.ts';
 import { safetyMail } from '../_shared/safety-text.ts';
 import { VERSION } from '../_shared/version.ts';
 
-const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
 const PORTAL_SIGNIN = 'https://my.facerinna.com/portal/';
 const UNSUB_URL = 'https://my.facerinna.com/unsubscribe/';
 const CONFIRM_URL = 'https://my.facerinna.com/confirm/';
-const REMIND_MAX = 30;   /* reminders in one go, as the script */
 const NEWS_MAX = 80;     /* the database hands over at most 80 subscribers at a time */
 const STOP_GAP_MS = 6 * 3600000;
 /* one notice per ticket in six hours; this instance's memory, so a fresh instance may repeat one notice, never
@@ -90,16 +90,11 @@ async function studyRemind(token: string): Promise<Record<string, unknown>> {
     const to = cleanEmail(x?.email), visit = Number(x?.visit);
     if (!to || !(visit >= 0) || !UUID.test(String(x?.enrolment_id ?? ''))) continue;
     if (sent >= REMIND_MAX) { left++; continue; }
-    const title = oneLine(x.study_title || 'your case study', 120).replace(/[<>&"]/g, '');
     /* the portal is told first: a mail that then fails is one reminder lost, never one sent twice */
     const marked = await rpc<boolean>(token, 'fx_mark_reminded', { p_enrolment: x.enrolment_id, p_visit: visit });
-    if (marked === undefined) { left++; continue; }
+    if (marked !== true) { left++; continue; }   // refused: not allowed, or the timer has just sent this one
     try {
-      await sendMail({ to, fromName: 'FACERINNA Portal', subject: `Your Day ${visit} visit: please fill in your forms`, job: 'fx-mail', kind: 'study.remind',
-        text: `Hello,\n\nDay ${visit} of ${title} has come. Please log in to the FACERINNA portal and fill in your forms for this visit, and add your photograph if one is asked for.\n\n` +
-          `Open My tickets: ${PORTAL_MY}\n\n` +
-          `Helo. Hari ${visit} bagi ${title} telah tiba. Sila log masuk ke portal FACERINNA dan isi borang anda untuk lawatan ini.\n\n` +
-          'You receive this because you joined this case study. To stop, open My tickets and withdraw, or reply to this mail.' });
+      await sendMail(remindMail(to, visit, x.study_title));
       sent++;
     } catch { left++; }
   }
@@ -228,9 +223,11 @@ async function digestCall(req: Request, body: Record<string, unknown>): Promise<
     /* first, any reaction the team was not told about when it was reported (its own switch decides, safety.mail) */
     if (via === 'schedule') await runSafetyAlerts().catch(() => undefined);
     const r = await runDigest(via);
+    /* then the visit reminders that are due (its own switch decides, remind.daily); the daily mail does not wait for them */
+    const reminded = via === 'schedule' ? await runReminders().catch(() => 0) : 0;
     /* once a day, also tell connected admins on Telegram what nobody told them yet (its own switch decides, telegram.on) */
     if (via === 'schedule') await sweepTelegram().catch(() => 0);
-    return json(req, r, r.ok ? 200 : 502);
+    return json(req, { ...r, reminded }, r.ok ? 200 : 502);
   } finally { await closeMail(); }
 }
 

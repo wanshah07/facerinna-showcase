@@ -2686,6 +2686,7 @@ function openClin(name){
     ${studies}`;
   const m=document.getElementById('cmodal');
   m.classList.add('open');document.body.style.overflow='hidden';
+  if(typeof window.fxProductSeen==='function') window.fxProductSeen(name);   /* counted, not who: fx-visit.js */
   document.getElementById('cmClose').addEventListener('click',closeClin);
   /* the product picture opens full screen, to zoom into the pack */
   const zb=m.querySelector('.cimg-zoom');

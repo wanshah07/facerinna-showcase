@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Wait } from '../lib/later';
+import { Guarded, Spare } from './Guarded';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ArrowLeft, ChevronDown, LogOut, Menu, X } from 'lucide-react';
 import { Avatar, AvatarGroup } from '@/components/ui/avatar';
@@ -153,10 +154,10 @@ function Workspace() {
             <button type="button" onClick={signOut} className="btn-ghost shrink-0 whitespace-nowrap !px-3 !py-1.5 text-sm"><LogOut className="h-4 w-4" aria-hidden /><span className="hidden xl:inline">{t('logout')}</span><span className="sr-only xl:hidden">{t('logout')}</span></button>
           </div>
         </header>
-        <main><Crumbs /><Wait><Outlet /></Wait></main>
+        <main><Crumbs /><Guarded><Wait><Outlet /></Wait></Guarded></main>
       </div>
       {search.dialog}
-      <Wait quiet><DayReminder /></Wait><Wait quiet><PortalTour /></Wait>
+      <Spare><Wait quiet><DayReminder /></Wait></Spare><Spare><Wait quiet><PortalTour /></Wait></Spare>
     </div>
   );
 }
@@ -229,5 +230,5 @@ function Front({ children }: { children: ReactNode }) {
 export default function Shell() {
   const { session, profile } = useAuth();
   /* whoever has two-step login on gives the code before anything else is shown */
-  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /><IdleGuard /></TwoStepGate> : <Front><Wait><Outlet /></Wait></Front>;
+  return session && profile && profile.status === 'active' ? <TwoStepGate><Workspace /><IdleGuard /></TwoStepGate> : <Front><Guarded><Wait><Outlet /></Wait></Guarded></Front>;
 }

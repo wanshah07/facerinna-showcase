@@ -10,9 +10,19 @@
   if (!COLLECTOR || /REPLACE_WITH/.test(COLLECTOR)) return;
   if (!/^https:\/\/my\.facerinna\.com$|^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.origin)) return;
   if (navigator.webdriver) return;
-  var body = JSON.stringify({ p: location.pathname, r: document.referrer || '' });
-  try {
-    fetch(COLLECTOR + '/hit', { method: 'POST', body: body, headers: { 'Content-Type': 'application/json' }, keepalive: true, mode: 'cors', credentials: 'omit' })
-      .catch(function () {});
-  } catch (e) {}
+  function hit(path, from) {
+    try {
+      fetch(COLLECTOR + '/hit', { method: 'POST', body: JSON.stringify({ p: path, r: from }), headers: { 'Content-Type': 'application/json' }, keepalive: true, mode: 'cors', credentials: 'omit' })
+        .catch(function () {});
+    } catch (e) {}
+  }
+  hit(location.pathname, document.referrer || '');
+  /* Which products people open: the main page says so when a product's window opens, and it is counted like a page of its own,
+     /product/<name>, once for each product and page load. */
+  var seen = {};
+  window.fxProductSeen = function (name) {
+    var slug = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 90);
+    if (!slug || seen[slug]) return;
+    seen[slug] = 1; hit('/product/' + slug, '');
+  };
 })();

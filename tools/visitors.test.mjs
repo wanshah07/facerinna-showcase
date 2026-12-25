@@ -25,7 +25,7 @@ const STATS = {
   byCountry:[{k:'MY',views:1100,visitors:500},{k:'SG',views:100,visitors:50},{k:'US',views:34,visitors:17}],
   byState:[{k:'Selangor',views:400,visitors:180},{k:'Kuala Lumpur',views:300,visitors:140},{k:'Penang',views:200,visitors:90},{k:'Johor',views:150,visitors:70},{k:'Malacca',views:50,visitors:20}],
   byCity:[{k:'Petaling Jaya',state:'Selangor',country:'MY',views:220,visitors:100}],
-  byPath:[{k:'/',views:800,visitors:500},{k:'/lucky-wheel.html',views:300,visitors:200},{k:'/privacy.html',views:134,visitors:90}],
+  byPath:[{k:'/',views:800,visitors:500},{k:'/lucky-wheel.html',views:300,visitors:200},{k:'/privacy.html',views:134,visitors:90},{k:'/product/retinol-anti-aging-serum',views:21,visitors:9}],
   byRef:[{k:'instagram.com',views:400,visitors:200},{k:'tiktok.com',views:100,visitors:60}],
   byDevice:[{k:'phone',views:1000,visitors:480},{k:'desktop',views:234,visitors:87}],
   byBrowser:[{k:'Chrome',views:900,visitors:400},{k:'Safari',views:334,visitors:167}],
@@ -102,6 +102,7 @@ console.log('── the page');
   const fills = await p.evaluate(()=>{ const o={}; document.querySelectorAll('#visMapMy path').forEach(x=>{ o[x.dataset.state]=x.getAttribute('fill'); }); return o; });
   chk('Selangor is darkest, Perlis is empty grey, Penang and Malacca found their shapes under their Malay names', fills['Selangor']!==fills['Perlis'] && fills['Perlis']==='#e9eef5' && fills['Penang'] && fills['Penang']!=='#e9eef5' && fills['Malacca'] && fills['Malacca']!=='#e9eef5', fills);
   chk('the world map drew and coloured Malaysia and the US, and gave Singapore a dot', await until(()=>p.evaluate(()=>document.querySelectorAll('#visMapWorld path').length>150 && ['MY','US'].every(iso=>{ const x=document.querySelector('#visMapWorld path[data-iso="'+iso+'"]'); return x && x.getAttribute('fill')!=='#e9eef5'; }) && !!document.querySelector('#visMapWorld circle[data-iso="SG"]'))), await p.evaluate(()=>[document.querySelectorAll('#visMapWorld path').length, !!document.querySelector('#visMapWorld circle[data-iso="SG"]')]));
+  chk('products opened have a list of their own, with a name to read, and are not among the pages', await p.evaluate(()=>/Retinol anti aging serum/.test(document.getElementById('visTProd').textContent) && !/product/i.test(document.getElementById('visTPath').textContent)));
   chk('the tables filled: states, countries, pages, came-from, recent', await p.evaluate(()=>['visTState','visTCountry','visTPath','visTRef','visTRecent'].every(id=>document.querySelectorAll('#'+id+' table tr').length>1)));
   /* click a state on the map */
   const n0 = H.FETCH.calls.length;

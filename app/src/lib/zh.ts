@@ -1896,4 +1896,9 @@ export const ZH: Record<string, string> = {
   'Ends today': '今天到期',
   '1 day left': '剩 1 天',
   '# days left': '剩 # 天',
+  'This page stopped working': '此页面停止运作了',
+  'Sorry about that. The rest of the portal still works. Open this page again, or go to Home.': '很抱歉。门户的其他部分仍可正常使用。请重新打开此页面，或前往主页。',
+  'Open it again': '重新打开',
+  'Go to Home': '前往主页',
+  'The setting could not be saved. Are you an admin?': '无法保存此设置。您是管理员吗？',
 };

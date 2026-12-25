@@ -66,7 +66,7 @@ The Telegram tables hold admins only, never a participant (migration `0052`): `f
 with the admin's profile, when the admin disconnects, or when that person stops being an admin.
 
 Tables with no personal data of a participant, and left alone: `fx_content` (settings and wordings), `fx_studies`, `fx_ticket_counters`,
-`fx_private_pages`, `fx_sync_keys`, `fx_backup_log` (counts), `fx_news` (the text of a message). Staff work records (`fx_items`,
+`fx_private_pages`, `fx_sync_keys`, `fx_backup_log` (counts), `fx_faults` (pages that failed: the page and the place in the program), `fx_news` (the text of a message). Staff work records (`fx_items`,
 `fx_item_posts`: the author's name, their files in `fx-work`) belong to staff, not participants; an account erase is refused for staff.
 
 ## Stored files

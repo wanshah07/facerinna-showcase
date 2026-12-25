@@ -63,7 +63,7 @@ jobs:
             suites: layout-sweep
             minutes: 60
           - name: pages
-            suites: phone-page mobile-render overflow-layout booth-config contact sw-fresh reports-moved vault-access hidden-hold booth-admin config-cache
+            suites: phone-page steady mobile-render overflow-layout booth-config contact sw-fresh reports-moved vault-access hidden-hold booth-admin config-cache
             minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -119,6 +119,33 @@ jobs:
           path: ${{ runner.temp }}/*.log
           if-no-files-found: warn
           retention-days: 14
+
+  # The way back from a nightly backup, practised from beginning to end with invented rows: every migration on an empty
+  # Postgres, a backup of two rows in every table, a second empty Postgres, every row compared. A migration that would
+  # make a backup nobody can put back fails here. See tools/restore.md.
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: rehearsal
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: A backup can be put back
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: rehearsal
+        run: node tools/restore-rehearsal.mjs
 
   qr:
     runs-on: ubuntu-latest

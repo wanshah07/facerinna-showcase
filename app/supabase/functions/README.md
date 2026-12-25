@@ -60,6 +60,9 @@ and no completed backup in 36 hours (`fx_backup_log`). Nothing is sent when noth
 Deploy again after migration 0047: `supabase functions deploy fx-mail --project-ref hjnqcunyjfnpnunkiacw --no-verify-jwt`
 (`fx-vault-access` too, its mails now note a failure). The daily call is made by `tools/digest-trigger.gs`, an Apps Script on
 its own timer, because it needs nothing from the database (no extension, no key stored in it): its header says how to set it up.
+The same call then sends the visit reminders that are due (`_shared/remind.ts`), whatever the daily mail's switch says, while an admin has
+`remind.daily` on (Admin > Scripts > Visit reminders, off to begin with): thirty at most, forty seconds at most, one at a time through
+`fx_remind_claim()` (migration 0068, service role only), which marks each as sent before it is mailed.
 `node tools/digest.test.mjs` runs the whole decision against stand-ins, with no network.
 
 After the mail, the timer's call also runs the Telegram sweep (`_shared/telegram.ts`), so a request nobody announced is announced within a

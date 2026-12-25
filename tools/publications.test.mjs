@@ -98,8 +98,8 @@ console.log('\nthe wheel');
   const y1=await p.evaluate(()=>scrollY);
   chk('a vertical wheel over it scrolls the page, as it would anywhere', y1>y0, {y0,y1});
   chk('...and does not step the strip', await idx(p)===0);
-  await p.evaluate(()=>document.getElementById('pubStage').scrollIntoView({block:'center',behavior:'instant'}));
-  await sleep(300);
+  /* what is loaded as it comes near moves the page a little: ask for the place again once it is still */
+  for(let i=0;i<2;i++){ await p.evaluate(()=>document.getElementById('pubStage').scrollIntoView({block:'center',behavior:'instant'})); await sleep(900); }
   const box2=await p.locator('#pubStage').boundingBox();
   await p.mouse.move(box2.x+box2.width/2, box2.y+box2.height/2);
   await p.mouse.wheel(300, 0);

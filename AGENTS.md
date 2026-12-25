@@ -74,6 +74,24 @@ only on failure); it reads through the Edge Function `app/supabase/functions/fx-
 environment and checks a key the script keeps in Script Properties. Migration `0045_fx_backup.sql` adds the two listings it
 uses and `fx_backup_log`, which the Backups card on Admin > Scripts reads. `tools/restore.md` says how to put a table or file
 back. The repository holds only the names of the secrets, never a value, and the log holds counts and dates, never data.
+A whole night goes into a NEW, empty project with `tools/restore-all.mjs` (one SQL file: accounts, every row, counted; it refuses a project
+with people in it). `tools/restore-rehearsal.mjs` practises that with invented rows on every pull request (the `restore` check): a new table
+needs nothing, unless a rule on it wants a value the rehearsal cannot guess; then add it to `FIXED` there.
+
+**Pages that fail.** `components/Guarded.tsx` stands round every page, so one that fails to draw says so in its own place and the menu stays; wrap
+an extra the page can do without in `Spare`. What failed is told to `fx_fault()` (migration 0068) by the portal (`lib/faults.ts`) and the main page
+(`src/home/faults.ts`): the page with every id taken out, the engine's own words, the place in the program. `lib/fault-words.ts` decides what may be
+said and the table checks it again; never send a message an error got from a server or a form. Admin > Scripts lists them (`admin/WatchCards.tsx`),
+Home and the daily mail count them.
+
+**Visit reminders** go on the same daily call while an admin has `remind.daily` on (Admin > Scripts, OFF until switched on): `_shared/remind.ts` asks
+`fx_remind_claim()` for one at a time, which marks it as sent in the same step. Somebody opening the portal still sends what is due, as before;
+both ask `fx__due_reminders()`, so who is due is decided in one place.
+
+**Found and shared.** `app/home/page.html` has the preview of a shared link (`docs/share-card.jpg`, 1200 x 630, under 300 KB) and the facts for
+search engines, whose list of products the build reads from `PRODUCTS` in `src/home/main.ts`: no price, rating or claim there. `robots.txt` and
+`sitemap.xml` are files at the root. A page that should not be found says `noindex` itself. `fx-visit.js` counts a page view and, as
+`/product/<name>`, which product's window is opened; the Visitors tab of `admin.html` lists the two apart. `tools/steady.test.mjs` checks all of this.
 
 **The daily mail and the alerts.** Once a day `tools/digest-trigger.gs` (an Apps Script of its own, like the backup one) calls the
 `digest` action of `fx-mail` with a key it keeps in Script Properties (function secret `FX_DIGEST_KEY`). If an admin has switched the
