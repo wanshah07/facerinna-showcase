@@ -1,6 +1,7 @@
 import { Suspense, lazy, type ComponentType, type ReactNode } from 'react';
 import { Note, Spinner } from '../components/ui';
 import { useLang, z } from './i18n';
+import { tellFault } from './faults';
 
 /* A page that is a file of its own, fetched when it is first opened. After the portal was updated, a tab left open since
    before asks for a file that is no longer there: the page is then read again, once, which brings the new one. When it still
@@ -18,6 +19,7 @@ export function later<T extends ComponentType<any>>(load: () => Promise<{ defaul
     catch {
       let again = false; try { again = navigator.onLine && !sessionStorage.getItem(key); if (again) sessionStorage.setItem(key, '1'); } catch { /* shown below instead */ }
       if (again) { location.reload(); return await new Promise<{ default: T }>(() => undefined); }
+      if (navigator.onLine) tellFault('missing');   // read again and still not there: not the visitor's connection
       return { default: Missing as unknown as T };
     }
   });

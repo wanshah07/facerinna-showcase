@@ -19,6 +19,7 @@ import { PrefsProvider, usePrefs } from './lib/prefs';
 import { ShaderBackground } from '@/components/ui/tipo-1-verde';
 import { DeepBlue, NotFound } from './components/Backdrop';
 import { Toasts } from './lib/toast';
+import { GuardedAll, Spare } from './components/Guarded';
 
 /* A participant's phone downloads what a participant opens. Every page of the team, of an admin and of a doctor is a file of its
    own, fetched when it is first opened, so nothing here may be imported at the top of this file or by a page above. */
@@ -157,5 +158,5 @@ function Routed() {
   );
 }
 export default function App() {
-  return <LangProvider><AuthProvider><PrefsProvider><PresenceProvider><AppBg /><Welcome /><Toasts /><HashRouter><Routed /></HashRouter></PresenceProvider></PrefsProvider></AuthProvider></LangProvider>;
+  return <LangProvider><GuardedAll><AuthProvider><PrefsProvider><PresenceProvider><Spare><AppBg /></Spare><Spare><Welcome /></Spare><Spare><Toasts /></Spare><HashRouter><Routed /></HashRouter></PresenceProvider></PrefsProvider></AuthProvider></GuardedAll></LangProvider>;
 }

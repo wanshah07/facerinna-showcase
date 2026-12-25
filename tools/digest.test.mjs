@@ -17,7 +17,7 @@ register('data:text/javascript,' + encodeURIComponent(`
     return next(spec, ctx);
   }`));
 globalThis.__smtp = { opened: [], sent: [], fail: '' };
-const env = { SUPABASE_URL: 'https://db.test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-stand-in', SUPABASE_ANON_KEY: 'anon-stand-in', GMAIL_USER: 'system@test.invalid', GMAIL_APP_PASSWORD: 'stand-in' };
+const env = { FX_DIGEST_KEY: 'k'.repeat(64), SUPABASE_URL: 'https://db.test.invalid', SUPABASE_SERVICE_ROLE_KEY: 'service-stand-in', SUPABASE_ANON_KEY: 'anon-stand-in', GMAIL_USER: 'system@test.invalid', GMAIL_APP_PASSWORD: 'stand-in' };
 let handler = null; globalThis.Deno = { env: { get: k => env[k] }, serve(f) { handler = f; } };
 
 /* the database */
@@ -32,6 +32,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (p === 'rpc/fx_digest_counts') return db.countsStatus === 200 ? ok(db.counts) : ok({ message: 'no function' }, db.countsStatus);
   if (p === 'rpc/fx_reactions_claim') { if (db.claim === 404) return ok({ message: 'no function' }, 404); const c = db.claim; db.claim = { rows: [] }; return ok(c); }
   if (p === 'rpc/fx_reactions_told') { db.told.push(JSON.parse(init.body)); return ok(1); }
+  if (p === 'rpc/fx_remind_claim') { if (db.due === undefined) return ok({ message: 'no function' }, 404); db.dueAsked = (db.dueAsked || 0) + 1; const d = db.due.shift(); return ok(d ? [d] : []); }
   if (p === 'rpc/fx_subscribe_claim') { if (db.ask === 404) return ok({ message: 'no function' }, 404); db.asked = JSON.parse(init.body); return ok(db.ask ?? []); }
   if (p === 'fx_profiles') return ok(db.admins);
   if (p === 'fx_job_failures' && m === 'DELETE') { db.pruned++; return ok(undefined, 204); }
@@ -166,6 +167,23 @@ console.log('\nthe newsletter: a confirmation');
   r = await ask('not an address', []); chk('what is no address is refused before the database is asked', r.status === 400 && db.asked === null);
   r = await ask('x@test.invalid', 404); chk('before the migration: on the list at once, as it was', r.status === 200 && r.body.confirm === false && smtp.sent.length === 0);
   smtp.fail = 'down'; r = await ask('x@test.invalid', [{ email: 'x@test.invalid', lang: 'en', confirm: K }]); chk('a mail that could not be sent is said', r.status === 502 && r.body.reason === 'sendfail'); smtp.fail = '';
+}
+
+console.log('\npages that failed, and the reminders by timer');
+{
+  const c = o => text.composeDigest(C(o)); const d = c({ faults: 2 });
+  chk('a page that failed makes a mail by itself, in both languages, with the way there', d.kind === 'alert' && /2 pages stopped working/.test(d.text) && /2 halaman berhenti berfungsi/.test(d.text) && d.text.includes('#/admin/scripts') && /1 page stopped/.test(c({ faults: 1 }).text));
+  chk('none, or a database that does not count them yet: nothing is said', c({ faults: 0 }) === null && text.readCounts(C({})).faults === 0 && text.readCounts(C({ faults: -1 })) === null);
+  const smtp = globalThis.__smtp, K = env.FX_DIGEST_KEY, call = async key => { smtp.sent.length = 0; db.dueAsked = 0; const r = await handler(new Request('https://fn.test.invalid/fx-mail', { method: 'POST', headers: { 'content-type': 'application/json', 'x-digest-key': key }, body: JSON.stringify({ action: 'digest' }) })); return { status: r.status, body: await r.json() }; };
+  const one = i => ({ enrolment_id: 'x', study_title: 'Invented <b>study</b>', visit: 14, email: `person.${i}@test.invalid` });
+  Object.assign(db, { digestOn: false, counts: C({}), countsStatus: 200, due: [one(1), one(2)] }); let r = await call(K);
+  chk('the timer sends the reminders that are due, one mail each, though the daily mail is off', r.status === 200 && r.body.reason === 'off' && r.body.reminded === 2 && smtp.sent.map(m => m.to).join() === 'person.1@test.invalid,person.2@test.invalid', [r, smtp.sent.length]);
+  chk('...in both languages, with the visit and the way to the forms, and no markup from a title', /Day 14/.test(smtp.sent[0].subject) && /Hari 14/.test(smtp.sent[0].content) && smtp.sent[0].content.includes('#/my') && !/[<>]/.test(smtp.sent[0].content), smtp.sent[0]);
+  db.due = Array.from({ length: 45 }, (_, i) => one(i)); r = await call(K); chk('thirty at most in one go; the rest wait for the next morning', smtp.sent.length === 30 && db.due.length === 15, smtp.sent.length);
+  db.due = [one(1), { ...one(2), email: 'not an address' }, one(3)]; r = await call(K); chk('an address that is none is passed over', r.body.reminded === 2);
+  db.due = undefined; r = await call(K); chk('before the migration nothing is sent and the call is still fine', r.status === 200 && r.body.reminded === 0 && smtp.sent.length === 0);
+  db.due = [one(1)]; r = await call('x'.repeat(64)); chk('a wrong key sends nobody anything', r.status === 401 && db.dueAsked === 0 && smtp.sent.length === 0);
+  smtp.fail = 'down'; db.failures.length = 0; db.due = [one(1)]; r = await call(K); chk('a reminder that could not be sent is noted, without the address', r.body.reminded === 0 && db.failures.some(f => f.kind === 'study.remind') && !/@/.test(JSON.stringify(db.failures)), db.failures); smtp.fail = ''; db.due = undefined; db.digestOn = true;
 }
 
 console.log('\nthe failure record');

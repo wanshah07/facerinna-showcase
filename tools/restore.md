@@ -45,6 +45,9 @@ Order matters when a table points at another: restore the one pointed at first (
 `fx_enrolments`, `fx_profiles` before anything with a `user_id`). Restore `fx_reactions` before `fx_assessments`:
 a form that says there is a reaction opens a row there by itself when none is found. If the API answers 409 or 23503, that is why.
 
+Eight tables number their own rows (`fx_audit`, `fx_backup_log`, `fx_data_log`, `fx_digest_log`, `fx_job_failures`, `fx_assessment_history`,
+`fx_record_views`, `fx_reminders`): this script is refused on them, and none of them is needed for the portal to work. `tools/restore-all.mjs` puts them back.
+
 A column the table no longer has stops the whole batch with a 400; leave it out with `--skip column_name`.
 
 ### Without Node: the SQL editor
@@ -83,15 +86,36 @@ A photograph the participant removed, or that was erased, must not be put back.
 
 ## Restore everything
 
-That is the order to work in, and the migrations in `app/supabase/migrations/` make the empty tables first:
+For the day the project itself is gone or beyond repair. It is done into a NEW, EMPTY project, never over the portal in use: the file made in
+step 3 refuses a project that has anybody in it.
 
-1. Make the tables: run the migrations in order on an empty project (`supabase db push`, or each file in the SQL
-   editor). Buckets are made by the same migrations.
-2. Tables, parents first: `fx_profiles`, `fx_content`, `fx_studies`, then the rest. `manifest.json` lists them all.
-   The row counts there are what the night had; compare after.
-3. Files: every row of `files` in `manifest.json`, uploaded to its `bucket` and `path`.
-4. Accounts (`auth.users`) are not in the backup: Supabase keeps those outside the public schema. People sign in
-   again with a password reset; their `fx_profiles` row is what links them to their data, by the same id.
+1. Make a new Supabase project. Run the migrations in `app/supabase/migrations/` in order (`supabase db push`, or each file in the SQL editor).
+   They make every table, rule and bucket.
+2. Download the whole dated folder of the night you want from Drive, `manifest.json` and all. A folder without `manifest.json` is a night that
+   did not finish: take the one before.
+3. Make one file of it. Nothing is sent anywhere and no key is asked for:
+
+       node tools/restore-all.mjs --folder "2026-12-26" --out restore.sql
+
+   It stops when a file is missing, damaged or cut short, and says which.
+4. Put it in, with the connection string of the NEW project (Supabase > Connect):
+
+       psql "postgresql://postgres...@...:5432/postgres" -v ON_ERROR_STOP=1 -f restore.sql
+
+   All of it goes in, or nothing does. The last line says how many tables, rows and accounts there are. Then delete `restore.sql` and the folder.
+5. Accounts. They come back with the same ids and addresses, so everybody finds their own tickets and work. Passwords are not in the backup:
+   people use "Forgot password?" once. Two-step log in has to be set up again by each person who had it.
+6. Files: every row of `files` in `manifest.json`, uploaded to its `bucket` and `path` (Restore one stored file, above).
+7. What is not in the backup, because it is not data: the function secrets, the functions (`app/supabase/functions/README.md`), the settings
+   under Authentication (addresses, e-mail templates, Google), and the project's address and key, which the portal, the main page and the scripts carry
+   (`hjnqcunyjfnpnunkiacw` finds every place). The nightly product update is switched on again under Products.
+
+### It is practised
+
+`tools/restore-rehearsal.mjs` does steps 1 to 5 from beginning to end with invented rows in every table, on two empty databases, and compares
+every row. It runs on every pull request, so a new migration that would break the way back is found before it is merged. First practised
+26 December 2026: it found that the steps written here until then stopped at the first table (accounts were missing) and that eight tables
+would have been refused.
 
 ## When the backup itself fails
 

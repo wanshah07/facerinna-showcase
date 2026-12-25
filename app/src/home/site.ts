@@ -12,8 +12,8 @@
 import { cleanSection, safeUrl, AFTER } from '../site/schema';
 import { lang, say as inLang, dateLocale } from './lang';
 
-const DB = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
-const KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   // publishable: reads only what is live
+export const DB = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
+export const KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   // publishable: reads only what is live
 const CACHE = 'fx.site.v1', PREVIEW = 'fx.site.preview';
 const WAIT = 1500, TEN = 10 * 60 * 1000;
 

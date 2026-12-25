@@ -89,6 +89,20 @@ function lazyParts(): Plugin {
   };
 }
 
+/* Who we are and what the range is, for search engines (schema.org). The names are read from the page's own list (PRODUCTS in src/home/main.ts),
+   so the two cannot differ. No price, no rating and no claim: there is none to give here. */
+function facts(): string {
+  const src = readFileSync(here('./src/home/main.ts'), 'utf8'), list = src.slice(src.indexOf('const PRODUCTS = ['), src.indexOf('\n];', src.indexOf('const PRODUCTS = [')));
+  const range = [...list.matchAll(/\{name:"([^"]+)"[^\n]*?img:"([^"]+)"/g)].map(m => ({ name: m[1], img: m[2] }));
+  if (range.length < 10) throw new Error(`Only ${range.length} products were found in src/home/main.ts for the search engines' list.`);
+  const site = 'https://my.facerinna.com/';
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+    { '@type': 'Organization', '@id': `${site}#facerinna`, name: 'FACERINNA Malaysia', url: site, logo: `${site}icon-512.png`, sameAs: ['https://www.instagram.com/facerinnamy/', 'https://www.tiktok.com/@facerinnamy'],
+      hasOfferCatalog: { '@type': 'OfferCatalog', name: 'The FACERINNA range', itemListElement: range.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.name, image: site + p.img })) } },
+    { '@type': 'WebSite', '@id': `${site}#site`, name: 'FACERINNA Malaysia Official Website', url: site, inLanguage: ['en', 'ms', 'zh-Hans'], publisher: { '@id': `${site}#facerinna` } },
+  ] }).replace(/</g, '\\u003c');
+}
+
 function writePage(): Plugin {
   return {
     name: 'fx-write-page',
@@ -109,6 +123,8 @@ function writePage(): Plugin {
       /* (function replacements: a "$" in the code must not be read as a replacement pattern) */
       let page = html.replace(CSS, () => `<style>\n${style}</style>`).replace(JS, () => `<script>\n${code}</script>`);
       /* A second copy of the main page must not be offered to search engines while it is only a preview. */
+      if (!page.includes('%HOME_FACTS%')) throw new Error('home/page.html has lost its %HOME_FACTS% line.');
+      page = page.replace('%HOME_FACTS%', () => facts());
       if (PAGE !== 'index.html') page = page.replace('<head>', '<head>\n<meta name="robots" content="noindex">');
       writeFileSync(here(`../${PAGE}`), page);
       void options;

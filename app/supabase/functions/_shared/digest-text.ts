@@ -5,6 +5,7 @@
    patient detail, ever. No em dash. */
 
 export const INBOX_URL = 'https://my.facerinna.com/portal/#/admin/inbox';
+export const SCRIPTS_URL = 'https://my.facerinna.com/portal/#/admin/scripts';
 export const PRODUCTS_URL = 'https://my.facerinna.com/portal/#/products';
 /** What Admin > Waiting for you lists, in its order, with its words. */
 export const KINDS = ['reaction', 'ticket', 'data', 'staff', 'doctor', 'clinic', 'testimonial', 'study', 'report'] as const;
@@ -32,7 +33,9 @@ export interface Counts extends Record<Kind, number> { failures: number; backup_
   /** hours since the product list last came in from the registry; null while the nightly update is off (migration 0067) */
   products_hours: number | null;
   /** active products whose notification ends within 90 days or has ended, and those for which today is a day to say so */
-  expiring: number; expiry_today: number }
+  expiring: number; expiry_today: number;
+  /** pages of the site that stopped working in somebody's browser in the last 24 hours (migration 0068) */
+  faults: number }
 
 /** The answer of fx_digest_counts() checked field by field; null when it is not what was expected. */
 export function readCounts(v: unknown): Counts | null {
@@ -44,24 +47,25 @@ export function readCounts(v: unknown): Counts | null {
   for (const k of [...KINDS, 'failures']) { if ((k === 'reaction' || k === 'ticket' || k === 'data') && o[k] === undefined) { out[k] = 0; continue; } const n = num(o[k]); if (n === null) return null; out[k] = n; }
   const b = o.backup_hours === null || o.backup_hours === undefined ? null : num(o.backup_hours);
   if (o.backup_hours !== null && o.backup_hours !== undefined && b === null) return null;
-  /* not counted before migration 0067: nothing to say about them, not a broken answer */
+  /* not counted before migration 0067 (faults: 0068): nothing to say about them, not a broken answer */
   const h = o.products_hours === null || o.products_hours === undefined ? null : num(o.products_hours);
   if (o.products_hours !== null && o.products_hours !== undefined && h === null) return null;
-  for (const k of ['expiring', 'expiry_today']) { const n = o[k] === undefined ? 0 : num(o[k]); if (n === null) return null; out[k] = n; }
+  for (const k of ['expiring', 'expiry_today', 'faults']) { const n = o[k] === undefined ? 0 : num(o[k]); if (n === null) return null; out[k] = n; }
   return { ...out, backup_hours: b, products_hours: h } as Counts;
 }
 
 export const total = (c: Counts) => KINDS.reduce((n, k) => n + c[k], 0);
 
-export interface Problems { failures: number | null; backup: { hours: number | null } | null; products: number | null }
+export interface Problems { failures: number | null; backup: { hours: number | null } | null; products: number | null; faults: number | null }
 export function problems(c: Counts): Problems {
   return {
     failures: c.failures >= FAILURE_LIMIT ? c.failures : null,
     backup: c.backup_hours === null ? { hours: null } : c.backup_hours >= BACKUP_LIMIT_HOURS ? { hours: c.backup_hours } : null,
     products: c.products_hours !== null && c.products_hours >= PRODUCTS_LIMIT_HOURS ? c.products_hours : null,
+    faults: c.faults > 0 ? c.faults : null,
   };
 }
-export const hasProblem = (p: Problems) => p.failures !== null || p.backup !== null || p.products !== null;
+export const hasProblem = (p: Problems) => p.failures !== null || p.backup !== null || p.products !== null || p.faults !== null;
 
 export interface Composed { kind: 'digest' | 'alert'; subject: string; text: string }
 
@@ -85,6 +89,9 @@ export function composeDigest(c: Counts): Composed | null {
     if (p.products !== null) lines.push(ms
       ? `  - Senarai produk belum dikemas kini daripada daftar selama ${p.products} jam. Buka Produk untuk melihat sebabnya: ${PRODUCTS_URL}`
       : `  - The product list has not come in from the registry for ${p.products} hours. Open Products to see why: ${PRODUCTS_URL}`);
+    if (p.faults !== null) lines.push(ms
+      ? `  - ${p.faults} halaman berhenti berfungsi dalam pelayar seseorang dalam 24 jam yang lalu. Lihat yang mana: ${SCRIPTS_URL}`
+      : `  - ${p.faults} ${p.faults === 1 ? 'page' : 'pages'} stopped working in somebody's browser in the last 24 hours. See which: ${SCRIPTS_URL}`);
     return lines.join('\n');
   };
   const expiry = (ms: boolean) => (c.expiring > 0 ? ['', ms

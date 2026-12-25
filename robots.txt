@@ -1,0 +1,8 @@
+# The main page and its notices are for everybody to find. The portal, the counter and the admin pages say "noindex" themselves, and a page
+# that says so must be readable to be believed, so they are not listed here. What is listed is not pages: the program's own files.
+User-agent: *
+Disallow: /app/
+Disallow: /tools/
+Disallow: /worker/
+
+Sitemap: https://my.facerinna.com/sitemap.xml

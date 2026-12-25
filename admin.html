@@ -530,6 +530,7 @@ table.vt .bar{display:block;height:4px;border-radius:2px;background:var(--brand2
           <div class="card"><h2>States</h2><div id="visTState"></div></div>
           <div class="card"><h2>Cities</h2><div id="visTCity"></div></div>
           <div class="card"><h2>Countries</h2><div id="visTCountry"></div></div>
+          <div class="card"><h2>Products opened</h2><p class="note">How often a product’s window was opened on the main page. Each one is in the page views above too.</p><div id="visTProd"></div></div>
           <div class="card"><h2>Pages</h2><div id="visTPath"></div></div>
           <div class="card"><h2>Came from</h2><div id="visTRef"></div></div>
           <div class="card"><h2>Devices, browsers, systems</h2><div id="visTDevice"></div><div id="visTBrowser" style="margin-top:10px"></div><div id="visTOs" style="margin-top:10px"></div></div>
@@ -1470,11 +1471,14 @@ var SMALL_COUNTRY = { SG:[1.35,103.82], HK:[22.32,114.17], MO:[22.2,113.55], BN:
 var COUNTRY_NAMES = (typeof Intl!=='undefined' && Intl.DisplayNames) ? new Intl.DisplayNames(['en'], {type:'region'}) : null;
 function countryName(c){ if(!c) return '—'; try{ return COUNTRY_NAMES ? COUNTRY_NAMES.of(c) : c; }catch(e){ return c; } }
 function periodLabel(){ var p = visPeriod(); return ({today:'Today', yesterday:'Yesterday', '7d':'Last 7 days', '30d':'Last 30 days', '90d':'Last 90 days', all:'All time'})[VIS.range] || (fmtD(p.from)+' to '+fmtD(p.to)); }
-function filterLabel(){ var f=[]; if(VIS.country) f.push(countryName(VIS.country)); if(VIS.state) f.push(VIS.state); if(VIS.path) f.push(VIS.path); return f.length ? f.join(' · ') : 'no filter'; }
+/* a product's window is counted as /product/<name> (fx-visit.js) */
+function isProd(r){ return /^\/product\//.test(r.k); }
+function pathName(p){ if(!/^\/product\//.test(p)) return p; var n = p.slice(9).replace(/-/g,' '); return n.charAt(0).toUpperCase()+n.slice(1); }
+function filterLabel(){ var f=[]; if(VIS.country) f.push(countryName(VIS.country)); if(VIS.state) f.push(VIS.state); if(VIS.path) f.push(pathName(VIS.path)); return f.length ? f.join(' · ') : 'no filter'; }
 
 function renderVis(d){
   var live = d.live || {}, t = d.totals || {};
-  var topState = (d.byState||[])[0], topCountry = (d.byCountry||[])[0], topPath = (d.byPath||[])[0];
+  var topState = (d.byState||[])[0], topCountry = (d.byCountry||[])[0], topPath = (d.byPath||[]).filter(function(r){ return !isProd(r); })[0];
   var views = Number(t.views||0), visitors = Number(t.visitors||0);
   $('visTiles').innerHTML =
     tile('Visitors', fmtN(visitors), periodLabel()) +
@@ -1488,12 +1492,13 @@ function renderVis(d){
   renderChart(d.series||[], d.bucketMs||86400000);
   fillSelect('visCountry', (d.byCountry||[]).map(function(r){ return [r.k, countryName(r.k)+' ('+fmtN(r.views)+')']; }), VIS.country, [['','All countries'],['MY','Malaysia']]);
   fillSelect('visState', (d.byState||[]).map(function(r){ return [r.k, r.k+' ('+fmtN(r.views)+')']; }), VIS.state, [['','All states']]);
-  fillSelect('visPath', (d.byPath||[]).map(function(r){ return [r.k, r.k+' ('+fmtN(r.views)+')']; }), VIS.path, [['','All pages']]);
+  fillSelect('visPath', (d.byPath||[]).map(function(r){ return [r.k, pathName(r.k)+' ('+fmtN(r.views)+')']; }), VIS.path, [['','All pages']]);
   var total = views || 1;
   tableOf('visTState', ['State','Visitors','Views'], d.byState, function(r){ return [r.k, r.visitors, r.views]; }, total, function(r){ VIS.country='MY'; VIS.state = (VIS.state===r.k ? '' : r.k); visChanged(); }, 'No Malaysian visits in this period.');
   tableOf('visTCity', ['City','Visitors','Views'], d.byCity, function(r){ return [r.k + (r.state ? ', '+r.state : '') + (r.country && r.country!=='MY' ? ' ('+r.country+')' : ''), r.visitors, r.views]; }, total, null, 'No city known yet.');
   tableOf('visTCountry', ['Country','Visitors','Views'], d.byCountry, function(r){ return [countryName(r.k), r.visitors, r.views]; }, total, function(r){ VIS.country = (VIS.country===r.k ? '' : r.k); if(VIS.country!=='MY') VIS.state=''; visChanged(); }, 'Nothing counted yet.');
-  tableOf('visTPath', ['Page','Visitors','Views'], d.byPath, function(r){ return [r.k, r.visitors, r.views]; }, total, function(r){ VIS.path = (VIS.path===r.k ? '' : r.k); visChanged(); }, 'Nothing counted yet.');
+  tableOf('visTProd', ['Product','Visitors','Opened'], (d.byPath||[]).filter(isProd), function(r){ return [pathName(r.k), r.visitors, r.views]; }, total, function(r){ VIS.path = (VIS.path===r.k ? '' : r.k); visChanged(); }, 'No product opened in this period yet.');
+  tableOf('visTPath', ['Page','Visitors','Views'], (d.byPath||[]).filter(function(r){ return !isProd(r); }), function(r){ return [r.k, r.visitors, r.views]; }, total, function(r){ VIS.path = (VIS.path===r.k ? '' : r.k); visChanged(); }, 'Nothing counted yet.');
   tableOf('visTRef', ['Site or app','Visitors','Views'], d.byRef, function(r){ return [r.k, r.visitors, r.views]; }, total, null, 'Every visit so far was typed in, from a QR code, or from an app that hides where it came from.');
   tableOf('visTDevice', ['Device','Visitors','Views'], d.byDevice, function(r){ return [r.k, r.visitors, r.views]; }, total, null, '');
   tableOf('visTBrowser', ['Browser','Visitors','Views'], d.byBrowser, function(r){ return [r.k, r.visitors, r.views]; }, total, null, '');

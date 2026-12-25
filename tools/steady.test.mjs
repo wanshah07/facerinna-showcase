@@ -1,0 +1,79 @@
+/* What a visitor should never have to see, and what nobody could see before: the words kept of a fault (app/src/lib/fault-words.ts), a fault
+   of the main page told to the admins, what a shared link and a search engine are given, and which products are opened (fx-visit.js).
+   Needs the build (npm run build in app). Nothing leaves the machine: every address outside is answered here. */
+import pkg from 'playwright';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { ROOT } from './paths.mjs';
+const { chromium } = pkg;
+const PORT = Number(process.env.TEST_PORT || 8341) + 60, BASE = 'http://127.0.0.1:' + PORT;
+let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PASS  ' : '  FAIL  ') + l + (!ok && x !== undefined ? '  -> ' + JSON.stringify(x) : '')); };
+const sleep = ms => new Promise(r => setTimeout(r, ms)); const until = async (f, ms = 6000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(60)) if (await f()) return true; return false; };
+
+console.log('what may be said of a fault');
+{
+  const { pageOf, whatOf, placeOf, notOurs } = await import(pathToFileURL(path.join(ROOT, 'app/src/lib/fault-words.ts')).href);
+  const E = (name, message) => Object.assign(new Error(message), { name });
+  chk('a page is its address with every id, code and question taken out', pageOf('/case-studies/3f2504e0-4f89-11d3-9a0c-0305e82c3301/join', '/portal') === '/portal/case-studies/:id/join' && pageOf('/admin/members?who=9&x=ali@test.invalid', '/portal') === '/portal/admin/members' && pageOf('/study-report/ZQXT/Klinik%20Ali') === '/study-report/:id/:id' && pageOf('/lucky-wheel.html') === '/lucky-wheel.html' && pageOf('/') === '/');
+  chk('...and a log in link in the address gives nothing of itself away', pageOf('access_token=eyJhbGciOi&refresh_token=x', '/portal') === '/portal');
+  chk('the engine’s own words are kept', whatOf(new TypeError("Cannot read properties of null (reading 'map')")) === "TypeError: Cannot read properties of null (reading 'map')");
+  chk('a word that is not one of the program’s is not: a name, a number, an address', !/Siti|Ali|0123|@|https/.test(whatOf(new TypeError(`Cannot read properties of undefined (reading 'Siti Ali') 0123456789 a@test.invalid https://x.invalid/y`))), whatOf(new TypeError(`Cannot read properties of undefined (reading 'Siti Ali') 0123456789 a@test.invalid https://x.invalid/y`)));
+  let j; try { JSON.parse('Siti Ali'); } catch (e) { j = e; } chk('what a server or a form said is not kept, nor what a reader quotes', whatOf(E('Error', 'duplicate key (email)=(siti@test.invalid)')) === 'Error' && whatOf(j) === 'SyntaxError' && whatOf('just words') === 'Error' && whatOf(null) === 'Error');
+  chk('the place is a file of the program and where in it', placeOf('TypeError: x\n    at F (https://my.facerinna.com/portal/assets/Faq-2-PpKfun.js:1:234)\n at b') === 'Faq-2-PpKfun.js:1:234' && placeOf('') === '' && placeOf(undefined) === '');
+  chk('no connection is not a fault of the page', notOurs(new TypeError('Failed to fetch')) && notOurs(new TypeError('Load failed')) && notOurs(E('AbortError', 'x')) && !notOurs(new TypeError('x is not a function')));
+  /* the database holds the same line by itself (migration 0068): what these make must pass it */
+  const sql = fs.readFileSync(path.join(ROOT, 'app/supabase/migrations/0068_fx_faults_reminders.sql'), 'utf8'); chk('the database asks for the same shape', sql.includes("page ~ '^/[A-Za-z0-9/_:.-]{0,80}$'") && sql.includes("place ~ '^[A-Za-z0-9_.:-]{0,80}$'"));
+  const long = whatOf(new TypeError('x '.repeat(400))); chk('...and never longer than it takes', long.length <= 160 && pageOf('/' + 'abc/'.repeat(60), '/portal').length <= 80);
+}
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json', '.jpg': 'image/jpeg' };
+const srv = http.createServer((q, r) => { const f = decodeURIComponent(new URL(q.url, BASE).pathname), fp = path.join(ROOT, f === '/' ? 'index.html' : f); if (f === '/sw.js' || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': TYPES[path.extname(fp)] || 'application/octet-stream' }); fs.createReadStream(fp).pipe(r); }).listen(PORT, '127.0.0.1');
+const b = await chromium.launch();
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+async function open(url, init) {
+  const c = await b.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' }), faults = [], hits = [], errs = [];
+  await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => { const u = r.request().url(), body = () => { try { return JSON.parse(r.request().postData() || '{}'); } catch { return {}; } };
+    if (r.request().method() === 'POST' && /rpc\/fx_fault/.test(u)) { faults.push(body()); return r.fulfill({ status: 204, headers: cors }); }
+    if (r.request().method() === 'POST' && /workers\.dev\/hit/.test(u)) { hits.push(body()); return r.fulfill({ status: 204, headers: cors }); }
+    return r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: cors }) : r.abort(); });
+  await c.addInitScript(() => { Object.defineProperty(navigator, 'webdriver', { get: () => false }); window.__FX_TELL = true; }); if (init) await c.addInitScript(init);
+  const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.goto(BASE + url, { waitUntil: 'load' }); await sleep(500); return { c, p, faults, hits, errs };
+}
+
+console.log('\na link that is shared, and a search engine');
+{
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), meta = k => new RegExp(`<meta (?:property|name)="${k}" content="([^"]*)"`).exec(html)?.[1] ?? '';
+  const img = meta('og:image'); const file = path.join(ROOT, new URL(img).pathname), buf = fs.readFileSync(file);
+  chk('the picture is there, a JPEG under 300 KB (WhatsApp shows no bigger one)', img.startsWith('https://my.facerinna.com/') && buf[0] === 0xff && buf[1] === 0xd8 && buf.length < 300 * 1024, buf.length);
+  const x = await open('/'); const size = await x.p.evaluate(async s => { const i = new Image(); i.src = s; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, new URL(img).pathname);
+  chk('...in the size it is said to be', String(size) === [meta('og:image:width'), meta('og:image:height')].join() && String(size) === '1200,630', size);
+  chk('it has a name, a sentence and an address, and no long dash', meta('og:title') === 'FACERINNA Malaysia Official Website' && meta('og:description') === meta('description') && meta('og:url') === 'https://my.facerinna.com/' && !/[\u2013\u2014]/.test(meta('description')) && /rel="canonical" href="https:\/\/my\.facerinna\.com\/"/.test(html));
+  const facts = JSON.parse(await x.p.locator('script[type="application/ld+json"]').textContent()), org = facts['@graph'][0], names = org.hasOfferCatalog.itemListElement;
+  chk('a search engine is told who we are and the names in the range, each with its picture', org.name === 'FACERINNA Malaysia' && names.length >= 10 && names.every(n => n.name && fs.existsSync(path.join(ROOT, new URL(n.image).pathname))));
+  chk('...the names the page itself shows', await x.p.evaluate(l => { const t = document.body.innerHTML; return l.filter(n => !t.includes(n.replace(/&/g, '&amp;'))); }, names.map(n => n.name)).then(l => l.length === 0));
+  chk('...and no price, rating or review: there is none', !/price|rating|review/i.test(JSON.stringify(facts)));
+  const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8'), map = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8'), locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
+  chk('the list of pages names pages that are there and may be found', locs.length >= 4 && locs.every(l => { const f = path.join(ROOT, l === '/' ? 'index.html' : l); return fs.existsSync(f) && !/name="robots" content="[^"]*noindex/.test(fs.readFileSync(f, 'utf8')); }) && robots.includes('Sitemap: https://my.facerinna.com/sitemap.xml'));
+  chk('...and none that a search engine is asked to leave alone', robots.split('\n').filter(l => l.startsWith('Disallow: ')).every(l => l.length > 11 && !locs.some(p => p.startsWith(l.slice(10)))));
+  chk('the pages for the counter, the admin and a letter’s link stay out of it', ['admin.html', 'scan.html', 'sign.html', 'confirm/index.html', 'unsubscribe/index.html', 'portal/index.html'].every(f => /noindex/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))));
+  await x.c.close();
+}
+
+console.log('\nwhich products are opened');
+{
+  const x = await open('/'); await until(() => x.hits.length); chk('the page itself is counted once', x.hits.length === 1 && x.hits[0].p === '/', x.hits);
+  const names = await x.p.evaluate(() => [...document.querySelectorAll('[data-name]')].map(e => e.dataset.name)); const show = n => x.p.evaluate(v => { window.openClin(v); window.closeClin(); }, n);
+  await show('2% Salicylic Acid Acne Serum'); await show('2% Salicylic Acid Acne Serum'); await show('Retinol Anti-Aging Serum'); await until(() => x.hits.length >= 3); await sleep(200);
+  chk('a product is counted when its window opens, once however often', JSON.stringify(x.hits.slice(1).map(h => h.p)) === JSON.stringify(['/product/2-salicylic-acid-acne-serum', '/product/retinol-anti-aging-serum']), x.hits);
+  chk('...with nothing else sent', x.hits.every(h => Object.keys(h).sort().join() === 'p,r'), names.length); chk('no errors', x.errs.length === 0 && x.faults.length === 0, [x.errs, x.faults]); await x.c.close();
+}
+
+console.log('\na fault of the main page');
+{
+  const x = await open('/?ref=siti@test.invalid'); await x.p.evaluate(() => { const s = document.createElement('script'); s.textContent = 'setTimeout(() => { null.siti; }, 0); setTimeout(() => { null.siti; }, 50); setTimeout(() => { throw new Error("Siti Ali 0123456789"); }, 90);'; document.head.append(s); }); await until(() => x.faults.length >= 2); await sleep(200);
+  chk('it is told, the page and the engine’s words, and nothing of what was in the address or the message', x.faults.length >= 2 && x.faults.every(f => f.p_page === '/' && f.p_kind === 'script') && /^TypeError: Cannot read/.test(x.faults[0].p_what) && !/test\.invalid|Siti|0123/.test(JSON.stringify(x.faults)), x.faults);
+  await x.p.evaluate(() => { for (let i = 0; i < 40; i++) setTimeout(new Function('null.' + 'abcdefghij'[i % 10] + 'x' + 'klmnopqrst'[Math.floor(i / 10)]), 0); }); await sleep(500); chk('five at most in one visit', x.faults.length <= 5, x.faults.length); await x.c.close();
+}
+await b.close(); srv.close(); console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);
