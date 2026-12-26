@@ -1129,7 +1129,8 @@ console.log('\nthe test reports, read inside the portal');
       { no: 3, code: 'NA', sku: 'Loose gel', reportNo: 'LAB/3', lab: 'Test lab.', date: '3 May 2026', subject: '', param: '', claimsInstrument: '', claimsPanel: '', claimsOther: '', genericClaims: '', disclaimer: '' }],
     series: [{ no: 1, series: 'Test series', skus: 'Test cream; Test serum', genericClaims: '1. Series claim one\n2. Series claim two', disclaimer: 'Series disclaimer' }],
     skus: [{ no: 1, code: 'T001', sku: 'Test cream', series: 'Test series', aliases: 'Cream X', reportCount: 1 }, { no: 2, code: 'T002', sku: 'Test serum', series: 'Test series', aliases: '', reportCount: 1 }, { no: 3, code: 'T003', sku: 'Test toner', series: 'Second series', aliases: '', reportCount: 0 }],
-    thumbs: [{ name: 'Test cream', code: 'T001', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w800', reportUrl: '', claimsUrl: '' }, { name: 'Test serum', code: 'T002', img: 'javascript:void(0)', reportUrl: '', claimsUrl: '' }] };
+    thumbs: [{ name: 'Test cream', code: 'T001', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w800', reportUrl: '', claimsUrl: '' }, { name: 'Test serum', code: 'T002', img: 'javascript:void(0)', reportUrl: '', claimsUrl: '' },
+      { name: 'TEST CREAM 01 Light', code: 'T001001', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w800', reportUrl: '', claimsUrl: '' }, { name: 'Test cream 02 Tan', code: 'T001002', img: 'https://drive.google.com/thumbnail?id=test-shot&sz=w801', reportUrl: '', claimsUrl: '' }] };
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
   priv = {}; privAsked.length = 0; vaultAsked.length = 0;
   const r = await open('/portal/#/reports', { signedIn: true });
@@ -1322,6 +1323,8 @@ fetch('https://stub.invalid/leak').then(function () { out.net = 'sent'; }, funct
     const list = await r.p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, cols: new Set([...document.querySelectorAll('[data-sku]')].map(e => Math.round(e.getBoundingClientRect().left))).size, tap: Math.min(...[...document.querySelectorAll('[data-sku], [data-testid="reports-search"]')].map(e => e.getBoundingClientRect().height)) }));
     await r.p.click('[data-sku="T001"]'); await until(() => r.p.locator('[data-testid="reports-product"]').count().then(n => n > 0));
     const one = await r.p.evaluate(() => ({ over: document.documentElement.scrollWidth - innerWidth, out: [...document.querySelectorAll('[data-testid="reports-product"] *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).length }));
+    const tones = await r.p.$$eval('[data-testid="reports-shades"] button', l => l.map(e => e.textContent)); await r.p.locator('[data-testid="reports-shades"] button').nth(1).click();
+    chk(`...on a ${name} its shades are there to choose from, named by what is on the pack`, tones.join() === '01 Light,02 Tan' && await r.p.locator('[data-testid="reports-shades"] button[aria-pressed="true"]').textContent() === '02 Tan', tones);
     chk(`on a ${name} the list and a product fit the screen, with nothing running off the side`, list.over <= 0 && one.over <= 0 && one.out === 0 && list.cols >= 2 && list.tap >= 36, { list, one });
     await r.p.click('[data-testid="reports-back"]');
   }
@@ -1561,6 +1564,26 @@ console.log('\nthe 360 view: turntable photos of a product');
   chk('too few photos, or something that is not a picture address, gives no 360 view', await h.p.locator('.cimg-spin').count() === 0);
   chk('the main page with a 360 view: no errors', h.errs.length === 0, h.errs[0]);
   await h.c.close(); site.delete('range');
+
+  /* one card for a product of several shades, and all of them in the sheet that opens from it */
+  const tone = i => `docs/booklet-${i}.webp`, tinted = { name: 'Tinted test cream', cat: first.cat, active: '', img: tone(2), shades: [{ name: '01 <b>Light</b>', img: tone(1) }, { name: '02 Neutral', img: tone(2) }, { name: '03 Tan', img: tone(3) }, { name: 'Hidden one', img: tone(4), off: true }, { name: 'No picture', img: '' }, { name: 'Bad', img: 'javascript:alert(1)' }] };
+  site.set('range', { key: 'range', live: true, data: { products: [tinted, { name: first.name, cat: first.cat, active: '', img: first.img, shades: [{ name: 'Only one', img: tone(1) }] }] }, updated_at: new Date().toISOString() });
+  for (const [w, hh] of [[1366, 900], [390, 844]]) {
+    const sh = await open('/?site=1'); await sh.p.setViewportSize({ width: w, height: hh }); await until(() => sh.p.evaluate(() => typeof openClin === 'function' && PRODUCTS.length === 2)); await sleep(600);
+    chk(`${w}: one card for the product, with how many shades it has`, await sh.p.evaluate(() => document.querySelectorAll('.cf-card').length === 2 && [...document.querySelectorAll('.cf-shades,.thumb .tag-shades')].every(e => e.textContent === '3 shades') && document.querySelectorAll('.cf-shades').length === 1));
+    await sh.p.evaluate(() => openClin('Tinted test cream')); await until(() => sh.p.locator('#cpanel .shade').count().then(n => n === 3));
+    const see = () => sh.p.evaluate(() => ({ names: [...document.querySelectorAll('#cpanel .shade')].map(b => b.textContent), on: [...document.querySelectorAll('#cpanel .shade')].map(b => b.getAttribute('aria-pressed')).join(), src: document.querySelector('#cpanel .cimg-zoom img').getAttribute('src'), alt: document.querySelector('#cpanel .cimg-zoom img').alt,
+      rows: new Set([...document.querySelectorAll('#cpanel .shade')].map(b => Math.round(b.getBoundingClientRect().top))).size, over: document.documentElement.scrollWidth - innerWidth, tags: document.querySelectorAll('#cpanel .shade b').length }));
+    let v = await see(); chk(`${w}: opened, every shade is there side by side, and nothing hidden, without a picture or unsafe`, v.names.length === 3 && v.names[1] === '02 Neutral' && v.rows === 1 && v.over <= 0 && v.tags === 0, v);
+    chk(`${w}: ...the one on the card is the one shown first`, v.on === 'false,true,false' && v.src === tone(2), v);
+    await sh.p.locator('#cpanel .shade').nth(2).click(); v = await see(); chk(`${w}: pressing a shade shows its pack`, v.on === 'false,false,true' && v.src === tone(3) && /03 Tan/.test(v.alt), v);
+    await sh.p.evaluate(n => { closeClin(); openClin(n); }, first.name); chk(`${w}: a product of one colour has no shades to choose`, await sh.p.locator('#cpanel .shade').count() === 0);
+    chk(`${w}: no errors`, sh.errs.length === 0, sh.errs[0]); await sh.c.close();
+  }
+  const ed = await open('/portal/#/admin/site', { signedIn: true }); await until(() => ed.p.locator('[data-key="range"]').count().then(n => n > 0)); await ed.p.click('[data-key="range"]');
+  await ed.p.click('[data-list="products"] li[data-row="0"] [data-title]'); const list = '[data-editing="0"] [data-list="shades"]';
+  chk('the editor lists the shades of a product, to add, move, hide or take out', await until(() => ed.p.locator(list + ' li[data-row]').count().then(n => n === 6)) && await ed.p.locator(list + ' [data-testid="add-shades"]').count() === 1, await ed.p.locator(list + ' li[data-row]').count());
+  await ed.c.close(); site.delete('range');
 }
 
 console.log('\nthe product list: FACERINNA only, from the registry, changed by admins only');

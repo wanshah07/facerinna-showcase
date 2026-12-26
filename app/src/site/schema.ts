@@ -98,6 +98,10 @@ export const SECTIONS: Section[] = [
         { k: 'cat', label: 'Series (one of the series names above)', ms: 'Siri (salah satu nama siri di atas)', type: 'text', max: 40 },
         { k: 'active', label: 'Key actives line', ms: 'Baris bahan aktif utama', type: 'text', max: 120 },
         { k: 'img', label: 'Picture (a pack shot on a plain or clear background)', ms: 'Gambar (gambar pek dengan latar biasa atau lutsinar)', type: 'image' },
+        { k: 'shades', label: 'Shades (all of them are shown when the product is opened; none for a product of one colour)', ms: 'Tona (semuanya ditunjukkan apabila produk dibuka; tiada untuk produk satu warna)', type: 'list', title: 'name', max: 12, item: [
+          { k: 'name', label: 'Shade name, as it is on the pack', ms: 'Nama tona, seperti pada pek', type: 'text', max: 40 },
+          { k: 'img', label: 'Picture of the pack in this shade', ms: 'Gambar pek dalam tona ini', type: 'image' },
+        ] },
         { k: 'spin', label: 'Turntable photos (the pack turning once round, for the 360 view)', ms: 'Foto meja putar (pek berpusing satu pusingan, untuk paparan 360)', type: 'images', min: 8, max: 72,
           hint: 'Photograph the pack on a turntable from one fixed camera, the same step each time: 24 or 36 shots for one full turn. Name the files in order (01, 02, 03 ...) and choose them all at once.',
           hintMs: 'Ambil gambar pek di atas meja putar dari satu kamera yang tetap, dengan langkah yang sama setiap kali: 24 atau 36 gambar untuk satu pusingan penuh. Namakan fail mengikut urutan (01, 02, 03 ...) dan pilih semuanya sekali gus.' },
