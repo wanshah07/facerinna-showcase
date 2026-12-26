@@ -6,7 +6,7 @@ import { jobPost } from '../lib/jobs';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z, type Key } from '../lib/i18n';
 import type { MyTicket } from '../lib/types';
-import { Badge, Empty, Note, Page, STATUS_TONE, Spinner, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, Page, STATUS_TONE, Spinner, fmtDate, Failed } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
@@ -129,7 +129,7 @@ export default function MyTickets() {
   }
   return (
     <Page title={t('myTickets')}>
-      {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
+      {err && <div className="mb-4">{rows ? <Note tone="error">{err}</Note> : <Failed what={tt('Your tickets could not be read.', 'Tiket anda tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />}</div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty icon={TicketMark} title={lang === 'ms' ? 'Sertai kajian kes pertama anda' : z('Join your first case study')} action={<InteractiveHoverLink to="/case-studies" data-testid="my-empty-go">{lang === 'ms' ? 'Lihat kajian kes' : z('See the case studies')}</InteractiveHoverLink>}>{t('noTickets')}</Empty>}
       <div className="grid grid-cols-1 gap-2 [&>*]:min-w-0">

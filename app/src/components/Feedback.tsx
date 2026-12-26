@@ -3,7 +3,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z } from '../lib/i18n';
 import { useAskLeaving } from '../lib/leaving';
-import { Note, Spinner, fmtDate } from './ui';
+import { Note, Spinner, fmtDate, Failed } from './ui';
 import { Chips, Guide, type Choice } from './ui/choices';
 
 /* Ready answers for a quick note. They are written into the note as plain words, in the participant's language. */
@@ -59,7 +59,7 @@ export default function Feedback({ enrolmentId, canWrite, canRemove = canWrite }
           <div><button className="btn !py-2" disabled={busy || !body}>{ms ? 'Tambah maklum balas' : z('Add feedback')}</button></div>
         </form>
       )}
-      {err && <Note tone="error">{err}</Note>}
+      {err && (rows ? <Note tone="error">{err}</Note> : <Failed what={ms ? 'Maklum balas tidak dapat dibaca.' : z('The feedback could not be read.')} why={err} again={() => { setErr(''); void load(); }} />)}
       {!rows && !err && <Spinner label={ms ? 'Memuatkan' : z('Loading')} />}
       {rows && rows.length === 0 && <p className="text-sm text-ink-soft">{canWrite ? (ms ? 'Belum ada maklum balas. Tambah yang pertama di atas.' : z('No feedback yet. Add your first note above.')) : ms ? 'Belum ada maklum balas daripada pesakit.' : z('No feedback from the patient yet.')}</p>}
       {rows && rows.length > 0 && (

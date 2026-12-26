@@ -7,7 +7,7 @@ import { draftChanged, forgetDoctors, isListed, kindOf, mmcDigits, mmcRegisterUr
 import { inviteText, sendInvite, whyLine, type MailWhy } from '../lib/doctorInvite';
 import { jobPost } from '../lib/jobs';
 import { refreshInbox } from '../lib/inbox';
-import { Badge, Note, fmtDate } from '../components/ui';
+import { Badge, Note, fmtDate, Failed } from '../components/ui';
 import { DoctorCard } from '../components/Doctors';
 
 function useTt() { const { lang } = useLang(); const ms = lang === 'ms'; return { ms, tt: (en: string, my: string) => (ms ? my : z(en)) }; }
@@ -317,7 +317,7 @@ export default function DoctorsAdmin({ onChanged }: { onChanged?: () => void }) 
     setInv({ email: '', clinic: '' }); await load(); void mail(email);
   }
   async function uninvite(email: string) { const { error } = await supabase.from('fx_doctor_invites').delete().eq('email', email); if (error) setErr(message(error)); else void load(); }
-  if (!clinics) return err ? <Note tone="error">{err}</Note> : null;
+  if (!clinics) return err ? <Failed what={tt('The doctors and clinics could not be read.', 'Doktor dan klinik tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} /> : null;
   const waiting = docs.filter(d => d.status === 'pending').length;
   const listed = clinics.filter(isListed); const proposed = clinics.filter(c => c.review === 'pending');
   const on = listed.filter(c => c.active);

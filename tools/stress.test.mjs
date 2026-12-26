@@ -14,14 +14,13 @@
      SOAK_MS=20000 node tools/stress.test.mjs games
      GAME=match-factory-4k node tools/stress.test.mjs games   one game
 */
-import pkg from '/opt/node22/lib/node_modules/playwright/index.js';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, OWNER } from './booth-admin-harness.mjs';
 import { ROOT } from './paths.mjs';
-const {chromium}=pkg;
 const ONLY=process.argv[2]||'all', SOAK=+(process.env.SOAK_MS||45000);
+const {chromium}=ONLY==='scripts' ? {} : (await import('playwright')).default;   /* part 1 needs no browser */
 let bad=0; const chk=(l,ok,x)=>{ if(!ok) bad++; console.log((ok?'  PASS  ':'  FAIL  ')+l+(!ok&&x!==undefined?'  -> '+JSON.stringify(x).slice(0,400):'')); };
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ms=f=>{ const t=process.hrtime.bigint(); f(); return Number(process.hrtime.bigint()-t)/1e6; };
@@ -73,17 +72,18 @@ if(ONLY==='all'||ONLY==='scripts'){
 
   /* the scoreboard: 5,000 runs across every game */
   const src=fs.readFileSync(ROOT+'tools/booth-scores.gs','utf8');
-  const sheet={rows:[]};
-  const api={ getLastRow:()=>sheet.rows.length, getLastColumn:()=>sheet.rows.reduce((m,r)=>Math.max(m,r.length),0), appendRow:r=>sheet.rows.push(r),
+  /* a tab of its own for each name: what is refused is noted in another tab than the scores */
+  const tabOf=sheet=>({ getLastRow:()=>sheet.rows.length, getLastColumn:()=>sheet.rows.reduce((m,r)=>Math.max(m,r.length),0), appendRow:r=>sheet.rows.push(r),
     getRange:(r,c,nr,nc)=>({ getValues:()=>sheet.rows.slice(r-1,r-1+nr).map(x=>x.slice(c-1,c-1+nc)), setValue:v=>{ for(let i=r-1;i<r-1+nr;i++) sheet.rows[i][c-1]=v; }, setFontWeight(){ return this; } }),
-    setFrozenRows(){}, setColumnWidth(){}, hideColumns(){} };
-  const book={getSheetByName:()=>api,insertSheet:()=>api};
+    setFrozenRows(){}, setColumnWidth(){}, hideColumns(){} });
+  const named={}, book={getSheetByName:n=>named[n]??null,insertSheet:n=>(named[n]=tabOf({rows:[]}))};
   const SpreadsheetApp={getActive:()=>book,openById:()=>book};
   const LockService={getScriptLock:()=>({waitLock(){},tryLock(){return true},releaseLock(){}})};
   const store=new Map();
   const CacheService={getScriptCache:()=>({get:k=>store.get(k)??null,put:(k,v)=>store.set(k,v),remove:k=>store.delete(k)})};
   const ContentService={MimeType:{JSON:'json'},createTextOutput:s=>({setMimeType:()=>s})};
   const Logger={log(){}};
+  const PropertiesService={getScriptProperties:()=>({getProperty:()=>'BOOK-PLACEHOLDER',setProperty(){},deleteProperty(){}})};
   const S=eval(`(() => { ${src}\n return { doPost, doGet, setUp, GAMES }; })()`);
   S.setUp();
   const post=o=>JSON.parse(S.doPost({postData:{contents:JSON.stringify(o),type:'text/plain'}}));

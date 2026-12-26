@@ -78,6 +78,9 @@ nothing is handed over. `fx_reactions_claim()` gives each alert to one run; `fx_
 back, so a failed send is tried again. A run that died is given up on after an hour. The mail has ticket numbers, visits and a link, in
 English and Bahasa Malaysia: no name, symptom or note. No new secret. `node tools/digest.test.mjs` runs it against stand-ins.
 
+Every piece of work that sends more than one mail has a connection of its own (`postbox()` in `_shared/mail.ts`); one mail alone is `sendMail()`.
+One instance answers several requests at once, and a connection they shared was closed by the first to finish.
+
 Mail goes out over SMTP to `smtp.gmail.com` port 465 with TLS (the platform blocks 25 and 587, not 465). A
 consumer Gmail account sends a few hundred mails a day at most; the functions cap one call at 30 reminders and
 80 news mails, as the script did, and say how many are left.

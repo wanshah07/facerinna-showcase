@@ -3,7 +3,7 @@
    (fx_remind_claim, migration 0068), so this and somebody opening the portal at the same moment never send the same one twice. */
 import { asService } from './auth.ts';
 import { oneLine } from './http.ts';
-import { cleanEmail, sendMail } from './mail.ts';
+import { cleanEmail, postbox } from './mail.ts';
 
 const PORTAL_MY = 'https://my.facerinna.com/portal/#/my';
 export const REMIND_MAX = 30;   /* in one go */
@@ -18,16 +18,16 @@ export function remindMail(to: string, visit: number, titleIn: unknown) {
       'You receive this because you joined this case study. To stop, open My tickets and withdraw, or reply to this mail.' };
 }
 
-/** What the timer does. A mail that cannot be sent is noted by sendMail; that reminder has its second turn three days later. */
+/** What the timer does. A mail that cannot be sent is noted by the postbox; that reminder has its second turn three days later. */
 export async function runReminders(now: () => number = Date.now): Promise<number> {
-  const end = now() + TIME_MS; let sent = 0;
-  for (let n = 0; n < REMIND_MAX && now() < end; n++) {
+  const end = now() + TIME_MS, post = postbox(); let sent = 0;
+  try { for (let n = 0; n < REMIND_MAX && now() < end; n++) {
     const r = await asService('rpc/fx_remind_claim', { method: 'POST', body: '{}' });
     if (r.status !== 200) break;   // before migration 0068
     const rows = await r.json().catch(() => []) as { email?: string; visit?: number; study_title?: string }[];
     const x = Array.isArray(rows) ? rows[0] : undefined; if (!x) break;
     const to = cleanEmail(x.email), visit = Number(x.visit); if (!to || !(visit >= 0)) continue;
-    try { await sendMail(remindMail(to, visit, x.study_title)); sent++; } catch { /* noted */ }
-  }
+    try { await post.send(remindMail(to, visit, x.study_title)); sent++; } catch { /* noted */ }
+  } } finally { await post.close(); }
   return sent;
 }

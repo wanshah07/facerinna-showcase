@@ -2,12 +2,15 @@
    The stand-in database answers the way the real row rules do: by who is asking.
      node tools/case-photos.test.mjs
    No real person, ticket or photograph is involved. */
-import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path';
+import { createHash } from 'node:crypto'; import fs from 'node:fs'; import vm from 'node:vm'; import path from 'node:path';
 const src = fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), 'case-photos.gs'), 'utf8');
 let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PASS  ' : '  FAIL  ') + l + (!ok && x !== undefined ? '  -> ' + JSON.stringify(x) : '')); };
 
 const E1 = '11111111-1111-4111-8111-111111111111', E2 = '22222222-2222-4222-8222-222222222222';
-const tok = who => `${who}.x.y`;                     /* who is asking: subject1, subject2, staff, stranger */
+/* who is asking: subject1, subject2, staff, stranger, in a sign-in as the portal's server writes one */
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url'), ISS = 'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1'; let asked = 0;
+const tok = (who, o = {}, sig = 'c2ln') => `${b64({ alg: 'ES256' })}.${b64({ iss: ISS, sub: who, exp: Math.floor(Date.now() / 1000) + 3600, ...o })}.${sig}`;
+const nameIn = t => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).sub; const kept = new Map();
 const OWNER = { [E1]: 'subject1', [E2]: 'subject2' }; const WITHDRAWN = new Set(); const CLINIC = { doctor: new Set() }; let knows = false; /* the clinic a ticket goes to; `knows`: the database has migration 0060 */
 let rows = [], seq = 0, files = {}, shared = false, busy = false, props = { FOLDER_ID: 'ROOT' };
 
@@ -29,7 +32,7 @@ const T1 = { study_id: 's1', study: 'FXA - Barrier/repair study', clinic_id: 'c1
 
 const canRead = (who, r) => who === 'staff' || OWNER[r.enrolment_id] === who || CLINIC[who]?.has(r.enrolment_id); const mayAdd = (who, e) => !WITHDRAWN.has(e) && (OWNER[e] === who || (knows && Boolean(CLINIC[who]?.has(e))));
 const UrlFetchApp = { fetch(url, opt) {
-  const who = String(opt.headers.Authorization).replace('Bearer ', '').split('.')[0]; const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
+  asked++; const who = nameIn(String(opt.headers.Authorization).replace('Bearer ', '')); const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
   if (!['subject1', 'subject2', 'staff', 'admin', 'doctor'].includes(who)) return reply(401, { message: 'bad token' });
   const u = new URL(url); const body = opt.payload ? JSON.parse(opt.payload) : null;
   if (u.pathname.endsWith('/rpc/fx_my_open_enrolment')) return reply(200, OWNER[body.p_enrolment] === who && !WITHDRAWN.has(body.p_enrolment));
@@ -43,11 +46,12 @@ const UrlFetchApp = { fetch(url, opt) {
     if (opt.method === 'delete') { const hit = rows.filter(r => r.id === id && (r.device ? CLINIC[who]?.has(r.enrolment_id) : OWNER[r.enrolment_id] === who)); rows = rows.filter(r => !hit.includes(r)); return reply(200, hit.map(r => ({ id: r.id }))); } }
   return reply(404, {}); } };
 const ctx = vm.createContext({ UrlFetchApp, console,
+  CacheService: { getScriptCache: () => ({ get: k => kept.get(k) ?? null, put: (k, v) => { kept.set(k, v); } }) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; } }) },
   DriveApp: { Access: { PRIVATE: 'PRIVATE' }, getFolderById: id => { const f = folders.find(x => x.id === id); if (!f) throw new Error('no'); return f; }, getFileById: id => { if (!files[id]) throw new Error('no'); return files[id]; } },
   LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => !busy, releaseLock() {} }) },
   ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
-  Utilities: { base64Decode: s => { if (/[^A-Za-z0-9+/=]/.test(s)) throw new Error('bad'); return [...Buffer.from(s, 'base64')]; }, base64Encode: b => Buffer.from(b).toString('base64'), newBlob: (bytes, mime, name) => ({ bytes, mime, name }), formatDate: (d, zone, f) => (f === 'yyyy-MM-dd' ? (zone === 'Asia/Kuala_Lumpur' ? new Date(d.getTime() + 8 * 3600e3) : d).toISOString().slice(0, 10) : '20260101-000000'), getUuid: () => 'abcdef01-0000' } });
+  Utilities: { DigestAlgorithm: { SHA_256: 1 }, computeDigest: (a, t) => [...createHash('sha256').update(t).digest()], base64Decode: s => { if (/[^A-Za-z0-9+/=]/.test(s)) throw new Error('bad'); return [...Buffer.from(s, 'base64')]; }, base64Encode: b => Buffer.from(b).toString('base64'), newBlob: (bytes, mime, name) => ({ bytes, mime, name }), formatDate: (d, zone, f) => (f === 'yyyy-MM-dd' ? (zone === 'Asia/Kuala_Lumpur' ? new Date(d.getTime() + 8 * 3600e3) : d).toISOString().slice(0, 10) : '20260101-000000'), getUuid: () => 'abcdef01-0000' } });
 vm.runInContext(src, ctx);
 const post = b => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(b) } }).t);
 const PIC = Buffer.from('not a real picture').toString('base64');
@@ -55,7 +59,11 @@ const add = (who, enrolment, extra = {}) => post({ action: 'add', token: tok(who
 
 console.log('who may add');
 chk('no sign-in: turned away', post({ action: 'add', enrolment: E1 }).error === 'signed out');
-chk('a made-up sign-in: turned away', add('stranger', E1).error === 'signed out');
+chk('a made-up sign-in: turned away', add('stranger', E1).ok === false);
+{ asked = 0; const no = t => post({ action: 'get', token: t, id: E1 }).error === 'signed out';
+  chk('text with dots in it, a sign-in that ran out, one from elsewhere: nothing is asked of the portal', no('a.b.c') && no(tok('staff', { exp: 9 })) && no(tok('staff', { iss: 'https://x' })) && asked === 0);
+  chk('one the portal refused is not asked about twice', no(tok('stranger')) && asked === 0);
+  for (let i = 0; i < 90; i++) post({ action: 'get', token: tok('stranger', {}, 'c' + i), id: E1 }); chk('ninety made-up ones cost at most forty questions', asked > 0 && asked <= 40, asked); kept.clear(); }
 shared = true; chk('folder open by link: the script refuses to keep anything in it', /shared by link/.test(add('subject1', E1).error) && Object.keys(files).length === 1); shared = false;
 props = {}; chk('folder not set: says so', /not set up/.test(add('subject1', E1).error)); props = { FOLDER_ID: 'ROOT' };
 props = { FOLDER_ID: 'GONE' }; chk('a folder it cannot open: says so', /cannot be opened/.test(add('subject1', E1).error));

@@ -26,6 +26,9 @@
  *   The photographs are copied only if this script runs under the Google account that keeps them (or one their folder is
  *   shared with). The Scripts page says how many could not be reached.
  *
+ *   A stored file that cannot be copied (its name or its size) does not stop the night: it is named in manifest.json under
+ *   files_not_copied, counted on the Scripts page, and tried again the next night. More than ten of them do stop it.
+ *
  *   It mails the owner ONLY when a backup fails. Nothing is mailed, logged or kept outside Drive and the portal's own
  *   fx_backup_log table (counts and dates only).
  *
@@ -64,7 +67,7 @@
  *   - About 20 000 requests a day; a backup is one per table plus one per changed file.
  */
 
-var SCRIPT_VERSION = '2026-12-22';
+var SCRIPT_VERSION = '2026-12-26';
 var ROOT_NAME = 'FACERINNA backup';
 var FILES_NAME = 'files', PREVIOUS_NAME = '_previous', PHOTOS_NAME = 'drive-photos', INDEX_NAME = 'index.json';
 var KEEP_DAILY = 30, KEEP_MONTHS = 12, KEEP_PHOTOS_DAYS = 30;
@@ -119,7 +122,7 @@ function runBackup() {
     }
     deleteState_(root);
     Logger.log('Backup ' + today + ' done: ' + state.tables.length + ' tables, ' + state.rows + ' rows, ' + state.copied + ' files copied, ' +
-      state.same + ' unchanged, ' + photoNote_(state) + ', ' + humanBytes_(state.bytes) + ' written.');
+      state.same + ' unchanged, ' + state.failed.length + ' not copied, ' + photoNote_(state) + ', ' + humanBytes_(state.bytes) + ' written.');
   } catch (e) {
     deleteState_(root);
     fail_(cfg, state, String(e && e.message || e));
@@ -138,13 +141,14 @@ function begin_(cfg, root, today) {
     tables: manifest.tables.map(function (t) { return { name: t.name, pk: t.pk || [], expected: t.rows, rows: null, bytes: null }; }), tIdx: 0,
     files: manifest.files, fIdx: 0, buckets: manifest.buckets || [],
     photos: [], pIdx: 0, photosCopied: 0, photosSame: 0, photosMissing: 0,
-    rows: 0, bytes: 0, copied: 0, same: 0, moved: 0, manifestAt: manifest.at };
+    rows: 0, bytes: 0, copied: 0, same: 0, moved: 0, failed: [], manifestAt: manifest.at };
 }
 
 /** Does as much as fits in the time budget. Answers 'later' to be continued, 'done' when the folder is complete. */
 function work_(cfg, root, state, started) {
   var day = DriveApp.getFolderById(state.folderId);
   var timeLeft = function () { return Date.now() - started < TIME_BUDGET_MS; };
+  state.failed = state.failed || [];
 
   if (state.step === 'tables') {
     while (state.tIdx < state.tables.length) {
@@ -155,7 +159,8 @@ function work_(cfg, root, state, started) {
       var lines = text ? text.split('\n').filter(function (l) { return l.length > 0; }) : [];
       var gz = Utilities.gzip(Utilities.newBlob(text, 'application/x-ndjson', t.name + '.jsonl'), t.name + '.jsonl.gz');
       // the function streams the rows; a stream cut short still arrives as 200, so the count must reach what the manifest counted
-      if (t.expected !== null && t.expected !== undefined && lines.length < Number(t.expected)) throw new Error('table ' + t.name + ': got ' + lines.length + ' rows, the manifest counted ' + t.expected + ' (the answer was cut short)');
+      // (or a row was taken away since: then a fresh count agrees with what arrived)
+      if (t.expected !== null && t.expected !== undefined && lines.length < Number(t.expected) && lines.length < countNow_(cfg, t)) throw new Error('table ' + t.name + ': got ' + lines.length + ' rows, the manifest counted ' + t.expected + ' (the answer was cut short)');
       replaceFile_(day, t.name + '.jsonl.gz', gz);
       if (t.name === 'fx_uploads') state.photos = drivePhotos_(lines);
       t.rows = lines.length; t.bytes = gz.getBytes().length;
@@ -167,7 +172,8 @@ function work_(cfg, root, state, started) {
   if (state.step === 'files') {
     var store = childFolder_(root, FILES_NAME);
     var index = readIndex_(root);
-    var plan = filesToCopy_(state.files, index.files);
+    var plan = filesToCopy_(state.files, index.files), toCopy = {};
+    plan.copy.forEach(function (k) { toCopy[k] = true; });
     var dirty = false;
     // files that are gone from the portal: their copy moves to _previous (named with today), so the store is "now"
     plan.gone.forEach(function (key) {
@@ -178,11 +184,17 @@ function work_(cfg, root, state, started) {
     for (; state.fIdx < state.files.length; state.fIdx++) {
       if (!timeLeft()) { if (dirty) writeIndex_(root, index); return 'later'; }
       var f = state.files[state.fIdx], key = fileKey_(f);
-      if (plan.copy.indexOf(key) < 0) { state.same++; continue; }
-      var prev = index.files[key];
-      var bucketFolder = childFolder_(store, f.bucket);
-      var rf = call_(cfg, 'file', { bucket: f.bucket, path: f.path });
-      var blob = rf.getBlob().setName(safeFileName_(f.path));
+      if (!toCopy[key]) { state.same++; continue; }
+      var prev = index.files[key], bucketFolder, blob;
+      // one file that cannot be had (its name, its size, gone this minute) is written down and tried again tomorrow. Many are a fault of their own.
+      try {
+        bucketFolder = childFolder_(store, f.bucket);
+        blob = call_(cfg, 'file', { bucket: f.bucket, path: f.path }).getBlob().setName(safeFileName_(f.path));
+      } catch (x1) {
+        state.failed.push({ key: key, why: String(x1 && x1.message || x1).slice(0, 200) });
+        if (tooMany_(state.failed.length, plan.copy.length)) throw new Error(state.failed.length + ' stored files could not be copied, so the backup stopped. The last one: ' + state.failed[state.failed.length - 1].why);
+        continue;
+      }
       if (prev && prev.fileId) { try { movePrevious_(root, store, prev, state.date); state.moved++; } catch (x2) { /* nothing to move */ } }
       var made = bucketFolder.createFile(blob);
       index.files[key] = { bucket: f.bucket, path: f.path, updated_at: f.updated_at, bytes: f.bytes, fileId: made.getId(), backup: state.date };
@@ -207,14 +219,15 @@ function work_(cfg, root, state, started) {
       buckets: state.buckets,
       files: state.files.map(function (f) { var e = idx[fileKey_(f)] || {}; return { bucket: f.bucket, path: f.path, bytes: f.bytes, updated_at: f.updated_at, mime: f.mime,
         drive_file_id: e.fileId || null, drive_name: FILES_NAME + '/' + f.bucket + '/' + safeFileName_(f.path), copied_on: e.backup || null, copied_tonight: e.backup === state.date }; }),
+      files_not_copied: state.failed,
       drive_photos: state.photos.map(function (p) { var c = pics[p.id] || {}; return { upload_id: p.id, enrolment_id: p.enrolment_id, original_drive_id: p.drive_id, copy_drive_id: c.fileId || null, copied_on: c.backup || null }; }),
-      totals: { rows: state.rows, files: state.files.length, files_copied: state.copied, files_unchanged: state.same, bytes_written: state.bytes, drive_photos: state.photos.length, drive_photos_not_found: state.photosMissing }
+      totals: { rows: state.rows, files: state.files.length, files_copied: state.copied, files_unchanged: state.same, files_not_copied: state.failed.length, bytes_written: state.bytes, drive_photos: state.photos.length, drive_photos_not_found: state.photosMissing }
     };
     replaceFile_(day, 'manifest.json', Utilities.newBlob(JSON.stringify(manifest, null, 2), 'application/json', 'manifest.json'));
     replaceFile_(day, 'README.txt', Utilities.newBlob(readmeText_(state.date, state.tables.length, state.files.length, state.copied, state.photos.length), 'text/plain', 'README.txt'));
     prune_(root, state.date);
     report_(cfg, { ok: true, backup_date: state.date, tables: state.tables.length, rows: state.rows, files: state.files.length, bytes: state.bytes, script_version: SCRIPT_VERSION,
-      note: state.copied + ' files copied, ' + state.same + ' unchanged' + (state.moved ? ', ' + state.moved + ' earlier versions kept' : '') + '; ' + photoNote_(state) });
+      note: (state.failed.length ? state.failed.length + (state.failed.length === 1 ? ' stored file' : ' stored files') + ' NOT COPIED (named in manifest.json, tried again tomorrow); ' : '') + state.copied + ' files copied, ' + state.same + ' unchanged' + (state.moved ? ', ' + state.moved + ' earlier versions kept' : '') + '; ' + photoNote_(state) });
     state.step = 'done';
   }
   return 'done';
@@ -326,6 +339,8 @@ function photoName_(p, original) { var m = /\.([A-Za-z0-9]{2,5})$/.exec(String(o
 function photoNote_(s) {
   return s.photosCopied + ' Drive photographs copied, ' + s.photosSame + ' already copied' + (s.photosMissing ? ', ' + s.photosMissing + ' NOT FOUND in Drive' : '');
 }
+/** A few files that cannot be had are a matter of those files; more than that, of the function, the key or Drive. */
+function tooMany_(failed, asked) { return failed > Math.max(10, Math.floor(asked / 20)); }
 /** 'YYYY-MM-DD' n days before that day. */
 function daysBack_(dateStr, n) { return new Date(Date.parse(dateStr + 'T00:00:00Z') - n * 86400000).toISOString().slice(0, 10); }
 
@@ -411,6 +426,10 @@ function call_(cfg, action, params, extraHeaders) {
   }
   return r;
 }
+/** How many rows the table has now. What the manifest counted, when the function cannot say (one from before this question). */
+function countNow_(cfg, t) {
+  try { return Number(JSON.parse(call_(cfg, 'count', { name: t.name }).getContentText()).rows); } catch (e) { return Number(t.expected); }
+}
 function report_(cfg, rep) {
   var r = UrlFetchApp.fetch(cfg.url + '?action=report', { method: 'post', contentType: 'application/json', payload: JSON.stringify({ report: rep }),
     headers: { 'x-backup-key': cfg.key, 'x-backup-caller': 'backup.gs ' + SCRIPT_VERSION }, muteHttpExceptions: true });
@@ -433,7 +452,12 @@ function replaceFile_(folder, name, blob) {
 function readIndex_(root) {
   var it = root.getFilesByName(INDEX_NAME);
   if (!it.hasNext()) return { version: SCRIPT_VERSION, updated: null, files: {} };
-  try { var j = JSON.parse(it.next().getBlob().getDataAsString()); j.files = j.files || {}; return j; } catch (e) { return { version: SCRIPT_VERSION, updated: null, files: {} }; }
+  /* read as "nothing copied yet", a record that cannot be opened would have every file copied again beside the copies there are */
+  var file = it.next();
+  for (var i = 0; ; i++) {
+    try { var j = JSON.parse(file.getBlob().getDataAsString()); j.files = j.files || {}; return j; }
+    catch (e) { if (i === 2) throw new Error(INDEX_NAME + ' in the backup folder could not be read. If it stays so, rename it: the next backup then copies every file once more and writes a new one.'); Utilities.sleep(5000); }
+  }
 }
 function writeIndex_(root, index) {
   var text = JSON.stringify(index);

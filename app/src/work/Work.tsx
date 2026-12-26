@@ -16,7 +16,7 @@ import { curLang, dateLocale, pick as pickOf, useLang, z } from '../lib/i18n';
 import { AnimatePresence } from 'motion/react';
 import { AnimatedRow } from '@/components/ui/animated-table-rows';
 import { SEGMENTS, catName, stepOf, type Segment } from '../lib/segments';
-import { Badge, Empty, Note, Page, Spinner, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, Page, Spinner, fmtDate, Failed } from '../components/ui';
 import { saidSaved } from '../lib/toast';
 import BulkEdit from './BulkEdit';
 
@@ -176,7 +176,7 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
       <p className="-mt-2 mb-4 text-sm text-ink-soft">{L(cfg.intro)}</p>
       {(segment ? kind === 'activation' && segment.key !== 'people' : kind === 'event' || kind === 'training') && <Suspense fallback={null}><SheetUpload kind={kind as 'event'} slug={segment?.key ?? (kind === 'event' ? 'events' : kind)} cfg={cfg} toMs={toMs} cats={cats}
         scope={segment?.cats} statusOf={sheetStatus} isAdmin={isAdmin} onSaved={load} /></Suspense>}
-      {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
+      {err && <div className="mb-3">{rows ? <Note tone="error">{err}</Note> : <Failed what={tt('This list could not be read.', 'Senarai ini tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />}</div>}
       {quickErr && <div className="mb-3"><Note tone="error">{quickErr}</Note></div>}
       {!rows && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
       {rows && <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0">
@@ -244,10 +244,10 @@ export default function Work({ kind, segment, startView, part }: { kind: Kind; s
                       <span className="line-clamp-2 min-w-0 break-words font-semibold">{r.title}</span>
                       {r.status && <Badge tone={TONE[r.status] ?? 'slate'}>{L(r.status)}</Badge>}
                     </div>
-                    {r.category && <span className="text-xs font-semibold uppercase tracking-wide text-ink-mute">{catName(r.category)}</span>}
+                    {r.category && <span className="min-w-0 break-words text-xs font-semibold uppercase tracking-wide text-ink-mute">{catName(r.category)}</span>}
                     {r.summary && <p className="line-clamp-3 text-sm text-ink-soft">{r.summary}</p>}
                     <dl className="mt-auto grid gap-1 text-sm">
-                      {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</dt><dd className={overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}>{date}{overdue(r) && tt(' (overdue)', ' (lewat)')}</dd></div>}
+                      {date && <div className="flex gap-2"><dt className="text-ink-mute">{cfg.dates === 'due' ? tt('Due', 'Tarikh akhir') : tt('Date', 'Tarikh')}</dt><dd className={`min-w-0 break-words ${overdue(r) ? 'font-semibold text-rose-600' : 'text-ink-soft'}`}>{date}{overdue(r) && tt(' (overdue)', ' (lewat)')}</dd></div>}
                       {cfg.place && r.place && <div className="flex gap-2"><dt className="text-ink-mute">{tt('Place', 'Tempat')}</dt><dd className="min-w-0 truncate text-ink-soft">{r.place}</dd></div>}
                       {who && <div className="flex items-center gap-2"><dt className="text-ink-mute">{kind === 'project' ? tt('Assigned to', 'Diberikan kepada') : L(cfg.ownerLabel)}</dt><dd className="flex min-w-0 items-center gap-1.5 text-ink-soft">{kind === 'project' && <Faces ids={r.assignees} size={22} />}<span className="min-w-0 truncate">{who}</span></dd></div>}
                       {r.links.length > 0 && <div className="flex items-center gap-1 text-xs text-ink-mute"><Paperclip className="h-3 w-3" aria-hidden />{r.links.length} {ms ? 'pautan' : z(`link${r.links.length > 1 ? 's' : ''}`)}</div>}
@@ -454,7 +454,7 @@ function Detail({ dir, item, cfg, canRemove, isAdmin, me, onClose, onEdit, onGon
         <button type="button" className="btn-ghost !py-2" onClick={onEdit}>{tt('Edit', 'Sunting')}</button>{canRemove && <button type="button" className="btn-ghost !py-2 !text-rose-700" onClick={removeItem}>{tt('Remove', 'Buang')}</button>}</div>
       <section className="mt-5 border-t border-line pt-4" data-testid="discussion">
         <h3 className="mb-2 font-semibold">{tt('Discussion and attachments', 'Perbincangan dan lampiran')}</h3>
-        {err && <div className="mb-2"><Note tone="error">{err}</Note></div>}
+        {err && <div className="mb-2">{posts ? <Note tone="error">{err}</Note> : <Failed what={tt('The discussion could not be read.', 'Perbincangan tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />}</div>}
         {!posts && !err && <Spinner />}
         {posts && posts.length === 0 && <p className="text-sm text-ink-mute">{tt('Nothing yet. Be the first to comment.', 'Belum ada apa-apa. Jadilah yang pertama memberi komen.')}</p>}
         {posts && posts.length > 0 && <ul className="grid gap-2">{posts.map(p => (

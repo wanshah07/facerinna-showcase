@@ -21,7 +21,7 @@ import { VIEWS } from '../lib/photoSets';
 import { getReport, keepSpare, loadCopies, loadPhotos, removeReport, reportData, reportLines, saveReport, signReport, storeCopies, takeSpare, withCover, type ReportLine, type ReportRow } from '../lib/reports';
 import { visitName } from '../lib/instruments';
 import { useTt } from '../admin/words';
-import { Badge, Note, Page, Spinner, fmtDate, fmtWhen } from '../components/ui';
+import { Badge, Note, Page, Spinner, fmtDate, fmtWhen, Failed } from '../components/ui';
 import { ProgressiveFluxLoader } from '@/components/ui/progressive-flux-loader';
 
 /* The study report of one clinic: a draft its doctor, assessor or the study team writes beside the figures the portal has
@@ -113,7 +113,7 @@ export default function StudyReport() {
 
   if (!ready && !team) return <Spinner label={tt('Loading', 'Memuatkan')} />; if (!allowed) return <Navigate to="/" replace />;
   const back = team ? '/admin/case-studies?tab=reports' : '/doctor/patients?part=reports'; const title = tt('Study report', 'Laporan kajian');
-  if (err) return <Page title={title}><Note tone="error">{err}</Note><Link to={back} className="btn-ghost mt-4"><ArrowLeft className="h-4 w-4" aria-hidden />{tt('Back', 'Kembali')}</Link></Page>;
+  if (err) return <Page title={title}><Failed what={tt('The report could not be read.', 'Laporan tidak dapat dibaca.')} why={err} again={() => void load(asked)} /><Link to={back} className="btn-ghost mt-4"><ArrowLeft className="h-4 w-4" aria-hidden />{tt('Back', 'Kembali')}</Link></Page>;
   if (!shown || !body || !fig) return <Spinner label={tt('Loading the figures', 'Memuatkan angka')} />;
 
   const set = <K extends keyof Body>(k: K) => (v: Body[K]) => { setSaving(s => (s === 'stuck' ? '' : s)); setBody(b => (b ? { ...b, [k]: v } : b)); }; const put = (k: 'devices' | 'notes', key: string) => (v: string) => set(k)({ ...body[k], [key]: v });

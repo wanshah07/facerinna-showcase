@@ -4,8 +4,8 @@ import { ArrowRight, CalendarClock, CalendarHeart, ClipboardList, FileSearch, Fl
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
-import { Note, fmtDate } from '../components/ui';
-import { useMyStudy } from '../lib/mystudy';
+import { Failed, Note, fmtDate } from '../components/ui';
+import { askStudyAgain, useStudySeen } from '../lib/mystudy';
 import { useNeedsTwoStep } from '../components/TwoStep';
 import { DoctorWaiting } from '../components/DoctorRequest';
 import { useDoctor } from '../lib/doctor';
@@ -36,20 +36,20 @@ const MyStudyDay = later(() => import('../components/MyStudyDay'));
 const ProductShelf = later(() => import('../components/ProductShelf'));
 
 export default function Home() {
-  const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready, isDoctor } = useDoctor(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const invited = useMyStudy() && ready && !clinician; const { t, lang } = useLang();
+  const { session, profile, isStaff, isAdmin, can, hasBooth } = useAuth(); const { clinician, ready, isDoctor } = useDoctor(); const toLook = useClinicReactions(isDoctor).filter(clinicTodo).length; const study = useStudySeen(); const invited = study.has && ready && !clinician; const { t, lang } = useLang();
   const needsTwoStep = useNeedsTwoStep(); const pending = usePendingStaff();
   /* what is waiting for this person: their own forms at a visit whose day has come; for case study staff, the
      participants who have said they may stop */
-  const [due, setDue] = useState(0); const times = useAppointments(null, Boolean(invited)); const [mine, setMine] = useState<MyTicket[]>([]); const [stopping, setStopping] = useState(0);
+  const [due, setDue] = useState(0); const times = useAppointments(null, Boolean(invited)); const [mine, setMine] = useState<MyTicket[]>([]); const [stopping, setStopping] = useState(0); const [lost, setLost] = useState(false);
   const uid = session?.user.id; const studies = can('case_studies');
   useEffect(() => {
     if (!uid) return;
     let live = true;
-    if (invited) supabase.rpc('fx_my_enrolments').then(({ data }) => { if (!live || !Array.isArray(data)) return; const on = (data as MyTicket[]).filter(r => !['withdrawn', 'declined', 'completed'].includes(r.status)); setMine(on); });
+    if (invited) supabase.rpc('fx_my_enrolments').then(({ data, error }) => { if (!live) return; setLost(Boolean(error)); if (!Array.isArray(data)) return; const on = (data as MyTicket[]).filter(r => !['withdrawn', 'declined', 'completed'].includes(r.status)); setMine(on); });
     if (invited) supabase.rpc('fx_my_forms_due').then(({ data }) => { if (live && typeof data === 'number') setDue(data); });
     if (studies) supabase.from('fx_enrolments').select('id', { count: 'exact', head: true }).not('stop_intent_at', 'is', null).neq('status', 'withdrawn').then(({ count }) => { if (live && typeof count === 'number') setStopping(count); });
     return () => { live = false; };
-  }, [uid, invited, studies]);
+  }, [uid, invited, studies, study.round]);
   const ms = lang === 'ms', wish = useWish();
   const next = useMemo(() => mine.map(r => nextVisit(r.visits, r.started_on ?? r.consented_at?.slice(0, 10), undefined, times.filter(x => x.enrolment_id === r.id))).filter((x): x is NextUp => x !== null).sort((a, b) => (a.at ?? a.on).localeCompare(b.at ?? b.on))[0] ?? null, [mine, times]);
   /* what the portal knows is waiting, gathered in one list at the top; each line leaves it by being done where it leads */
@@ -75,6 +75,9 @@ export default function Home() {
       {profile?.wants_staff && profile.role === 'public' && <div className="mt-4"><StaffAccess waitingOnly /></div>}
       <DoctorWaiting />
       {needsTwoStep && <div className="mt-4" data-testid="two-step-nudge"><Note tone="warn">{isAdmin ? (ms ? 'Akaun admin anda dilindungi oleh kata laluan sahaja. ' : z('Your admin account is protected by its password alone. ')) : (ms ? 'Rekod pesakit anda dilindungi oleh kata laluan anda sahaja. ' : z('Your patients\' records are protected by your password alone. '))}<Link to="/account" className="font-semibold underline">{ms ? 'Sediakan log masuk dua langkah' : z('Set up two-step login')}</Link>{ms ? ' (dua minit, dengan aplikasi pengesah pada telefon anda).' : z(' (two minutes, with an authenticator app on your phone).')}</Note></div>}
+      {/* a study that could not be read is not "no study": said here, before what would then look like a quiet day */}
+      {session && !isStaff && ready && !clinician && (study.lost || lost) && <div className="mt-4" data-testid="study-lost"><Failed what={ms ? 'Kajian kes anda tidak dapat dibaca buat masa ini.' : z('Your case study could not be read just now.')}
+        why={ms ? 'Lawatan, borang dan temu janji anda mungkin tidak ditunjukkan di sini.' : z('Your visits, forms and appointments may be missing here.')} again={askStudyAgain} /></div>}
       {invited && mine.length > 0 && <DoNow tickets={mine} onLeft={setJobs} />}
       {/* a participant's day, laid out as the clinic's is */}
       {invited && !isStaff && mine.length > 0 && <Wait quiet><MyStudyDay tickets={mine} times={times} next={next} todo={jobs} /></Wait>}

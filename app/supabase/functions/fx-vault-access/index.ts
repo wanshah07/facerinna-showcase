@@ -19,7 +19,7 @@
    The rows are written with the service role (the browser never writes them). Nothing personal is logged. */
 import { serveJson, json, refuse, oneLine } from '../_shared/http.ts';
 import { tokenOf, whoIs, isAdmin, asService } from '../_shared/auth.ts';
-import { sendMail, closeMail, mailReady } from '../_shared/mail.ts';
+import { sendMail, mailReady } from '../_shared/mail.ts';
 import { VERSION } from '../_shared/version.ts';
 
 const PORTAL_REPORTS_URL = 'https://my.facerinna.com/portal/#/reports';
@@ -65,12 +65,10 @@ async function decide(b: Record<string, unknown>, approve: boolean, by: string):
 
 serveJson('fx-vault-access', VERSION, async (req, body) => {
   const action = String(body.action ?? '');
-  try {
-    if (action !== 'list' && action !== 'approve' && action !== 'decline') return refuse(req, 'unknown', 400, { error: 'unknown action' });
-    const token = tokenOf(req, body);
-    const me = token ? await whoIs(token) : null;
-    if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
-    const [s, o] = action === 'list' ? await list() : await decide(body, action === 'approve', me.id);
-    return json(req, o, s);
-  } finally { await closeMail(); }
+  if (action !== 'list' && action !== 'approve' && action !== 'decline') return refuse(req, 'unknown', 400, { error: 'unknown action' });
+  const token = tokenOf(req, body);
+  const me = token ? await whoIs(token) : null;
+  if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
+  const [s, o] = action === 'list' ? await list() : await decide(body, action === 'approve', me.id);
+  return json(req, o, s);
 });

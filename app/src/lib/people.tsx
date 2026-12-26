@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { supabase } from './supabase';
+import { message, supabase } from './supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { waitingFactor } from './session';
 
@@ -12,17 +12,22 @@ export type People = Record<string, Person>;
 
 let cache: Promise<People> | null = null;
 export function forgetPeople() { cache = null; }
-export function usePeople(): People {
-  const { isStaff } = useAuth();
-  const [p, setP] = useState<People>({});
+/* one that failed is not kept: whoever asks next asks again */
+const ask = (): Promise<People> => cache ??= Promise.resolve(supabase.rpc('fx_staff_directory')).then(({ data, error }) => { if (error) throw error; return Object.fromEntries(((data ?? []) as Person[]).map(r => [r.id, r])); })
+  .catch(e => { cache = null; throw e; });
+/** The team, and what went wrong when it could not be read (`lost`). `people` is null until it is in. */
+export function useTeam(): { people: People | null; lost: string; again: () => void } {
+  const { isStaff } = useAuth(); const [people, setPeople] = useState<People | null>(null), [lost, setLost] = useState(''), [n, setN] = useState(0);
   useEffect(() => {
     if (!isStaff) return;
-    cache ??= Promise.resolve(supabase.rpc('fx_staff_directory')).then(({ data }) => Object.fromEntries(((data ?? []) as Person[]).map(r => [r.id, r])));
-    let live = true; cache.then(v => { if (live) setP(v); }).catch(() => {});
+    let live = true; setLost(''); ask().then(v => { if (live) setPeople(v); }, e => { if (live) setLost(message(e)); });
     return () => { live = false; };
-  }, [isStaff]);
-  return p;
+  }, [isStaff, n]);
+  return { people, lost, again: () => setN(x => x + 1) };
 }
+const NOBODY: People = {};
+/** The same for a page that only puts names to ids: nobody until it is in. */
+export const usePeople = (): People => useTeam().people ?? NOBODY;
 
 const Online = createContext<Set<string>>(new Set());
 export const useOnline = () => useContext(Online);
