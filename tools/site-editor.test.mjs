@@ -1700,6 +1700,7 @@ console.log('\ntestimonials: a member writes, a moderator approves, the main pag
   chk('sent: the dialog closes and the page says thank you', await t.p.locator('[data-testid="testi-form"]').count() === 0 && /waiting for review/.test(await t.p.textContent('[data-testid="testi-start"]')));
   await t.p.click('[data-testid="testi-open"]'); await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
   chk('one per product: the product just written about leaves the list', !(await t.p.$$eval('#testi-product option', os => os.map(o => o.textContent))).includes('FACERINNA in general'));
+  await until(() => t.p.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')));   /* the dialog listens once it holds the keyboard */
   await t.p.keyboard.press('Escape'); await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 0));
   await t.p.click('[data-mine] button[aria-label="Change this testimonial"]'); await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
   await t.p.fill('#testi-body', 'TEST ONLY made-up words, changed while pending.'); await t.p.check('[data-testid="testi-agree"]'); await t.p.click('[data-testid="testi-send"]');
@@ -5032,7 +5033,7 @@ console.log('\nthe clinic\'s day: appointments, the doctor\'s list, batches, the
   /* the participant */
   appts = [{ enrolment_id: 'en1', visit: 14, starts_at: '2026-12-16T01:00:00Z', note: 'Bring the pack' }]; const m = await mount('#/', 'public'); const T = '[data-testid="home-tiles"]'; await until(() => txt(m.p, T).then(x => /Appointment/.test(x)));
   chk('the participant sees the appointment on Home', /Appointment: Day 14/.test(await txt(m.p, T)) && /16 Dec 2026, 9:00/.test(await txt(m.p, T)) && /in 6 days/.test(await txt(m.p, T)), await txt(m.p, T));
-  await m.p.evaluate(() => { location.hash = '#/my'; }); await there(m, '[data-testid="batches"] [data-batch]'); chk('...and on the ticket with its note and the batch, with nothing to change', /Bring the pack/.test(await txt(m.p, '[data-testid="visits"]')) && /9:00/.test(await txt(m.p, '[data-testid="visits"]')) && await m.p.locator('[data-testid="appt-edit"], [data-testid="batch-open"], [data-testid="batches"] button').count() === 0); chk('no errors', m.errs.length === 0, m.errs[0]);
+  await m.p.evaluate(() => { location.hash = '#/my'; }); await there(m, '[data-testid="batches"] [data-batch]'); await until(async () => /Bring the pack/.test(await txt(m.p, '[data-testid="visits"]'))); chk('...and on the ticket with its note and the batch, with nothing to change', /Bring the pack/.test(await txt(m.p, '[data-testid="visits"]')) && /9:00/.test(await txt(m.p, '[data-testid="visits"]')) && await m.p.locator('[data-testid="appt-edit"], [data-testid="batch-open"], [data-testid="batches"] button').count() === 0); chk('no errors', m.errs.length === 0, m.errs[0]);
   const got = await m.p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(n => /assets\/.*\.js/.test(n)).map(n => n.split('/').pop())); chk('a participant\'s phone fetches none of the team\'s pages', !got.some(n => /^(Studies|Members|Work|Site|Scripts|Overview|Reports|Content|DataRights|DoctorPatients|zh)/.test(n)), got); await m.c.close();
 
   /* the team: batches traced, a test ticket marked, left out and removed */
