@@ -26,6 +26,11 @@ const ALERT = { info: 'primary', error: 'destructive', ok: 'success', warn: 'war
 export function Note({ tone = 'info', children, onClose, toolbar }: { tone?: 'info' | 'error' | 'ok' | 'warn'; children: ReactNode; onClose?: () => void; toolbar?: ReactNode }) {
   return <Alert role={tone === 'error' ? 'alert' : 'status'} tone={ALERT[tone]} onClose={onClose} closeLabel={two(['Close', 'Tutup'])} toolbar={toolbar}>{children}</Alert>;
 }
+/** Something that could not be read: what it was, why in a plain sentence (`message()`), and the button that asks again. Never shown as an
+    empty list or a nought. */
+export function Failed({ what, why, again }: { what?: string; why?: string; again?: () => void }) {
+  return <Note tone="error"><span data-testid="unread">{what && <b>{what} </b>}{why && `${why} `}{again && <button type="button" className="font-semibold underline" onClick={again}>{two(['Try again', 'Cuba lagi'])}</button>}</span></Note>;
+}
 const TONES: Record<string, string> = {
   slate: 'bg-slate-100 text-slate-700', blue: 'bg-brand-soft text-brand-deep', green: 'bg-emerald-100 text-emerald-800',
   amber: 'bg-amber-100 text-amber-900', red: 'bg-rose-100 text-rose-800', purple: 'bg-violet-100 text-violet-800',

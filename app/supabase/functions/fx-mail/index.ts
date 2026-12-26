@@ -35,7 +35,7 @@
    this function only carries mail. No name, address or anything about a person's skin is ever logged. */
 import { serveJson, json, refuse, oneLine } from '../_shared/http.ts';
 import { tokenOf, whoIs, rpc, isAdmin, asCaller, asService } from '../_shared/auth.ts';
-import { sendMail, closeMail, cleanEmail, mailReady, NOTIFY_TO } from '../_shared/mail.ts';
+import { sendMail, postbox, cleanEmail, mailReady, NOTIFY_TO } from '../_shared/mail.ts';
 import { noAddress } from '../_shared/failures.ts';
 import { sameKey, callerAddress, paused, wrongTry } from '../_shared/key.ts';
 import { runDigest } from '../_shared/digest.ts';
@@ -65,6 +65,7 @@ async function studyStop(token: string): Promise<Record<string, unknown>> {
   if (!Array.isArray(rows)) return { ok: false, error: 'signed out' };
   const to = cleanEmail(NOTIFY_TO);
   if (!to) return { ok: true };
+  const post = postbox();
   for (const x of rows) {
     const ticket = String(x?.ticket ?? ''), at = Date.parse(x?.stop_intent_at ?? '');
     if (!/^[A-Z0-9-]{4,40}$/.test(ticket) || !at || x.status === 'withdrawn' || Math.abs(Date.now() - at) > 15 * 60000) continue;
@@ -72,21 +73,22 @@ async function studyStop(token: string): Promise<Record<string, unknown>> {
     if (Date.now() - last < STOP_GAP_MS) continue;
     const title = oneLine(x.study_title || 'a case study', 120).replace(/[<>&"]/g, '');
     try {
-      await sendMail({ to, fromName: 'FACERINNA Portal', subject: `A case study participant may stop: ${ticket}`, job: 'fx-mail', kind: 'study.stop',
+      await post.send({ to, fromName: 'FACERINNA Portal', subject: `A case study participant may stop: ${ticket}`, job: 'fx-mail', kind: 'study.stop',
         text: `The participant holding ticket ${ticket} in ${title} has said in the portal that they are thinking of stopping.\n\n` +
           'They have not withdrawn. Open the portal, Admin, Case studies, and their record to see what they wrote and get in touch.\n\n' +
           'This mail carries no personal details on purpose.' });
       stopTold.set(ticket, Date.now());
     } catch (err) { console.error(`fx-mail study.stop: ${err instanceof Error ? err.message : 'send failed'}`); }
   }
+  await post.close();
   return { ok: true };
 }
 
 async function studyRemind(token: string): Promise<Record<string, unknown>> {
   const rows = await rpc<Due[]>(token, 'fx_due_reminders');
   if (!Array.isArray(rows)) return { ok: false, error: 'signed out' };
-  let sent = 0, left = 0;
-  for (const x of rows) {
+  let sent = 0, left = 0; const post = postbox();
+  try { for (const x of rows) {
     const to = cleanEmail(x?.email), visit = Number(x?.visit);
     if (!to || !(visit >= 0) || !UUID.test(String(x?.enrolment_id ?? ''))) continue;
     if (sent >= REMIND_MAX) { left++; continue; }
@@ -94,10 +96,10 @@ async function studyRemind(token: string): Promise<Record<string, unknown>> {
     const marked = await rpc<boolean>(token, 'fx_mark_reminded', { p_enrolment: x.enrolment_id, p_visit: visit });
     if (marked !== true) { left++; continue; }   // refused: not allowed, or the timer has just sent this one
     try {
-      await sendMail(remindMail(to, visit, x.study_title));
+      await post.send(remindMail(to, visit, x.study_title));
       sent++;
     } catch { left++; }
-  }
+  } } finally { await post.close(); }
   return { ok: true, sent, left };
 }
 
@@ -131,22 +133,22 @@ async function newsSend(token: string, news: string): Promise<Record<string, unk
   if (!UUID.test(news)) return { ok: false, error: 'no such news' };
   const rows = await rpc<News[]>(token, 'fx_news_due', { p_news: news });
   if (!Array.isArray(rows)) return { ok: false, error: 'signed out' };
-  let sent = 0, stopped = false;
-  for (const x of rows) {
+  let sent = 0, stopped = false; const post = postbox();
+  try { for (const x of rows) {
     const to = cleanEmail(x?.email), key = String(x?.unsub ?? '');
     if (!to || !UUID.test(key) || !UUID.test(String(x?.subscriber_id ?? ''))) continue;
     if (sent >= NEWS_MAX) { stopped = true; break; }
     const ms = x.lang === 'ms';
     const link = `${UNSUB_URL}?k=${key}`;
     try {
-      await sendMail({ to, fromName: 'FACERINNA Malaysia', subject: oneLine(x.subject, 150), job: 'fx-mail', kind: 'news.send',
+      await post.send({ to, fromName: 'FACERINNA Malaysia', subject: oneLine(x.subject, 150), job: 'fx-mail', kind: 'news.send',
         text: String(x.body ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim() + '\n\n' +
           (ms ? 'Anda menerima e-mel ini kerana anda melanggan berita FACERINNA di my.facerinna.com. Berhenti melanggan: '
               : 'You receive this because you subscribed to FACERINNA news at my.facerinna.com. Unsubscribe: ') + link });
     } catch { continue; }
     await rpc(token, 'fx_news_mark', { p_news: news, p_subscriber: x.subscriber_id });
     sent++;
-  }
+  } } finally { await post.close(); }
   return { ok: true, sent, left: stopped || rows.length >= NEWS_MAX };
 }
 
@@ -200,77 +202,73 @@ async function doctorInvite(token: string, emailIn: unknown): Promise<{ status: 
 /* The daily mail. Either the timer (header x-digest-key, compared in constant time with FX_DIGEST_KEY; wrong tries are
    counted per address and the address is paused for a while) or an admin's own sign-in. */
 async function digestCall(req: Request, body: Record<string, unknown>): Promise<Response> {
-  try {
-    const given = req.headers.get('x-digest-key') ?? '';
-    let via: 'schedule' | 'manual';
-    if (given) {
-      const ip = callerAddress(req);
-      if (paused(ip)) return refuse(req, 'slow', 429);
-      if (!(await sameKey(given, DIGEST_KEY))) {
-        const blocked = wrongTry(ip);
-        console.warn(`fx-mail digest: wrong key${blocked ? ', address paused' : ''}`);
-        await new Promise(r => setTimeout(r, 500));
-        return refuse(req, 'wrongkey', blocked ? 429 : 401);
-      }
-      via = 'schedule';
-    } else {
-      const token = tokenOf(req, body);
-      if (!token) return refuse(req, 'signedout', 401, { error: 'signed out' });
-      if (!(await isAdmin(token))) return refuse(req, 'noaccess', 403);
-      via = 'manual';
+  const given = req.headers.get('x-digest-key') ?? '';
+  let via: 'schedule' | 'manual';
+  if (given) {
+    const ip = callerAddress(req);
+    if (paused(ip)) return refuse(req, 'slow', 429);
+    if (!(await sameKey(given, DIGEST_KEY))) {
+      const blocked = wrongTry(ip);
+      console.warn(`fx-mail digest: wrong key${blocked ? ', address paused' : ''}`);
+      await new Promise(r => setTimeout(r, 500));
+      return refuse(req, 'wrongkey', blocked ? 429 : 401);
     }
-    if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
-    /* first, any reaction the team was not told about when it was reported (its own switch decides, safety.mail) */
-    if (via === 'schedule') await runSafetyAlerts().catch(() => undefined);
-    const r = await runDigest(via);
-    /* then the visit reminders that are due (its own switch decides, remind.daily); the daily mail does not wait for them */
-    const reminded = via === 'schedule' ? await runReminders().catch(() => 0) : 0;
-    /* once a day, also tell connected admins on Telegram what nobody told them yet (its own switch decides, telegram.on) */
-    if (via === 'schedule') await sweepTelegram().catch(() => 0);
-    return json(req, { ...r, reminded }, r.ok ? 200 : 502);
-  } finally { await closeMail(); }
+    via = 'schedule';
+  } else {
+    const token = tokenOf(req, body);
+    if (!token) return refuse(req, 'signedout', 401, { error: 'signed out' });
+    if (!(await isAdmin(token))) return refuse(req, 'noaccess', 403);
+    via = 'manual';
+  }
+  if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
+  /* first, any reaction the team was not told about when it was reported (its own switch decides, safety.mail) */
+  if (via === 'schedule') await runSafetyAlerts().catch(() => undefined);
+  const r = await runDigest(via);
+  /* then the visit reminders that are due (its own switch decides, remind.daily); the daily mail does not wait for them */
+  const reminded = via === 'schedule' ? await runReminders().catch(() => 0) : 0;
+  /* once a day, also tell connected admins on Telegram what nobody told them yet (its own switch decides, telegram.on) */
+  if (via === 'schedule') await sweepTelegram().catch(() => 0);
+  return json(req, { ...r, reminded }, r.ok ? 200 : 502);
 }
 
 serveJson('fx-mail', VERSION, async (req, body) => {
   const action = String(body.action ?? '');
   if (action === 'digest') return digestCall(req, body);
-  if (action === 'news.ask') { try { return await newsAsk(req, body.email); } finally { await closeMail(); } }
+  if (action === 'news.ask') return await newsAsk(req, body.email);
   const token = tokenOf(req, body);
   if (!token) return refuse(req, 'signedout', 401, { error: 'signed out' });
   if (!mailReady()) return refuse(req, 'notset', 503, { error: 'mail is not set up' });
-  try {
-    switch (action) {
-      case 'study.stop': return json(req, await studyStop(token));
-      case 'study.remind': return json(req, await studyRemind(token));
-      case 'news.send': return json(req, await newsSend(token, String(body.news ?? '')));
-      case 'doctor.invite': { const a = await doctorInvite(token, body.email); return json(req, a.body, a.status); }
-      case 'test': {
-        const me = await whoIs(token);
-        if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
-        try {
-          await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: 'FACERINNA portal mail test', job: 'fx-mail', kind: 'test',
-            text: 'This is a test mail from the FACERINNA portal. If you are reading it, the portal can send mail from its own account.\n\n' +
-              'Ini ialah e-mel ujian daripada portal FACERINNA. Jika anda membacanya, portal boleh menghantar e-mel daripada akaunnya sendiri.' });
-        } catch (err) {
-          console.error(`fx-mail test: ${err instanceof Error ? err.message : 'send failed'}`);
-          return refuse(req, 'sendfail', 502, { detail: err instanceof Error ? oneLine(err.message, 160) : '' });
-        }
-        return json(req, { ok: true, sent: 1 });
+  switch (action) {
+    case 'study.stop': return json(req, await studyStop(token));
+    case 'study.remind': return json(req, await studyRemind(token));
+    case 'news.send': return json(req, await newsSend(token, String(body.news ?? '')));
+    case 'doctor.invite': { const a = await doctorInvite(token, body.email); return json(req, a.body, a.status); }
+    case 'test': {
+      const me = await whoIs(token);
+      if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
+      try {
+        await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: 'FACERINNA portal mail test', job: 'fx-mail', kind: 'test',
+          text: 'This is a test mail from the FACERINNA portal. If you are reading it, the portal can send mail from its own account.\n\n' +
+            'Ini ialah e-mel ujian daripada portal FACERINNA. Jika anda membacanya, portal boleh menghantar e-mel daripada akaunnya sendiri.' });
+      } catch (err) {
+        console.error(`fx-mail test: ${err instanceof Error ? err.message : 'send failed'}`);
+        return refuse(req, 'sendfail', 502, { detail: err instanceof Error ? oneLine(err.message, 160) : '' });
       }
-      case 'safety.alert': {
-        if (!(await whoIs(token))) return refuse(req, 'signedout', 401, { error: 'signed out' });
-        try { await runSafetyAlerts(); } catch (err) { console.error(`fx-mail safety: ${err instanceof Error ? noAddress(err.message) : 'failed'}`); }
-        return json(req, { ok: true });
-      }
-      case 'safety.test': {
-        const me = await whoIs(token);
-        if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
-        const m = safetyMail([{ ticket: 'TEST-00-0000', visit: 14 }], 'team', true);
-        try { await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: m.subject, text: m.text, job: 'fx-mail', kind: 'safety.test' }); }
-        catch { return refuse(req, 'sendfail', 502); }
-        return json(req, { ok: true, sent: 1 });
-      }
-      default: return refuse(req, 'unknown', 400, { error: 'unknown action' });
+      return json(req, { ok: true, sent: 1 });
     }
-  } finally { await closeMail(); }
+    case 'safety.alert': {
+      if (!(await whoIs(token))) return refuse(req, 'signedout', 401, { error: 'signed out' });
+      try { await runSafetyAlerts(); } catch (err) { console.error(`fx-mail safety: ${err instanceof Error ? noAddress(err.message) : 'failed'}`); }
+      return json(req, { ok: true });
+    }
+    case 'safety.test': {
+      const me = await whoIs(token);
+      if (!me || !(await isAdmin(token))) return refuse(req, 'noaccess', 403);
+      const m = safetyMail([{ ticket: 'TEST-00-0000', visit: 14 }], 'team', true);
+      try { await sendMail({ to: me.email, fromName: 'FACERINNA Portal', subject: m.subject, text: m.text, job: 'fx-mail', kind: 'safety.test' }); }
+      catch { return refuse(req, 'sendfail', 502); }
+      return json(req, { ok: true, sent: 1 });
+    }
+    default: return refuse(req, 'unknown', 400, { error: 'unknown action' });
+  }
 });

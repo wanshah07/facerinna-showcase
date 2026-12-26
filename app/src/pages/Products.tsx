@@ -6,12 +6,12 @@ import { AnimatePresence } from 'motion/react';
 import { useAuth } from '../auth/AuthProvider';
 import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
-import { ENDS_WITHIN, LABELS, REGISTRY, daily, endTone, endWords, endingSoon, fact, syncProducts, type Daily, type Product, type SyncResult } from '../lib/products';
+import { ENDS_WITHIN, LABELS, REGISTRY, daily, endTone, endWords, endingSoon, fact, runWhy, syncProducts, syncWords, type Daily, type Product, type SyncResult } from '../lib/products';
 import { REPORT_CODES, linkReports, type Report, type SkuRow } from '../lib/reportLinks';
 import { registryChecks } from '../lib/registryChecks';
 import { todayHere } from '../lib/visits';
 import { keptRows, readRows, type VaultRows } from '../lib/vault';
-import { Badge, Empty, Note, Page, Spinner } from '../components/ui';
+import { Badge, Empty, Failed, Note, Page, Spinner, fmtDate } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { AnimatedRow, Table, TableBody, TableCell, TableHead, TableHeader } from '../components/ui/animated-table-rows';
 
@@ -38,7 +38,7 @@ export default function Products() {
   const allowed = isStaff || profile?.products === true;
   const [rows, setRows] = useState<Product[] | null>(null); const [err, setErr] = useState('');
   const [q, setQ] = useState(''); const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(''); const [msg, setMsg] = useState<{ ok: boolean; warn?: boolean; text: string } | null>(null);
   const [edit, setEdit] = useState<{ row: Product | null; f: Form } | null>(null);
   const [day, setDay] = useState<Daily | null>(null); const [dayWhy, setDayWhy] = useState('');
   /* the test reports, for those who may open them: which back each product */
@@ -46,14 +46,14 @@ export default function Products() {
   const [vault, setVault] = useState<{ reports: Report[]; skus: SkuRow[] } | null>(null); const [openId, setOpenId] = useState(''); const [noReport, setNoReport] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('fx_items').select('id,title,category,status,summary,source_key,updated_at').eq('kind', 'product').order('title');
+    const { data, error } = await supabase.from('fx_items').select('*').eq('kind', 'product').order('title');   // every column: missing_since is not there before migration 0069
     if (error) { setErr(message(error)); return; }
     const all = data as Product[]; const reg = all.filter(x => x.category === REGISTRY || !x.source_key && x.category === 'Added by hand');
     /* once the registry has been brought in, the list is its products and any an admin added by hand; before that, whatever is there */
     setRows(all.some(x => x.category === REGISTRY) ? reg : all);
   }, []);
   const say = useCallback((r: SyncResult, quiet = false) => {
-    if (r.ok) { if (!quiet || r.added + r.changed + r.removed) setMsg({ ok: true, text: tt(`Up to date with MYRA: ${r.total} products (${r.added} new, ${r.changed} changed, ${r.removed} removed).`, `Dikemas kini daripada MYRA: ${r.total} produk (${r.added} baharu, ${r.changed} berubah, ${r.removed} dibuang).`) }); void load(); }
+    if (r.ok) { if (!quiet || (r.added ?? 0) + (r.changed ?? 0) + (r.missing ?? 0) + (r.back ?? 0)) setMsg({ ok: true, warn: !!r.missing, text: `${tt('Up to date with MYRA', 'Dikemas kini daripada MYRA')}: ${syncWords(r, tt)}.` }); void load(); }
     else if (!quiet || r.why !== 'down') setMsg({ ok: false, text: tt(WHY[r.why][0], WHY[r.why][1]) + (r.detail ? ` (${r.detail})` : '') });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, ms]);
@@ -70,11 +70,11 @@ export default function Products() {
     return () => { live = false; };
   }, [allowed, canReports, profile?.id]);
   const links = useMemo(() => vault && rows ? linkReports(rows, vault.reports, vault.skus) : null, [vault, rows]);
-  const checks = useMemo(() => isAdmin && rows ? registryChecks(rows) : [], [isAdmin, rows]);
+  const checks = useMemo(() => isAdmin && rows ? registryChecks(rows.filter(r => !r.missing_since)) : [], [isAdmin, rows]);
 
   /* those whose notification ends soon: Home, the calendar and the daily mail lead here with ?ends=soon */
-  const [address, setAddress] = useSearchParams(); const asked = address.get('ends') === 'soon'; const [onlyEnds, setOnlyEnds] = useState(asked); useEffect(() => { setOnlyEnds(asked); }, [asked]); const ends = useMemo(() => new Map(endingSoon(rows ?? [], todayHere()).map(e => [e.id, e])), [rows]);
-  const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!onlyEnds || ends.has(r.id)) && (!noReport || (links && r.status === 'Active' && !(links.get(r.id)?.length))) && (!q.trim() || (r.title + ' ' + r.summary).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => (onlyEnds ? ends.get(a.id)!.days - ends.get(b.id)!.days : 0)), [rows, q, status, noReport, links, onlyEnds, ends]);
+  const [address, setAddress] = useSearchParams(); const gone = useMemo(() => (rows ?? []).filter(r => r.missing_since).length, [rows]); const askedGone = address.get('missing') === '1'; const [onlyGone, setOnlyGone] = useState(askedGone); useEffect(() => { setOnlyGone(askedGone); }, [askedGone]); const asked = address.get('ends') === 'soon'; const [onlyEnds, setOnlyEnds] = useState(asked); useEffect(() => { setOnlyEnds(asked); }, [asked]); const ends = useMemo(() => new Map(endingSoon(rows ?? [], todayHere()).map(e => [e.id, e])), [rows]);
+  const shown = useMemo(() => (rows ?? []).filter(r => (!status || r.status === status) && (!onlyEnds || ends.has(r.id)) && (!onlyGone || r.missing_since) && (!noReport || (links && r.status === 'Active' && !(links.get(r.id)?.length))) && (!q.trim() || (r.title + ' ' + r.summary).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => (onlyEnds ? ends.get(a.id)!.days - ends.get(b.id)!.days : 0)), [rows, q, status, noReport, links, onlyEnds, onlyGone, ends]);
   async function update() { setBusy('sync'); setMsg(null); say(await syncProducts()); setBusy(''); }
   const open = (row: Product | null) => { setMsg(null); setEdit({ row, f: { title: row?.title ?? '', status: row?.status || 'Active', sku: row ? fact(row, LABELS.sku) : '', not: row ? fact(row, LABELS.not) : '', exp: row ? fact(row, LABELS.exp) : '', halal: row ? fact(row, LABELS.halal) : '', codes: row ? fact(row, REPORT_CODES) : '' } }); };
   async function save() {
@@ -90,7 +90,7 @@ export default function Products() {
     setEdit(null); setMsg({ ok: true, text: tt('Saved.', 'Disimpan.') }); void load();
   }
   async function remove(r: Product) {
-    if (!confirm(tt(`Remove "${r.title}" from the product list?${r.source_key ? ' It is still in MYRA, so the next update brings it back: remove it there to keep it out.' : ''}`, `Buang "${r.title}" daripada senarai produk?${r.source_key ? ' Ia masih ada dalam MYRA, jadi kemas kini seterusnya akan membawanya semula: buang di sana untuk mengekalkannya di luar.' : ''}`))) return;
+    if (!confirm(tt(`Remove "${r.title}" from the product list?${r.source_key && !r.missing_since ? ' It is still in MYRA, so the next update brings it back: remove it there to keep it out.' : ''}`, `Buang "${r.title}" daripada senarai produk?${r.source_key && !r.missing_since ? ' Ia masih ada dalam MYRA, jadi kemas kini seterusnya akan membawanya semula: buang di sana untuk mengekalkannya di luar.' : ''}`))) return;
     setBusy(r.id); const { error } = await supabase.from('fx_items').delete().eq('id', r.id); setBusy('');
     if (error) setMsg({ ok: false, text: message(error) }); else { setMsg({ ok: true, text: tt('Removed.', 'Dibuang.') }); void load(); }
   }
@@ -112,8 +112,8 @@ export default function Products() {
             : <><Badge tone={day.on ? 'green' : 'slate'}>{day.on ? tt('On', 'Hidup') : tt('Off', 'Mati')}</Badge>
               <span className="text-ink-soft">{day.on ? tt(`Runs by itself once a day, about ${day.hour}:00 (the script's time zone), even when nobody is signed in.`, `Berjalan sendiri sekali sehari, kira-kira ${day.hour}:00 (zon waktu skrip), walaupun tiada sesiapa log masuk.`) : tt('Switch it on and the list follows MYRA by itself every day.', 'Hidupkan dan senarai akan mengikut MYRA dengan sendirinya setiap hari.')}</span>
               {day.last && <span className="text-ink-mute" data-testid="products-daily-last">{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(curLang() === 'en' ? 'en-GB' : dateLocale(), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok
-                ? tt(`${day.last.total} products (${day.last.added} new, ${day.last.changed} changed, ${day.last.removed} removed)`, `${day.last.total} produk (${day.last.added} baharu, ${day.last.changed} berubah, ${day.last.removed} dibuang)`)
-                : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason}{day.last.detail ? ': ' + day.last.detail : ''})</span>}</span>}
+                ? syncWords(day.last, tt)
+                : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({runWhy(day.last, tt)})</span>}</span>}
               <span className="ml-auto flex gap-2">{day.on
                 ? <button type="button" className="btn-ghost !py-1.5 text-sm" disabled={!!busy} onClick={async () => { setBusy('day'); await dayLoad('off'); setBusy(''); }} data-testid="daily-off">{tt('Switch off', 'Matikan')}</button>
                 : <button type="button" className="btn !py-1.5 text-sm" disabled={!!busy} onClick={async () => { setBusy('day'); await dayLoad('enable'); setBusy(''); }} data-testid="daily-on">{busy === 'day' ? tt('Switching on…', 'Menghidupkan…') : tt('Switch on', 'Hidupkan')}</button>}</span></>}
@@ -127,11 +127,13 @@ export default function Products() {
           <input className="field min-w-0 max-w-sm flex-1 !py-2" type="search" placeholder={tt('Search name, SKU or notification', 'Cari nama, SKU atau notifikasi')} aria-label={tt('Search', 'Cari')} value={q} onChange={e => setQ(e.target.value)} />
           <select className="field !w-auto !py-2" aria-label={tt('Status', 'Status')} value={status} onChange={e => setStatus(e.target.value)}><option value="">{tt('Every status', 'Semua status')}</option>{STATUSES.map(s => <option key={s} value={s}>{ms ? STATUS_MS[s] : z(s)}</option>)}</select>
           {(ends.size > 0 || onlyEnds) && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyEnds} onChange={e => { const on = e.target.checked; setOnlyEnds(on); setAddress(o => { const n = new URLSearchParams(o); if (on) n.set('ends', 'soon'); else n.delete('ends'); return n; }, { replace: true }); }} data-testid="ends-only" />{tt(`Notification ends within ${ENDS_WITHIN} days (${ends.size})`, `Notifikasi tamat dalam ${ENDS_WITHIN} hari (${ends.size})`)}</label>}
+          {(gone > 0 || onlyGone) && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={onlyGone} onChange={e => { const on = e.target.checked; setOnlyGone(on); setAddress(o => { const n = new URLSearchParams(o); if (on) n.set('missing', '1'); else n.delete('missing'); return n; }, { replace: true }); }} data-testid="only-missing" />{tt('Not in the registry', 'Tiada dalam daftar')} ({gone})</label>}
           {links && <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={noReport} onChange={e => setNoReport(e.target.checked)} data-testid="no-report" />{tt('Active, with no test report', 'Aktif, tanpa laporan ujian')}</label>}
           {rows && <span className="text-sm text-ink-mute">{shown.length} {tt('of', 'daripada')} {rows.length}</span>}
         </div>
-        {msg && <Note tone={msg.ok ? 'ok' : 'error'}>{msg.text}</Note>}
-        {err && <Note tone="error">{err}</Note>}
+        {isAdmin && gone > 0 && <Note tone="warn"><span data-testid="missing-note">{tt(`${gone} of these products are not in the registry any more. Nothing was removed: check them in MYRA, and remove a product here yourself when it is really gone.`, `${gone} daripada produk ini tiada lagi dalam daftar. Tiada yang dibuang: semak dalam MYRA, dan buang produk di sini sendiri apabila ia benar-benar tiada lagi.`)}</span></Note>}
+        {msg && <Note tone={!msg.ok ? 'error' : msg.warn ? 'warn' : 'ok'}>{msg.text}</Note>}
+        {err && <Failed what={tt('The products could not be read.', 'Produk tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />}
         {!rows && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
         {rows && (shown.length === 0 ? <Empty>{rows.length ? tt('Nothing matches.', 'Tiada yang sepadan.') : tt('No product is listed yet.', 'Belum ada produk disenaraikan.')}</Empty> : (
           <div className="card overflow-x-auto">
@@ -139,7 +141,8 @@ export default function Products() {
               <TableHeader><tr><TableHead>{tt('Product', 'Produk')}</TableHead><TableHead>SKU</TableHead><TableHead>{tt('NPRA notification', 'Notifikasi NPRA')}</TableHead><TableHead>{tt('Expiry', 'Luput')}</TableHead><TableHead>{tt('Halal ID', 'ID Halal')}</TableHead><TableHead>{tt('Status', 'Status')}</TableHead>{links && <TableHead>{tt('Test reports', 'Laporan ujian')}</TableHead>}{isAdmin && <TableHead className="w-24 text-right">{tt('Change', 'Ubah')}</TableHead>}</tr></TableHeader>
               <TableBody><AnimatePresence initial={false}>{shown.map((r, i) => (
                 <Fragment key={r.id}><AnimatedRow index={Math.min(i, 12)} data-product={r.title}>
-                  <TableCell className="min-w-[14rem] font-semibold">{r.title}{!r.source_key && r.category === 'Added by hand' && <span className="ml-2 text-xs font-normal text-ink-mute">{tt('added by hand', 'ditambah sendiri')}</span>}</TableCell>
+                  <TableCell className="min-w-[14rem] font-semibold">{r.title}{!r.source_key && r.category === 'Added by hand' && <span className="ml-2 text-xs font-normal text-ink-mute">{tt('added by hand', 'ditambah sendiri')}</span>}
+                    {r.missing_since && <span className="mt-1 block text-xs font-normal text-amber-800" data-testid="missing-since">{tt('Not in the registry since', 'Tiada dalam daftar sejak')} {fmtDate(r.missing_since)}</span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.sku)}</TableCell>
                   <TableCell className="whitespace-nowrap">{fact(r, LABELS.not) || <span className="text-ink-mute">{tt('not yet notified', 'belum dinotifikasi')}</span>}</TableCell>
                   <TableCell className="whitespace-nowrap text-ink-soft">{fact(r, LABELS.exp)}{ends.has(r.id) && <span className="ml-2"><Badge tone={endTone(ends.get(r.id)!.days)}>{endWords(ends.get(r.id)!.days, tt)}</Badge></span>}</TableCell>

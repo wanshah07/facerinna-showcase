@@ -470,6 +470,7 @@ table.vt .bar{display:block;height:4px;border-radius:2px;background:var(--brand2
           <h2>Letting a device play again</h2>
           <p class="note">One gift per device. To let a visitor's phone earn another, find them under <b>Claims</b> and tap <b>Let play again</b>; their next good run gives them a new code.</p>
           <p class="note">The old row stays, marked reset. A code that phone had not spent yet stops working, so the old QR and a new one cannot be two gifts.</p>
+          <p class="note">A Lucky Wheel spin nobody collects within 30 minutes goes back in stock by itself. Its code still works after that while the product is in stock, unless the phone has spun again.</p>
         </div>
       </div>
       <div class="stack">
@@ -1326,7 +1327,7 @@ function renderClaims(list){
     main.appendChild(el('div','t', c.name || 'No name')).style.textTransform='none';
     main.appendChild(el('div','m', (c.game||'game')+' · '+c.score+' points · earned '+when(c.created)));
     var tags = el('div','pills');
-    if(c.reset) tags.appendChild(el('span','pill gone','Reset '+when(c.reset)+(c.reset_by?' by '+c.reset_by:'')));
+    if(c.reset) tags.appendChild(el('span','pill gone', c.reset_by==='not collected in time' ? 'Not collected in time, back in stock '+when(c.reset) : 'Reset '+when(c.reset)+(c.reset_by?' by '+c.reset_by:'')));
     if(c.redeemed) tags.appendChild(el('span','pill','Gave '+c.product+' · '+when(c.redeemed)));
     else if(!c.reset) tags.appendChild(el('span','pill wait','Waiting at the counter'));
     main.appendChild(tags);

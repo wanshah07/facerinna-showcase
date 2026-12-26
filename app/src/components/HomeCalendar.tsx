@@ -5,6 +5,7 @@ import { curLang, dateLocale, useLang, z } from '../lib/i18n';
 import { useMyDates, type DayThing } from '../lib/myDay';
 import { todayHere } from '../lib/visits';
 import { FyCard, FyChip } from './ui/fernly-dashboard';
+import { Failed } from './ui';
 
 const DOT: Record<DayThing['tone'], string> = { visit: 'bg-brand', work: 'bg-violet-500', late: 'bg-rose-500', event: 'bg-amber-500' };
 const loc = () => (curLang() === 'en' ? 'en-GB' : dateLocale());
@@ -14,7 +15,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 /** The month on Home, for everybody: a dot on each day that has something of theirs (a visit, work that is due, an event), the list of the
     day that is pressed, and what comes next. The same dates as the Calendar page, where the notes are written. */
 export default function HomeCalendar() {
-  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const dates = useMyDates(ms); const today = todayHere();
+  const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en)); const { dates, lost, again: again } = useMyDates(ms); const today = todayHere();
   const [month, setMonth] = useState(today.slice(0, 7)), [day, setDay] = useState(today);
   const by = useMemo(() => (dates ?? []).reduce<Record<string, DayThing[]>>((a, d) => { (a[d.day] ??= []).push(d); return a; }, {}), [dates]);
   if (!dates) return null;
@@ -26,6 +27,7 @@ export default function HomeCalendar() {
   const round = 'grid h-11 w-11 place-items-center rounded-full bg-page text-ink-soft transition hover:bg-brand-soft hover:text-brand-deep lg:h-9 lg:w-9';
   return (
     <FyCard className="mt-6" testid="home-calendar" title={<span className="inline-flex items-center gap-2"><CalendarHeart className="h-5 w-5 text-brand-deep" aria-hidden />{tt('Calendar', 'Kalendar')}</span>} side={<FyChip to="/calendar">{tt('Open the calendar', 'Buka kalendar')}</FyChip>}>
+      {lost && <div className="mb-4" data-testid="dates-lost"><Failed what={tt('Not all of your dates could be read.', 'Tidak semua tarikh anda dapat dibaca.')} again={again} /></div>}
       <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="min-w-0">
           <div className="mb-2 flex items-center justify-between gap-2"><p className="font-display text-lg font-semibold" aria-live="polite" data-month={month}>{say(`${month}-01`, { month: 'long', year: 'numeric' })}</p>
@@ -40,9 +42,9 @@ export default function HomeCalendar() {
         </div>
         <div className="grid min-w-0 content-start gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           <section className="min-w-0" aria-live="polite" data-testid="home-day"><h4 className="mb-1 text-sm font-bold uppercase tracking-wide text-ink-mute">{day === today ? tt('Today', 'Hari ini') : say(day, { weekday: 'long', day: 'numeric', month: 'long' })}</h4>
-            {here.length ? <ul className="grid">{here.map(d => row(d, false))}</ul> : <p className="text-sm text-ink-soft">{tt('Nothing is planned on this day.', 'Tiada apa-apa dirancang pada hari ini.')}</p>}</section>
+            {here.length ? <ul className="grid">{here.map(d => row(d, false))}</ul> : <p className="text-sm text-ink-soft">{lost ? tt('Not known: not everything could be read.', 'Tidak diketahui: tidak semuanya dapat dibaca.') : tt('Nothing is planned on this day.', 'Tiada apa-apa dirancang pada hari ini.')}</p>}</section>
           <section className="min-w-0" data-testid="home-soon"><h4 className="mb-1 text-sm font-bold uppercase tracking-wide text-ink-mute">{tt('Coming up', 'Akan datang')}</h4>
-            {soon.length ? <ul className="grid">{soon.map(d => row(d, true))}</ul> : <p className="text-sm text-ink-soft">{tt('Nothing is planned after today.', 'Tiada apa-apa dirancang selepas hari ini.')}</p>}</section>
+            {soon.length ? <ul className="grid">{soon.map(d => row(d, true))}</ul> : <p className="text-sm text-ink-soft">{lost ? tt('Not known: not everything could be read.', 'Tidak diketahui: tidak semuanya dapat dibaca.') : tt('Nothing is planned after today.', 'Tiada apa-apa dirancang selepas hari ini.')}</p>}</section>
         </div>
       </div>
     </FyCard>

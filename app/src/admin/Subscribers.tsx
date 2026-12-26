@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
-import { Empty, Note, Spinner, fmtDate } from '../components/ui';
+import { Empty, Note, Spinner, fmtDate, Failed } from '../components/ui';
 import NewsBox from './News';
 import { useLang, z } from '../lib/i18n';
 
@@ -12,11 +12,12 @@ interface Row { id: string; email: string; lang: string; source: string; agreed_
 export default function Subscribers() {
   const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState(''); const [q, setQ] = useState(''); const [busy, setBusy] = useState('');
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
+  const [n, setN] = useState(0);
   useEffect(() => {
-    const read = (cols: string) => supabase.from('fx_subscribers').select(cols).order('agreed_at', { ascending: false }).limit(5000);
+    setErr(''); const read = (cols: string) => supabase.from('fx_subscribers').select(cols).order('agreed_at', { ascending: false }).limit(5000);
     void read('id,email,lang,source,agreed_at,confirmed_at').then(r => (r.error?.code === '42703' ? read('id,email,lang,source,agreed_at') : r))
       .then(({ data, error }) => { if (error) setErr(message(error)); else setRows(data as unknown as Row[]); });
-  }, []);
+  }, [n]);
   const shown = useMemo(() => (rows ?? []).filter(r => !q.trim() || r.email.includes(q.trim().toLowerCase())), [rows, q]);
   async function remove(r: Row) {
     if (!confirm(ms ? `Buang ${r.email} daripada senarai? Mereka tidak akan menerima berita lagi.` : z(`Remove ${r.email} from the list? They will get no more news.`))) return;
@@ -31,7 +32,7 @@ export default function Subscribers() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = `facerinna-subscribers-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-  if (err && !rows) return <Note tone="error">{err}</Note>;
+  if (err && !rows) return <Failed what={tt('The subscribers could not be read.', 'Pelanggan tidak dapat dibaca.')} why={err} again={() => setN(x => x + 1)} />;
   if (!rows) return <Spinner label={tt('Loading subscribers', 'Memuatkan pelanggan berita')} />;
   return (
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="subscribers">

@@ -3,7 +3,7 @@ import { Download, ShieldCheck, Trash2 } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { eraseDrive } from '../lib/photos';
 import { useLang, z } from '../lib/i18n';
-import { Badge, Note, Spinner, fmtDate } from '../components/ui';
+import { Badge, Note, Spinner, fmtDate, Failed } from '../components/ui';
 import { COUNT_WORDS, KEPT_WORDS, exportName, exportPerson, previewErase, retryFiles, runErase, saveFile, toCsv,
   type EraseMode, type EraseResult, type ExportData, type Plan, type Subject } from '../lib/dataRights';
 import { refreshInbox } from '../lib/inbox';
@@ -195,7 +195,7 @@ export function DataLog() {
       <h2 className="font-semibold">{tt('Data rights log', 'Log hak data')}</h2>
       <p className="text-sm text-ink-soft">{tt('Every export and erase: when, which admin, what kind, how many records, and a reference that is the same for the same person. It never holds a name, an e-mail address or any of the data.', 'Setiap eksport dan pemadaman: bila, admin mana, jenis apa, berapa rekod, dan rujukan yang sama bagi orang yang sama. Ia tidak pernah menyimpan nama, alamat e-mel atau mana-mana data.')}</p>
       {!rows && !err && <Spinner label={tt('Loading', 'Memuatkan')} />}
-      {err && <Note tone="error">{err}</Note>}{note && <Note tone="info">{note}</Note>}
+      {err && (rows?.length ? <Note tone="error">{err}</Note> : <Failed what={tt('The log could not be read.', 'Log tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />)}{note && <Note tone="info">{note}</Note>}
       <ul className="grid gap-1.5 text-sm">{(rows ?? []).map(r => { const left = r.files_pending.length; return (
         <li key={r.id} className="grid gap-0.5 rounded-lg border border-line px-3 py-2" data-log={r.id} data-kind={r.kind}>
           <div className="flex flex-wrap items-center gap-2"><b>{kind(r.kind)}</b><span className="text-ink-soft">{fmtDate(r.at)} · {r.admin_id ? who[r.admin_id] || tt('an admin', 'seorang admin') : tt('an admin who has left', 'admin yang telah keluar')}</span><code className="text-xs text-ink-mute">{r.ref.slice(0, 10)}</code></div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase, message } from '../lib/supabase';
-import { Empty, Note, Spinner, fmtWhen } from '../components/ui';
+import { Empty, Failed, Spinner, fmtWhen } from '../components/ui';
 import { two, useLang, z } from '../lib/i18n';
 import RecordViews from './RecordViews';
 
@@ -8,6 +8,7 @@ interface Row { id: number; at: string; actor: string | null; action: string; ta
 const LABEL: Record<string, readonly [string, string]> = {
   'member.access': ['Changed a member\'s access', 'Mengubah akses ahli'], 'member.invited_join': ['An invited person joined', 'Orang yang dijemput telah menyertai'],
   'security.idle': ['Changed when people are logged out', 'Mengubah masa log keluar automatik'], 'content.save': ['Saved content', 'Menyimpan kandungan'], 'study.status': ['Case study status', 'Status kajian kes'],
+  'work.add': ['Added a record', 'Menambah rekod'], 'work.remove': ['Removed a record', 'Membuang rekod'], 'work.assign': ['Changed who does the work', 'Mengubah siapa yang membuat kerja'], 'products.update': ['Updated the products from MYRA', 'Mengemas kini produk daripada MYRA'],
   'enrolment.join': ['A patient joined', 'Seorang pesakit menyertai'], 'enrolment.status': ['Ticket status', 'Status tiket'],
 };
 /* what the log holds is kept in English: a status is shown by its name, anything else as it was written */
@@ -37,9 +38,10 @@ export default function Activity() {
 function Changes() {
   const [rows, setRows] = useState<Row[] | null>(null); const [who, setWho] = useState<Record<string, string>>({}); const [err, setErr] = useState('');
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
+  const [n, setN] = useState(0);
   useEffect(() => {
     (async () => {
-      const a = await supabase.from('fx_audit').select('*').order('id', { ascending: false }).limit(200);
+      setErr(''); const a = await supabase.from('fx_audit').select('*').order('id', { ascending: false }).limit(200);
       if (a.error) { setErr(message(a.error)); return; }
       const list = a.data as Row[];
       /* names first, then the rows: the list never shows a code where a name is about to appear */
@@ -48,8 +50,8 @@ function Changes() {
         setWho(Object.fromEntries(((p.data ?? []) as { id: string; full_name: string | null; email: string | null }[]).map(x => [x.id, x.full_name || x.email || x.id.slice(0, 8)]))); }
       setRows(list);
     })();
-  }, []);
-  if (err) return <Note tone="error">{err}</Note>;
+  }, [n]);
+  if (err) return <Failed what={tt('The activity could not be read.', 'Aktiviti tidak dapat dibaca.')} why={err} again={() => setN(x => x + 1)} />;
   if (!rows) return <Spinner label={tt('Loading activity', 'Memuatkan aktiviti')} />;
   if (!rows.length) return <Empty>{tt('Nothing has happened yet.', 'Belum ada apa-apa berlaku.')}</Empty>;
   return (

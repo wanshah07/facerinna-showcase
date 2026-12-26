@@ -13,7 +13,7 @@ trust, delete the downloaded files when you are done, and never paste a service 
 | File | What it is |
 | --- | --- |
 | `fx_profiles.jsonl.gz`, `fx_items.jsonl.gz`, ... | one file per table: every row as one JSON object on its own line, gzipped |
-| `manifest.json` | the list of tables (rows, primary key) and of stored files (bucket, path, size, the Drive copy) |
+| `manifest.json` | the list of tables (rows, primary key) and of stored files (bucket, path, size, the Drive copy); `files_not_copied` names any that could not be copied that night |
 | `README.txt` | the short version of this page |
 
 `index.json` beside the dated folders is the script's own record of what has been copied; `_state.json` appears

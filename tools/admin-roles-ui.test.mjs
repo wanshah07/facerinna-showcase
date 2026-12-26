@@ -55,13 +55,17 @@ const PORTAL = {
   'sb.late.x':   { id:'55555555-5555-4555-8555-555555555555', email:'late@fx-test.invalid',   role:'booth', status:'active', areas:['booth_games'] } };
 H.FETCH.answer = (url, opt) => {
   if(!/\/auth\/v1\/|\/rest\/v1\//.test(url)) return { code:200, text:'{"ok":true}' };   /* anything else the script fetches */
-  const u = PORTAL[String(((opt||{}).headers||{}).Authorization||'').replace('Bearer ','')];
+  const u = PORTAL[nameIn(String(((opt||{}).headers||{}).Authorization||'').replace('Bearer ',''))];
   if(!u) return { code:401, text:'{"msg":"bad jwt"}' };
   if(/\/auth\/v1\/user$/.test(url)) return { code:200, text:JSON.stringify({ id:u.id, email:u.email, email_confirmed_at:'2026-01-01T00:00:00Z' }) };
   if(/rpc\/fx_booth_pass$/.test(url)) return { code:200, text:JSON.stringify(u.status==='active' && u.role!=='public' ? { role:u.role, areas:u.areas||[] } : null) };
   return { code:404, text:'{}' };
 };
-const portalAuth = sb => ({ access_token:sb, refresh_token:'r', expires_at:Math.floor(Date.now()/1000)+3600 });
+/* 'sb.boss.x' stands for that person's sign-in, written as the portal's server writes one: the script looks at it before it asks */
+const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url'), EXP=Math.floor(Date.now()/1000)+3600;
+const SB=who=>b64({alg:'ES256'})+'.'+b64({iss:'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1',sub:who,exp:EXP})+'.c2ln';
+function nameIn(t){ try{ return JSON.parse(Buffer.from(t.split('.')[1],'base64url').toString()).sub; }catch(e){ return ''; } }
+const portalAuth = sb => ({ access_token:SB(sb), refresh_token:'r', expires_at:Math.floor(Date.now()/1000)+3600 });
 
 /* part: 'page' opens the main page face (admin.html?part=page), anything else the booth */
 async function asPerson(token, w=1280, h=900, part){
@@ -263,7 +267,7 @@ console.log('\n── the only way in: the portal account');
   chk('a portal admin logged in on this browser: the booth controls open with no second sign-in', await until(()=>p.evaluate(()=>!document.getElementById('app').hidden)));
   await sleep(300);
   const ask = posted.slice(n).find(x=>x.action==='portal');
-  chk('...by handing the portal sign-in to the script', !!ask && ask.sb==='sb.boss.x', posted.slice(n).map(x=>x.action));
+  chk('...by handing the portal sign-in to the script', !!ask && ask.sb===SB('sb.boss.x'), posted.slice(n).map(x=>x.action));
   chk('...it says who is signed in, and keeps the booth session for this tab', await p.evaluate(()=>
     document.getElementById('whoEmail').textContent==='boss@fx-test.invalid' && !!sessionStorage.getItem('fx.admin.token')));
   chk('...with every booth tab', await tabsShown(p)==='settings,media,docs,gifts,visitors', await tabsShown(p));

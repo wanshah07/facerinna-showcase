@@ -4,7 +4,7 @@ import { Check, EyeOff, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
-import { Badge, Empty, Note, Spinner, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, Spinner, fmtDate, Failed } from '../components/ui';
 import { COLUMNS, type Testimonial, type TStatus } from '../lib/testimonials';
 import { STATUS, Stars } from '../pages/Testimonials';
 
@@ -41,7 +41,7 @@ export default function TestimonialsAdmin() {
     setBusy(''); if (error) setErr(message(error)); else { refreshInbox(); void load(); }
   }
 
-  if (err && !rows) return <Note tone="error">{err}</Note>;
+  if (err && !rows) return <Failed what={tt('The testimonials could not be read.', 'Testimoni tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />;
   if (!rows) return <Spinner label={tt('Loading testimonials', 'Memuatkan testimoni')} />;
   return (
     <div className="grid grid-cols-1 gap-4 [&>*]:min-w-0" data-testid="testimonials-admin">

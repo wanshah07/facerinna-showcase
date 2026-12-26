@@ -4,7 +4,7 @@ import { FlaskConical, Lock } from 'lucide-react';
 import { supabase, message } from '../lib/supabase';
 import { useLang, z, zDay, type Key } from '../lib/i18n';
 import type { MyTicket, Study } from '../lib/types';
-import { Badge, Empty, Note, Page, Spinner, STATUS_TONE } from '../components/ui';
+import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, Failed } from '../components/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../components/ui/dialog';
 import { tellTelegram } from '../lib/telegram';
 import StudyFiles from '../components/StudyFiles';
@@ -24,7 +24,8 @@ export default function CaseStudies() {
   const [err, setErr] = useState(''); const [open, setOpen] = useState<Card | null>(null); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     const [c, s, m] = await Promise.all([supabase.rpc('fx_study_cards'), supabase.rpc('fx_my_studies'), supabase.rpc('fx_my_enrolments')]);
-    if (c.error) { setErr(message(c.error)); return; }
+    /* without the tickets nobody can say who has joined already, so a card would offer to join again */
+    const lost = c.error ?? s.error ?? m.error; if (lost) { setErr(message(lost)); return; }
     setCards(c.data as Card[]); setFull((s.data as Study[] | null) ?? []); setMine((m.data as MyTicket[] | null) ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -39,7 +40,7 @@ export default function CaseStudies() {
   const ticketOf = (id: string) => { const own = mine.filter(m => m.study_id === id); return own.find(m => !ended(m)) ?? own[0]; }; const ticket = open ? ticketOf(open.id) : undefined;
   return (
     <Page title={ms ? 'Kajian kes' : z('Case studies')} eyebrow="FACERINNA">
-      {err && <div className="mb-3"><Note tone="error">{err}</Note></div>}
+      {err && <div className="mb-3">{cards ? <Note tone="error">{err}</Note> : <Failed what={ms ? 'Kajian kes tidak dapat dibaca.' : z('The case studies could not be read.')} why={err} again={() => { setErr(''); void load(); }} />}</div>}
       {!cards && !err && <Spinner label={t('loading')} />}
       {cards && cards.length === 0 && <Empty icon={FlaskConical} title={ms ? 'Tiada kajian kes dibuka pada masa ini.' : z('No case study is open at the moment.')}>{ms ? 'Kad kajian muncul di sini sebaik sahaja satu kajian dibuka.' : z('The card of a study shows here as soon as one opens.')}</Empty>}
       <ul className="fill sm:!gap-4 [--least:18rem]" data-testid="study-cards">

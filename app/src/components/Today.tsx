@@ -14,11 +14,11 @@ const words = (ms: boolean, besides: boolean): ReminderWords => (ms
     are added here, and under them the person's own tasks, which nobody else reads. `besides`: "Do this now" stands above it, so an
     empty list says that nothing else waits. `clinic`: the visits of the clinic's patients are listed above it, all of them, and left out here. */
 export default function Today({ links, besides = false, clinic = false }: { links: ReminderLink[]; besides?: boolean; clinic?: boolean }) {
-  const { lang } = useLang(); const ms = lang === 'ms'; const dates = useMyDates(ms); const { tasks, add, change, remove, restore, order } = useTodos(); const today = todayHere();
+  const { lang } = useLang(); const ms = lang === 'ms'; const { dates, lost } = useMyDates(ms); const { tasks, add, change, remove, restore, order } = useTodos(); const today = todayHere();
   const mine: ReminderLink[] = forToday(dates, today).filter(d => !clinic || d.tone !== 'visit').slice(0, 8).map(d => ({ id: d.id, label: d.label, note: d.note, to: d.to, urgent: d.tone === 'late' }));
   const check = (p: Promise<boolean>) => void p.then(ok => { if (!ok) toast('error', ms ? 'Tidak disimpan' : z('Not saved'), ms ? 'Semak sambungan anda, kemudian cuba lagi.' : z('Check your connection, then try again.')); });
   if (tasks === undefined || dates === null) return null; const all = [...links, ...mine].sort((a, b) => Number(b.urgent ?? false) - Number(a.urgent ?? false));
   if (tasks === null && !all.length) return null;   // before migration 0065 there is nowhere to keep a task: the card is only shown for what waits
-  return <RemindersTaskCard words={words(ms, besides)} sub={new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kuala_Lumpur' })} links={all} tasks={tasks ?? []} canAdd={tasks !== null}
+  return <RemindersTaskCard words={lost ? { ...words(ms, besides), none: ms ? 'Tidak semuanya dapat dibaca, jadi mungkin ada sesuatu yang menunggu anda. Tekan + untuk menulis tugas anda sendiri; hanya anda boleh membacanya.' : z('Not everything could be read, so something may be waiting for you. Press + to write a task of your own; only you can read it.') } : words(ms, besides)} sub={new Date().toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Kuala_Lumpur' })} links={all} tasks={tasks ?? []} canAdd={tasks !== null}
     onAdd={l => check(add(l))} onToggle={t => check(change(t.id, { completed: !t.completed }))} onEdit={(t, l) => check(change(t.id, { label: l }))} onRemove={t => check(remove(t.id))} onUndo={(t, at) => check(restore(t, at))} onOrder={l => check(order(l))} />;
 }

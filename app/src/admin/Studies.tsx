@@ -19,7 +19,7 @@ import { Download, FlaskConical, Plus, X, Printer } from 'lucide-react';
 import { InteractiveHoverButton } from '@/components/ui/interactive-hover-button';
 import { supabase, message, PORTAL_URL } from '../lib/supabase';
 import { ENROL_STATUSES, type Enrolment, type EnrolStatus, type Study } from '../lib/types';
-import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, RequiredHint, Spinner, STATUS_TONE, fmtDate, Failed } from '../components/ui';
 import Uploads from '../components/Uploads';
 import Feedback from '../components/Feedback';
 import Assessments from '../components/Assessments';
@@ -349,11 +349,11 @@ export default function Studies() {
   const loadStudies = useCallback(async () => {
     const { data, error } = await supabase.from('fx_studies').select('*').order('created_at', { ascending: false });
     if (error) { setErr(message(error)); return; }
-    const l = data as Study[]; setStudies(l); setSel(s => (l.some(x => x.id === s) ? s : (l.find(x => x.status !== 'archived') ?? l[0])?.id ?? ''));
+    setErr(''); const l = data as Study[]; setStudies(l); setSel(s => (l.some(x => x.id === s) ? s : (l.find(x => x.status !== 'archived') ?? l[0])?.id ?? ''));
   }, []);
   const loadRows = useCallback(async (id: string) => {
     if (!id) { setRows([]); return; }
-    setRows(null);
+    setRows(null); setErr('');
     const { data, error } = await supabase.from('fx_enrolments').select('*').eq('study_id', id).order('consented_at', { ascending: false });
     if (error) setErr(message(error)); else setRows(data as Enrolment[]);
   }, []);
@@ -397,7 +397,7 @@ export default function Studies() {
           tags={<>{(asking[s.id] ?? 0) > 0 && <span data-testid="study-asking"><Badge tone="amber">{asking[s.id]} {tt('asking for access', 'meminta akses')}</Badge></span>}{mine && !on && <Badge tone="amber">{tt('being edited', 'sedang disunting')}</Badge>}
             <Badge tone={STATUS_TONE[s.status]}>{s.status === 'open' ? tt('open to invited patients', 'dibuka kepada pesakit yang dijemput') : stName(s.status)}</Badge></>} />
         <div className={on ? 'card min-w-0 p-4' : 'hidden'} data-testid="study-body">
-          {s.summary && <p className="mb-3 text-sm text-ink-soft">{s.summary}</p>}
+          {s.summary && <p className="mb-3 break-words text-sm text-ink-soft">{s.summary}</p>}
           <div className="flex flex-wrap gap-2">
             {s.status !== 'open' && s.status !== 'archived' && <button type="button" className="btn !py-1.5 text-sm" onClick={() => setStatus(s, 'open')}>{tt('Open to invited patients', 'Buka kepada pesakit yang dijemput')}</button>}
             <button type="button" className="btn-ghost !py-1.5 text-sm" onClick={() => { setSel(s.id); if (tab !== 'all') setTab('patients'); }} data-testid="study-patients-go">{tt('See the patients', 'Lihat pesakit')}</button>
@@ -416,7 +416,7 @@ export default function Studies() {
   ); };
   return (
     <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0">
-      {err && <Note tone="error">{err}</Note>}
+      {err && (studies && rows ? <Note tone="error">{err}</Note> : <Failed what={tt('The case studies could not be read.', 'Kajian kes tidak dapat dibaca.')} why={err} again={() => { void (studies ? loadRows(sel) : loadStudies()); }} />)}
       <CaseTabs tab={tab} onTab={setTab} unread={toDo === null} counts={{ reactions: toDo ?? 0, studies: studies?.filter(x => x.status !== 'archived').length ?? 0, patients: real?.length ?? 0 }} />
       {(tab === 'patients' || tab === 'gifts' || tab === 'results' || tab === 'reports') && studies && studies.length > 1 && <div className="card grid gap-1 p-3 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center sm:gap-3"><label className="label !mb-0" htmlFor="case-study">{tt('Case study', 'Kajian kes')}</label>
         <select id="case-study" className="field" value={sel} onChange={ev => setSel(ev.target.value)}>{studies.map(x => <option key={x.id} value={x.id}>{x.title} ({x.code})</option>)}</select></div>}

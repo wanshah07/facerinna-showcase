@@ -45,10 +45,29 @@ function signInWords(e: { message?: string; code?: string }): string | null {
   return SIGN_IN.find(([re]) => re.test(`${e.code ?? ''} ${e.message ?? ''}`))?.[1] ?? null;
 }
 
+/* What our own database functions say when they refuse is a sentence for the person and is shown as it is: they are in ERRORS_MS, whatever
+   code they carry (P0001 mostly, 42501 or 22023 at times). What the database, its API or the network in between say by themselves is not:
+   names of tables and columns, or a page of HTML. That is told in our words, with the short code in brackets, which is what an admin needs to
+   look it up; the words themselves are in the browser's console. */
 let MS_SHAPES: ReturnType<typeof shapesOf> | null = null;
+const inMalay = (m: string) => fromTable(ERRORS_MS, MS_SHAPES ??= shapesOf(ERRORS_MS), m);
+const NOT_FOR_PEOPLE = /violates|relation ["\w]|column ["\w]|syntax error|permission denied|row-level|duplicate key|null value|\bjwt\b|schema cache|statement timeout|canceling|does not exist|invalid input|unexpected token|not valid json|upstream|gateway|<\/?[a-z!]|^\s*[[{]|sqlstate|cannot read propert|cannot (extract|call) |parameter value|is not a function|undefined/i;
+function plainWords(e: unknown, m: string): string | null {
+  const { code = '', status } = (e ?? {}) as { code?: string | number; status?: number }, c = String(code);
+  if (c === 'P0001' || inMalay(m) !== undefined) return null;
+  /* codes only the database or its API gives; the ones our functions borrow are told by the words */
+  if (!/^(PGRST\d+|(08|21|23|25|40|53|55|57|58|XX)...|42(?!501)...|22(?!023)...)$/.test(c) && !NOT_FOR_PEOPLE.test(m) && m.length <= 300 && !(Number(status) >= 500)) return null;
+  if (/^(42501|PGRST30\d)$/.test(c) || /row-level|permission denied|\bjwt\b/i.test(m)) return 'You have no access to this, or your log in has run out. Log in again, or ask a FACERINNA admin.';
+  if (c === '23505' || /duplicate key/i.test(m)) return 'This is there already.';
+  if (/^(22|23)/.test(c) || /violates|null value|invalid input/i.test(m)) return 'Something in it was not accepted. Please check what you typed.';
+  return 'Something went wrong on our side. Please try again in a moment.';
+}
+
 export function message(e: unknown): string {
-  let m = (isAuthError(e) && signInWords(e)) || (e as { message?: string } | null)?.message || String(e ?? '');
+  const signIn = isAuthError(e) ? signInWords(e) : null; const raw = (e as { message?: string } | null)?.message || String(e ?? '');
+  let m = signIn || raw, code = '';
   if (/failed to fetch|networkerror|load failed/i.test(m)) m = 'No connection. Check your internet and try again.';
+  else if (!signIn) { const plain = plainWords(e, m); if (plain) { console.warn('portal:', raw.slice(0, 300)); m = plain; const c = String((e as { code?: string } | null)?.code ?? ''); if (/^[A-Z0-9]{3,10}$/.test(c)) code = ` (${c})`; } }
   const lang = curLang();
-  return lang === 'ms' ? fromTable(ERRORS_MS, MS_SHAPES ??= shapesOf(ERRORS_MS), m) ?? m : z(m);
+  return (lang === 'ms' ? inMalay(m) ?? m : z(m)) + code;
 }

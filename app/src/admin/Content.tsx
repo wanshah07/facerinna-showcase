@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase, message } from '../lib/supabase';
 import { fillNotice, getContent, type Controller } from '../lib/content';
-import { Note, Spinner } from '../components/ui';
+import { Note, Spinner, Failed } from '../components/ui';
 import { useAuth } from '../auth/AuthProvider';
 import { fill, useLang, z } from '../lib/i18n';
 import { checkPhotoFolder } from '../lib/photos';
@@ -24,6 +24,7 @@ export default function Content() {
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null); const [preview, setPreview] = useState<'en' | 'ms' | null>(null);
   /* as it was read: what is compared with it is what this person changed. `raw` is the same, as the database gave it */
   const [was, setWas] = useState<typeof c>(null); const raw = useRef<Record<string, unknown>>({}); useUnsaved(Boolean(c && was && JSON.stringify(c) !== JSON.stringify(was)));
+  const [n, setN] = useState(0);
   useEffect(() => {
     getContent(['pdpa.version', 'pdpa.controller', 'pdpa.notice_en', 'pdpa.notice_ms', 'uploads.drive_url', 'auth.turnstile_site_key', 'auth.reset_code', 'welcome.screen', 'pdpa.retention', 'consent.testimonial_version', 'consent.testimonial_en', 'consent.testimonial_ms', 'consent.media_version', 'consent.media_en', 'consent.media_ms', 'pdpa.notice_zh', 'consent.testimonial_zh', 'consent.media_zh', 'consent.publish_version', 'consent.publish_en', 'consent.publish_ms', 'consent.publish_zh']).then(v => { raw.current = v; const first = {
       /* the Chinese wordings have a place only once the database has been given their rows (migration 0041) */
@@ -35,8 +36,8 @@ export default function Content() {
       controller: { name: '', address: '', contact: '', ...((v['pdpa.controller'] as Partial<Controller>) ?? {}) },
       en: String(v['pdpa.notice_en'] ?? ''), ms: String(v['pdpa.notice_ms'] ?? ''), drive: String(v['uploads.drive_url'] ?? ''), turnstile: String(v['auth.turnstile_site_key'] ?? ''), code: v['auth.reset_code'] === true, hasCode: 'auth.reset_code' in v, keep: String(v['pdpa.retention'] ?? ''), ...(() => { const w = (v['welcome.screen'] ?? {}) as { on?: boolean; staff?: Partial<W>; guest?: Partial<W>; staff_ms?: Partial<W>; guest_ms?: Partial<W> }; const e = { line1: '', line2: '', body: '' }; return { welcome_on: w.on !== false, ws: { ...e, ...w.staff }, wg: { ...e, ...w.guest }, wsm: { ...e, ...w.staff_ms }, wgm: { ...e, ...w.guest_ms } }; })(),
     }; setC(first); setWas(first); }).catch(e => setMsg({ ok: false, text: message(e) }));
-  }, []);
-  if (!c) return msg ? <Note tone="error">{msg.text}</Note> : <Spinner label={tt('Loading content', 'Memuatkan kandungan')} />;
+  }, [n]);
+  if (!c) return msg ? <Failed what={tt('The content could not be read.', 'Kandungan tidak dapat dibaca.')} why={msg.text} again={() => { setMsg(null); setN(x => x + 1); }} /> : <Spinner label={tt('Loading content', 'Memuatkan kandungan')} />;
   const ctl = (k: keyof Controller) => (e: { target: { value: string } }) => setC(v => v && ({ ...v, controller: { ...v.controller, [k]: e.target.value } }));
   const ready = c.controller.name.trim() && c.controller.address.trim() && c.controller.contact.trim();
   async function save(e: FormEvent) {

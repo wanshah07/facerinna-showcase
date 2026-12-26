@@ -6,7 +6,7 @@ import { useLang, type Key, z } from '../lib/i18n';
 import { useDoctor, useDirectory } from '../lib/doctor';
 import { visitName } from '../lib/instruments';
 import type { EnrolStatus } from '../lib/types';
-import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, Page, Spinner, STATUS_TONE, fmtDate, Failed } from '../components/ui';
 import Assessments from '../components/Assessments';
 import Feedback from '../components/Feedback';
 import ClinicPhotos from '../components/ClinicPhotos';
@@ -166,7 +166,7 @@ export default function DoctorPatients() {
       {part === 'patients' && <>
       {/* a reaction that waits for the clinic is above everything; one that waits for nobody is under the list */}
       {sets.reactions.size > 0 && reactionList}
-      {err && <div className="mb-4"><Note tone="error">{err}</Note></div>}
+      {err && <div className="mb-4"><Failed what={ms ? 'Pesakit anda tidak dapat dibaca.' : z('Your patients could not be read.')} why={err} again={() => { setErr(''); void load(); }} /></div>}
       {!rows && !err && <Spinner label={t('loading')} />}
       {rows && rows.length === 0 && <Empty>{ms ? 'Belum ada pesakit yang memilih klinik anda.' : z('No patient has chosen your clinic yet.')}</Empty>}
       {rows && rows.length > 0 && <div data-testid="doctor-patients">

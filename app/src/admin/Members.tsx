@@ -4,7 +4,7 @@ import { supabase, message, PORTAL_URL } from '../lib/supabase';
 import { refreshPendingStaff } from '../lib/pending';
 import { useAuth } from '../auth/AuthProvider';
 import { AREAS, BOOTH_AREAS, type Area, type Profile, type Role } from '../lib/types';
-import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate } from '../components/ui';
+import { Badge, Empty, Note, Spinner, STATUS_TONE, fmtDate, Failed } from '../components/ui';
 import { two, two as words, useLang, z } from '../lib/i18n';
 import DoctorsAdmin from './Doctors';
 import { CATEGORY_WORDS, categoryOf, forgetDoctors, isListed, type Category, type Clinic, type DoctorRow } from '../lib/doctor';
@@ -183,7 +183,7 @@ export default function Members() {
     ]);
     if (Array.isArray(d.data)) setDocs(Object.fromEntries((d.data as DoctorRow[]).map(x => [x.id, x])));
     if (Array.isArray(c.data)) setClinics(c.data as Clinic[]);
-    if (a.error) setErr(message(a.error)); else setRows(a.data as Profile[]);
+    if (a.error) setErr(message(a.error)); else { setErr(''); setRows(a.data as Profile[]); }
     refreshPendingStaff();
     if (!b.error) setInvites(b.data as Invite[]);
   }, []);
@@ -226,7 +226,7 @@ export default function Members() {
           <label className="relative min-w-0 flex-1 basis-full sm:basis-64"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-mute" aria-hidden /><input type="search" className="field !py-2 !pl-9" placeholder={tt('Search name, e-mail or phone', 'Cari nama, e-mel atau telefon')} aria-label={tt('Search members', 'Cari ahli')} value={q} onChange={e => setQ(e.target.value)} /></label>
           <button type="button" className="btn min-h-[2.75rem] max-sm:w-full" aria-expanded={inviting} onClick={() => { if (inviting) setInviting(false); else openInvite(); }} data-testid="invite-open"><UserPlus className="h-4 w-4" aria-hidden />{tt('Invite', 'Jemput')}</button>
         </div>
-        {err && <Note tone="error">{err}</Note>}
+        {err && (rows ? <Note tone="error">{err}</Note> : <Failed what={tt('The members could not be read.', 'Ahli tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />)}
         {inviting && <>
       <section className="card p-4" data-testid="invite">
         <h2 className="font-semibold">{tt('Invite an e-mail address', 'Jemput satu alamat e-mel')}</h2>

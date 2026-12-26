@@ -29,7 +29,7 @@ owner's own sheet triggers: those are named in the last column where they matter
 | `data` | the portal: Test reports (`pages/Reports.tsx`), Edit reports (`admin/ReportsEdit.tsx`), Products (`pages/Products.tsx`), with a session from `portal` | nothing: it serves the report rows from the workbook | The report rows live in the database. Not planned. |
 | `portal` | the portal, to open that session (`lib/vault.ts`) | nothing | Same as `data`. |
 | `edit` | Edit reports (`admin/ReportsEdit.tsx`) | nothing | Same as `data`. |
-| `code`, `redeem` | nothing in the portal or the main page. The booth script has its own `code` and `redeem` for the guide. | the portal sign-in (`portal`), not a function | When no device still holds a token minted through them, and the owner has no approved row in the "Vault requests" tab that still matters. Not removed: no function covers them, so this change does not prove them dead. |
+| `code`, `redeem` | nothing. Only the retired page did. | the portal sign-in (`portal`) | **Removed** in 2026-12-26, with the keys they gave: `data` takes a session from `portal` only. They knew nothing of the portal's two-step login or of who is switched off there. |
 | `products` | Products (`lib/products.ts`) | nothing | The MYRA product list is read by a function. Not planned. |
 | `sync.enable`, `sync.off`, `sync.now`, `sync.status` | Products and Admin > Scripts (`lib/products.ts`) | nothing | The daily MYRA update is moved to a function. Not planned. |
 | `ai.config`, `ai.read` | Test reports > Edit > AI settings and the report reader (`admin/ReportAI.tsx`, through `jobPost('reader')`). **Live route: scripts.** | `fx-reader` | The reader route has been `functions` for a week, the AI settings were entered again (address and model kept in the portal, key as the function secret `AI_API_KEY`), and the route switch no longer offers "Script" for this job. |
@@ -63,15 +63,15 @@ Removed from `tools/vault-access.gs` (version 2026-12-20b): the actions `request
 only they used (the notice mail with its Approve and Decline buttons, the guard that kept a typed `=...` from
 becoming a formula in the sheet, the status check). They meet all three conditions: nothing calls them, a function
 (`fx-vault-access`) already answers the same bodies and files the requests in the database, and no route switch
-can send them back to the script. The script's own "Vault requests" rows, the Approve page, `code` and `redeem`
-are untouched.
+can send them back to the script. The script's own "Vault requests" rows and the Approve page are untouched. (`code` and
+`redeem` went on 26 Dec 2026, when the owner asked for the old sign-in to be closed.)
 
 Kept on purpose:
 
 * every action a route still reaches (`ai.*` while the reader is on scripts, `mmc.check`, `study.stop`,
   `study.remind`, `news.send`: an admin can still choose "Script" for any job), and the route switch itself;
 * every action nothing in the repository calls but no function covers either (`login`, `admin.segment.*`,
-  `admin.team.*`, `admin.doc.signed`, vault `code` / `redeem`): the function that would replace them does not
+  `admin.team.*`, `admin.doc.signed`): the function that would replace them does not
   exist, so they are listed above as candidates for the owner, not removed.
 
 One gap to know about: the portal has no form of its own for a visitor to ask to read the reports. `request` is

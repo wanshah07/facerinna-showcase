@@ -25,8 +25,9 @@ const mkSheet = o => ({
                                while(o.rows[ri].length<=ci) o.rows[ri].push('');
                                o.rows[ri][ci]=v; };
     const range = {
+      /* as Sheets does: a leading apostrophe marks the cell as text and is not part of its value */
       getValues: () => { const out=[]; for(let i=r-1;i<r-1+(nr||1);i++){ const row=o.rows[i]||[]; const line=[];
-        for(let j=c-1;j<c-1+(nc||1);j++) line.push(row[j]===undefined?'':row[j]); out.push(line);} return out; },
+        for(let j=c-1;j<c-1+(nc||1);j++){ const v=row[j]===undefined?'':row[j]; line.push(typeof v==='string'&&v[0]==="'"?v.slice(1):v); } out.push(line);} return out; },
       setValue: v => { for(let i=r-1;i<r-1+(nr||1);i++) put(i,c-1,v); return range; },
       setValues: vals => { vals.forEach((row,i) => row.forEach((v,j) => put(r-1+i, c-1+j, v))); return range; },
       setFontWeight(){ return range; },
@@ -88,8 +89,13 @@ const PORTAL = { 'tok.admin.x': { id:'11111111-1111-4111-8111-111111111111', ema
                  'tok.crew.x': { id:'55555555-5555-4555-8555-555555555555', email:'crew@fx-test.invalid', role:'booth', status:'active', areas:['booth_games','content','nonsense'] },
                  'tok.off.x': { id:'66666666-6666-4666-8666-666666666666', email:'off@fx-test.invalid', role:'staff', status:'suspended', areas:['booth_counter'] },
                  'tok.public.x': { id:'33333333-3333-4333-8333-333333333333', email:'visitor@fx-test.invalid', role:'public', status:'active' } };
-const UrlFetchApp = { fetch(url, opt) {
-  const t = String(opt.headers.Authorization).replace('Bearer ', ''); const u = PORTAL[t];
+/* a sign-in as the portal's server writes one; `call` turns 'tok.admin.x' into that person's */
+const ISS = 'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1', b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = (who, o = {}, sig = 'c2ln') => b64({ alg:'ES256' }) + '.' + b64({ iss: ISS, sub: who, exp: Math.floor(NOW / 1000) + 3600, ...o }) + '.' + sig;
+const nameIn = t => { try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).sub; } catch { return ''; } };
+const signed = o => (typeof o.sb === 'string' && /^tok\.\w+\.x$/.test(o.sb) ? { ...o, sb: jwt(o.sb) } : o); const ASKED = [];
+const UrlFetchApp = { fetch(url, opt) { ASKED.push(url);
+  const t = nameIn(String(opt.headers.Authorization).replace('Bearer ', '')); const u = PORTAL[t];
   const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
   if (!u) return reply(401, { msg: 'bad jwt' });
   if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: u.id, email: u.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
@@ -105,7 +111,7 @@ const UrlFetchApp = { fetch(url, opt) {
 const m = eval(`(() => { const Date = Date_; ${src}
   return { doPost, doGet, setUp, preview, SETTING_KEYS }; })()`);
 
-const call = o => JSON.parse(m.doPost({ postData:{ contents: JSON.stringify(o), type:'text/plain' } }));
+const call = o => JSON.parse(m.doPost({ postData:{ contents: JSON.stringify(signed(o)), type:'text/plain' } }));
 const get  = p => JSON.parse(m.doGet({ parameter: p||{} }));
 let ok=true;
 const check = (l,c,x) => { if(!c) ok=false; console.log((c?'  PASS  ':'  FAIL  ')+l+(!c&&x!==undefined?'  -> '+JSON.stringify(x):'')); };
@@ -587,6 +593,62 @@ console.log('\nsigning in from the portal');
   NOW -= 13*3600*1000;
 }
 
+console.log('\nwhat a person types is text in the sheet, never a formula');
+{
+  const { token: t } = call({ action:'portal', sb:'tok.admin.x' }), F = "=IMPORTRANGE(1)", formulas = () => Object.entries(tabs).flatMap(([n, o]) => o.rows.flat().filter(v => typeof v === 'string' && /^[=+@]/.test(v)).map(v => n + ': ' + v));
+  check('before: no cell holds a formula', formulas().length === 0, formulas());
+  const back = call({ action:'admin.settings', token:t, settings:{ passcode:F, privacy_contact:F, gift_products:F } }); const all = back.settings || {};
+  check('a setting that starts with = is kept as it was typed, as text', back.ok === true && all.passcode === F && formulas().length === 0, [formulas(), back]);
+  const sec = call({ action:'admin.section.set', token:t, id:'range', mode:'locked', passcode:F, message:'+' + F }); check('...a section\'s passcode and message', sec.ok === true && sec.sections.find(x => x.id === 'range').passcode === F && formulas().length === 0, [formulas(), sec.error]);
+  check('...and that passcode still opens it', call({ action:'unlock', section:'range', passcode:F }).ok === true && call({ action:'unlock', section:'range', passcode:'x' }).ok === false); call({ action:'admin.section.set', token:t, id:'range', mode:'show' });
+  const seg = call({ action:'admin.segment.save', token:t, segment:{ title:F, eyebrow:F, description:'@SUM(1)', link_label:'-1+1' } }); check('...the words of a segment', seg.ok === true && seg.segments.some(x => x.title === F && x.link_label === '-1+1') && formulas().length === 0, formulas()); call({ action:'admin.segment.delete', token:t, id:seg.id });
+  call({ action:'admin.settings', token:t, settings:{ passcode:'0123' } }); check('a passcode of digits keeps its first 0', tabs.Settings.rows.some(r => r[0] === 'passcode' && r[1] === "'0123") && call({ action:'admin.get', token:t }).settings.passcode === '0123');
+  call({ action:'admin.settings', token:t, settings:{ passcode:'', gift_products:'' } });
+}
+
+console.log('\na session is not in the sheet');
+{
+  const { token: t } = call({ action:'portal', sb:'tok.admin.x' }); const rows = tabs['Admin sessions'].rows;
+  check('the tab holds a mark, not the session', /^[0-9a-f-]{36}$/.test(t) && !JSON.stringify(rows).includes(t) && rows.slice(1).every(r => /^h:/.test(r[0])));
+  check('what is in the tab opens nothing', call({ action:'whoami', token: rows.at(-1)[0] }).ok === false && call({ action:'whoami', token:t }).ok === true);
+  rows.push(['99999999-9999-4999-8999-999999999999', 'portal-admin', 'boss@fx-test.invalid', new FakeDate(), new FakeDate(NOW + 3600e3), '', '']);
+  check('nor does a session written there the old way', call({ action:'admin.get', token:'99999999-9999-4999-8999-999999999999' }).ok === false); rows.pop();
+}
+
+console.log('\na sign-in is looked at before the portal is asked');
+{
+  const n = o => { ASKED.length = 0; const r = call(o); return [r.ok, ASKED.length]; }, none = r => r[0] === false && r[1] === 0;
+  check('text with dots in it, a sign-in that ran out, one from elsewhere: nothing is asked', ['portal', 'study.stop', 'study.remind', 'news.send'].every(action => none(n({ action, sb:'a.b.c', news:'dddddddd-dddd-4ddd-8ddd-dddddddddddd' }))) && none(n({ action:'portal', sb:jwt('tok.admin.x', { exp: 5 }) })) && none(n({ action:'portal', sb:jwt('tok.admin.x', { iss:'https://x.supabase.co/auth/v1' }) })));
+  const known = jwt('tok.admin.x', {}, 'a25vd24'); call({ action:'portal', sb:known }); let asked = 0; for (let i = 0; i < 90; i++) asked += n({ action: i % 2 ? 'portal' : 'study.stop', sb: jwt('tok.nobody.x', {}, 'bm8' + i) })[1];
+  check('ninety made-up ones cost at most forty rounds', asked > 0 && asked <= 80, asked); check('...and somebody the portal knows still gets in', call({ action:'portal', sb:known }).ok === true);
+  for (const k of [...CACHE.keys()]) if (/^signin-/.test(k)) CACHE.delete(k);
+}
+
+console.log('\na spin nobody collects gives its unit back');
+{
+  const { token: t } = call({ action:'portal', sb:'tok.admin.x' }), set = (product, quantity) => call({ action:'admin.stock.set', token:t, product, quantity }), left = p => call({ action:'admin.get', token:t }).stock.find(x => x.product === p)?.quantity;
+  for (const x of call({ action:'admin.get', token:t }).stock) set(x.product, 0);
+  set('Test gift', 3); call({ action:'admin.settings', token:t, settings:{ gift_active:'yes', games_off:'' } }); CACHE.clear();
+  const spin = d => call({ action:'gift.spin', device:d }), scan = claim => call({ action:'admin.gift.redeem', token:t, claim }), A = spin('phone-a1'), B = spin('phone-b1'), C = spin('phone-c1');
+  check('three spins empty the wheel', A.ok && B.ok && C.ok && left('Test gift') === 0 && spin('phone-d1').reason === 'nostock');
+  check('one collected at once stays collected', scan(A.claim).ok === true); NOW += 29 * 60e3; CACHE.clear(); check('after 29 minutes the others are still held', spin('phone-d1').reason === 'nostock');
+  NOW += 2 * 60e3; CACHE.clear(); const wheel = call({ action:'gift.wheel' }); check('after 31 the two not collected are back on the wheel', wheel.products.length === 1 && left('Test gift') === 2, [wheel, left('Test gift')]);
+  const claims = call({ action:'admin.get', token:t }).claims || []; check('the list says why', claims.filter(c => c.reset_by === 'not collected in time').length === 2, claims);
+  const late = scan(B.claim); check('a visitor who comes late still gets the gift, and it is taken off the count again', late.ok === true && late.product === 'Test gift' && left('Test gift') === 1, late);
+  check('...once', scan(B.claim).already === true && left('Test gift') === 1);
+  const C2 = spin('phone-c1'); check('a phone whose spin ran out may spin again, and its older code is then refused', C2.ok === true && C2.claim !== C.claim && /newer code/.test(scan(C.claim).error) && scan(C2.claim).ok === true && left('Test gift') === 0);
+  set('Test gift', 1); const E = spin('phone-e1'); NOW += 31 * 60e3; CACHE.clear(); const G = spin('phone-g1'); const gone = scan(E.claim); check('late, and the last one went to somebody else: said plainly', E.ok && G.ok && gone.ok === false && /has run out/.test(gone.error), [E, G, gone]);
+  NOW -= 62 * 60e3; CACHE.clear();
+  let given = 0, busy = 0; set('Test gift', 500); for (let i = 0; i < 430; i++) { const r = spin('robot-' + String(i).padStart(4, '0')); if (r.ok) given++; else if (r.reason === 'busy') busy++; } check('a loop gets four hundred a minute at most, more than a full hall', given === 400 && busy === 30, [given, busy]);
+  NOW += 61e3; check('...and a visitor a minute later is served', spin('visitor-1').ok === true); call({ action:'admin.settings', token:t, settings:{ gift_active:'no' } });
+}
+
+console.log('\nwhat a failure tells a stranger');
+{
+  const keep = tabs.Settings; delete tabs.Settings; CACHE.clear(); const out = call({ action:'gift.spin', device:'phone-z9' }); const { token: t } = call({ action:'portal', sb:'tok.admin.x' }), adm = call({ action:'admin.settings', token:t, settings:{ welcome:'show' } }); tabs.Settings = keep;
+  check('that something went wrong, and nothing Google said', out.ok === false && out.error === 'script error', out); check('...somebody signed in to the controls is told what', adm.ok === false && /no tab Settings/.test(adm.error), adm);
+}
+
 console.log('\nthe script as it ships: the portal is the only door');
 {
   const tabs2 = {}; const mails2 = [];
@@ -598,7 +660,7 @@ console.log('\nthe script as it ships: the portal is the only door');
     return eval(`(() => { ${shipped}
       return { doPost, setUp }; })()`);
   })();
-  const call2 = o => JSON.parse(M.doPost({ postData:{ contents: JSON.stringify(o), type:'text/plain' } }));
+  const call2 = o => JSON.parse(M.doPost({ postData:{ contents: JSON.stringify(signed(o)), type:'text/plain' } }));
   M.setUp();
   const l = call2({action:'login', email:OWNER});
   check('asking for a link as the owner answers as it always did, and mails nothing', l.ok===true && l.sent===true && mails2.length===0, mails2.length);

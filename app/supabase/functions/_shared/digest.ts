@@ -8,7 +8,7 @@
    The scheduled call does nothing while the switch (fx_content `digest.on`) is off, and nothing within 20 hours of a
    mail that went. An admin's own press ignores both: they asked. */
 import { asService } from './auth.ts';
-import { cleanEmail, sendMail, NOTIFY_SET, NOTIFY_TO } from './mail.ts';
+import { cleanEmail, postbox, NOTIFY_SET, NOTIFY_TO } from './mail.ts';
 import { composeDigest, MIN_GAP_HOURS, readCounts, total, type Counts } from './digest-text.ts';
 
 export type Via = 'schedule' | 'manual';
@@ -60,11 +60,12 @@ export async function runDigest(via: Via): Promise<DigestResult> {
   if (!mail) return { ok: true, sent: false, reason: 'nothing', total: 0 };
   const to = await recipients();
   if (!to.length) return { ok: false, sent: false, reason: 'norecipient', total: n };
-  let sent = 0;
+  let sent = 0; const post = postbox();
   for (const addr of to) {
-    try { await sendMail({ to: addr, fromName: 'FACERINNA Portal', subject: mail.subject, text: mail.text, job: 'fx-mail', kind: 'digest' }); sent++; }
-    catch { /* recorded by sendMail; the next recipient may still work */ }
+    try { await post.send({ to: addr, fromName: 'FACERINNA Portal', subject: mail.subject, text: mail.text, job: 'fx-mail', kind: 'digest' }); sent++; }
+    catch { /* recorded by the postbox; the next recipient may still work */ }
   }
+  await post.close();
   await logRow({ kind: mail.kind, via, total: n, counts, ok: sent > 0, recipients: sent, note: sent > 0 ? null : 'no mail could be sent' });
   return sent > 0 ? { ok: true, sent: true, total: n, recipients: sent, kind: mail.kind } : { ok: false, sent: false, reason: 'sendfail', total: n };
 }

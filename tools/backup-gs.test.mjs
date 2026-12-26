@@ -95,6 +95,37 @@ console.log('\ncase study photographs kept in Drive');
   s1 = state([...pics, { id: 'u6', enrolment_id: 'e4', drive_id: 'D1' }]); let ticks = 0; const later = g.copyPhotos_(root, store, s1, () => ++ticks <= 1); chk('a long night stops in time and goes on where it was', later === 'later' && s1.pIdx === 1 && g.copyPhotos_(root, store, s1, () => true) === 'done' && s1.pIdx === 3, s1);
 }
 
+console.log('\none odd file does not stop the night');
+{
+  const h = vm.createContext({ console: { log() {} } }); vm.runInContext(src, h); let n = 0; const it = l => { let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; }, all = {}, sent = [], slept = [];
+  const mk = (name, text) => { const f = { id: 'F' + (++n), name, text, bin: false, getId() { return this.id; }, getName() { return this.name; }, getSize: () => 5, setTrashed(v) { this.bin = v; }, setName(x) { this.name = x; }, setContent(t) { this.text = t; },
+    getBlob() { return { getDataAsString: () => this.text }; }, moveTo(d) { this.home.files = this.home.files.filter(x => x !== this); this.home = d; d.files.push(this); } }; all[f.id] = f; return f; };
+  const dir = name => { const d = { id: 'D' + (++n), name, files: [], subs: [], getId() { return this.id; }, getName() { return this.name; }, getFolders() { return it(this.subs); }, getFiles() { return it(this.files); }, getFoldersByName(x) { return it(this.subs.filter(f => f.name === x)); },
+    getFilesByName(x) { return it(this.files.filter(f => f.name === x && !f.bin)); }, createFolder(x) { const c = dir(x); this.subs.push(c); return c; }, createFile(b) { const f = mk(b.name, b.text); f.home = this; this.files.push(f); return f; } }; all[d.id] = d; return d; };
+  const blob = (text, name) => ({ text, name, getBytes: () => ({ length: 5 }), setName(x) { return blob(this.text, x); } });
+  h.DriveApp = { getFileById: id => { if (!all[id]) throw new Error('no'); return all[id]; }, getFolderById: id => all[id] }; h.Logger = { log() {} };
+  h.Utilities = { newBlob: (t, m, x) => blob(t, x), gzip: (b, x) => blob(b.text, x), sleep: ms => slept.push(ms) }; h.report_ = (c, r) => sent.push(r);
+  const rows = { fx_items: 3 }; let now = 3, countKnown = true, broken = () => false;
+  h.call_ = (cfg, action, q) => { if (action === 'table') return { getContentText: () => Array.from({ length: rows[q.name] }, (_, i) => `{"id":${i}}`).join('\n') };
+    if (action === 'count') { if (!countKnown) throw new Error('count: the function answered 400 (unknown action)'); return { getContentText: () => JSON.stringify({ ok: true, rows: now }) }; }
+    if (broken(q.path)) throw new Error('file: the function answered 400 (bad file)'); return { getBlob: () => blob('bytes of ' + q.path, 'x') }; };
+  const root = dir('root'), f = (path, at = '2026-12-01') => ({ bucket: 'fx-case', path, bytes: 5, updated_at: at });
+  const night = (date, files, expected = 3) => { const day = root.createFolder(date), state = { date, folderId: day.getId(), step: 'tables', tables: [{ name: 'fx_items', pk: ['id'], expected }], tIdx: 0, files, fIdx: 0, buckets: ['fx-case'], photos: [], pIdx: 0, photosCopied: 0, photosSame: 0, photosMissing: 0, rows: 0, bytes: 0, copied: 0, same: 0, moved: 0, manifestAt: '' };
+    const out = h.work_({}, root, state, Date.now()); return { out, state, man: JSON.parse(day.files.find(x => x.name === 'manifest.json').text), rep: sent.at(-1) }; };
+  const thrown = fn => { try { fn(); return ''; } catch (e) { return e.message; } };
+  const one = night('2026-12-20', [f('a.jpg'), f('b.jpg')]); chk('an ordinary night: everything is copied and nothing is missing', one.out === 'done' && one.state.copied === 2 && one.man.files_not_copied.length === 0 && one.rep.ok === true && !/NOT COPIED/.test(one.rep.note), one.rep);
+  broken = p => p !== 'c.jpg'; const two = night('2026-12-21', [f('a.jpg', '2026-12-21'), f('b.jpg'), f('c.jpg')]);
+  chk('a file that cannot be had is named in the manifest, the rest are copied, the night is complete', two.out === 'done' && two.state.copied === 1 && two.state.same === 1 && JSON.stringify(two.man.files_not_copied.map(x => x.key)) === '["fx-case/a.jpg"]' && two.rep.ok === true, two.man.files_not_copied);
+  chk('...the Scripts page is told how many, without a name', /^1 stored file NOT COPIED/.test(two.rep.note) && !/a\.jpg/.test(two.rep.note), two.rep.note);
+  chk('...and its earlier copy stays where it was', all[two.man.files.find(x => x.path === 'a.jpg').drive_file_id].home.name === 'fx-case');
+  broken = () => false; const three = night('2026-12-22', [f('a.jpg', '2026-12-21'), f('b.jpg'), f('c.jpg')]); chk('the next night tries it again', three.state.copied === 1 && three.man.files_not_copied.length === 0);
+  broken = () => true; const many = Array.from({ length: 40 }, (_, i) => f('m' + i + '.jpg')); chk('when more than ten fail it is not the files: the night is a failure', /11 stored files could not be copied/.test(thrown(() => night('2026-12-23', many)))); broken = () => false;
+  now = 2; rows.fx_items = 2; chk('a row taken away while the backup ran is not a failure', night('2026-12-24', [f('a.jpg', '2026-12-21')]).out === 'done');
+  now = 3; chk('a table that arrives short still is', /got 2 rows/.test(thrown(() => night('2026-12-25', [])))); countKnown = false; chk('...also when the function is one that cannot count yet', /got 2 rows/.test(thrown(() => night('2026-12-25', [])))); countKnown = true; now = 2;
+  root.files.find(x => x.name === 'index.json').text = '{"files": {'; slept.length = 0; const copies = all; const before = Object.keys(copies).length;
+  chk('a record of copies that cannot be read stops the night and says what to do, instead of copying everything again', /index\.json .*could not be read.*rename it/.test(thrown(() => night('2026-12-26', [f('a.jpg')]))) && slept.length === 2 && Object.values(copies).filter(x => x.name === 'a.jpg').length <= 1, before);
+}
+
 console.log('\nnames and sizes');
 chk('a storage path becomes one Drive name', g.safeFileName_('x/y/c.png') === 'x__y__c.png' && g.safeFileName_('plain.pdf') === 'plain.pdf');
 chk('sizes read as people write them', g.humanBytes_(0) === '0 B' && g.humanBytes_(2048) === '2.0 KB' && g.humanBytes_(12.3 * 1048576) === '12.3 MB' && g.humanBytes_(3 * 1073741824) === '3.00 GB');

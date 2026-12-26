@@ -74,6 +74,8 @@ only on failure); it reads through the Edge Function `app/supabase/functions/fx-
 environment and checks a key the script keeps in Script Properties. Migration `0045_fx_backup.sql` adds the two listings it
 uses and `fx_backup_log`, which the Backups card on Admin > Scripts reads. `tools/restore.md` says how to put a table or file
 back. The repository holds only the names of the secrets, never a value, and the log holds counts and dates, never data.
+The list of stored files is read a thousand at a time and counted against the API's own total; a file that cannot be copied is named in that night's
+`manifest.json` and counted on the card, and does not stop the night (more than ten do); a row taken away meanwhile is not a short table (`count`).
 A whole night goes into a NEW, empty project with `tools/restore-all.mjs` (one SQL file: accounts, every row, counted; it refuses a project
 with people in it). `tools/restore-rehearsal.mjs` practises that with invented rows on every pull request (the `restore` check): a new table
 needs nothing, unless a rule on it wants a value the rehearsal cannot guess; then add it to `FIXED` there.
@@ -92,6 +94,13 @@ both ask `fx__due_reminders()`, so who is due is decided in one place.
 search engines, whose list of products the build reads from `PRODUCTS` in `src/home/main.ts`: no price, rating or claim there. `robots.txt` and
 `sitemap.xml` are files at the root. A page that should not be found says `noindex` itself. `fx-visit.js` counts a page view and, as
 `/product/<name>`, which product's window is opened; the Visitors tab of `admin.html` lists the two apart. `tools/steady.test.mjs` checks all of this.
+
+**The three web scripts and who is asking.** `tools/vault-access.gs`, `tools/booth-admin.gs` and `tools/case-photos.gs` answer anybody, and each question
+to the portal counts against the day's allowance of the Google account they run as. So a sign-in is looked at first (`signInWorthAsking_`: written by our
+portal, not run out, not refused a moment ago; forty refusals in ten minutes and only known ones are asked about). The lines are the same in all three and
+`tools/signin-check.test.mjs` compares them. The reports script has no sign-in of its own any more. In the booth script whatever a person types goes into its
+cell through `textCell_()` (a formula there could read any tab), "Admin sessions" holds a mark of each session and not the session, and a Lucky Wheel spin nobody
+collects within 30 minutes puts its unit back (`giftSweep_`); its code still works while the product is in stock.
 
 **The daily mail and the alerts.** Once a day `tools/digest-trigger.gs` (an Apps Script of its own, like the backup one) calls the
 `digest` action of `fx-mail` with a key it keeps in Script Properties (function secret `FX_DIGEST_KEY`). If an admin has switched the
@@ -313,8 +322,17 @@ the owner at once, and a key must be replaced where it was issued.
   makes it one step of the browser's history, and its links use `replace`, so Back after choosing a page goes to the page before.
 - **White in dark mode**: `bg-white` and `bg-white/60` and up become the dark surface; `/10` to `/30` stay a white veil. A chip or button that has to be
   white in both is `bg-[#fff]`, never `bg-white` with a fixed dark text colour. A field's `pattern` must be valid with the `v` flag (escape `/` and `-`).
-- **The nightly registry update** (`myraSteady_` in `tools/vault-access.gs`) reads until two readings agree and are not much shorter than the last one
-  filed, because the registry's tab is rebuilt now and then and half of it looks like products taken out.
+- **The nightly registry update** (`myraSteady_` in `tools/vault-access.gs`) reads the tab FACERINNA's products are typed in, not the registry's tab of all
+  brands, which is rebuilt now and then: half of it looks like products taken out, and twelve were lost that way on 26 Dec 2026. It reads until two readings
+  agree, and sends nothing when they never do (`moving`).
+- **An update never takes a product out** (`fx__products_apply`, migration `0069_fx_products_kept.sql`): what the registry no longer lists gets
+  `fx_items.missing_since`, is said on Home, on Products (`?missing=1`) and in the daily mail, and stays with its report codes until an admin removes it. A
+  product filed under its SKU keeps its record when its notification number comes. Do not bring a delete back into that function; it checks itself when applied.
+- **"Added" in Activity** is written after a record was added (`fx_log_item_new`), never before: an insert that turns into an update must not count.
+- **What could not be read is said** (`Failed` in `components/ui.tsx`): what it was, a plain sentence, "Try again". Never an empty list, a nought or a spinner
+  that stays. `message()` (`lib/supabase.ts`) turns the server's own words into ours and keeps only the short code; a sentence from our own functions (`P0001`)
+  is shown as it is. A participant's Home says that the study could not be read (`useStudySeen`), and a calendar never says "nothing is planned" on a failed read.
+- **Long words**: text a person typed sits in something with `min-w-0 break-words`, also in a flex or grid cell.
 - **Testimonials are written in a dialog** (`pages/Testimonials.tsx`, `ui/rating-dialog.tsx`): a joined 1 to 5 scale (`[data-star]`, arrow keys),
   the same fields, agreement and moderation as before. Nothing about the table changed.
 - **Google** (`lib/google.ts`, `auth/AuthPages.tsx`): the button is drawn only when Supabase's own public settings say Google is on

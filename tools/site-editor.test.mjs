@@ -90,7 +90,9 @@ let prodItems = null, myraRows = null;
 let evItems = null;
 const evRow = r => ({ category: '', status: '', starts_on: null, ends_on: null, when_note: '', place: '', owner_name: '', summary: '', links: [], source_key: null, assignees: [], assigned_by: null, created_by: UID, created_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-01T00:00:00Z', ...r });
 /* the reports script's daily registry update, and the version it says when pinged */
-let dailyOn = false, pingVersion = '2026-12-25';
+/* a script that is up to date says at least what the portal expects of it */
+const SCRIPT_NOW = [...fs.readFileSync(ROOT + 'app/src/lib/scripts.ts', 'utf8').match(/SCRIPT_VERSIONS = \{([^}]*)\}/)[1].matchAll(/'([\d-]+)'/g)].map(m => m[1]).sort().at(-1);
+let dailyOn = false, pingVersion = SCRIPT_NOW, applied = {};
 /* the server functions (app/supabase/functions): which jobs an admin has routed to them (jobs.routes), every call
    made to one, the version they answer, and which of them are down; the access requests table they file into */
 let jobRoutes = { mail: 'scripts', mmc: 'scripts', reader: 'scripts' }, fnVersion = '', fnDown = []; const fnAsked = [];
@@ -180,7 +182,7 @@ async function db(route) {
   if (/^\/auth\/v1\/factors\/[^/]+\/verify$/.test(p)) { const code = JSON.parse(req.postData() || '{}').code; writes.push(['mfa-verify', code]);
     return code === '123456' ? send({ ...SESSION, access_token: JWT2, user: { ...USER, factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] } }) : send({ code: 'mfa_verification_failed', msg: 'Invalid TOTP code entered' }, 422); }
   if (p === '/rest/v1/fx_backup_log') return backupRows ? send(backupRows) : send({ code: '42P01', message: 'relation "public.fx_backup_log" does not exist' }, 404);
-  if (p === '/rest/v1/rpc/fx_products_apply') { const rows = JSON.parse(req.postData() || '{}').p_rows; writes.push(['apply', rows]); return send({ total: rows.length, added: 1, changed: 1, removed: 1 }); }
+  if (p === '/rest/v1/rpc/fx_products_apply') { const rows = JSON.parse(req.postData() || '{}').p_rows; writes.push(['apply', rows]); return send({ total: rows.length, added: 1, changed: 1, missing: 0, back: 0, removed: 0, ...applied }); }
   if (p === '/auth/v1/signup') { writes.push(['signup', JSON.parse(req.postData() || '{}')]); return send({ user: USER, session: null }); }
   if (p === '/rest/v1/rpc/fx_doctor_sync') return send(asRole === 'doctor' ? { ...DOC_ME, clinic_id: docClinic } : docRow);
   if (p === '/rest/v1/rpc/fx_doctor_request') { const b = JSON.parse(req.postData() || '{}'); writes.push(['doc-ask', b]); docRow = { ...DOC_ME, ...b.p, status: 'pending', clinic_id: null, verified: false, verified_at: null, published: null }; return send(docRow); }
@@ -1593,13 +1595,13 @@ console.log('\nthe product list: FACERINNA only, from the registry, changed by a
   await until(() => a.p.locator('[data-testid="products-daily"]').filter({ hasText: 'Off' }).count().then(n => n === 1));
   await a.p.click('[data-testid="daily-on"]');
   await until(() => a.p.locator('[data-testid="products-daily-last"]').count().then(n => n === 1));
-  chk('an admin switches the daily update on, and sees its last run', vaultAsked.some(q => q.action === 'sync.enable' && q.sb === SESSION.access_token) && /52 products \(0 new, 2 changed, 0 removed\)/.test(await a.p.textContent('[data-testid="products-daily"]')) && await a.p.locator('[data-testid="daily-off"]').count() === 1);
+  chk('an admin switches the daily update on, and sees its last run', vaultAsked.some(q => q.action === 'sync.enable' && q.sb === SESSION.access_token) && /52 products \(0 new, 2 changed\)/.test(await a.p.textContent('[data-testid="products-daily"]')) && !/removed/.test(await a.p.textContent('[data-testid="products-daily"]')) && await a.p.locator('[data-testid="daily-off"]').count() === 1);
   await a.p.click('[data-testid="products-sync"]');
   await until(() => writes.some(w => w[0] === 'apply'));
   const up = writes.find(w => w[0] === 'apply');
   chk('Update from MYRA asks the script with the admin\'s sign-in', vaultAsked.some(q => q.action === 'products' && q.sb === SESSION.access_token));
-  chk('...and hands the rows to the database to file (it adds, changes and takes out there)', up && up[1].length === 2 && up[1][1].key === 'NOT333', up && up[1]);
-  chk('...and says what changed', await until(() => a.p.locator('[data-testid="products"]').filter({ hasText: '1 new, 1 changed, 1 removed' }).count().then(n => n === 1)));
+  chk('...and hands the rows to the database to file (it adds, changes and marks there)', up && up[1].length === 2 && up[1][1].key === 'NOT333', up && up[1]);
+  chk('...and says what changed', await until(() => a.p.locator('[data-testid="products"]').filter({ hasText: '1 new, 1 changed)' }).count().then(n => n === 1)));
   writes.length = 0;
   await a.p.click('[data-testid="products-add"]'); await a.p.fill('#pr-title', 'FACERINNA HAND CREAM'); await a.p.fill('#pr-not', 'NOT999'); await a.p.click('[data-testid="products-save"]');
   await until(() => writes.some(w => w[0] === 'item-add'));
@@ -1853,7 +1855,7 @@ console.log('\ntwo-step login for admins, and the Scripts page');
     && /2026-12-09/.test(bkText) && (await sc.p.textContent('[data-testid="backup-size"]')) === '12.3 MB' && /41/.test(bkText) && /87/.test(bkText) && /2026-12-20/.test(bkText), bkText);
   chk('...and when the night started', /Last started/.test(bkText) && await sc.p.locator('[data-testid="backup-note"]').count() === 0);
   chk('...with no em dash, and the backup\'s SCRIPT_VERSION in the file is a date', !/[\u2014\u2013]/.test(bkText) && /^\d{4}-\d{2}-\d{2}$/.test((fs.readFileSync(ROOT + 'tools/backup.gs', 'utf8').match(/var SCRIPT_VERSION = '([^']+)'/) || [])[1] || ''));
-  await sc.c.close(); pingVersion = '2026-12-25';
+  await sc.c.close(); pingVersion = SCRIPT_NOW;
 
   /* the server functions: the route of each job, and Try */
   console.log('\nserver functions: the route switch and the Scripts page');
@@ -6236,6 +6238,70 @@ console.log('\nGoogle, longer codes, many at once, people in the search, what en
   on = null; list = { code: 'PGRST205', message: 'no table' }; x = await open('/portal/#/admin/scripts', { signedIn: true }); await route(x, /\/rest\/v1\/fx_faults/, rt => rt.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(list) })); await route(x, /\/rest\/v1\/fx_content\?.*remind\.daily/, rt => json(rt, [])); await x.p.reload(); await there(x, '[data-testid="remind"][data-state="unset"]'); await there(x, '[data-testid="faults"][data-state="unset"]'); chk('before the migration both cards say what to run', /0068/.test(await txt(x, '[data-testid="remind"]')) && /0068/.test(await txt(x, '[data-testid="faults"]'))); await x.c.close();
   asRole = 'staff'; let asked = 0; x = await open('/portal/#/', { signedIn: true }); await route(x, /\/rest\/v1\/fx_faults/, rt => { asked++; return json(rt, []); }); await x.p.reload(); await sleep(900); chk('staff are neither told nor is anything asked for them', asked === 0 && await n(x, '[data-testid="faults-seen"]') === 0); await x.c.close();
   ({ asRole } = keep);
+}
+
+console.log('\nproducts the registry lists no longer, and what could not be read');
+{
+  const keep = { asRole, joinOn, docClinic, notJoined, myExtra, evItems, prodItems };
+  const H = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'content-range' };
+  const json = (rt, body, status = 200, more = {}) => rt.fulfill({ status, contentType: 'application/json', headers: { ...H, ...more }, body: JSON.stringify(body) });
+  const n = (x, q) => x.p.locator(q).count(), txt = (x, q) => x.p.evaluate(v => document.querySelector(v)?.textContent ?? '', q), there = (x, q) => x.p.waitForSelector(q, { timeout: 9000 }), shot = async (x, name) => { if (process.env.SHOTS) { await sleep(700); await x.p.screenshot({ path: process.env.SHOTS + name + '.png' }); } };
+  const route = (x, re, f) => x.c.route(re, rt => (rt.request().method() === 'OPTIONS' ? json(rt, {}) : f(rt)));
+  const go = async (hash, role, { set, lang, w = 1280 } = {}) => { asRole = role; const y = await open('/portal/#/login', { signedIn: true }); if (set) await set(y); if (lang) await y.c.addInitScript(l => { try { localStorage.setItem('fx.portal.lang', l); } catch (e) {} }, lang); await y.p.setViewportSize({ width: w, height: 900 }); y.p.on('dialog', d => { y.asked = d.message(); void d.dismiss(); }); await y.p.goto('about:blank'); await y.p.goto(BASE + '/portal/' + hash, { waitUntil: 'load' }); return y; };
+  const over = x => x.p.evaluate(() => document.documentElement.scrollWidth - innerWidth), id = i => '00000000-0000-4000-8000-00000000090' + i;
+
+  /* products */
+  const prod = (i, title, more = {}) => evRow({ id: id(i), kind: 'product', title, status: 'Active', category: 'MYRA registry', source_key: 'k' + i, summary: `SKU: S${i}\nNPRA notification: NOT12345678${i}K\nHalal ID: ID12345678`, missing_since: null, ...more });
+  const goods = [prod(1, 'Serum here'), prod(2, 'Serum lost', { missing_since: '2026-12-09T04:00:00Z', summary: 'SKU: S2\nHalal ID: X\nReport codes: ABC' }), prod(3, 'Serum lost too', { missing_since: '2026-12-09T04:00:00Z' }), prod(4, 'Hand cream', { source_key: null, category: 'Added by hand' })];
+  let asks = []; const shelf = y => route(y, /\/rest\/v1\/fx_items\?.*kind=eq\.product/, rt => { const u = decodeURIComponent(rt.request().url()); if (/missing_since=gte/.test(u)) { asks.push(rt.request().method()); return json(rt, [], 200, { 'content-range': '*/2' }); } return json(rt, goods); });
+  let x = await go('#/', 'admin', { set: shelf }); await there(x, '[data-testid="products-missing"]');
+  chk('an admin is told on Home that products are no longer in the registry, and that nothing was removed', /2 products are no longer in the registry/.test(await txt(x, '[data-testid="products-missing"]')) && /Nothing was removed/.test(await txt(x, '[data-testid="products-missing"]')) && asks[0] === 'HEAD'); await x.p.locator('[data-testid="products-missing"]').scrollIntoViewIfNeeded(); await shot(x, 'r31-home');
+  await x.p.click('[data-testid="products-missing"]'); await there(x, '[data-product="Serum lost"]');
+  chk('...and the notice leads to exactly those', JSON.stringify(await x.p.locator('[data-product]').evaluateAll(l => l.map(e => e.dataset.product))) === JSON.stringify(['Serum lost', 'Serum lost too']) && await x.p.isChecked('[data-testid="only-missing"]'));
+  chk('each says since when, and the page that nothing was removed', /Not in the registry since 9 Dec 2026/.test(await txt(x, '[data-product="Serum lost"]')) && /2 of these products are not in the registry any more. Nothing was removed/.test(await txt(x, '[data-testid="missing-note"]')), await txt(x, '[data-product="Serum lost"]')); await shot(x, 'r31-products');
+  await x.p.uncheck('[data-testid="only-missing"]'); await until(() => n(x, '[data-product]').then(v => v === 4)); chk('unticked, every product is there, the missing among them', await n(x, '[data-product]') === 4 && await n(x, '[data-testid="missing-since"]') === 2 && await n(x, '[data-testid="registry-checks"]') === 0);
+  await x.p.click('[data-product="Serum lost"] button[aria-label="Remove Serum lost"]'); await until(() => x.asked); chk('an admin may take one out by hand, and is not told that the update brings it back', /Remove "Serum lost"/.test(x.asked) && !/brings it back/.test(x.asked), x.asked);
+  x.asked = ''; await x.p.click('[data-product="Serum here"] button[aria-label="Remove Serum here"]'); await until(() => x.asked); chk('...which is said of one that is still in it', /brings it back/.test(x.asked));
+  myraRows = [{ key: 'k1', name: 'Serum here' }]; applied = { total: 43, added: 0, changed: 0, missing: 12, back: 1 }; await x.p.click('[data-testid="products-sync"]'); await until(() => txt(x, '[data-testid="products"]').then(t => /43 products/.test(t))); chk('an update says what is missing, not "removed"', /43 products \(0 new, 0 changed\)\. 12 no longer in the registry\. 1 in it again\./.test(await txt(x, '[data-testid="products"]')) && !/removed\)/.test(await txt(x, '[data-testid="products"]'))); applied = {}; myraRows = null;
+  chk('products: no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+  asks = []; x = await go('#/', 'staff', { set: shelf }); await there(x, '[data-testid="home-calendar"]'); await sleep(400); chk('staff are not asked to look into it', await n(x, '[data-testid="products-missing"]') === 0 && asks.length === 0); await x.c.close();
+
+  /* a participant whose study cannot be read */
+  joinOn = true; notJoined = false; myExtra = {}; let down = true; const lost = y => route(y, /\/rest\/v1\/rpc\/fx_(my_enrolments|study_cards)/, rt => (down ? json(rt, { code: 'XX000', message: 'relation "fx_enrolments" SECRETINTERNAL' }, 500) : rt.fallback()));
+  x = await go('#/', 'public', { set: lost }); await there(x, '[data-testid="study-lost"]'); await there(x, '[data-testid="home-calendar"]');
+  chk('a participant whose study cannot be read is told so', /Your case study could not be read just now\. Your visits, forms and appointments may be missing here\./.test(await txt(x, '[data-testid="study-lost"]')));
+  chk('...and the list of today does not say that nothing waits', !/Nothing (else )?is waiting/.test(await txt(x, 'main')) && /something may be waiting for you/.test(await txt(x, 'main')));
+  chk('...and the month does not say that nothing is planned', !/Nothing is planned/.test(await txt(x, 'main')) && /Not known: not everything could be read\./.test(await txt(x, '[data-testid="home-calendar"]')) && await n(x, '[data-testid="dates-lost"]') === 1); await shot(x, 'r31-patient-lost');
+  down = false; await x.p.click('[data-testid="study-lost"] button'); await there(x, '[data-testid="my-kpis"] [data-kpi]'); await until(() => n(x, '[data-testid="dates-lost"]').then(v => v === 0)); chk('"Try again" brings the study, its figures and the dates', await n(x, '[data-testid="study-lost"]') === 0 && await n(x, '[data-testid="dates-lost"]') === 0 && /Visit|Day/.test(await txt(x, '[data-testid="home-calendar"]')) && !/Not known/.test(await txt(x, '[data-testid="home-calendar"]')));
+  await x.c.close(); down = true; x = await go('#/calendar', 'public', { set: lost, lang: 'ms' }); await there(x, '[data-testid="dates-lost"]'); chk('the Calendar page the same, in Malay too', /Tidak semua tarikh anda dapat dibaca/.test(await txt(x, '[data-testid="dates-lost"]')) && !/Tiada apa-apa dirancang/.test(await txt(x, 'main'))); await x.c.close();
+  joinOn = true; notJoined = true; x = await go('#/', 'public'); await there(x, '[data-testid="home-calendar"]'); await sleep(500); chk('somebody with no ticket is told of no failure', await n(x, '[data-testid="study-lost"]') === 0 && await n(x, '[data-testid="dates-lost"]') === 0); await x.c.close(); notJoined = false;
+
+  /* what a page says when it cannot read */
+  x = await go('#/my', 'public', { set: lost }); await there(x, 'main [data-testid="unread"]'); const why = await txt(x, 'main [data-testid="unread"]');
+  chk('the server\'s own words are not for people: what could not be read, one plain sentence, the code for whoever looks into it', /^Your tickets could not be read\. Something went wrong on our side\. Please try again in a moment\. \(XX000\) Try again$/.test(why.trim()) && !/SECRETINTERNAL|relation/.test(await txt(x, 'body')), why);
+  down = false; await x.p.click('main [data-testid="unread"] button'); await until(() => txt(x, 'main').then(t => /FX-TEST-0001/.test(t))); chk('...and "Try again" there reads again', /FX-TEST-0001/.test(await txt(x, 'main')) && await n(x, 'main [data-testid="unread"]') === 0); await x.c.close(); down = true;
+  const fail = (re, body, status = 500) => y => route(y, re, rt => (down ? json(rt, body, status) : rt.fallback()));
+  for (const [hash, role, re, what] of [['#/admin/activity', 'admin', /\/fx_audit/, 'The activity could not be read'], ['#/admin/members', 'admin', /\/fx_profiles\?select=\*&order=created_at/, 'The members could not be read'], ['#/admin/subscribers', 'admin', /\/fx_subscribers/, 'The subscribers could not be read'], ['#/admin/content', 'admin', /\/fx_content\?.*pdpa\.version/, 'The content could not be read'], ['#/work/events', 'staff', /\/fx_items\?.*kind=eq\.event/, 'This list could not be read'], ['#/case-studies', 'public', /rpc\/fx_study_cards/, 'The case studies could not be read']]) {
+    down = true; x = await go(hash, role, { set: fail(re, { code: '57014', message: 'canceling statement due to statement timeout' }) }); await there(x, 'main [data-testid="unread"]').catch(() => undefined); const t = await txt(x, 'main'); down = false; await x.p.click('main [data-testid="unread"] button').catch(() => undefined);
+    chk(`${hash}: says so in plain words, and "Try again" reads it`, t.includes(what) && /Something went wrong on our side/.test(t) && !/statement/.test(t) && await until(() => n(x, 'main [data-testid="unread"]').then(v => v === 0)), t.slice(0, 200)); await x.c.close(); }
+  down = true; x = await go('#/work/events', 'staff', { set: fail(/\/fx_items\?.*kind=eq\.event/, { code: '42501', message: 'permission denied for table fx_items' }, 403), lang: 'ms' }); await there(x, 'main [data-testid="unread"]'); chk('no access is said as that, in Malay too', /Anda tiada akses kepada bahagian ini/.test(await txt(x, 'main [data-testid="unread"]'))); await x.c.close();
+  x = await go('#/work/events', 'staff', { set: fail(/\/fx_items\?.*kind=eq\.event/, { code: 'P0001', message: 'This list is closed until Monday.' }, 400) }); await there(x, 'main [data-testid="unread"]'); chk('a sentence our own database wrote is shown as it is', /This list is closed until Monday\./.test(await txt(x, 'main [data-testid="unread"]'))); await x.c.close();
+  x = await go('#/work/events', 'staff', { set: fail(/\/fx_items\?.*kind=eq\.event/, { code: '42501', message: 'Only an active member can leave a testimonial.' }, 403) }); await there(x, 'main [data-testid="unread"]'); chk('...also when it carries one of the database\'s own codes', /Only an active member can leave a testimonial\. Try again/.test(await txt(x, 'main [data-testid="unread"]')) && !/42501|no access/.test(await txt(x, 'main'))); await x.c.close();
+
+  /* the team */
+  let folk = [{ id: UID, name: 'Test Editor', role: 'admin', avatar: null }, { id: id(8), name: 'Panjangnya'.repeat(9), role: 'staff', avatar: null }], team = false; const staffDir = y => route(y, /rpc\/fx_staff_directory/, rt => (team ? json(rt, folk) : json(rt, { code: 'XX000', message: 'boom' }, 500)));
+  x = await go('#/team', 'staff', { set: staffDir }); await there(x, 'main [data-testid="unread"]'); chk('Team says that it could not be read, instead of loading for ever', /The team could not be read/.test(await txt(x, 'main')) && await n(x, 'main .animate-spin') === 0);
+  team = true; await x.p.click('main [data-testid="unread"] button'); await there(x, '[data-testid="team"] li'); await x.p.setViewportSize({ width: 390, height: 844 }); await sleep(300); chk('...and shows the team after "Try again", a very long name inside its card on a phone', await n(x, '[data-testid="team"] li') === 2 && await over(x) <= 0, await over(x)); await shot(x, 'r31-team-390'); await x.c.close();
+  x = await go('#/team', 'staff', { set: async y => { await staffDir(y); await route(y, /\/fx_items\?select=status/, rt => json(rt, { code: 'XX000', message: 'boom' }, 500)); } }); await there(x, '[data-testid="team"] li'); chk('work that could not be read is not shown as none', await until(() => txt(x, '[data-testid="team"]').then(t => /Open work could not be read/.test(t))) && !/0 open/.test(await txt(x, '[data-testid="team"]'))); await x.c.close();
+
+  /* very long words on a phone */
+  const long = 'Panjangnya'.repeat(12); evItems = [evRow({ id: id(5), kind: 'event', title: long, category: long, when_note: long, place: long, owner_name: long, summary: long, starts_on: '2026-12-20' })];
+  x = await go('#/work/events', 'staff', { w: 390 }); await there(x, '[data-testid="work-cards"] li'); await sleep(300); chk('a work list with a word longer than the phone stays inside it', await over(x) <= 0, await over(x)); await shot(x, 'r31-work-390'); chk('...no errors', x.errs.length === 0, x.errs[0]); await x.c.close();
+
+  /* Activity, in words */
+  x = await go('#/admin/activity', 'admin', { set: y => route(y, /\/fx_audit/, rt => json(rt, [{ id: 3, at: '2026-12-10T03:44:46Z', actor: null, action: 'products.update', target: 'product', detail: { added: 0, changed: 1, missing: 12, back: 0 } }, { id: 2, at: '2026-12-10T03:00:00Z', actor: null, action: 'work.add', target: 'product', detail: { id: 'x' } }])) }); await until(() => txt(x, 'main').then(t => /Updated the products/.test(t)));
+  chk('Activity names an update of the products and what it did', /Updated the products from MYRA/.test(await txt(x, 'main')) && /missing: 12/.test(await txt(x, 'main')) && /Added a record/.test(await txt(x, 'main'))); await x.c.close();
+  ({ asRole, joinOn, docClinic, notJoined, myExtra, evItems, prodItems } = keep);
 }
 
 await b.close(); srv.close();

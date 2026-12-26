@@ -75,34 +75,23 @@
  *   a session with the person's own sign-in (action `portal`), and this script
  *   asks the portal whether they may; it has the last word.
  *
- *   Approving a row in the request list therefore no longer lets anybody in
- *   by itself. It mails the person to say: sign in to the portal with this
- *   address, and an admin will switch the reports on for you. The actions the
- *   old page used (`code`, `redeem`, and `data` with a token minted that way)
- *   still answer, but no published page calls them. `request` and `status`
- *   were removed on 20 Dec 2026: the fx-vault-access function takes requests
- *   now (see docs/script-retirement.md).
+ *   Approving a row in the request list therefore does not let anybody in by
+ *   itself. It mails the person to say: sign in to the portal with this
+ *   address, and an admin will switch the reports on for you.
  *
- * HOW IT WORKED BEFORE (24 Sept to 18 Dec 2026)
- *   Approving a row mails them to say so -- no link in it. On the vault page
- *   they type their email, get a six-digit code, type it once, and that
- *   device stays signed in. Any device, the same way, once each. There is no
- *   expiry unless you set one: a date in the row's "expires" column ends the
- *   token once it has passed. What always ends it is the sheet: delete their
- *   row, or set its status to anything but "approved", and every device they
- *   signed in on is refused on its next load.
- *
- *   It used to be a mailed link good for 14 days. The link landed in
- *   whichever browser opened the mail -- usually the mail app's own, not the
- *   one in the visitor's hand -- and died a fortnight later wherever it had
- *   landed. Links already sent still work, and now do not expire either
- *   unless the row carries an expiry.
+ * WHAT IT NO LONGER DOES
+ *   Until 18 Dec 2026 the reports had a page of their own, with a sign-in of
+ *   its own: a six-digit code by mail (actions `code` and `redeem`) that
+ *   bought a key kept in the row's "token" column and good until the row was
+ *   taken away. That sign-in knew nothing of the portal's two-step login or
+ *   of who is switched off there, so it was closed on 26 Dec 2026: the
+ *   actions are gone and a key from that time reads nothing. `request` and
+ *   `status` went on 20 Dec 2026 (see docs/script-retirement.md).
  *
  * WHAT THIS DOES NOT DO
  *   It does not encrypt anything, and a signed-in device can be lent. What it
- *   gives you is a list of who asked, who you let in, and the ability to
- *   revoke any of them in one cell -- which is what "controlled access" means
- *   in practice for a booth.
+ *   gives you is a portal account for everybody who reads, and a tick under
+ *   Members that takes the reports away again within PORTAL_HOURS.
  */
 
 /* ------------------------------------------------------------------ config */
@@ -121,7 +110,7 @@ function sheetId_() {
 var SHEET_ID = sheetId_();   /* [REDACTED]; set ADMIN_WORKBOOK_ID in Script Properties */
 var REQ_TAB  = 'Vault requests';
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-25';
+var SCRIPT_VERSION = '2026-12-26';
 
 /* Where the reports are read: inside the portal, behind its sign-in. The approval mail sends people here.
    VAULT_URL is the old name for the same thing, kept so nothing that reads it breaks. */
@@ -156,16 +145,9 @@ function thumbsBookId_() {
 }
 var GIDS = { thumbs: 524451717 };
 
-/* A signed-in device stays signed in until the row says otherwise -- a
-   status other than approved, the row deleted, or an "expires" date that has
-   passed. The six-digit code is how a device signs in: it is mailed to the
-   approved address, it is worth one use, and it buys the row's token, the
-   same one on every device that address signs in on. */
-var CODE_MINS  = 10;     /* a code is worth nothing after this long */
-var CODE_TRIES = 5;      /* wrong guesses before that code is dead */
-var CODE_GAP_MS = 60000; /* one code a minute per address */
 var FROM_NAME  = 'FACERINNA Regulatory Affairs';
 
+/* "token" and "expires" belonged to the old sign-in. Nothing reads them; the columns stay so the others keep their places. */
 var REQ_HEADERS = ['asked', 'name', 'email', 'organisation', 'status',
                    'token', 'expires', 'link sent', 'note', 'key'];
 
@@ -173,8 +155,8 @@ var COL_STATUS = 5, COL_TOKEN = 6, COL_KEY = 10;
 
 /* status column values, and what each one means:
      (blank) / pending   asked, not decided        -> no access
-     approved            let in                    -> told by mail; signs in with a code
-     anything else       refused, or revoked later -> access dies immediately  */
+     approved            told by mail to sign in to the portal; an admin ticks the reports there
+     anything else       refused                                               */
 
 /* ------------------------------------------------------------------- setup */
 
@@ -223,23 +205,7 @@ function json_(o) {
    20 Dec 2026: the fx-vault-access function (app/supabase/functions/fx-vault-access) files requests in the
    database and an admin decides them in the portal, under Members > Access requests. No page calls either
    action. What is left here works on the rows already in the "Vault requests" tab: approving one (the cell,
-   the edit trigger, or a notice already in your mailbox), the mail that follows, and `code` / `redeem`. */
-
-function findRow_(sh, email) {
-  var last = sh.getLastRow();
-  if (last < 2) return null;
-  var v = sh.getRange(2, 1, last - 1, REQ_HEADERS.length).getValues();
-  for (var i = 0; i < v.length; i++) {
-    if (String(v[i][2]).trim().toLowerCase() === email) {
-      return { row: i + 2, name: v[i][1], email: email,
-               status: String(v[i][4] || '').trim().toLowerCase(),
-               token: String(v[i][5] || '').trim(),
-               expires: v[i][6] ? new Date(v[i][6]).getTime() : 0,
-               sent: v[i][7] };
-    }
-  }
-  return null;
-}
+   the edit trigger, or a notice already in your mailbox), and the mail that follows. */
 
 /* -------------------------------------------------------------- approvals */
 
@@ -249,9 +215,8 @@ function findRow_(sh, email) {
  * minutes as a net. Safe to run at any moment, as often as you like -- a row
  * whose "link sent" cell is filled is never mailed twice.
  *
- * The mail carries no key. It says they are in and how to sign in: the vault
- * address, their email, a code. A key in a mail is a key in whichever
- * browser opens the mail, and that was the whole trouble with the old link.
+ * The mail carries no key. It says where the reports are read and which
+ * address to sign in to the portal with.
  */
 function sendApprovals_() {
   /* Two callers can land at the same moment: the edit trigger and the timer.
@@ -325,66 +290,78 @@ var esc_ = function (s) {
 
 /* ------------------------------------------------------------ the reports */
 
-/* Body: {action:'data', token}
+/* Body: {action:'data', token}   -- a session from `portal`, below
  * Back: {ok:true, reports:[...], series:[...], skus:[...], thumbs:[...]}
- *       {ok:false, reason:'unknown'|'revoked'}   -- not let in
- *       {ok:false, reason:'readfail'}            -- let in, but the workbooks
- *                                                   could not be read
+ *       {ok:false, reason:'unknown'}    -- no such session, or it has run out
+ *       {ok:false, reason:'readfail'}   -- let in, but the workbooks could not
+ *                                          be read
  *
  * readfail is its own reason because it is not a refusal. It used to fall
  * into the catch-all, come back with no reason at all, and the page took
- * that for "not let in": it threw away a sign-in that was perfectly good and
- * showed the request form to somebody who had just typed a correct code.
+ * that for "not let in": it threw away a sign-in that was perfectly good.
  */
 function vaultData_(b) {
-  var token = String(b.token || '').trim();
-  if (!token) return json_({ ok: false, reason: 'unknown' });
-
-  /* A session opened from the portal (see portalOpen_): it is not a row in the sheet. */
-  if (PORTAL_TOKEN.test(token)) {
-    var held = null; try { held = CacheService.getScriptCache().get('pv:' + token); } catch (e0) {}
-    if (!held) return json_({ ok: false, reason: 'unknown' });
-    var pd;
-    try { pd = vaultRows_(b.fresh === true); }
-    catch (err0) { console.error('vault read failed: ' + (err0 && err0.message || err0)); return json_({ ok: false, reason: 'readfail' }); }
-    pd.ok = true; pd.who = held;
-    return json_(pd);
+  var token = String(b.token || '').trim(), who = null;
+  if (!PORTAL_TOKEN.test(token)) return json_({ ok: false, reason: 'unknown' });
+  try { who = CacheService.getScriptCache().get('pv:' + token); } catch (e0) {}
+  if (!who) return json_({ ok: false, reason: 'unknown' });
+  var d;
+  try { d = vaultRows_(b.fresh === true); }
+  catch (err) {
+    /* The detail stays in the execution log. It names workbooks, and those
+       ids are exactly what the page must never carry. */
+    console.error('vault read failed: ' + (err && err.message || err));
+    return json_({ ok: false, reason: 'readfail' });
   }
-
-  var sh = reqTab_();
-  var last = sh.getLastRow();
-  if (last < 2) return json_({ ok: false, reason: 'unknown' });
-
-  var v = sh.getRange(2, 1, last - 1, REQ_HEADERS.length).getValues();
-  for (var i = 0; i < v.length; i++) {
-    if (String(v[i][5] || '').trim() !== token) continue;
-
-    var status = String(v[i][4] || '').trim().toLowerCase();
-    if (status !== 'approved') return json_({ ok: false, reason: 'revoked' });
-
-    /* A token whose "expires" date has passed is refused. A blank expires
-       means no clock -- the row itself is the on/off switch, as before. */
-    var exp = v[i][6];
-    if (exp) {
-      var expAt = new Date(exp).getTime();
-      if (isFinite(expAt) && expAt <= Date.now())
-        return json_({ ok: false, reason: 'expired' });
-    }
-
-    var d;
-    try { d = vaultRows_(b.fresh === true); }
-    catch (err) {
-      /* The detail stays in the execution log. It names workbooks, and those
-         ids are exactly what the page must never carry. */
-      console.error('vault read failed: ' + (err && err.message || err));
-      return json_({ ok: false, reason: 'readfail' });
-    }
-    d.ok = true;
-    d.who = String(v[i][1] || '');
-    return json_(d);
-  }
-  return json_({ ok: false, reason: 'unknown' });
+  d.ok = true; d.who = who;
+  return json_(d);
 }
+
+/* ------------------------------------------- is this sign-in worth asking the portal about?
+   Anybody can post to this script, and every question it asks the portal counts against what Google allows its
+   account in a day. So a sign-in is looked at here first: it has to be one the portal's own server issued, by its
+   own words, and not run out. That proves nothing; the portal still has the last word every time. One the portal
+   refused is not asked about again for ten minutes, and after SIGNIN_REFUSED_MAX refusals inside ten minutes only
+   sign-ins the portal knew in the last hour are asked about.
+   The same lines stand in vault-access.gs, booth-admin.gs and case-photos.gs; tools/signin-check.test.mjs compares them. */
+var SIGNIN_ISSUER = 'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1';
+var SIGNIN_REFUSED_MAX = 40;
+function signInShape_(sb) { return sb.length <= 4000 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb); }
+/* what the sign-in says of itself, or null. Decoded by hand: Google's decoder wants padding a sign-in does not have */
+function signInClaims_(sb) {
+  var set = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', part = sb.split('.')[1] || '', out = '', bits = 0, held = 0;
+  for (var i = 0; i < part.length; i++) {
+    held = (held << 6) | set.indexOf(part.charAt(i)); bits += 6;
+    if (bits >= 8) { bits -= 8; out += String.fromCharCode((held >> bits) & 255); held = held & ((1 << bits) - 1); }
+  }
+  try { var c = JSON.parse(out); return c && typeof c === 'object' ? c : null; } catch (e) { return null; }
+}
+function signInMark_(sb) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sb)).slice(0, 44); }
+function signInWorthAsking_(sb) {
+  if (!signInShape_(sb)) return false;
+  var c = signInClaims_(sb);
+  if (!c || c.iss !== SIGNIN_ISSUER || !(Number(c.exp) * 1000 > Date.now())) return false;
+  try {
+    var cache = CacheService.getScriptCache(), mark = signInMark_(sb);
+    if (cache.get('signin-no:' + mark)) return false;
+    if (cache.get('signin-yes:' + mark)) return true;
+    return (Number(cache.get('signin-refused')) || 0) < SIGNIN_REFUSED_MAX;
+  } catch (e2) { return true; }
+}
+/* told after an answer: 2xx, the portal knew this sign-in (which is not the same as allowing it); 401, it did not.
+   Anything else, a portal that is down among it, says nothing about the sign-in. The question "who is this" answers 403
+   where the others answer 401: hand that over as 401. */
+function signInAnswered_(sb, code) {
+  try {
+    var cache = CacheService.getScriptCache(), mark = signInMark_(sb);
+    if (code >= 200 && code < 300) { if (!cache.get('signin-yes:' + mark)) cache.put('signin-yes:' + mark, '1', 3600); }
+    else if (code === 401) {
+      cache.put('signin-no:' + mark, '1', 600);
+      cache.put('signin-refused', String((Number(cache.get('signin-refused')) || 0) + 1), 600);
+    }
+  } catch (e) {}
+}
+/* ------------------------------------------- end of the shared lines */
 
 /* ------------------------------------------------------ in from the portal
    Body: {action:'portal', sb: <the portal sign-in>, data: true to be given the rows in the same answer}
@@ -399,13 +376,14 @@ var PORTAL_HOURS = 2;
 var PORTAL_TOKEN = /^pv-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function portalOpen_(b) {
   var sb = String((b && b.sb) || '');
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, reason: 'signedout' });
+  if (!signInWorthAsking_(sb)) return json_({ ok: false, reason: 'signedout' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
   /* both questions at once: who this is, and whether they may read the reports. Each is answered for this sign-in only */
   var two = UrlFetchApp.fetchAll([
     { url: PORTAL_DB + '/auth/v1/user', headers: head, muteHttpExceptions: true },
     { url: PORTAL_DB + '/rest/v1/rpc/fx_can_vault', method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true }]);
   var u = two[0], r = two[1];
+  signInAnswered_(sb, u.getResponseCode() === 403 ? 401 : u.getResponseCode());
   if (u.getResponseCode() !== 200) return json_({ ok: false, reason: 'signedout' });
   var user; try { user = JSON.parse(u.getContentText() || '{}'); } catch (e) { user = {}; }
   var email = String(user.email || '').trim().toLowerCase();
@@ -440,9 +418,10 @@ var EDITS_TAB = 'Vault edits';
 
 function portalAdmin_(sb) {
   sb = String(sb || '');
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return '';
+  if (!signInWorthAsking_(sb)) return '';
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
   var u = UrlFetchApp.fetch(PORTAL_DB + '/auth/v1/user', { headers: head, muteHttpExceptions: true });
+  signInAnswered_(sb, u.getResponseCode() === 403 ? 401 : u.getResponseCode());
   if (u.getResponseCode() !== 200) return '';
   var user; try { user = JSON.parse(u.getContentText() || '{}'); } catch (e) { user = {}; }
   var email = String(user.email || '').trim().toLowerCase();
@@ -535,9 +514,13 @@ function vaultEdit_(b) {
 
    The registry is found by its title in the Drive of the account this script runs as; to point at a
    particular book, put its id (or its whole address) in the script property "myra-book", and its tab's gid
-   in "myra-gid" if it is not the usual one. Neither is written in this public file. */
+   in "myra-gid" if it is not the usual one.
+
+   The usual tab is FACERINNA's own, where its products are typed in. The registry also has a tab of all brands
+   together, which is rebuilt from the brands' tabs now and then: read in the middle of that it holds a part of
+   the list, and on 26 Dec 2026 twelve products were lost that way. Every row is still checked for its brand. */
 var MYRA_TITLE = 'Product Registration Tracker 2.0';
-var MYRA_GID   = 951171758;
+var MYRA_GID   = 1393870458;
 var MYRA_BRAND = 'FACERINNA';
 /* columns of the registry tab, counted from 0, as the MYRA dashboard reads them */
 var MYRA_COL = { sku: 3, name: 4, brand: 5, status: 6, productStatus: 9, halalNo: 13, notNo: 14, expiry: 33 };
@@ -637,21 +620,24 @@ function sha256Hex_(s) {
     .map(function (x) { return ('0' + (x & 0xff).toString(16)).slice(-2); }).join('');
 }
 
-/* The registry's tab is a copy that is rebuilt from the brands' own tabs from time to time. Read in the middle of that, it holds only a part of
-   the list, and a part looks just like products that were taken out. So the timer, which nobody is waiting for, reads until two readings in a
-   row are the same and are not much shorter than the last one that was filed. If they never are, the last reading goes in as it is, and the
-   portal's own guard decides. Somebody at the screen (Switch on, Update now) gets one reading, as before: they see at once what it did. */
+/* A registry read while somebody is working in it can hold only a part of the list, and a part looks just like products that were taken out.
+   So the timer, which nobody is waiting for, reads until two readings in a row are the same and are not much shorter than the last one that was
+   filed. One that never stands still is not sent at all (null): the portal keeps yesterday's list, says so, and the next night tries again. One
+   that stands still and is short is sent: the portal removes nothing, it marks what is missing and tells an admin (migration 0069).
+   Somebody at the screen (Switch on, Update now) gets one reading, as before: they see at once what it did. */
 var MYRA_TRIES = 5, MYRA_WAIT = 40000;
 function myraSteady_(timed) {
   var rows = myraRows_(); if (!timed) return rows;
   var good = parseInt(PropertiesService.getScriptProperties().getProperty('myra-good') || '0', 10) || 0;
+  var still = false;
   for (var i = 1; i < MYRA_TRIES; i++) {
-    var was = JSON.stringify(rows); Utilities.sleep(MYRA_WAIT);
+    var was = JSON.stringify(rows); Utilities.sleep(MYRA_WAIT); still = false;
     BOOKS_ = {}; try { SpreadsheetApp.flush(); } catch (e) {}   /* opened afresh, or the same reading comes back */
     try { rows = myraRows_(); } catch (err) { if (i === MYRA_TRIES - 1) throw err; rows = []; continue; }
-    if (rows.length && JSON.stringify(rows) === was && rows.length >= good * 0.9) break;
+    still = rows.length > 0 && JSON.stringify(rows) === was;
+    if (still && rows.length >= good * 0.9) break;
   }
-  return rows;
+  return still || !rows.length ? rows : null;
 }
 
 /* Run by the timer once a day (it hands over an event), and at once when switched on. Never throws: what happened is kept. */
@@ -663,14 +649,15 @@ function myraDaily_(event) {
     if (!secret) { out.reason = 'off'; }
     else {
       var rows = myraSteady_(!!event);
-      if (!rows.length) out.reason = 'empty';
+      if (!rows) out.reason = 'moving';
+      else if (!rows.length) out.reason = 'empty';
       else {
         var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_products_sync', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
           headers: { apikey: PORTAL_KEY, Authorization: 'Bearer ' + PORTAL_KEY }, payload: JSON.stringify({ p_secret: secret, p_rows: rows }) });
         var body = {}; try { body = JSON.parse(r.getContentText() || '{}'); } catch (x) { body = {}; }
         if (r.getResponseCode() >= 200 && r.getResponseCode() < 300 && body && typeof body.total === 'number') {
           props.setProperty('myra-good', String(rows.length));
-          out.ok = true; out.total = body.total; out.added = body.added; out.changed = body.changed; out.removed = body.removed;
+          out.ok = true; out.total = body.total; out.added = body.added; out.changed = body.changed; out.missing = body.missing; out.back = body.back;
         } else { out.reason = 'refused'; out.detail = String(body.message || '').slice(0, 200); }
       }
     }
@@ -886,140 +873,6 @@ function mmcCheck_(b) {
   return json_({ ok: true, result: 'not_found', reg_no: no, source: source });
 }
 
-/* ------------------------------------------------------- the one-time code
-
-   Body: {action:'code', email}
-   Back: {ok:true, status:'sent'|'pending'|'refused'|'none'}
-
-   It answers with the row's real state rather than a blanket "if that address
-   is approved we have sent something": a visitor whose request is still
-   pending would otherwise wait on a mail that is never coming.              */
-function codeRequest_(b) {
-  var email = String(b.email || '').trim().toLowerCase().slice(0, 120);
-  if (!/^[A-Za-z0-9][^@\s]*@[^@\s]+\.[^@\s]+$/.test(email))
-    return json_({ ok: false, error: 'That does not look like an email address.' });
-
-  var found = findRow_(reqTab_(), email);
-  if (!found) return json_({ ok: true, status: 'none' });
-  if (found.status !== 'approved')
-    return json_({ ok: true, status: found.status === 'pending' ? 'pending' : 'refused' });
-
-  var props = PropertiesService.getScriptProperties();
-  var slot = 'code:' + email;
-  var prev = readCode_(props, slot);
-  /* Asking twice in a minute re-sends nothing and mints nothing: without this
-     a form held down is a mail bomb aimed at somebody else's inbox, and every
-     fresh code would silently kill the one they are already typing in. */
-  if (prev && (Date.now() - prev.made) < CODE_GAP_MS)
-    return json_({ ok: true, status: 'sent', already: true });
-
-  var code = sixDigits_();
-  /* Mailed first, stored second. The other order leaves an address locked out
-     for CODE_GAP_MS holding a code that never arrived. */
-  MailApp.sendEmail({
-    to: email,
-    name: FROM_NAME,
-    subject: 'Your FACERINNA vault code: ' + code,
-    htmlBody:
-      '<p>Hello ' + esc_(String(found.name || '')) + ',</p>' +
-      '<p>Your one-time code for the FACERINNA test report vault is:</p>' +
-      '<p style="font:700 28px/1.2 monospace;letter-spacing:4px">' + code + '</p>' +
-      '<p style="color:#667;font-size:13px">Type it on the device you want to read ' +
-      'on. It works once and stops working in ' + CODE_MINS + ' minutes; the ' +
-      'device then stays signed in. If you did not ask for it, ignore this mail ' +
-      'and tell us.</p>' +
-      '<p style="color:#667;font-size:13px">FACERINNA Regulatory Affairs</p>'
-  });
-  props.setProperty(slot, JSON.stringify({
-    h: codeHash_(email, code), exp: Date.now() + CODE_MINS * 60000,
-    tries: 0, made: Date.now()
-  }));
-  return json_({ ok: true, status: 'sent' });
-}
-
-/* Body: {action:'redeem', email, code}
-   Back: {ok:true, token} | {ok:false, reason:...}
-
-   A spent code is deleted before the token goes out, so the same six digits
-   can never buy a second one. */
-function codeRedeem_(b) {
-  var email = String(b.email || '').trim().toLowerCase().slice(0, 120);
-  var code  = String(b.code || '').replace(/\D/g, '');
-  var props = PropertiesService.getScriptProperties();
-  var slot  = 'code:' + email;
-
-  /* Locked around the read-check-increment-save: without it, two guesses
-     landing at the same moment both read the same `tries` before either
-     writes theirs back, and the 5-try limit never actually counts past 1
-     per batch of concurrent requests. The deliberate sleep on a wrong guess
-     stays outside the lock so one slow guesser cannot stall every other
-     visitor's sign-in attempt. */
-  var lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  var rec, bad = false;
-  try {
-    rec = readCode_(props, slot);
-    if (!rec) return json_({ ok: false, reason: 'nocode' });
-    if (Date.now() > rec.exp) { props.deleteProperty(slot); return json_({ ok: false, reason: 'codeexpired' }); }
-    if (rec.tries >= CODE_TRIES) { props.deleteProperty(slot); return json_({ ok: false, reason: 'toomany' }); }
-
-    if (!code || codeHash_(email, code) !== rec.h) {
-      rec.tries++;
-      props.setProperty(slot, JSON.stringify(rec));
-      bad = true;
-    } else {
-      props.deleteProperty(slot);
-    }
-  } finally {
-    lock.releaseLock();
-  }
-
-  if (bad) {
-    /* Each wrong one costs longer than the last, capped low: a long wait holds
-       one of the script's execution slots, which is a cheaper thing to attack
-       than six digits with five tries and ten minutes on them. */
-    Utilities.sleep(Math.min(400 * rec.tries, 2000));
-    return json_({ ok: false, reason: 'badcode', left: CODE_TRIES - rec.tries });
-  }
-
-  /* Read the row again rather than trusting the state it had when the code was
-     asked for: a row revoked in those ten minutes must not still let someone
-     in on a code minted while it was live. */
-  var sh = reqTab_();
-  var found = findRow_(sh, email);
-  if (!found || found.status !== 'approved') return json_({ ok: false, reason: 'revoked' });
-
-  /* One token per row, the same on every device the address signs in on,
-     minted the first time and kept. Deleting the row is what ends it -- for
-     every device at once -- and a row added back later mints a new one. */
-  var token = found.token;
-  if (!token) {
-    token = Utilities.getUuid();
-    sh.getRange(found.row, 6).setValue(token);
-    if (!found.sent) sh.getRange(found.row, 8).setValue(new Date());
-  }
-  return json_({ ok: true, token: token });
-}
-
-function readCode_(props, slot) {
-  try { var raw = props.getProperty(slot); return raw ? JSON.parse(raw) : null; }
-  catch (e) { return null; }
-}
-
-function sixDigits_() {
-  return String(Math.floor(Math.random() * 900000) + 100000);
-}
-
-/* Salted and hashed, so the stored copy is not itself a working code. The salt
-   is minted once and lives with the script, never in the sheet. */
-function codeHash_(email, code) {
-  var props = PropertiesService.getScriptProperties();
-  var salt = props.getProperty('code-salt');
-  if (!salt) { salt = Utilities.getUuid(); props.setProperty('code-salt', salt); }
-  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + '|' + email + '|' + code);
-  return Utilities.base64Encode(bytes);
-}
-
 /* ---------------------------------------------------- reading the workbooks
 
    These mirror build-public.js exactly — same header hunt, same column order,
@@ -1216,8 +1069,6 @@ function doPost(e) {
 
     switch (String(b.action || '')) {
       case 'data':    return vaultData_(b);
-      case 'code':    return codeRequest_(b);
-      case 'redeem':  return codeRedeem_(b);
       case 'portal':  return portalOpen_(b);
       case 'edit':    return vaultEdit_(b);
       case 'products': return myraProducts_(b);
@@ -1245,8 +1096,8 @@ function doPost(e) {
 
    It never decides anything by itself. A GET that changed a status would be a
    loaded gun in an inbox: mail scanners and link-preview services follow URLs
-   in mail without being asked, and one of them following "approve" would mail
-   a stranger a working link. So this only ever draws a page; the decision
+   in mail without being asked, and one of them following "approve" would
+   approve a stranger. So this only ever draws a page; the decision
    goes back over google.script.run when you press the button on it. */
 function doGet(e) {
   var p = (e && e.parameter) || {};
@@ -1265,12 +1116,10 @@ function doGet(e) {
     '<h1>' + (isApprove ? 'Approve this request?' : 'Decline this request?') + '</h1>' +
     '<div class="who"><b>' + esc_(found.name) + '</b><br>' + esc_(found.email) +
       (found.org ? '<br>' + esc_(found.org) : '') + '</div>' +
-    '<p class="now">Currently: <b>' + esc_(found.status || 'pending') + '</b>' +
-      (found.token ? ' &middot; they have signed in' : '') + '</p>' +
+    '<p class="now">Currently: <b>' + esc_(found.status || 'pending') + '</b></p>' +
     (isApprove
-      ? '<p>Approving emails them to say they can sign in with a code.</p>'
-      : '<p>Declining sends them nothing. If they are already signed in, it stops ' +
-        'working on their next reload.</p>') +
+      ? '<p>Approving emails them to sign in to the portal. The reports are then switched on for them under Members in the portal.</p>'
+      : '<p>Declining sends them nothing. Somebody who can read the reports already is stopped under Members in the portal.</p>') +
     '<button id="go" class="' + (isApprove ? 'ok' : 'no') + '">' +
       (isApprove ? 'Yes, approve' : 'Yes, decline') + '</button>' +
     '<p id="out" class="out"></p>' +
@@ -1297,10 +1146,7 @@ function decideFromPage(key, decision) {
 
   sh.getRange(found.row, COL_STATUS).setValue(decision === 'approve' ? 'approved' : 'declined');
 
-  if (decision === 'decline') {
-    return 'Declined. ' + found.name + ' has been sent nothing' +
-           (found.token ? ', and their signed-in devices stop working.' : '.');
-  }
+  if (decision === 'decline') return 'Declined. ' + found.name + ' has been sent nothing.';
   /* Not left to the five-minute timer: you pressed a button and are watching
      the page, so the mail should be gone before you look away. */
   sendApprovals_();
@@ -1322,8 +1168,7 @@ function findByKey_(sh, key) {
   for (var i = 0; i < v.length; i++) {
     if (String(v[i][COL_KEY - 1] || '').trim() !== key) continue;
     return { row: i + 2, name: String(v[i][1] || ''), email: String(v[i][2] || ''),
-             org: String(v[i][3] || ''), status: String(v[i][4] || '').trim().toLowerCase(),
-             token: String(v[i][5] || '').trim() };
+             org: String(v[i][3] || ''), status: String(v[i][4] || '').trim().toLowerCase() };
   }
   return null;
 }
@@ -1356,7 +1201,7 @@ function preview_() {
   var out = v.map(function (r) {
     return [String(r[4] || 'pending').toUpperCase().padEnd(9),
             String(r[2]), String(r[1]),
-            r[5] ? 'signed in' : (r[7] ? 'told' : '')].join('  ');
+            r[7] ? 'told' : ''].join('  ');
   });
   Logger.log(out.join('\n'));
   return out.join('\n');
