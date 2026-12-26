@@ -30,6 +30,9 @@ chk('nineteen of them', gsNames.length===19, gsNames.length);
 chk('every one has a picture under the name the wheel looks for', gsNames.every(n=>fs.existsSync(ROOT+'products/'+slug(n)+'.webp')),
   gsNames.filter(n=>!fs.existsSync(ROOT+'products/'+slug(n)+'.webp')));
 chk('...and the page itself points at that same file', [...pageBlock.matchAll(/\{name:"([^"]+)"[^}]*?img:"products\/([^"]+)\.webp"/g)].every(m=>slug(m[1])===m[2]));
+/* the list an editor keeps in the portal can name any pack picture here: each has to be there without a network too */
+const packs=fs.readdirSync(ROOT+'products').filter(f=>f.endsWith('.webp')), offline=fs.readFileSync(ROOT+'sw.js','utf8');
+chk('every pack picture is kept for when there is no network ('+packs.length+')', packs.length>=23 && packs.every(f=>offline.includes("'./products/"+f+"'")), packs.filter(f=>!offline.includes("'./products/"+f+"'")));
 
 console.log('\nthe stock list fills itself');
 const H = load({ catalogue:true }), own = H.signIn(OWNER), A = o => H.call({ token:own.token, ...o });

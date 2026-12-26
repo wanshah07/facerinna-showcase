@@ -82,7 +82,7 @@ function Viewer({ view, ms, staff }: { view: VaultView; ms: boolean; staff: bool
       </p>
 
       {item ? (
-        <Detail item={item} series={ser(item.series)} siblings={view.items.filter(x => item.series && x.series === item.series)} onPick={pick} ms={ms} />
+        <Detail key={item.key} item={item} series={ser(item.series)} siblings={view.items.filter(x => item.series && x.series === item.series)} onPick={pick} ms={ms} />
       ) : (<>
         {picked && <Note tone="warn">{tt('That product is no longer in the reports.', 'Produk itu tiada lagi dalam laporan.')}</Note>}
         <div className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0" role="group" aria-label={tt('Parts of the reports', 'Bahagian laporan')} data-testid="reports-tabs">
@@ -143,7 +143,7 @@ function Chip({ on, onClick, name, children }: { on: boolean; onClick: () => voi
 }
 
 /** The pack shot the reports script names for this product; a plain tile when there is none or it will not load. */
-function Shot({ item, className }: { item: VItem; className: string }) {
+function Shot({ item, className }: { item: Pick<VItem, 'img'>; className: string }) {
   const [bad, setBad] = useState(false);
   return (
     <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-white ${className}`} data-shot>
@@ -214,12 +214,12 @@ function SeriesBlock({ series, ms, children }: { series: VSeries; ms: boolean; c
 }
 
 function Detail({ item, series, siblings, onPick, ms }: { item: VItem; series: VSeries | null; siblings: VItem[]; onPick: (key: string) => void; ms: boolean }) {
-  const tt = (en: string, my: string) => (ms ? my : z(en));
+  const tt = (en: string, my: string) => (ms ? my : z(en)); const [shade, setShade] = useState(-1); const now = item.shades[shade] as VItem['shades'][number] | undefined;
   return (
     <div className="grid gap-4" data-testid="reports-product" data-product={item.code || item.name}>
       <div><button type="button" className="btn-ghost" onClick={() => onPick('')} data-testid="reports-back"><ArrowLeft className="h-4 w-4" aria-hidden />{tt('All products', 'Semua produk')}</button></div>
       <div className="card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
-        <Shot item={item} className="h-36 w-36 shrink-0 self-center overflow-hidden rounded-xl sm:h-40 sm:w-40" />
+        <Shot key={now?.img ?? item.img} item={now ?? item} className="h-36 w-36 shrink-0 self-center overflow-hidden rounded-xl sm:h-40 sm:w-40" />
         <div className="min-w-0">
           {item.series && <div className="eyebrow mb-1 break-words">{item.series}</div>}
           <h2 className="break-words font-display text-xl font-semibold text-ink sm:text-2xl">{item.name}</h2>
@@ -229,6 +229,12 @@ function Detail({ item, series, siblings, onPick, ms }: { item: VItem; series: V
             {item.variants.length > 0 && <div><dt className="inline font-semibold">{tt('Same SKU code', 'Kod SKU yang sama')}: </dt><dd className="inline break-words">{item.variants.join('; ')}</dd></div>}
             <div><dt className="inline font-semibold">{tt('Test reports', 'Laporan ujian')}: </dt><dd className="inline">{item.reports.length}</dd></div>
           </dl>
+          {item.shades.length > 1 && <div className="mt-3" role="group" aria-label={tt('Shades', 'Tona')} data-testid="reports-shades">
+            <div className="label !mb-1">{tt('Shades', 'Tona')}</div>
+            <div className="flex flex-wrap gap-2">{item.shades.map((x, i) => <button key={x.name + i} type="button" aria-pressed={shade === i} onClick={() => setShade(shade === i ? -1 : i)}
+              className={`flex w-24 flex-col items-center gap-1 rounded-xl border p-1.5 text-xs font-semibold ${shade === i ? 'border-brand-deep bg-brand-soft text-brand-deep' : 'border-line bg-white text-ink-soft hover:bg-page'}`}>
+              <Shot item={x} className="h-20 w-full rounded-lg" />{x.name}</button>)}</div>
+          </div>}
         </div>
       </div>
       {item.reports.length === 0

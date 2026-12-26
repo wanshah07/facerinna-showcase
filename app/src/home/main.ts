@@ -7,6 +7,7 @@ import { site, siteList, siteSheets } from './site';
 import { placeOf } from './phone';
 import { zoomImage } from './zoom';
 import { openSpin, spinFrames } from './spin';
+import { shadesOf, showShades } from './shades';
 import { loadChunk } from './chunks';
 /* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
 export default function run() {
@@ -292,6 +293,7 @@ siteList(SERIES, 'range', 'series', x => (x.key ? { ...x, accent: x.accent || '#
 function thumbHTML(p, accent){
   return `<div class="thumb" tabindex="0" role="button" aria-label="${p.name} — view clinical data" data-name="${p.name}" style="--accent:${accent}">
     ${p.best?'<span class="tag-best">BEST-SELLER</span>':''}${spinFrames(p.spin).length?'<span class="tag-spin" aria-hidden="true">360°</span>':''}
+    ${shadesOf(p).length?`<span class="tag-spin tag-shades" aria-hidden="true">${shadesOf(p).length} shades</span>`:''}
     <div class="art"><img src="${p.img}" alt="${p.name}" loading="lazy"></div>
     <h3>${p.name}</h3>
     <div class="active">${p.active}</div>
@@ -2684,6 +2686,7 @@ function openClin(name){
     ${ingHTML}
     <div class="eyebrow" style="margin-bottom:10px">Clinical Data Sheet</div>
     ${studies}`;
+  showShades(document.getElementById('cpanel'), PRODUCTS.find(x=>x.name===name)||p);   /* one card, and every shade of it here */
   const m=document.getElementById('cmodal');
   m.classList.add('open');document.body.style.overflow='hidden';
   if(typeof window.fxProductSeen==='function') window.fxProductSeen(name);   /* counted, not who: fx-visit.js */
@@ -3040,7 +3043,8 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeClin();});
     el.setAttribute('aria-roledescription','slide');
     el.setAttribute('aria-label',(i+1)+' of '+count+' — '+p.name);
     el.style.setProperty('--accent', s?s.accent:'var(--brand)');
-    el.innerHTML=(p.best?'<span class="cf-tag">Best-seller</span>':'')+
+    const tones=shadesOf(p).length;
+    el.innerHTML=(p.best?'<span class="cf-tag">Best-seller</span>':'')+(tones?'<span class="cf-tag cf-shades">'+tones+' shades</span>':'')+
       '<img src="'+p.img+'" alt="'+p.name.replace(/"/g,'&quot;')+'" draggable="false">';
     track.appendChild(el);
     return el;

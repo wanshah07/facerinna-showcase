@@ -9,8 +9,9 @@
 
    What is built here is on the page at every width and drawn on a phone only (.ph-only), so turning a tablet needs nothing rebuilt. */
 import { site } from './site';
+import { shadesOf } from './shades';
 
-interface Product { name: string; cat?: string; active?: string; img: string; best?: boolean }
+interface Product { name: string; cat?: string; active?: string; img: string; best?: boolean; shades?: unknown }
 interface Hero { name: string; img: string; benefits?: string[] }
 interface Series { key: string; desc?: string; accent?: string }
 const w = window as unknown as { PRODUCTS?: Product[]; HEROES?: Hero[]; SERIES?: Series[]; openClin?: (name: string) => void; __pub?: { open: (i: number) => void } };
@@ -32,18 +33,18 @@ function range() {
   chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Filter by series');
   const series = (w.SERIES ?? []).filter(s => products.some(p => p.cat === s.key));
   /* each button: its words, the heading it puts above the row, and what the row then holds */
-  const sets: { key: string; label: string; n?: number; accent?: string; title: () => string; list: { name: string; img: string; line: string; best?: boolean }[] }[] = [
+  const sets: { key: string; label: string; n?: number; accent?: string; title: () => string; list: { name: string; img: string; line: string; best?: boolean; shades?: number }[] }[] = [
     ...(heroes.length ? [{ key: 'heroes', label: words(document.querySelector('#heroes .eyebrow')) || 'Hero Products', title: () => words(document.querySelector('#heroes h2')), list: heroes.map(h => ({ name: h.name, img: h.img, line: h.benefits?.[0] ?? '' })) }] : []),
     ...(products.length ? [{ key: 'all', label: 'All series', n: products.length, title: () => words(document.querySelector('#range .sec-head h2')), list: products.map(line) }] : []),
     ...series.map(s => ({ key: s.key, label: s.key, n: products.filter(p => p.cat === s.key).length, accent: s.accent, title: () => s.desc || s.key, list: products.filter(p => p.cat === s.key).map(line) })),
   ];
-  function line(p: Product) { return { name: p.name, img: p.img, line: p.active ?? '', best: p.best }; }
+  function line(p: Product) { return { name: p.name, img: p.img, line: p.active ?? '', best: p.best, shades: shadesOf(p).length }; }
   pick = key => {
     const s = sets.find(x => x.key === key) ?? sets[0]; title.textContent = s.title();
     chips.querySelectorAll('button').forEach(b => { const on = b.dataset.set === s.key; b.setAttribute('aria-pressed', String(on)); if (on) chips.scrollTo({ left: b.offsetLeft - 20, behavior: 'smooth' }); });
     row.replaceChildren(...s.list.map(p => {
       const img = make('img'); img.src = p.img; img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
-      const b = make('button', 'ph-card', '', make('span', 'ph-pic', '', img), make('b', '', p.name)); b.type = 'button'; if (p.line) b.append(make('small', '', p.line)); if (p.best) b.append(make('i', '', 'BEST-SELLER'));
+      const b = make('button', 'ph-card', '', make('span', 'ph-pic', '', img), make('b', '', p.name)); b.type = 'button'; if (p.line) b.append(make('small', '', p.line)); if (p.best) b.append(make('i', '', 'BEST-SELLER')); if (p.shades) b.append(make('i', 'ph-shades', `${p.shades} shades`));
       b.addEventListener('click', () => w.openClin?.(p.name)); return make('li', '', '', b);
     })); row.scrollLeft = 0;
   };

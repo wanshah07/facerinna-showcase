@@ -46,6 +46,8 @@ export const WORDS: Record<string, readonly [ms: string, zh: string]> = {
   "Drag, flick or use ← → to browse · tap a card for its clinical data": ["Seret, selak atau guna ← → untuk melihat · ketik kad untuk data klinikalnya", "拖动、轻扫或使用 ← → 浏览 · 点击卡片查看临床数据"],
   "All series": ["Semua siri", "全部系列"],
   "# products": ["# produk", "# 款产品"],
+  "Shades": ["Tona", "色号"],
+  "# shades": ["# tona", "# 个色号"],
   "# product": ["# produk", "# 款产品"],
   "Dark spots, dullness & uneven tone": ["Tompok gelap, kusam & tona tidak sekata", "黑斑、暗沉与肤色不均"],
   "Breakouts, blemishes & oil control": ["Jerawat, cela & kawalan minyak", "痘痘、瑕疵与控油"],

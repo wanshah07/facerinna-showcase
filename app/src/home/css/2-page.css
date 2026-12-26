@@ -2344,6 +2344,19 @@ body.slides .tm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cimg-spin:focus-visible{outline:2px solid #fff;outline-offset:2px;box-shadow:0 0 0 4px var(--brand,#1d5fa8)}
 .tag-spin{position:absolute;top:0;left:-2px;z-index:1;border-radius:999px;background:rgba(11,42,85,.85);color:#fff;
   font:600 11px/1 'Inter',system-ui,sans-serif;padding:5px 8px}
+/* the shades of a product: a badge on its one card, and all of them in its sheet */
+.tag-spin+.tag-shades{top:28px}
+.cf-card .cf-shades{left:auto;right:12px}
+.shades{margin:0 0 20px}
+.shade-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,128px));gap:10px;margin-top:8px}
+.shade{display:grid;justify-items:center;gap:8px;padding:12px 8px 10px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);
+  font:600 .8rem/1.3 'Inter',system-ui,sans-serif;cursor:pointer;transition:border-color .2s,background .2s}
+.shade img{height:96px;width:auto;max-width:100%;object-fit:contain}
+.shade:hover{border-color:var(--brand)}
+.shade[aria-pressed="true"]{border-color:var(--brand-deep);background:var(--brand-soft)}
+.shade:focus-visible{outline:2px solid var(--brand-deep);outline-offset:2px}
+@media(max-width:900px){.shades{text-align:center}.shade-row{grid-template-columns:repeat(3,minmax(0,1fr));max-width:420px;margin-inline:auto}}
+@media(prefers-reduced-motion:reduce){.shade{transition:none}}
 .pz.sp{cursor:ew-resize;touch-action:none}
 .pz.sp img{transform:translate(-50%,-50%);transition:none;max-height:78vh;pointer-events:none}
 .pz.sp:not(.sp-ready) img{opacity:.55}

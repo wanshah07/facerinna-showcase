@@ -66,6 +66,7 @@ chk('...and the stored copy is the newest one seen, not the first', /SECOND EDIT
 for(const r of S.hung.splice(0)) r.destroy();
 
 /* the connection is dead: refused outright */
+srv.closeAllConnections();   /* a kept-open connection would hold the close back */
 await new Promise(r=>srv.close(r));
 t=await timed(()=>p.goto(BASE+'/uv-card.html',{waitUntil:'load'}).catch(()=>null));
 chk('a dead connection falls back to the stored copy at once ('+t.ms+'ms)', /SECOND EDITION/.test(await title()) && t.ms<3000, {title:await title(), ms:t.ms});

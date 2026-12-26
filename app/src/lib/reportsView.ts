@@ -4,7 +4,7 @@ import { norm } from './reportLinks';
    arrive from the script when a signed-in person who may read them opens the page, and are only ever in memory. */
 export type VReport = { no: number; code: string; sku: string; reportNo: string; lab: string; date: string; subject: string; param: string; claimsInstrument: string; claimsPanel: string; claimsOther: string; genericClaims: string; disclaimer: string };
 export type VSeries = { no: number; series: string; skus: string; genericClaims: string; disclaimer: string };
-export type VItem = { key: string; code: string; name: string; series: string; aliases: string; variants: string[]; img: string; reports: VReport[] };
+export type VItem = { key: string; code: string; name: string; series: string; aliases: string; variants: string[]; img: string; /** the shades of a product sold in more than one: the picture tab's rows under its code and three more figures (FFC114, then FFC114001 ...) */ shades: { name: string; img: string }[]; reports: VReport[] };
 export type VaultRaw = { reports?: unknown[]; series?: unknown[]; skus?: unknown[]; thumbs?: unknown[] };
 export type VaultView = { items: VItem[]; series: VSeries[]; seriesNames: string[]; labs: string[]; reportCount: number };
 
@@ -31,7 +31,7 @@ export function buildView(raw: VaultRaw): VaultView {
     const r = x as Loose; const sku = s(r.sku); if (!sku) continue;
     const code = realCode(s(r.code)); const key = code ? `C:${code}` : `N:${norm(sku)}`; const count = n(r.reportCount);
     let it = byKey.get(key);
-    if (!it) { it = { key, code, name: sku, series: s(r.series), aliases: s(r.aliases), variants: [], img: '', reports: [] }; byKey.set(key, it); items.push(it); most.set(key, count); }
+    if (!it) { it = { key, code, name: sku, series: s(r.series), aliases: s(r.aliases), variants: [], img: '', shades: [], reports: [] }; byKey.set(key, it); items.push(it); most.set(key, count); }
     else if (count > (most.get(key) ?? 0)) { it.variants.push(it.name); it.name = sku; it.series = s(r.series) || it.series; it.aliases = s(r.aliases) || it.aliases; most.set(key, count); }
     else it.variants.push(sku);
     name(sku, it);
@@ -42,14 +42,17 @@ export function buildView(raw: VaultRaw): VaultView {
     let it = (code ? byKey.get(`C:${code}`) : undefined) ?? byName.get(norm(r.sku));
     if (!it) { /* a report whose product is not in the SKUs tab is still shown, under the name the report gives */
       const key = code ? `C:${code}` : `N:${norm(r.sku)}`;
-      it = { key, code, name: r.sku || r.code || r.reportNo, series: '', aliases: '', variants: [], img: '', reports: [] }; byKey.set(key, it); items.push(it); name(r.sku, it);
+      it = { key, code, name: r.sku || r.code || r.reportNo, series: '', aliases: '', variants: [], img: '', shades: [], reports: [] }; byKey.set(key, it); items.push(it); name(r.sku, it);
     }
     it.reports.push(r);
   }
   for (const x of raw.thumbs ?? []) {
     const t = x as Loose; const img = s(t.img); if (!/^https:\/\//i.test(img)) continue;
     const code = realCode(s(t.code)); const it = (code ? byKey.get(`C:${code}`) : undefined) ?? byName.get(norm(s(t.name)));
-    if (it && !it.img) it.img = img;
+    if (it) { if (!it.img) it.img = img; continue; }
+    const of = /^[A-Z0-9]+\d{3}$/.test(code) ? byKey.get(`C:${code.slice(0, -3)}`) : undefined; if (!of) continue;
+    /* the shade is what its name says beyond the product's own: "01 Light" */
+    const own = new Set(of.name.toUpperCase().split(/\s+/)); of.shades.push({ name: s(t.name).split(/\s+/).filter(x => !own.has(x.toUpperCase())).join(' ') || code, img });
   }
   const seriesNames = [...new Set([...series.map(x => x.series), ...items.map(x => x.series)].filter(Boolean))];
   const labs = [...new Set(reports.map(r => r.lab).filter(Boolean))].sort((a, b) => a.localeCompare(b));
