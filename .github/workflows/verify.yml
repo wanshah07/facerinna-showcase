@@ -193,3 +193,4 @@ jobs:
           node tools/digest.test.mjs
           node tools/telegram.test.mjs
           node tools/digest-trigger-gs.test.mjs
+          node tools/event-registration-gs.test.mjs

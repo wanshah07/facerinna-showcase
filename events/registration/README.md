@@ -108,6 +108,23 @@ send anything.
 Set `PRIVACY_URL` in the same place once the privacy notice has a home. The
 consent line renders without a link if it is left blank, which is worse.
 
+### Every new event: name it once more
+
+A ticket goes out by email only for an event the script knows. The names in
+`CONFIG.ALLOWED_EVENTS` are the ones baked into the events page; for a new row
+in the events sheet, add its name, spelled exactly as in the sheet:
+
+**Apps Script -> Project Settings -> Script properties -> `ALLOWED_EVENTS`**,
+several separated by ` | `. No new deployment is needed for this.
+
+Forget it and nobody is turned away: the row is saved and the code is shown on
+screen, with a line asking the visitor to keep it. "Ticket sent" then reads
+`NOT SENT: event not in ALLOWED_EVENTS`. Add the name and run `resendTicket`
+for those rows.
+
+Without the list, anybody could have our mailbox send words of their own to
+any address, because the event name is part of the mail.
+
 ## 4. Test it before the event, not at it
 
 - Run **`sendTestTicket`** in the editor. A ticket should arrive in your inbox.
@@ -161,8 +178,8 @@ Somebody registering a second time is almost always saying "my ticket never
 arrived", so the ticket is emailed again rather than only shown on screen.
 Rate limited to once every `RESEND_COOLDOWN_MIN` (10 minutes): this endpoint
 is public, and without a limit anyone could post the same address repeatedly
-and fill a stranger's inbox. Inside that window the code still appears on
-screen, which is all the door needs.
+and fill a stranger's inbox. Inside that window nothing new is sent, and the
+page says to use the first code or ask at the door.
 
 ## "The ticket email never arrived"
 
@@ -189,7 +206,7 @@ should get.
 ## What to know before you rely on it
 
 **The endpoint is public.** It is in the page source, so treat it as such.
-It only ever appends a row and sends one email; it returns nothing about
+It only ever appends a row and sends at most one email; it returns nothing about
 anybody else, and it cannot be used to read the sheet. Every field is
 re-validated server-side, because the checks in the page are a courtesy to the
 visitor, not a control. A repeat of the same email for the same event resends
@@ -203,7 +220,10 @@ the old URL dies with the old deployment.
 
 **Sending limits.** A Workspace account sends 1500 emails a day. A pop-up that
 registers 200 people in a morning is fine; a campaign that registers 2000 is
-not.
+not. The script stops itself earlier: 300 tickets a day (`MAIL_DAILY_CAP`), 5
+an hour to one address, and never the last 20 of Google's quota. Past a limit
+the registration is still saved and its code shown; "Ticket sent" gives the
+reason.
 
 **Where the QR is drawn.** `quickchart.io` renders it, and the only thing sent
 there is the ticket code — an opaque string like `FCR-7K2M-9XQ4`. No name,
@@ -246,8 +266,8 @@ and the contact address.
 
 ## What has not been tested
 
-**The Apps Script has never been run.** It is syntax-checked, and the code
-generator and the email validator are unit-tested, but nothing in the sandbox
+**The Apps Script has never been run.** `node tools/event-registration-gs.test.mjs`
+runs `doPost` against a stand-in for the sheet and the mailbox, but nothing in the sandbox
 this was written in can execute Apps Script, send Gmail, or deploy a web app.
 
 **The page side has been tested end to end** against a mock of this endpoint:
