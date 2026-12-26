@@ -5,7 +5,7 @@ import { useLang, z } from '../lib/i18n';
 import { catName } from '../lib/segments';
 import { supabase, message } from '../lib/supabase';
 import { KINDS, keyOf, parseList, type Kind, type Parsed, type Person } from '../lib/peopleImport';
-import { Empty, Note, Spinner } from '../components/ui';
+import { Empty, Note, Spinner, Failed } from '../components/ui';
 import { cleanField, formatContact } from '../lib/contact';
 
 const PeopleUpload = lazy(() => import('./PeopleUpload'));
@@ -113,7 +113,7 @@ export default function PeopleSignups({ kind, onChanged }: { kind: Kind; onChang
           <input type="file" className="sr-only" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void choose(f); }} /></label>
       </div></details>}
       <p className="text-xs text-ink-mute">{tt('The directory and the people who signed up at events, in one list. Sign-ups gave their details for follow-up discussions with FACERINNA: use them for that only, not for newsletters or promotions, and never share anyone\'s details outside FACERINNA.', 'Direktori dan orang yang mendaftar di acara, dalam satu senarai. Pendaftar memberikan butiran untuk perbincangan susulan dengan FACERINNA: gunakan untuk itu sahaja, bukan untuk surat berita atau promosi, dan jangan kongsi butiran sesiapa di luar FACERINNA.')}</p>
-      {err && <Note tone="error">{err}</Note>}
+      {err && (rows ? <Note tone="error">{err}</Note> : <Failed what={tt('This list could not be read.', 'Senarai ini tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />)}
       {msg && <Note tone="ok">{msg}</Note>}
       {ed && <div className="card grid gap-3 p-4 text-sm" data-testid="people-edit">
         <h3 className="font-semibold">{tt('Edit', 'Sunting')}: {ed.e.name} <span className="font-normal text-ink-mute">· {ed.e.source}</span></h3>

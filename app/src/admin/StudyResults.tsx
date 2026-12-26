@@ -106,7 +106,7 @@ export default function StudyResults({ study, enrolments, left = 0 }: { study: S
   return (
     <section className="sect" data-testid="study-results">
       <div className="sect-head flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">{tt('Results so far', 'Keputusan setakat ini')}: {study.title}</h2>
+        <h2 className="min-w-0 break-words font-semibold">{tt('Results so far', 'Keputusan setakat ini')}: {study.title}</h2>
         <button type="button" className="btn-ghost !py-2" disabled={!rows?.length} onClick={download}><Download className="h-4 w-4" aria-hidden />{tt('Forms CSV', 'CSV borang')}</button>
       </div>
       {about}

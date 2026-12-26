@@ -186,10 +186,14 @@ jobs:
           node tools/reports-moved.mjs --to "$RUNNER_TEMP/published"
           node tools/reports-moved.mjs --check "$RUNNER_TEMP/published"
           node tools/reports-moved.test.mjs --no-browser
-      - name: Server functions type-check, and the daily mail without a network
+      - name: Server functions type-check, and the scripts, the backup and the daily mail without a network
         run: |
           node tools/fn-check.mjs
           node tools/report-stats.test.mjs
           node tools/digest.test.mjs
           node tools/telegram.test.mjs
           node tools/digest-trigger-gs.test.mjs
+          node tools/backup-gs.test.mjs
+          node tools/backup-fn.test.mjs
+          node tools/case-photos.test.mjs
+          node tools/signin-check.test.mjs

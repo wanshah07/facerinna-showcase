@@ -7,8 +7,8 @@ import { VAULT_API } from '../lib/vault';
 import { SCRIPT_FILES, SCRIPT_VERSIONS, ping, type Ping, type ScriptKey } from '../lib/scripts';
 import { FN_OF, FUNCTIONS, JOBS, expectedVersion, fnPost, getRoutes, pingFn, setRoutes, type Fn, type FnPing, type Job, type Route } from '../lib/jobs';
 import { message } from '../lib/supabase';
-import { daily, type Daily } from '../lib/products';
-import { backupLog, humanBytes, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
+import { daily, runWhy, type Daily } from '../lib/products';
+import { backupLog, humanBytes, leftOut, summarise, type BackupRow, type BackupSummary } from '../lib/backups';
 import { digestState, sendDigestNow, setDigestOn, type DigestAnswer, type DigestState } from '../lib/digest';
 import { Badge, Note } from '../components/ui';
 import TelegramCard from './TelegramCard';
@@ -125,7 +125,7 @@ export default function Scripts() {
 
       <section className="card mt-4 p-4 text-sm" data-testid="scripts-daily"><h2 className="font-semibold">{tt('Daily product update from MYRA', 'Kemas kini produk harian daripada MYRA')}</h2>
         {!day ? <p className="text-ink-mute">{tt('Checking…', 'Menyemak…')}</p> : 'why' in day ? <p className="text-ink-soft">{tt('Not known: the reports script did not say.', 'Tidak diketahui: skrip laporan tidak menyatakan.')}</p>
-          : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(LOCALE(), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({day.last.reason})</span>}.</>}</p>}
+          : <p className="text-ink-soft">{day.on ? tt('On.', 'Hidup.') : tt('Off: switch it on from the Products page.', 'Mati: hidupkan dari halaman Produk.')} {day.last && <>{tt('Last run', 'Larian terakhir')} {new Date(day.last.at).toLocaleString(LOCALE(), { dateStyle: 'medium', timeStyle: 'short' })}: {day.last.ok ? tt('completed', 'selesai') : <span className="text-rose-700">{tt('did not complete', 'tidak selesai')} ({runWhy(day.last, tt)})</span>}.</>}</p>}
       </section>
       <Backups bk={bk} tt={tt} />
       <FaultsCard />
@@ -176,7 +176,7 @@ function Backups({ bk, tt }: { bk: BackupSummary | { why: string } | null; tt: (
       <dt className="text-ink-mute">{tt('Tables', 'Jadual')}</dt><dd className="font-mono">{r.tables ?? '-'}</dd>
       <dt className="text-ink-mute">{tt('Rows', 'Baris')}</dt><dd className="font-mono">{r.rows ?? '-'}</dd>
       <dt className="text-ink-mute">{tt('Files', 'Fail')}</dt><dd className="font-mono">{r.files ?? '-'}</dd>
-      <dt className="text-ink-mute">{tt('Script version', 'Versi skrip')}</dt><dd className="font-mono">{r.script_version ?? '-'}</dd>
+      <dt className="text-ink-mute">{tt('Script version', 'Versi skrip')}</dt><dd className="min-w-0 break-all font-mono">{r.script_version ?? '-'}</dd>
     </dl>);
   return (
     <section className="card mt-4 p-4 text-sm" data-testid="backups" data-state={state}>
@@ -187,9 +187,13 @@ function Backups({ bk, tt }: { bk: BackupSummary | { why: string } | null; tt: (
         : 'why' in bk ? <p className="mt-2 text-ink-soft">{tt('Not known: the backup log could not be read.', 'Tidak diketahui: rekod sandaran tidak dapat dibaca.')}</p>
         : !bk.last ? <p className="mt-2 text-ink-soft">{tt('No backup has reported yet. Set up tools/backup.gs (its header says how) and run it once.', 'Belum ada sandaran yang melapor. Sediakan tools/backup.gs (bahagian atasnya menerangkan caranya) dan jalankan sekali.')}</p>
         : <>
-          {bk.state === 'failed' && <p className="mt-2 text-rose-700" data-testid="backup-note">{tt('did not complete', 'tidak selesai')}{bk.last.note ? `: ${bk.last.note}` : ''}</p>}
+          {bk.state === 'failed' && <p className="mt-2 break-words text-rose-700" data-testid="backup-note">{tt('did not complete', 'tidak selesai')}{bk.last.note ? `: ${bk.last.note}` : ''}</p>}
           {bk.state === 'stale' && <p className="mt-2 text-amber-800">{tt('The last completed backup is more than two days old. Check the Apps Script project and your mail.', 'Sandaran terakhir yang selesai sudah lebih dua hari. Semak projek Apps Script dan e-mel anda.')}</p>}
           {bk.lastOk && <><h3 className="mt-3 font-semibold">{tt('Last completed backup', 'Sandaran terakhir yang selesai')}</h3>{row(bk.lastOk)}</>}
+          {bk.lastOk && (o => <>
+            {o.files > 0 && <p className="mt-2 text-amber-800" data-testid="backup-files-out">{tt(`${o.files} stored files could not be copied that night. manifest.json in that night's folder names them; the next night tries again.`, `${o.files} fail simpanan tidak dapat disalin pada malam itu. manifest.json dalam folder malam itu menamakannya; malam berikutnya mencuba lagi.`)}</p>}
+            {o.photos > 0 && <p className="mt-2 text-amber-800" data-testid="backup-photos-out">{tt(`${o.photos} case study photographs were not found in Drive.`, `${o.photos} gambar kajian kes tidak ditemui dalam Drive.`)}</p>}
+          </>)(leftOut(bk.lastOk))}
           {bk.last && bk.last.ok !== true && bk.lastOk?.id !== bk.last.id && <><h3 className="mt-3 font-semibold">{tt('Last run', 'Larian terakhir')}</h3>{row(bk.last)}</>}
           {bk.started && <p className="mt-2 text-ink-mute">{tt('Last started', 'Mula terakhir')}: {when(bk.started.at)}</p>}
         </>}

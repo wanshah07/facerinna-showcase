@@ -6,7 +6,7 @@ import { curLang, useLang, z, two } from '../lib/i18n';
 import { complete as isComplete, formAt, visitName, type Instrument, type Item, type L, type Scores } from '../lib/instruments';
 import { OWN_NOTE, useForms } from '../lib/forms';
 import { AGREE_STEPS } from '../lib/reportForms';
-import { Badge, Note, Spinner, fmtDate } from './ui';
+import { Badge, Note, Spinner, fmtDate, Failed } from './ui';
 import { Guide } from './ui/choices';
 import { formSaved } from '../lib/reactions';
 import GradeTrail, { ReasonField } from './GradeTrail';
@@ -162,7 +162,7 @@ export default function Assessments({ enrolmentId, visits, instruments, startedO
 
   if (!asked && instruments.some(k => k.startsWith('x_'))) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   if (!forms.length && !line) return <p className="text-sm text-ink-soft">{rater === 'patient' ? (ms ? 'Tiada borang penilaian untuk kajian ini.' : z('This study has no assessment forms.')) : ms ? 'Tiada borang penilaian ditanda untuk kajian ini. Tandakannya di bawah Sunting.' : z('No assessment forms are ticked for this study. Tick them under Edit.')}</p>;
-  if (err && !rows) return <Note tone="error">{err}</Note>;
+  if (err && !rows) return <Failed what={ms ? 'Borang tidak dapat dibaca.' : z('The forms could not be read.')} why={err} again={() => { setErr(''); void load(); }} />;
   if (!rows) return <Spinner label={ms ? 'Memuatkan' : z('Loading')} />;
   /* a draft older than the form itself was overtaken by it */
   const draftOf = (v: number, f: Instrument, row?: Row) => { const d = f.rater === rater ? drafts.find(x => x.visit === v && x.instrument === f.key) : undefined; return d && !(row && row.updated_at >= d.updated_at) ? d : undefined; };

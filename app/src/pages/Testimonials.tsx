@@ -6,7 +6,7 @@ import { RatingScale } from '@/components/ui/rating-dialog';
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { supabase, message } from '../lib/supabase';
-import { Badge, Note, Page, Spinner, fmtDate } from '../components/ui';
+import { Badge, Note, Page, Spinner, fmtDate, Failed } from '../components/ui';
 import { BODY_MAX, BODY_MIN, COLUMNS, loadPublic, monthYear, useSiteProducts, type PublicSet, type ShowAs, type Testimonial, type TStatus } from '../lib/testimonials';
 
 /** Five stars, read out as "4 out of 5". */
@@ -36,8 +36,8 @@ export const STATUS: Record<TStatus, { tone: 'amber' | 'green' | 'slate'; en: st
 export function Approved({ reload = 0 }: { reload?: number }) {
   const { lang } = useLang(); const ms = lang === 'ms'; const tt = (en: string, my: string) => (ms ? my : z(en));
   const [set, setSet] = useState<PublicSet | null>(null); const [err, setErr] = useState('');
-  useEffect(() => { loadPublic(24).then(setSet, e => setErr(message(e))); }, [reload]);
-  if (err) return <Note tone="error">{err}</Note>;
+  const [n, setN] = useState(0); useEffect(() => { setErr(''); loadPublic(24).then(setSet, e => setErr(message(e))); }, [reload, n]);
+  if (err) return <Failed what={tt('The testimonials could not be read.', 'Testimoni tidak dapat dibaca.')} why={err} again={() => setN(x => x + 1)} />;
   if (!set) return <Spinner label={tt('Loading', 'Memuatkan')} />;
   if (!set.count || !set.items.length) return <p className="text-sm text-ink-soft" data-testid="approved-none">{tt('No testimonial has been published yet.', 'Belum ada testimoni yang diterbitkan.')}</p>;
   return (
@@ -113,7 +113,7 @@ export default function Testimonials() {
             <p className="max-w-prose text-sm text-ink-soft">{tt('Rate FACERINNA from 1 to 5 and tell us in your own words how it has been for you. The FACERINNA team reads every testimonial before it is published.', 'Nilai FACERINNA dari 1 hingga 5 dan ceritakan dengan kata-kata anda sendiri pengalaman anda. Pasukan FACERINNA membaca setiap testimoni sebelum ia diterbitkan.')}</p>
             <InteractiveHoverButton data-testid="testi-open" disabled={full} onClick={() => { setEditing(null); setForm(EMPTY); setErr(''); setOk(''); setOpen(true); }}>{tt('Write a testimonial', 'Tulis testimoni')}</InteractiveHoverButton>
             {full && <Note>{tt('You have written about every product. Withdraw one to write it again.', 'Anda telah menulis tentang setiap produk. Tarik balik satu untuk menulisnya semula.')}</Note>}
-            {!open && err && <Note tone="error">{err}</Note>}
+            {!open && err && (rows ? <Note tone="error">{err}</Note> : <Failed what={tt('Your testimonials could not be read.', 'Testimoni anda tidak dapat dibaca.')} why={err} again={() => { setErr(''); void load(); }} />)}
             {ok && <Note tone="ok" onClose={() => setOk('')}>{ok}</Note>}
           </div>
         </section>

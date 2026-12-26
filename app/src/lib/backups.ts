@@ -32,6 +32,12 @@ export function summarise(rows: BackupRow[], now = Date.now()): BackupSummary {
   return { last, lastOk, started, state };
 }
 
+/** What a completed night had to leave out, from the script's own note: stored files it could not copy (their name or size), and photographs
+    it did not find in Drive. Both are named in that night's manifest.json, never here. */
+export function leftOut(r: Pick<BackupRow, 'note'>): { files: number; photos: number } {
+  const n = (re: RegExp) => Number(re.exec(r.note ?? '')?.[1] ?? 0); return { files: n(/(\d+) stored files? NOT COPIED/), photos: n(/(\d+) NOT FOUND in Drive/) };
+}
+
 export function humanBytes(n: number | null | undefined): string {
   const v = Number(n) || 0;
   if (v < 1024) return `${v} B`;

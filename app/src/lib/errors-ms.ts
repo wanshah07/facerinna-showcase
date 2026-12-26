@@ -225,4 +225,8 @@ export const ERRORS_MS: Record<string, string> = {
   'Write the name of the sample first.': 'Tulis nama sampel dahulu.',
   'The signature could not be read. Draw it again.': 'Tandatangan tidak dapat dibaca. Lukis semula.',
   'The setting could not be saved. Are you an admin?': 'Tetapan tidak dapat disimpan. Adakah anda admin?',
+  'You have no access to this, or your log in has run out. Log in again, or ask a FACERINNA admin.': 'Anda tiada akses kepada bahagian ini, atau log masuk anda telah tamat. Log masuk semula, atau tanya admin FACERINNA.',
+  'This is there already.': 'Ini sudah ada.',
+  'Something in it was not accepted. Please check what you typed.': 'Ada sesuatu di dalamnya yang tidak diterima. Sila semak apa yang anda taip.',
+  'Something went wrong on our side. Please try again in a moment.': 'Ada masalah di pihak kami. Sila cuba lagi sebentar lagi.',
 };

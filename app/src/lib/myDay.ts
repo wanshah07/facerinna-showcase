@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabase';
 import { useAuth } from '../auth/AuthProvider';
 import { z } from './i18n';
-import { useMyStudy } from './mystudy';
+import { askStudyAgain, useStudySeen } from './mystudy';
 import { useDoctor } from './doctor';
 import { apptTime, useAppointments, type Appointment } from './clinicDay';
 import { todayHere, visitOn } from './visits';
@@ -30,17 +30,19 @@ function visitsOf(list: Ticket[], times: Appointment[], who: 'me' | 'clinic', ms
     return [{ id: `v:${t.id}:${d}`, day: on, at, tone: 'visit' as const, label: `${at ? `${apptTime(at)} · ` : ''}${visitName(d, ms)}${who === 'clinic' ? ` · ${t.full_name || t.ticket}` : ''}`, note: who === 'clinic' ? t.ticket : [t.study_code, t.ticket].filter(Boolean).join(' · '), to: who === 'clinic' ? `/doctor/patients?open=${t.id}` : '/my' }]; }); });
 }
 /** Everything with a date that concerns the person signed in: their visits; for a doctor or assessor those of their clinic's
-    patients; for staff the work they are on, the events, and the day a product's notification ends. null while it is being asked. */
-export function useMyDates(ms: boolean): DayThing[] | null {
-  const { session, isStaff } = useAuth(); const uid = session?.user.id ?? ''; const invited = useMyStudy(); const { isDoctor, clinician, ready } = useDoctor(); const patient = Boolean(uid && invited && ready && !clinician);
+    patients; for staff the work they are on, the events, and the day a product's notification ends. null while it is being asked.
+    `lost`: something of it could not be read, so an empty day may not be empty; `again` asks once more. */
+export function useMyDates(ms: boolean): { dates: DayThing[] | null; lost: boolean; again: () => void } {
+  const { session, isStaff } = useAuth(); const uid = session?.user.id ?? ''; const study = useStudySeen(); const { isDoctor, clinician, ready } = useDoctor(); const patient = Boolean(uid && study.has && ready && !clinician);
+  const [lostVisits, setLostVisits] = useState(false), [lostWork, setLostWork] = useState(false), [n, setN] = useState(0);
   const times = useAppointments(null, patient || isDoctor); const [mine, setMine] = useState<Ticket[] | null>(null); const [work, setWork] = useState<Work[] | null>(null); const [goods, setGoods] = useState<Product[]>([]);
   useEffect(() => { if (!uid || !ready) return; let live = true; setMine(null); if (!patient && !isDoctor) { setMine([]); return; }
-    void supabase.rpc(isDoctor ? 'fx_doctor_patients' : 'fx_my_enrolments').then(({ data, error }) => { if (live) setMine(!error && Array.isArray(data) ? data as (Ticket & MyTicket)[] : []); }, () => { if (live) setMine([]); }); return () => { live = false; }; }, [uid, ready, patient, isDoctor]);
+    void supabase.rpc(isDoctor ? 'fx_doctor_patients' : 'fx_my_enrolments').then(({ data, error }) => { if (!live) return; setLostVisits(Boolean(error)); setMine(!error && Array.isArray(data) ? data as (Ticket & MyTicket)[] : []); }, () => { if (live) { setLostVisits(true); setMine([]); } }); return () => { live = false; }; }, [uid, ready, patient, isDoctor, n]);
   useEffect(() => { if (!uid) return; if (!isStaff) { setWork([]); return; } let live = true;
-    void supabase.from('fx_items').select('id,kind,title,status,category,starts_on,ends_on,assignees,created_by').in('kind', ['project', 'event', 'training', 'activation']).limit(2000).then(({ data, error }) => { if (live) setWork(!error && Array.isArray(data) ? data as Work[] : []); }, () => { if (live) setWork([]); }); 
+    void supabase.from('fx_items').select('id,kind,title,status,category,starts_on,ends_on,assignees,created_by').in('kind', ['project', 'event', 'training', 'activation']).limit(2000).then(({ data, error }) => { if (!live) return; setLostWork(Boolean(error)); setWork(!error && Array.isArray(data) ? data as Work[] : []); }, () => { if (live) { setLostWork(true); setWork([]); } }); 
     void soldProducts().then(l => { if (live) setGoods(l); });
-    return () => { live = false; }; }, [uid, isStaff]);
-  return useMemo(() => {
+    return () => { live = false; }; }, [uid, isStaff, n]);
+  const dates = useMemo(() => {
     if (!mine || !work) return null; const today = todayHere(); const out = visitsOf(mine, times, isDoctor ? 'clinic' : 'me', ms);
     for (const w of work) { if (!w.title || OVER.includes(w.status)) continue; const own = (w.assignees ?? []).includes(uid), event = w.kind === 'event' || (w.kind === 'training' && Boolean(w.starts_on)); const due = w.ends_on ?? w.starts_on;
       if (event && w.starts_on) out.push({ id: `e:${w.id}`, day: w.starts_on, tone: 'event', label: w.title, note: ms ? 'Acara' : z('Event'), to: pageOf(w) });
@@ -49,6 +51,7 @@ export function useMyDates(ms: boolean): DayThing[] | null {
     for (const g of endingSoon(goods, today, 1000)) if (g.days >= 0) out.push({ id: `p:${g.id}`, day: g.day, tone: 'work', label: g.title, note: ms ? 'Notifikasi tamat' : z('Notification ends'), to: '/products?ends=soon' });
     return out.sort((a, b) => a.day.localeCompare(b.day) || (a.at ?? '9').localeCompare(b.at ?? '9'));
   }, [mine, work, goods, times, isDoctor, uid, ms]);
+  return { dates, lost: lostVisits || lostWork || (!isStaff && !clinician && study.lost), again: useCallback(() => { setN(x => x + 1); if (!isStaff) askStudyAgain(); }, [isStaff]) };
 }
 export const marksOf = (list: DayThing[]): CalendarMarks => list.reduce<CalendarMarks>((a, t) => { (a[t.day] ??= []).push({ label: t.label, tone: t.tone }); return a; }, {});
 

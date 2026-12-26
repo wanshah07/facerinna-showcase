@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useUnsaved } from './unsaved';
 import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, FileText, LayoutGrid, Pencil, Plus, Rows3, Trash2, Upload } from 'lucide-react';
@@ -7,7 +7,7 @@ import { ToastSave } from '../components/ui/toast-save';
 import { AnimatePresence } from 'motion/react';
 import { DEFAULTS } from 'virtual:fx-site-defaults';
 import { supabase, message } from '../lib/supabase';
-import { Badge, Note, Spinner } from '../components/ui';
+import { Badge, Note, Spinner, Failed } from '../components/ui';
 import { BoothFrame } from './Booth';
 import { DOC, SECTIONS, SETTINGS, TR_LANGS, TR_NAMES, cleanSection, type Field, type Opt, type Section, type SiteData, type TrLang } from '../site/schema';
 import { curLang, useLang, z } from '../lib/i18n';
@@ -50,13 +50,14 @@ export default function SiteEditor() {
     if (unsaved && !confirm(tt('Leave this section without saving? Your changes here will be lost.', 'Tinggalkan bahagian ini tanpa menyimpan? Perubahan anda di sini akan hilang.'))) return;
     setUnsaved(false); setKey(k);
   };
-  useEffect(() => {
-    supabase.from('fx_site').select('key,live,data,updated_at').then(({ data, error }) => {
+  const load = useCallback(() => {
+    setErr(''); supabase.from('fx_site').select('key,live,data,updated_at').then(({ data, error }) => {
       if (error) { setErr(message(error)); return; }
       setRows(Object.fromEntries((data as Row[]).map(r => [r.key, r])));
     });
   }, []);
-  if (err) return <Note tone="error">{err}</Note>;
+  useEffect(load, [load]);
+  if (err) return <Failed what={tt('The main page could not be read.', 'Laman utama tidak dapat dibaca.')} why={err} again={load} />;
   if (!rows) return <Spinner label={tt('Loading the main page', 'Memuatkan laman utama')} />;
   const sec = SECTIONS.find(s => s.key === key) ?? SECTIONS[0];
   return (

@@ -4,12 +4,13 @@ import { vaultPost } from './vault';
 /* The product list. Its records are FACERINNA's products as the regulatory registry (the sheet behind the MYRA
    dashboard) lists them. The reports script reads the registry and keeps FACERINNA's rows only; the portal's
    database files them (fx_products_apply / fx_products_sync) as product records under REGISTRY, each under the key
-   it has in the registry, so a second reading updates the same records. A product no longer in the registry is
-   taken out; a product an admin added by hand has no key and is never touched. The script does it by itself once a
-   day when an admin has switched that on, and an admin can do it at once from the Products page. */
+   it has in the registry, so a second reading updates the same records. A product no longer in the registry is marked
+   (`missing_since`, migration 0069) and stays: a reading can be only a part of the list, so nothing but an admin's own
+   hand takes a product out. One an admin added by hand has no key and is never touched. The script does it by itself
+   once a day when an admin has switched that on, and an admin can do it at once from the Products page. */
 export const REGISTRY = 'MYRA registry';
 
-export interface Product { id: string; title: string; category: string; status: string; summary: string; source_key: string | null; updated_at: string }
+export interface Product { id: string; title: string; category: string; status: string; summary: string; source_key: string | null; updated_at: string; /** since when the registry has not listed it; not there before migration 0069 */ missing_since?: string | null }
 
 export const LABELS = { sku: 'SKU', not: 'NPRA notification', reg: 'Registry status', prod: 'Product status', exp: 'Notification expiry', halal: 'Halal ID' } as const;
 /** One fact out of a product's notes ("NPRA notification: NOT..."). */
@@ -42,7 +43,30 @@ export async function syncAge(): Promise<{ hours: number; at: string } | null> {
   const at = !error && v?.on === true ? Date.parse(v.last_ok ?? '') : NaN; return Number.isNaN(at) ? null : { hours: Math.floor((Date.now() - at) / 3600000), at: v!.last_ok! };
 }
 
-export type SyncResult = { ok: true; added: number; changed: number; removed: number; total: number } | { ok: false; why: 'signedout' | 'noaccess' | 'old' | 'readfail' | 'down' | 'save'; detail?: string };
+/** What an update did. `missing` and `back` come from migration 0069 on; a run kept by an older script has neither. */
+export interface SyncSaid { total?: number; added?: number; changed?: number; missing?: number; back?: number }
+export function syncWords(r: SyncSaid, tt: (en: string, my: string) => string): string {
+  const { total = 0, added = 0, changed = 0, missing = 0, back = 0 } = r;
+  return tt(`${total} products (${added} new, ${changed} changed)`, `${total} produk (${added} baharu, ${changed} berubah)`)
+    + (missing ? `. ${tt(`${missing} no longer in the registry`, `${missing} tiada lagi dalam daftar`)}` : '') + (back ? `. ${tt(`${back} in it again`, `${back} ada semula`)}` : '');
+}
+/* why the nightly run did not file a list, by the word the script keeps; the list on the page is then still the last good one */
+const RUN_WHY: Record<string, [string, string]> = {
+  moving: ['the registry kept changing while it was read, so nothing was sent', 'daftar terus berubah semasa dibaca, jadi tiada apa-apa dihantar'],
+  empty: ['no FACERINNA product was found in the registry', 'tiada produk FACERINNA ditemui dalam daftar'],
+  readfail: ['the registry could not be read', 'daftar tidak dapat dibaca'],
+  refused: ['the portal did not take it', 'portal tidak menerimanya'],
+  off: ['it was switched off', 'ia dimatikan'],
+};
+export const runWhy = (last: { reason?: string; detail?: string }, tt: (en: string, my: string) => string): string => { const w = RUN_WHY[last.reason ?? '']; return (w ? tt(w[0], w[1]) : last.reason ?? '') + (last.detail ? `: ${last.detail}` : ''); };
+/** Products that went missing from the registry in the last days, for the admin's Home; 0 before migration 0069, or when it cannot be read. */
+export const MISSING_DAYS = 14;
+export async function missingLately(): Promise<number> {
+  const { count, error } = await supabase.from('fx_items').select('id', { count: 'exact', head: true }).eq('kind', 'product').gte('missing_since', new Date(Date.now() - MISSING_DAYS * 86400000).toISOString()).then(r => r, () => ({ count: 0, error: true }));
+  return error ? 0 : count ?? 0;
+}
+
+export type SyncResult = ({ ok: true } & SyncSaid) | { ok: false; why: 'signedout' | 'noaccess' | 'old' | 'readfail' | 'down' | 'save'; detail?: string };
 
 /** Reads the registry through the script and has the portal file it (fx_products_apply). For an admin only: the script and the database both check. */
 export async function syncProducts(): Promise<SyncResult> {
@@ -55,12 +79,11 @@ export async function syncProducts(): Promise<SyncResult> {
   if (j.rows.length === 0) return { ok: false, why: 'readfail' };
   const { data, error } = await supabase.rpc('fx_products_apply', { p_rows: j.rows });
   if (error) return { ok: false, why: 'save', detail: error.message };
-  const d = data as { total: number; added: number; changed: number; removed: number };
-  return { ok: true, total: d.total, added: d.added, changed: d.changed, removed: d.removed };
+  return { ok: true, ...(data as SyncSaid) };
 }
 
 /** The daily update the reports script runs by itself, once an admin has switched it on. */
-export type Daily = { on: boolean; hour: number; last: null | { at: string; ok: boolean; total?: number; added?: number; changed?: number; removed?: number; reason?: string; detail?: string } };
+export type Daily = { on: boolean; hour: number; last: null | ({ at: string; ok: boolean; reason?: string; detail?: string } & SyncSaid) };
 export async function daily(what: 'status' | 'enable' | 'off' | 'now'): Promise<Daily | { why: string }> {
   const sb = (await supabase.auth.getSession()).data.session?.access_token;
   if (!sb) return { why: 'signedout' };
