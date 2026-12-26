@@ -123,10 +123,15 @@ const toCsv = grid => grid.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"'+St
 const PORTAL_PEOPLE = { 'tok.staff.x': { email:'staff@fx-test.invalid', can:true }, 'tok.guest.x': { email:'guest@fx-test.invalid', can:false },
                         'tok.allowed.x': { email:'allowed@fx-test.invalid', can:true },
                         'tok.admin.x': { email:'admin@fx-test.invalid', can:true, admin:true } };
+/* A sign-in as the portal's server writes one: what it says of itself is there to read, the signature is not checked here.
+   In these tests 'tok.staff.x' stands for the sign-in of that person; `call` turns it into one. */
+const ASKED = []; const ISS = 'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1', b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = (who, o = {}, sig = 'c2ln') => b64({ alg: 'ES256', typ: 'JWT' }) + '.' + b64({ iss: ISS, sub: who, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, user_metadata: { full_name: 'Siti Nur \u00c9' }, ...o }) + '.' + sig;
+const nameIn = t => { try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).sub; } catch { return ''; } };
 const CACHE = {}; let CACHE_GONE = false;
 const CacheService = { getScriptCache: () => { const put = (k, v) => { if (String(v).length > 100 * 1024) throw new Error('Argument too large: value'); CACHE[k] = v; };
   return { get: k => CACHE_GONE ? null : (CACHE[k] || null), put, getAll: ks => Object.fromEntries(ks.filter(k => !CACHE_GONE && CACHE[k]).map(k => [k, CACHE[k]])), putAll: o => { for (const [k, v] of Object.entries(o)) put(k, v); } }; } };
-const { gzipSync, gunzipSync } = await import('node:zlib'); const blob = b => ({ getBytes: () => b, getDataAsString: () => Buffer.from(b).toString('utf8') });
+const { gzipSync, gunzipSync } = await import('node:zlib'); const { createHash } = await import('node:crypto'); const blob = b => ({ getBytes: () => b, getDataAsString: () => Buffer.from(b).toString('utf8') });
 const AI_CALLS = []; let AI_SAYS = null; const SYNC = { hash: null, calls: [] };
 /* The MMC register, as its two public pages read: a search answering with rows (or "No records found."), and one
    practitioner's page. Every name and number here is made up. MMC.says overrides a page; MMC.down makes it fail. */
@@ -156,12 +161,12 @@ const UrlFetchApp = { fetch: (url, opt) => {
   if (/ai\.fx-test\.invalid/.test(url)) { AI_CALLS.push({ url, auth: opt.headers.Authorization, body: JSON.parse(opt.payload) });
     const say = AI_SAYS || { code: 200, body: { choices: [{ message: { content: '```json\n{"code":"T9","sku":"Test serum","reportNo":"LAB/9","lab":"Test lab","date":"1 May 2026","subject":"30 adults","param":"hydration","claimsInstrument":"+20% hydration","claimsPanel":"","claimsOther":"","genericClaims":"","disclaimer":"","extra":"dropped","lab2":{"x":1}}\n```' } }] } };
     return { getResponseCode: () => say.code, getContentText: () => typeof say.body === 'string' ? say.body : JSON.stringify(say.body) }; }
-  if (/supabase\.co\//.test(url)) {
-    const who = PORTAL_PEOPLE[String(opt.headers.Authorization).replace('Bearer ', '')];
+  if (/supabase\.co\//.test(url)) { ASKED.push(url);
+    const who = PORTAL_PEOPLE[nameIn(String(opt.headers.Authorization).replace('Bearer ', ''))];
     const reply = (c, d) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(d) });
     if (/rpc\/fx_products_sync$/.test(url)) { const q = JSON.parse(opt.payload); SYNC.calls.push(q);
       if (!SYNC.hash || q.p_secret == null || SYNC.hashOf(q.p_secret) !== SYNC.hash) return reply(400, { message: 'Not allowed.' });
-      return reply(200, { total: q.p_rows.length, added: q.p_rows.length, changed: 0, removed: 0 }); }
+      return reply(200, { total: q.p_rows.length, added: 0, changed: 0, missing: 2, back: 1, removed: 0 }); }
     if (!who) return reply(401, { msg: 'bad jwt' });
     if (/\/auth\/v1\/user$/.test(url)) return reply(200, { id: 'x', email: who.email, email_confirmed_at: '2026-01-01T00:00:00Z' });
     if (/rpc\/fx_can_vault$/.test(url)) return reply(200, who.can);
@@ -204,10 +209,8 @@ const Utilities = { getUuid: () => '00000000-0000-4000-8000-' + String(++uuid).p
                     formatDate: d => d.toISOString().slice(0,10),
                     sleep: ms => SLEPT.push(ms),
                     DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
-                    /* not a real digest, but a real one-way-ish mapping: what
-                       the tests need is that the stored value is NOT the code
-                       and that the same input maps to the same output. */
-                    computeDigest: (alg, str) => Array.from(String(str)).map(c=>c.charCodeAt(0)),
+                    /* the real digest, as Apps Script gives it: signed bytes */
+                    computeDigest: (alg, str) => [...createHash('sha256').update(String(str)).digest()].map(x => x > 127 ? x - 256 : x),
                     base64Encode: bytes => Buffer.from(bytes).toString('base64'), base64Decode: t => Buffer.from(t, 'base64'),
                     newBlob: x => blob(Buffer.from(x)), gzip: b => blob(gzipSync(b.getBytes())), ungzip: b => blob(gunzipSync(b.getBytes())),
                     parseCsv: text => {
@@ -237,19 +240,7 @@ const m = eval(`(() => { ${src}
            onSheetEdit: onSheetEdit_, installTriggers: installTriggers_,
            removeTriggers: removeTriggers_, decideFromPage, myraDaily_, sha256Hex_ }; })()`);
 
-const call = o => JSON.parse(m.doPost({ postData:{ contents: JSON.stringify(o), type:'text/plain' } }));
-const codeOf = () => {
-  const m2 = mails.filter(x => /vault code/i.test(x.subject || '')).pop();
-  return m2 ? (String(m2.subject).match(/(\d{6})/) || [])[1] : null;
-};
-/* Email, then the code that arrives, as a person does it on the page. The
-   one-a-minute spacing is cleared first, so a second device can sign in
-   straight away in a test. */
-const signIn = email => {
-  delete PROPS['code:' + email];
-  call({action:'code', email});
-  return call({action:'redeem', email, code:String(codeOf())});
-};
+const call = o => JSON.parse(m.doPost({ postData:{ contents: JSON.stringify(typeof o.sb === 'string' && /^tok\.\w+\.x$/.test(o.sb) ? { ...o, sb: jwt(o.sb) } : o), type:'text/plain' } }));
 let ok = true;
 const check = (l,c) => { if(!c) ok=false; console.log((c?'  PASS  ':'  FAIL  ')+l); };
 /* This script no longer takes requests (the fx-vault-access function does). A row already in the sheet is
@@ -279,8 +270,6 @@ check('unknown action', call({action:'whatever'}).ok === false);
 console.log('\nbefore approval, nothing is readable');
 check('no token at all',        call({action:'data',token:''}).reason === 'unknown');
 check('a made-up token',        call({action:'data',token:'tok-999'}).reason === 'unknown');
-check('a code for a pending address says pending, and sends nothing', call({action:'code',email:'lim@clinic.my'}).status === 'pending' && !codeOf());
-check('an address nobody knows',call({action:'code',email:'who@nowhere.com'}).status === 'none');
 
 console.log('\napproving in the sheet, then sending');
 statusCell('lim@clinic.my','approved');
@@ -298,16 +287,15 @@ check('it tells them to sign in to the portal with their email, where an admin s
       /FACERINNA admin then switches the reports on/.test(links()[0].htmlBody) && links()[0].htmlBody.includes('lim@clinic.my'));
 check('...and no longer at the old page or with a code',
       !/facerinna-test-reports-claims/.test(links()[0].htmlBody) && !/six-digit code|Sign in with a code/.test(links()[0].htmlBody));
-check('no token is minted at approval; a device mints it by signing in',
-      String(REQ.rows[1][5] || '') === '');
 check('running it again sends nothing more', (m.sendApprovals(), links().length === 1));
 
-const SIGNED = signIn('lim@clinic.my');
-check('signing in with email and code hands back a token', SIGNED.ok === true && !!SIGNED.token, SIGNED);
-const TOKEN = SIGNED.token;
-
-console.log('\nwith the token, the reports arrive');
-const d = call({action:'data',token:TOKEN});
+console.log('\nthe sign-in of the old page is closed');
+{
+  const old = '00000000-0000-4000-8000-0000000000aa', r = REQ.rows[1]; r[5] = old;   /* a key bought with a code, before */
+  check('a key from that time reads nothing, though its row is still approved', call({action:'data',token:old}).reason === 'unknown' && r[4] === 'approved');
+  r[5] = ''; const n = mails.length;
+  check('no code is sent and none is taken', call({action:'code', email:'lim@clinic.my'}).error === 'unknown action' && call({action:'redeem', email:'lim@clinic.my', code:'123456'}).error === 'unknown action' && mails.length === n);
+}
 
 console.log('\nin from the portal');
 {
@@ -325,6 +313,25 @@ console.log('\nin from the portal');
   check('once the session has run out it reads nothing', call({action:'data', token:st.token}).reason === 'unknown');
   CACHE_GONE = false;
 }
+
+console.log('\na sign-in is looked at before the portal is asked about it');
+{
+  const ask = (sb, action = 'portal') => { ASKED.length = 0; const r = call({ action, sb }); return [r.reason, ASKED.length]; }, is = (r, why, n) => r[0] === why && r[1] === n;
+  check('three words with dots between are not a sign-in: refused, and nothing is asked', is(ask('a.b.c'), 'signedout', 0) && is(ask('a.b.c', 'products'), 'noaccess', 0));
+  check('nor is one that has run out, or one another server wrote', is(ask(jwt('tok.staff.x', { exp: Math.floor(Date.now() / 1000) - 5 })), 'signedout', 0) && is(ask(jwt('tok.staff.x', { iss: 'https://else.supabase.co/auth/v1' })), 'signedout', 0) && is(ask(jwt('tok.staff.x', { exp: null })), 'signedout', 0));
+  const made = jwt('tok.nobody.x', {}, 'bWFkZQ'); check('one that looks right is asked about, and refused by the portal', is(ask(made), 'signedout', 2));
+  check('...and not asked about again', is(ask(made), 'signedout', 0) && is(ask(made, 'products'), 'noaccess', 0));
+  const staff = jwt('tok.staff.x', {}, 'c3RhZmY'), late = jwt('tok.allowed.x', {}, 'bGF0ZQ'); check('a real one is let in', call({ action: 'portal', sb: staff }).ok === true);
+  let n = 0; for (let i = 0; i < 100; i++) n += ask(jwt('tok.nobody.x', {}, 'eA' + i))[1];
+  check('a hundred made-up ones cost at most forty questions, not a hundred', n > 0 && n <= 80, n);
+  check('while that goes on, a person the portal knew is still let in, with the portal asked again', (ASKED.length = 0, call({ action: 'portal', sb: staff }).ok === true && ASKED.length === 2));
+  check('...and one it has not seen waits', is(ask(late), 'signedout', 0)); delete CACHE['signin-refused']; check('...until it is over', call({ action: 'portal', sb: late }).ok === true);
+  check('no sign-in is kept, only its mark', !Object.entries(CACHE).some(([k, v]) => k.includes(staff) || String(v).includes(staff)));
+  for (const k of Object.keys(CACHE)) if (/^signin-/.test(k)) delete CACHE[k];
+}
+const TOKEN = call({action:'portal', sb:'tok.staff.x'}).token;
+console.log('\nwith the session, the reports arrive');
+const d = call({action:'data',token:TOKEN});
 check('ok',            d.ok === true);
 check('reports read',  d.reports.length === 2);
 check('the spacer row was dropped', d.reports.every(r => r.no > 0));
@@ -336,24 +343,7 @@ check('a Drive file link became a thumbnail link',
       d.thumbs[0].img === 'https://drive.google.com/thumbnail?id=ABC123xyz&sz=w800');
 check('the internal Test Report URL is NOT returned',
      !JSON.stringify(d).includes('SECRET'));
-check('it says who it let in', d.who === 'Dr Lim');
-
-console.log('\nrevoking is one cell');
-statusCell('lim@clinic.my','revoked');
-check('the same token now fails', call({action:'data',token:TOKEN}).reason === 'revoked');
-statusCell('lim@clinic.my','approved');
-check('and putting it back works', call({action:'data',token:TOKEN}).ok === true);
-
-console.log('\nan expiry date, when set, ends a sign-in');
-REQ.rows[1][6] = new Date(Date.now() - 400 * 86400000);
-check('an "expires" date long past refuses the token', call({action:'data',token:TOKEN}).reason === 'expired');
-REQ.rows[1][6] = new Date(Date.now() + 400 * 86400000);
-check('an "expires" date still ahead leaves it signed in', call({action:'data',token:TOKEN}).ok === true);
-REQ.rows[1][6] = '';
-check('a blank "expires" is no clock: still signed in', call({action:'data',token:TOKEN}).ok === true);
-const second = signIn('lim@clinic.my');
-check('a second device signing in gets the same token, so one row is one door',
-      second.ok === true && second.token === TOKEN, second);
+check('it says who it let in', d.who === 'staff@fx-test.invalid');
 
 console.log('\na send that bounces does not mark the row as sent');
 seed('Bad','bounce@nowhere.com');
@@ -473,105 +463,6 @@ m.setUp();
 check('the header row is ten wide again', REQ.rows[0].length === 10);
 check('and the last one is the key',      REQ.rows[0][9] === 'key');
 
-/* ------------------------------------------------------- the one-time code
-   The mailed link is per-browser: it lands wherever the mail was opened, which
-   at a booth is the mail app's own webview rather than the browser in the
-   visitor's hand. The code is the way in from any device, so what matters here
-   is that it buys the SAME token a link would, once, and that none of the
-   things it must not do become possible along the way. */
-console.log('\na one-time code, for a device the link never reached');
-REQ.rows.push([new Date(), 'Coded', 'coded@clinic.my', '', 'approved', '', '', '', '', '']);
-
-const c1 = call({action:'code', email:'coded@clinic.my'});
-check('an approved address is sent a code', c1.ok === true && c1.status === 'sent');
-const CODE = codeOf();
-check('the mail carries six digits', /^\d{6}$/.test(String(CODE)), CODE);
-check('the mail went to the address on the row, not to whoever asked',
-  mails.filter(x=>/vault code/i.test(x.subject||'')).pop().to === 'coded@clinic.my');
-check('the stored copy is not the code itself',
-  !Object.keys(PROPS).some(k => String(PROPS[k]).indexOf(String(CODE)) >= 0), PROPS);
-
-console.log('\nwhat the code will not do');
-check('a pending address is told so, and gets no code',
-  (() => { REQ.rows.push([new Date(),'Waiting','waiting@clinic.my','', 'pending','','','','','']);
-           const before = mails.length;
-           const r = call({action:'code', email:'waiting@clinic.my'});
-           return r.status === 'pending' && mails.length === before; })());
-check('an address nobody asked for gets nothing at all',
-  (() => { const before = mails.length;
-           const r = call({action:'code', email:'stranger@nowhere.my'});
-           return r.status === 'none' && mails.length === before; })());
-check('a second code inside the minute re-sends nothing',
-  (() => { const before = mails.length;
-           const r = call({action:'code', email:'coded@clinic.my'});
-           return r.ok === true && r.already === true && mails.length === before; })());
-check('...so the code already typed out stays the one that works',
-  codeOf() === CODE);
-
-console.log('\nspending it');
-SLEPT = [];
-const bad1 = call({action:'redeem', email:'coded@clinic.my', code:'000000'});
-check('a wrong code is refused', bad1.ok === false && bad1.reason === 'badcode', bad1);
-check('...and says how many tries are left', bad1.left === 4, bad1);
-check('...and costs time, so six digits cannot be walked through', SLEPT.length === 1 && SLEPT[0] > 0, SLEPT);
-let reasons = [];
-check('the wait is capped low, so it cannot itself be the attack',
-  (() => { SLEPT=[]; reasons=[];
-           for(let i=0;i<8;i++) reasons.push(call({action:'redeem', email:'coded@clinic.my', code:'000001'}).reason);
-           return Math.max(...SLEPT) <= 2000; })(), SLEPT);
-check('the guesses run out rather than going on for ever', reasons.indexOf('toomany') >= 0, reasons);
-/* and the code is gone, not merely locked: the RIGHT digits buy nothing now */
-check('too many wrong tries throws the code away, right digits and all',
-  call({action:'redeem', email:'coded@clinic.my', code:String(CODE)}).ok === false);
-
-/* a fresh one, since that one is dead */
-PROPS['code:coded@clinic.my'] = undefined; delete PROPS['code:coded@clinic.my'];
-call({action:'code', email:'coded@clinic.my'});
-const CODE2 = codeOf();
-const good = call({action:'redeem', email:'coded@clinic.my', code:String(CODE2)});
-check('the right code hands back a token', good.ok === true && !!good.token, good);
-check('...written on the row, the one token every device of theirs shares',
-  REQ.rows.find(x=>x[2]==='coded@clinic.my')[5] === good.token);
-check('...and that token reads the vault',
-  (() => { const d = call({action:'data', token:good.token}); return d.ok === true && d.reports.length > 0; })());
-check('a spent code cannot be spent twice',
-  call({action:'redeem', email:'coded@clinic.my', code:String(CODE2)}).reason === 'nocode');
-
-console.log('\nthe row still decides, not the code');
-call({action:'code', email:'coded@clinic.my'});
-PROPS['code:coded@clinic.my'] = JSON.stringify({
-  ...JSON.parse(PROPS['code:coded@clinic.my']), made: 0 });
-call({action:'code', email:'coded@clinic.my'});
-const CODE3 = codeOf();
-REQ.rows.find(x=>x[2]==='coded@clinic.my')[4] = 'revoked';
-check('a code minted while approved is worthless once the row is revoked',
-  call({action:'redeem', email:'coded@clinic.my', code:String(CODE3)}).reason === 'revoked');
-REQ.rows.find(x=>x[2]==='coded@clinic.my')[4] = 'approved';
-
-console.log('\na token from before, with an old expiry date, is kept rather than replaced');
-const rr = REQ.rows.find(x=>x[2]==='coded@clinic.my');
-const OLD = rr[5]; rr[6] = new Date(Date.now() - 86400000);
-const again = signIn('coded@clinic.my');
-check('signing in again hands back the same token', again.ok === true && again.token === OLD, again);
-check('...and the old expiry date now refuses it, not silently ignored',
-      call({action:'data', token:OLD}).reason === 'expired');
-rr[6] = '';
-check('...clearing the date restores it', call({action:'data', token:OLD}).ok === true);
-
-console.log('\ndeleting the row is what ends it, on every device at once');
-const at = REQ.rows.findIndex(x=>x[2]==='coded@clinic.my');
-const gone = REQ.rows.splice(at, 1)[0];
-const after = call({action:'data', token:OLD});
-check('the token is refused as unknown once the row is gone', after.ok === false && after.reason === 'unknown', after);
-check('...and no code is sent to the address any more',
-      (() => { delete PROPS['code:coded@clinic.my']; const before = mails.length;
-               const r = call({action:'code', email:'coded@clinic.my'});
-               return r.status === 'none' && mails.length === before; })());
-REQ.rows.push([new Date(), 'Coded', 'coded@clinic.my', '', 'approved', '', '', '', '', '']);
-const back = signIn('coded@clinic.my');
-check('a row added back later signs in with a NEW token', back.ok === true && back.token !== OLD, back);
-check('...and the old token stays dead', call({action:'data', token:OLD}).ok === false);
-
 console.log('\nthe reports book is found by name, not by an id in this public file');
 check('the script names no reports workbook at all',
       !/15eD6XtMVN1BRm41cD9wm33QMwW16R5sS|REPORTS_BOOK/.test(src));
@@ -581,7 +472,7 @@ check('...and searched Drive for sheets only, leaving the bin out',
       SEARCHES.some(q => /title contains 'FACERINNA Vault Reports'/.test(q) &&
                           /google-apps\.spreadsheet/.test(q) && /trashed = false/.test(q)), SEARCHES);
 SEARCHES.length = 0;
-call({action:'data', token:back.token});
+call({action:'data', token:TOKEN});
 check('once remembered, a page load does not search Drive again', SEARCHES.length === 0, SEARCHES);
 
 /* a newer copy appears, and the remembered one is deleted */
@@ -590,7 +481,7 @@ books['NEWER-REPORTS-BOOK'].byName.Reports.grid.push(['3','FNEW','New one','INB/
 DRIVE_FILES.push({ id:'NEWER-REPORTS-BOOK', name:'FACERINNA Vault Reports v2',
                    mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-10-01') });
 delete books['REBUILT-REPORTS-BOOK'];
-const moved = call({action:'data', token:back.token, fresh:true});
+const moved = call({action:'data', token:TOKEN, fresh:true});
 check('when the remembered book is gone it searches again and reads the newest match',
       moved.ok === true && moved.reports.length === 3 && PROPS['reports-book'] === 'NEWER-REPORTS-BOOK', moved);
 
@@ -614,7 +505,7 @@ console.log('\nthe rows are kept for a few minutes, and given with the session')
 console.log('\na workbook that will not open');
 REFUSE_OPEN.add(THUMBS_ID);
 FETCHED.length = 0;
-const viaCsv = call({action:'data', token:back.token, fresh:true});
+const viaCsv = call({action:'data', token:TOKEN, fresh:true});
 check('a book openById refuses is read through its CSV export instead',
       viaCsv.ok === true && viaCsv.thumbs.length === 1, viaCsv);
 check('...asked with the owner\'s own sign-in, so an unshared book still answers',
@@ -624,7 +515,7 @@ REFUSE_OPEN.clear();
 /* no reports book anywhere: deleted, and nothing by that title left */
 const keep = DRIVE_FILES.splice(0);
 delete books['NEWER-REPORTS-BOOK'];
-const failed = call({action:'data', token:back.token, fresh:true});
+const failed = call({action:'data', token:TOKEN, fresh:true});
 check('with no reports book it says readfail -- not unknown, not revoked',
       failed.ok === false && failed.reason === 'readfail', failed);
 check('...and the answer names no workbook, since the page must never carry one',
@@ -654,10 +545,9 @@ console.log('\nthe pack-shot book id comes from Script Properties');
 
 console.log('\nwhat a failure tells the caller');
 {
-  REFUSE_OPEN.add(BOOK_ID);
-  const e = call({action:'code', email:'someone@fx-test.invalid'});
-  check('a script failure names no workbook and repeats nothing Google said', e.ok === false && e.error === 'script error', e);
-  REFUSE_OPEN.delete(BOOK_ID);
+  const all = UrlFetchApp.fetchAll; UrlFetchApp.fetchAll = () => { throw new Error('Address unavailable: https://docs.google.com/spreadsheets/d/' + BOOK_ID); };
+  const e = call({action:'portal', sb:'tok.staff.x'}); UrlFetchApp.fetchAll = all;
+  check('a script failure names no workbook and repeats nothing Google said', e.ok === false && e.error === 'script error' && Object.keys(e).length === 2, e);
 }
 console.log('\nan admin edits the reports from the portal');
 {
@@ -698,7 +588,7 @@ console.log('\nan admin edits the reports from the portal');
 console.log('\nthe product list, from the registry');
 {
   const row = (brand, name, not, sku = 'S1') => { const r = Array(34).fill(''); r[1] = 'Co'; r[3] = sku; r[4] = name; r[5] = brand; r[6] = 'APPROVED'; r[9] = 'VALID'; r[13] = 'ID1'; r[14] = not; r[33] = '01/01/2028'; return r; };
-  books['MYRA-BOOK'] = { byGid: { 951171758: [Array(34).fill('head'), row('FACERINNA', 'Serum A', 'NOT1'), row('OTHER BRAND', 'Secret cream', 'NOT9'), row(' facerinna ', 'Lotion B', ''), row('FACERINNA', 'Lotion B', ''), row('FACERINNA', '', 'NOT5')] } };
+  books['MYRA-BOOK'] = { byGid: { 1393870458: [Array(34).fill('head'), row('FACERINNA', 'Serum A', 'NOT1'), row('OTHER BRAND', 'Secret cream', 'NOT9'), row(' facerinna ', 'Lotion B', ''), row('FACERINNA', 'Lotion B', ''), row('FACERINNA', '', 'NOT5')] } };
   DRIVE_FILES.push({ id:'MYRA-BOOK', name:'Product Registration Tracker 2.0', mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-12-01') });
   DRIVE_FILES.push({ id:'MYRA-COPY', name:'Copy of Product Registration Tracker 2.0', mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-12-09') });
   const p = call({action:'products', sb:'tok.admin.x'});
@@ -782,11 +672,12 @@ console.log('\nchecking a doctor\'s number against the MMC register');
 }
 console.log('\nthe daily registry update, and the ping');
 {
+  check('it reads the tab FACERINNA\'s products are typed in, not the one of all brands together', /var MYRA_GID   = 1393870458;/.test(src) && !/951171758/.test(src));
   SYNC.hashOf = m.sha256Hex_;
   check('ping says which script and which version', (() => { const p = call({action:'ping'}); return p.ok === true && p.script === 'vault' && /^\d{4}-\d{2}-\d{2}/.test(p.version); })());
-  books['MYRA-BOOK'] = books['MYRA-BOOK'] || { byGid: { 951171758: [Array(34).fill('head')] } };
+  books['MYRA-BOOK'] = books['MYRA-BOOK'] || { byGid: { 1393870458: [Array(34).fill('head')] } };
   const r = Array(34).fill(''); r[3] = 'S1'; r[4] = 'Serum A'; r[5] = 'FACERINNA'; r[6] = 'APPROVED'; r[14] = 'NOT1';
-  books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), r];
+  books['MYRA-BOOK'].byGid[1393870458] = [Array(34).fill('head'), r];
   if (!DRIVE_FILES.some(f => f.id === 'MYRA-BOOK')) DRIVE_FILES.push({ id:'MYRA-BOOK', name:'Product Registration Tracker 2.0', mime:'application/vnd.google-apps.spreadsheet', updated:new Date('2026-12-01') });
   check('staff cannot switch it on', call({action:'sync.enable', sb:'tok.staff.x'}).reason === 'noaccess' && !PROPS['myra-secret'] && !SYNC.hash);
   const on = call({action:'sync.enable', sb:'tok.admin.x'});
@@ -799,17 +690,20 @@ console.log('\nthe daily registry update, and the ping');
   check('switching on again keeps one timer, not two', TRIGGERS.filter(x => x.fn === 'myraDaily_').length === 1);
   const day = m.myraDaily_();
   check('the timer\'s run files the rows and keeps what happened for the portal', day.ok === true && call({action:'sync.status', sb:'tok.admin.x'}).last.at === day.at);
-  books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head')];
+  books['MYRA-BOOK'].byGid[1393870458] = [Array(34).fill('head')];
   const none = m.myraDaily_();
   check('a reading with no FACERINNA rows is not handed over: nothing would be taken out', none.ok === false && none.reason === 'empty' && SYNC.calls.length === 3);
   /* the timer meets the tab in the middle of being rebuilt */
-  const row = n => { const x = r.slice(); x[4] = 'Serum ' + n; x[14] = 'NOT' + n; return x; }, whole = Array.from({ length: 20 }, (_, i) => row(i + 1)), tab = l => { books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), ...l]; }; const push = SLEPT.push;
+  const row = n => { const x = r.slice(); x[4] = 'Serum ' + n; x[14] = 'NOT' + n; return x; }, whole = Array.from({ length: 20 }, (_, i) => row(i + 1)), tab = l => { books['MYRA-BOOK'].byGid[1393870458] = [Array(34).fill('head'), ...l]; }; const push = SLEPT.push;
   tab(whole); SLEPT.length = 0; const full = m.myraDaily_({ triggerUid: 't' }); check('the timer reads twice, and hands over a list that has stopped changing', full.ok === true && full.total === 20 && SLEPT.length === 1 && PROPS['myra-good'] === '20', [full, SLEPT.length]);
   let n = SYNC.calls.length; tab(whole.slice(0, 4)); SLEPT.length = 0; SLEPT.push = function (ms) { push.call(this, ms); if (this.length === 2) tab(whole); return this.length; };
   const mid = m.myraDaily_({ triggerUid: 't' }); check('a list that is suddenly short, though it stands still, is waited for: only the whole one is handed over, once', mid.ok === true && mid.total === 20 && SYNC.calls.length === n + 1 && SYNC.calls.at(-1).p_rows.length === 20 && SLEPT.length === 3, [mid, SLEPT.length]);
-  SLEPT.push = push; SLEPT.length = 0; n = SYNC.calls.length; tab(whole.slice(0, 12)); const fewer = m.myraDaily_({ triggerUid: 't' }); check('one that stays short goes in after the last try, and the portal\'s guard decides', SYNC.calls.length === n + 1 && SYNC.calls.at(-1).p_rows.length === 12 && SLEPT.length === 4 && SLEPT.reduce((a, b) => a + b, 0) < 240000, [fewer, SLEPT.length]);
+  SLEPT.push = push; SLEPT.length = 0; n = SYNC.calls.length; tab(whole.slice(0, 12)); const fewer = m.myraDaily_({ triggerUid: 't' });
+  check('one that stays short and stands still goes in after the last try: the portal marks what is missing, and says so here', SYNC.calls.length === n + 1 && SYNC.calls.at(-1).p_rows.length === 12 && SLEPT.length === 4 && SLEPT.reduce((a, b) => a + b, 0) < 240000 && fewer.missing === 2 && fewer.back === 1 && !('removed' in fewer), [fewer, SLEPT.length]);
+  SLEPT.length = 0; n = SYNC.calls.length; SLEPT.push = function (ms) { push.call(this, ms); tab(whole.slice(0, 12 + this.length)); return this.length; };
+  const moving = m.myraDaily_({ triggerUid: 't' }); SLEPT.push = push; check('one that never stands still is not handed over at all', moving.ok === false && moving.reason === 'moving' && SYNC.calls.length === n && SLEPT.length === 4, moving); tab(whole);
   SLEPT.length = 0; m.myraDaily_(); check('somebody at the screen does not wait', SLEPT.length === 0);
-  books['MYRA-BOOK'].byGid[951171758] = [Array(34).fill('head'), r];
+  books['MYRA-BOOK'].byGid[1393870458] = [Array(34).fill('head'), r];
   SYNC.hash = 'f'.repeat(64);
   const refused = m.myraDaily_();
   check('if the portal refuses the secret, that is kept as the last run', refused.ok === false && refused.reason === 'refused' && /Not allowed/.test(refused.detail));

@@ -36,12 +36,11 @@ var SUPABASE_URL = 'https://hjnqcunyjfnpnunkiacw.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_-54D0iRJs5X7LtEgDHM8sw_UARijlyf';   /* the public key the portal page itself uses */
 var MAX_BYTES = 6 * 1024 * 1024;
 var TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-var VERSION = '2026-12-23';
+var VERSION = '2026-12-26';
 var ZONE = 'Asia/Kuala_Lumpur';
 var KINDS = { before: 1, progress: 1, after: 1, result: 1 };
 var VIEWS = { front: 1, left: 1, right: 1, close: 1 };
 var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-var TOKEN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function fail_(m) { return json_({ ok: false, error: m }); }
@@ -53,7 +52,7 @@ function doPost(e) {
     var b;
     try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (bad) { return fail_('bad json'); }
     var token = String(b.token || '');
-    if (!TOKEN.test(token) || token.length > 4000) return fail_('signed out');
+    if (!signInWorthAsking_(token)) return fail_('signed out');
     var root = root_();
     if (!root.ok) return fail_(root.error);
     if (b.action === 'add') return add_(b, token, root.folder);
@@ -87,6 +86,52 @@ function checkFolder() {
   console.log(r.ok ? 'OK: the folder can be used, and it is Restricted.' : 'NOT OK: ' + r.error + ' Check FOLDER_ID under Project Settings, Script properties, and that this Google account can open the folder.');
 }
 
+/* ------------------------------------------- is this sign-in worth asking the portal about?
+   Anybody can post to this script, and every question it asks the portal counts against what Google allows its
+   account in a day. So a sign-in is looked at here first: it has to be one the portal's own server issued, by its
+   own words, and not run out. That proves nothing; the portal still has the last word every time. One the portal
+   refused is not asked about again for ten minutes, and after SIGNIN_REFUSED_MAX refusals inside ten minutes only
+   sign-ins the portal knew in the last hour are asked about.
+   The same lines stand in vault-access.gs, booth-admin.gs and case-photos.gs; tools/signin-check.test.mjs compares them. */
+var SIGNIN_ISSUER = 'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1';
+var SIGNIN_REFUSED_MAX = 40;
+function signInShape_(sb) { return sb.length <= 4000 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb); }
+/* what the sign-in says of itself, or null. Decoded by hand: Google's decoder wants padding a sign-in does not have */
+function signInClaims_(sb) {
+  var set = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', part = sb.split('.')[1] || '', out = '', bits = 0, held = 0;
+  for (var i = 0; i < part.length; i++) {
+    held = (held << 6) | set.indexOf(part.charAt(i)); bits += 6;
+    if (bits >= 8) { bits -= 8; out += String.fromCharCode((held >> bits) & 255); held = held & ((1 << bits) - 1); }
+  }
+  try { var c = JSON.parse(out); return c && typeof c === 'object' ? c : null; } catch (e) { return null; }
+}
+function signInMark_(sb) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sb)).slice(0, 44); }
+function signInWorthAsking_(sb) {
+  if (!signInShape_(sb)) return false;
+  var c = signInClaims_(sb);
+  if (!c || c.iss !== SIGNIN_ISSUER || !(Number(c.exp) * 1000 > Date.now())) return false;
+  try {
+    var cache = CacheService.getScriptCache(), mark = signInMark_(sb);
+    if (cache.get('signin-no:' + mark)) return false;
+    if (cache.get('signin-yes:' + mark)) return true;
+    return (Number(cache.get('signin-refused')) || 0) < SIGNIN_REFUSED_MAX;
+  } catch (e2) { return true; }
+}
+/* told after an answer: 2xx, the portal knew this sign-in (which is not the same as allowing it); 401, it did not.
+   Anything else, a portal that is down among it, says nothing about the sign-in. The question "who is this" answers 403
+   where the others answer 401: hand that over as 401. */
+function signInAnswered_(sb, code) {
+  try {
+    var cache = CacheService.getScriptCache(), mark = signInMark_(sb);
+    if (code >= 200 && code < 300) { if (!cache.get('signin-yes:' + mark)) cache.put('signin-yes:' + mark, '1', 3600); }
+    else if (code === 401) {
+      cache.put('signin-no:' + mark, '1', 600);
+      cache.put('signin-refused', String((Number(cache.get('signin-refused')) || 0) + 1), 600);
+    }
+  } catch (e) {}
+}
+/* ------------------------------------------- end of the shared lines */
+
 /* Ask the portal's database something AS the person signed in. Its row rules answer, not this script. */
 function db_(token, method, path, body, prefer) {
   var headers = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token };
@@ -94,6 +139,7 @@ function db_(token, method, path, body, prefer) {
   var opt = { method: method, headers: headers, muteHttpExceptions: true };
   if (body !== undefined) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
   var r = UrlFetchApp.fetch(SUPABASE_URL + path, opt);
+  signInAnswered_(token, r.getResponseCode());
   var text = r.getContentText(), data = null;
   try { data = text ? JSON.parse(text) : null; } catch (err) { data = null; }
   return { status: r.getResponseCode(), data: data };

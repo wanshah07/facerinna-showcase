@@ -13,7 +13,7 @@ let bad = 0; const chk = (l, ok, x) => { if (!ok) bad++; console.log((ok ? '  PA
 /* the SMTP library the functions import by address is swapped for one that only records what it was asked to send */
 register('data:text/javascript,' + encodeURIComponent(`
   export async function resolve(spec, ctx, next) {
-    if (spec.startsWith('https://deno.land/x/denomailer')) return { url: 'data:text/javascript,' + encodeURIComponent("export class SMTPClient { constructor(o){ globalThis.__smtp.opened.push(o.connection.hostname); } async send(m){ if (globalThis.__smtp.refuse === m.to) throw new Error('refused'); if (globalThis.__smtp.fail) throw new Error(globalThis.__smtp.fail); globalThis.__smtp.sent.push(m); } async close(){} }"), shortCircuit: true };
+    if (spec.startsWith('https://deno.land/x/denomailer')) return { url: 'data:text/javascript,' + encodeURIComponent("export class SMTPClient { constructor(o){ globalThis.__smtp.opened.push(o.connection.hostname); globalThis.__smtp.live = (globalThis.__smtp.live || 0) + 1; } async send(m){ await new Promise(r => setTimeout(r, globalThis.__smtp.slow || 0)); if (this.shut) throw new Error('the connection was closed under it'); if (globalThis.__smtp.refuse === m.to) throw new Error('refused'); if (globalThis.__smtp.fail) throw new Error(globalThis.__smtp.fail); globalThis.__smtp.sent.push(m); } async close(){ if (!this.shut) globalThis.__smtp.live--; this.shut = true; } }"), shortCircuit: true };
     return next(spec, ctx);
   }`));
 globalThis.__smtp = { opened: [], sent: [], fail: '' };
@@ -184,6 +184,25 @@ console.log('\npages that failed, and the reminders by timer');
   db.due = undefined; r = await call(K); chk('before the migration nothing is sent and the call is still fine', r.status === 200 && r.body.reminded === 0 && smtp.sent.length === 0);
   db.due = [one(1)]; r = await call('x'.repeat(64)); chk('a wrong key sends nobody anything', r.status === 401 && db.dueAsked === 0 && smtp.sent.length === 0);
   smtp.fail = 'down'; db.failures.length = 0; db.due = [one(1)]; r = await call(K); chk('a reminder that could not be sent is noted, without the address', r.body.reminded === 0 && db.failures.some(f => f.kind === 'study.remind') && !/@/.test(JSON.stringify(db.failures)), db.failures); smtp.fail = ''; db.due = undefined; db.digestOn = true;
+}
+
+console.log('\nproducts that are no longer in the registry');
+{
+  const c = o => text.composeDigest(text.readCounts({ ...ZERO, ...o })); const d = c({ missing: 12 });
+  chk('they make a mail by themselves, on the day, in both languages, with the way there', d.kind === 'alert' && /12 products are no longer listed/.test(d.text) && /12 produk tidak lagi disenaraikan/.test(d.text) && d.text.includes('/#/products?missing=1') && !/[\u2013\u2014]/.test(d.text));
+  chk('...and say that nothing was removed', /Nothing was removed/.test(d.text) && /Tiada yang dibuang/.test(d.text)); chk('one is one', /1 product is no longer/.test(c({ missing: 1 }).text));
+  chk('none, or a database that does not count them yet: nothing is said', c({ missing: 0 }) === null && text.readCounts({ ...ZERO }).missing === 0 && text.readCounts({ ...ZERO, missing: 'x' }) === null);
+}
+
+console.log('\ntwo runs at the same moment');
+{
+  const { postbox, sendMail } = await import(FN + 'mail.ts'); const S = globalThis.__smtp; S.sent.length = 0; S.fail = ''; S.refuse = ''; const live = S.live || 0; S.slow = 8;
+  const run = async (name, n) => { const p = postbox(); for (let i = 0; i < n; i++) await p.send({ to: `${name}${i}@test.invalid`, subject: name, text: 'x' }); await p.close(); };
+  const got = await Promise.allSettled([run('long', 6), run('short', 1), sendMail({ to: 'one@test.invalid', subject: 'one', text: 'x' })]);
+  chk('the short one ends first and does not close the long one\'s connection', got.every(x => x.status === 'fulfilled') && S.sent.length === 8, got.filter(x => x.status !== 'fulfilled').map(x => String(x.reason)));
+  chk('every connection is closed afterwards', S.live === live, S.live); const p = postbox(); await p.close(); chk('a postbox nothing was sent from opens nothing', S.live === live);
+  S.slow = 0; S.refuse = 'bad@test.invalid'; const q = postbox(); const first = await q.send({ to: 'bad@test.invalid', subject: 's', text: 'x' }).then(() => 'sent', () => 'failed'), next = await q.send({ to: 'good@test.invalid', subject: 's', text: 'x' }).then(() => 'sent', () => 'failed'); await q.close(); S.refuse = '';
+  chk('one mail that is refused does not stop the next', first === 'failed' && next === 'sent' && S.live === live);
 }
 
 console.log('\nthe failure record');

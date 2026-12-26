@@ -7,11 +7,13 @@
  *
  * Actions (GET or POST, ?action=...):
  *   manifest   every public table (name, primary key columns, row count, size) and every stored file (bucket, path,
- *              size, last change), from the two SQL functions of migration 0045. Writes one 'manifest' row to
- *              fx_backup_log. A POST body { report: {...} } instead writes the caller's summary of a finished backup
+ *              size, last change), from the two SQL functions of migration 0045. The files are read in pages of 1000,
+ *              because the API gives no more than that at once, and counted against its own total: a list that is short
+ *              is an error, never a manifest. Writes one 'manifest' row to fx_backup_log. A POST body { report: {...} } instead writes the caller's summary of a finished backup
  *              as a 'report' row (action=report does the same).
  *   table      ?name=<table>: the rows as JSON lines, ordered by the primary key, read in pages of 1000 and streamed
  *              as they come. ?page=N returns page N only (header x-fx-more: 1 while more pages exist).
+ *   count      ?name=<table>: { rows }, how many rows the table has at this moment (a row may have gone since the manifest).
  *   file       ?bucket=<bucket>&path=<path>: the object's bytes with its content type; &mode=url instead answers
  *              { url } with a signed address good for ten minutes.
  *
@@ -28,6 +30,7 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const BACKUP_KEY = Deno.env.get('FX_BACKUP_KEY') ?? '';
 
 const PAGE = 1000;                 // rows per page
+const MAX_FILES = 500_000;          // the same, for the list of stored files
 const MAX_TABLE_ROWS = 2_000_000;  // a guard against a runaway loop, not a limit anyone should meet
 const SIGNED_URL_SECONDS = 600;
 const WINDOW_MS = 10 * 60 * 1000;
@@ -61,7 +64,7 @@ function brake(ip: string, kind: 't' | 'bad'): boolean {
   h.t = h.t.filter(x => now - x < WINDOW_MS); h.bad = h.bad.filter(x => now - x < WINDOW_MS);
   h[kind].push(now); hits.set(ip, h);
   if (hits.size > 500) for (const [k, v] of hits) if (v.t.every(x => now - x >= WINDOW_MS) && v.bad.every(x => now - x >= WINDOW_MS)) hits.delete(k);
-  return kind === 'bad' ? h.bad.length > MAX_BAD_KEYS : h.t.length > MAX_CALLS_PER_WINDOW || h.bad.length > MAX_BAD_KEYS;
+  return kind === 'bad' ? h.bad.length > MAX_BAD_KEYS : h.t.length > MAX_CALLS_PER_WINDOW;
 }
 
 const svc = (extra: Record<string, string> = {}) => ({ apikey: SERVICE_KEY, authorization: `Bearer ${SERVICE_KEY}`, ...extra });
@@ -84,8 +87,26 @@ async function logRow(row: Record<string, unknown>) {
   if (!r.ok) console.warn('fx-backup: log row refused', r.status);
 }
 
+/** Every stored file. The API answers with 1000 rows at most and says in content-range how many there are in all. */
+async function allFiles(): Promise<FileRow[]> {
+  const out: FileRow[] = []; let total: number | null = null;
+  while (out.length < MAX_FILES && (total === null || out.length < total)) {
+    const q = new URLSearchParams({ order: 'bucket.asc,path.asc', limit: String(PAGE), offset: String(out.length) });
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/fx_backup_files?${q}`, { method: 'POST', headers: svc({ 'content-type': 'application/json', prefer: 'count=exact' }), body: '{}' });
+    if (!r.ok && r.status !== 416) throw new Error(`fx_backup_files: ${r.status}`);   // 416: past the end
+    const said = /\/(\d+)$/.exec(r.headers.get('content-range') ?? ''); if (said) total = Number(said[1]);
+    const rows = r.ok ? await r.json() as FileRow[] : [];
+    if (!rows.length) break;
+    out.push(...rows);
+  }
+  /* a file added or taken away while the pages were read can put one on two pages, or on none */
+  const once = [...new Map(out.map(f => [`${f.bucket}/${f.path}`, f])).values()];
+  if (once.length < (total ?? 0)) throw new Error(`fx_backup_files: ${once.length} of ${total}`);
+  return once;
+}
+
 async function manifest(caller: string | null): Promise<Response> {
-  const [tables, files] = await Promise.all([rpc<TableRow[]>('fx_backup_tables'), rpc<FileRow[]>('fx_backup_files')]);
+  const [tables, files] = await Promise.all([rpc<TableRow[]>('fx_backup_tables'), allFiles().catch(() => allFiles())]);
   const buckets = [...new Set(files.map(f => f.bucket))].sort();
   const rows = tables.reduce((n, t) => n + Number(t.rows || 0), 0);
   const bytes = files.reduce((n, f) => n + Number(f.bytes || 0), 0);
@@ -147,7 +168,7 @@ async function table(name: string, pageParam: string | null): Promise<Response> 
 }
 
 async function file(bucket: string, path: string, mode: string | null): Promise<Response> {
-  if (!/^[a-z0-9-]{1,63}$/.test(bucket) || !path || path.length > 1024 || path.includes('..') || path.startsWith('/')) return err(400, 'bad file');
+  if (!/^[a-z0-9-]{1,63}$/.test(bucket) || !path || path.length > 1024 || path.startsWith('/') || path.split('/').some(s => s === '..' || s === '.')) return err(400, 'bad file');   // two dots inside a name ("a..b.jpg") are only a name
   const where = `${encodeURIComponent(bucket)}/${path.split('/').map(encodeURIComponent).join('/')}`;
   if (mode === 'url') {
     const r = await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${where}`, { method: 'POST', headers: svc({ 'content-type': 'application/json' }), body: JSON.stringify({ expiresIn: SIGNED_URL_SECONDS }) });
@@ -165,14 +186,15 @@ async function file(bucket: string, path: string, mode: string | null): Promise<
 Deno.serve(async (req: Request) => {
   if (req.method !== 'GET' && req.method !== 'POST') return err(405, 'method');
   const ip = who(req);
-  if (brake(ip, 't')) return err(429, 'slow down');
   if (!SUPABASE_URL || !SERVICE_KEY) return err(500, 'function not configured');
   if (!(await sameKey(req.headers.get('x-backup-key') ?? '', BACKUP_KEY))) {
+    /* the address is what the caller says it is, so it only ever slows a wrong key down: the right key is never paused by it */
     const blocked = brake(ip, 'bad');
     console.warn(`fx-backup: wrong key${blocked ? ', address paused' : ''}`);
     await new Promise(r => setTimeout(r, 500));
     return err(blocked ? 429 : 401, 'wrong key');
   }
+  if (brake('the script', 't')) return err(429, 'slow down');
   const u = new URL(req.url);
   let body: unknown = null;
   if (req.method === 'POST') { try { body = await req.json(); } catch { body = null; } }
@@ -183,8 +205,12 @@ Deno.serve(async (req: Request) => {
       case 'manifest': return body && typeof body === 'object' && 'report' in body ? await report(body, caller) : await manifest(caller);
       case 'report': return await report(body, caller);
       case 'table': return await table(u.searchParams.get('name') ?? '', u.searchParams.get('page'));
+      case 'count': {
+        const name = u.searchParams.get('name') ?? ''; if (!safeName(name)) return err(400, 'bad table name');
+        const [t] = await rpc<TableRow[]>('fx_backup_tables', { p_name: name }); return t ? json({ ok: true, rows: Number(t.rows) }) : err(404, 'no such table');
+      }
       case 'file': return await file(u.searchParams.get('bucket') ?? '', u.searchParams.get('path') ?? '', u.searchParams.get('mode'));
-      case 'ping': return json({ ok: true, function: 'fx-backup' });
+      case 'ping': return json({ ok: true, function: 'fx-backup', version: '2026-12-26' });
       default: return err(400, 'unknown action');
     }
   } catch (e) {

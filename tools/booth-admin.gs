@@ -541,16 +541,19 @@ function iso_(v) { var d = new Date(v); return (v && isFinite(d.getTime())) ? d.
 
 /* ---------------------------------------------------------------- sessions */
 
+/* The tab holds each session's mark and never the session itself, so somebody who can see the workbook cannot use one.
+   (Until 26 Dec 2026 the session itself stood there: those no longer count, and the page opens a new one.) */
+function sessionMark_(key) { return 'h:' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'session|' + key)); }
 function addSession_(kind, email, minutes) {
   var key = Utilities.getUuid();
   var t = now_();
-  sheet_(T_SESSIONS).appendRow([key, kind, email, t, new Date(t.getTime() + minutes * 60000), '', '']);
+  sheet_(T_SESSIONS).appendRow([sessionMark_(key), kind, email, t, new Date(t.getTime() + minutes * 60000), '', '']);
   return key;
 }
 function findSession_(key) {
   if (!validKey_(key)) return null;
-  var rows = rows_(T_SESSIONS, SESSION_HEADERS);
-  for (var i = 0; i < rows.length; i++) if (String(rows[i].key) === String(key)) return rows[i];
+  var rows = rows_(T_SESSIONS, SESSION_HEADERS), mark = sessionMark_(String(key));
+  for (var i = 0; i < rows.length; i++) if (String(rows[i].key) === mark) return rows[i];
   return null;
 }
 function live_(s) {
@@ -589,18 +592,65 @@ function auth_(b) {
            access: kind === 'portal-admin' ? PERM_KEYS.slice() : [], owner: false };
 }
 
+/* ------------------------------------------- is this sign-in worth asking the portal about?
+   Anybody can post to this script, and every question it asks the portal counts against what Google allows its
+   account in a day. So a sign-in is looked at here first: it has to be one the portal's own server issued, by its
+   own words, and not run out. That proves nothing; the portal still has the last word every time. One the portal
+   refused is not asked about again for ten minutes, and after SIGNIN_REFUSED_MAX refusals inside ten minutes only
+   sign-ins the portal knew in the last hour are asked about.
+   The same lines stand in vault-access.gs, booth-admin.gs and case-photos.gs; tools/signin-check.test.mjs compares them. */
+var SIGNIN_ISSUER = 'https://hjnqcunyjfnpnunkiacw.supabase.co/auth/v1';
+var SIGNIN_REFUSED_MAX = 40;
+function signInShape_(sb) { return sb.length <= 4000 && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb); }
+/* what the sign-in says of itself, or null. Decoded by hand: Google's decoder wants padding a sign-in does not have */
+function signInClaims_(sb) {
+  var set = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', part = sb.split('.')[1] || '', out = '', bits = 0, held = 0;
+  for (var i = 0; i < part.length; i++) {
+    held = (held << 6) | set.indexOf(part.charAt(i)); bits += 6;
+    if (bits >= 8) { bits -= 8; out += String.fromCharCode((held >> bits) & 255); held = held & ((1 << bits) - 1); }
+  }
+  try { var c = JSON.parse(out); return c && typeof c === 'object' ? c : null; } catch (e) { return null; }
+}
+function signInMark_(sb) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sb)).slice(0, 44); }
+function signInWorthAsking_(sb) {
+  if (!signInShape_(sb)) return false;
+  var c = signInClaims_(sb);
+  if (!c || c.iss !== SIGNIN_ISSUER || !(Number(c.exp) * 1000 > Date.now())) return false;
+  try {
+    var cache = CacheService.getScriptCache(), mark = signInMark_(sb);
+    if (cache.get('signin-no:' + mark)) return false;
+    if (cache.get('signin-yes:' + mark)) return true;
+    return (Number(cache.get('signin-refused')) || 0) < SIGNIN_REFUSED_MAX;
+  } catch (e2) { return true; }
+}
+/* told after an answer: 2xx, the portal knew this sign-in (which is not the same as allowing it); 401, it did not.
+   Anything else, a portal that is down among it, says nothing about the sign-in. The question "who is this" answers 403
+   where the others answer 401: hand that over as 401. */
+function signInAnswered_(sb, code) {
+  try {
+    var cache = CacheService.getScriptCache(), mark = signInMark_(sb);
+    if (code >= 200 && code < 300) { if (!cache.get('signin-yes:' + mark)) cache.put('signin-yes:' + mark, '1', 3600); }
+    else if (code === 401) {
+      cache.put('signin-no:' + mark, '1', 600);
+      cache.put('signin-refused', String((Number(cache.get('signin-refused')) || 0) + 1), 600);
+    }
+  } catch (e) {}
+}
+/* ------------------------------------------- end of the shared lines */
+
 /* Body: {action:'portal', sb: <the portal sign-in>}
    Back: {ok:true, token, email, expires} for an active portal admin or staff member; otherwise a refusal.
    The script never keeps the portal sign-in; it only asks with it, once. */
 function portal_(b) {
   var sb = String((b && b.sb) || '');
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  if (!signInWorthAsking_(sb)) return json_({ ok: false, error: 'signed out' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
   /* both questions at once: who this is, and what the portal lets them do */
   var two = UrlFetchApp.fetchAll([
     { url: PORTAL_DB + '/auth/v1/user', headers: head, muteHttpExceptions: true },
     { url: PORTAL_DB + '/rest/v1/rpc/fx_booth_pass', method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true }]);
   var u = two[0], p = two[1];
+  signInAnswered_(sb, u.getResponseCode() === 403 ? 401 : u.getResponseCode());
   if (u.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
   var user = JSON.parse(u.getContentText() || '{}');
   var email = String(user.email || '').trim().toLowerCase();
@@ -636,9 +686,10 @@ function portal_(b) {
 function studyStop_(b) {
   var done = json_({ ok: true });
   var sb = String((b && b.sb) || '');
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  if (!signInWorthAsking_(sb)) return json_({ ok: false, error: 'signed out' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
   var r = UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/fx_my_enrolments', { method: 'post', contentType: 'application/json', payload: '{}', headers: head, muteHttpExceptions: true });
+  signInAnswered_(sb, r.getResponseCode());
   if (r.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
   var rows; try { rows = JSON.parse(r.getContentText() || '[]'); } catch (e) { rows = []; }
   var to = owner_(); if (!to || !Array.isArray(rows)) return done;
@@ -669,12 +720,13 @@ function studyStop_(b) {
    Back: {ok:true, sent:n, left:n} */
 function studyRemind_(b) {
   var sb = String((b && b.sb) || '');
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  if (!signInWorthAsking_(sb)) return json_({ ok: false, error: 'signed out' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
   var ask = function (fn, body) {
     return UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body || {}), headers: head, muteHttpExceptions: true });
   };
   var r = ask('fx_due_reminders');
+  signInAnswered_(sb, r.getResponseCode());
   if (r.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
   var rows; try { rows = JSON.parse(r.getContentText() || '[]'); } catch (e) { rows = []; }
   if (!Array.isArray(rows)) rows = [];
@@ -709,13 +761,14 @@ function studyRemind_(b) {
 var UNSUB_URL = 'https://my.facerinna.com/unsubscribe/';
 function newsSend_(b) {
   var sb = String((b && b.sb) || ''), news = String((b && b.news) || '');
-  if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(sb) || sb.length > 4000) return json_({ ok: false, error: 'signed out' });
+  if (!signInWorthAsking_(sb)) return json_({ ok: false, error: 'signed out' });
   if (!/^[0-9a-f-]{36}$/.test(news)) return json_({ ok: false, error: 'no such news' });
   var head = { apikey: PORTAL_KEY, Authorization: 'Bearer ' + sb };
   var ask = function (fn, body) {
     return UrlFetchApp.fetch(PORTAL_DB + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', payload: JSON.stringify(body || {}), headers: head, muteHttpExceptions: true });
   };
   var r = ask('fx_news_due', { p_news: news });
+  signInAnswered_(sb, r.getResponseCode());
   if (r.getResponseCode() !== 200) return json_({ ok: false, error: 'signed out' });
   var rows; try { rows = JSON.parse(r.getContentText() || '[]'); } catch (e) { rows = []; }
   if (!Array.isArray(rows)) rows = [];
@@ -948,7 +1001,10 @@ function settings_() {
   });
   return out;
 }
+/* Everything a person types goes into its cell as text (textCell_). Anyone who may change a booth setting could otherwise
+   type a formula, and a formula in this workbook can read any other tab of it. */
 function setSetting_(key, value, by) {
+  value = textCell_(value);
   var sh = sheet_(T_SETTINGS);
   var rows = rows_(T_SETTINGS, SETTING_HEADERS);
   for (var i = 0; i < rows.length; i++) {
@@ -1030,7 +1086,7 @@ function setSection_(b, by) {
   SECTIONS.forEach(function (x) { if (x[0] === id) label = x[1]; });
   var sh = sheet_(T_SECTIONS);
   var rows = rows_(T_SECTIONS, SECTION_HEADERS);
-  var vals = [id, label, mode, pass, msg, now_(), by];
+  var vals = [id, label, mode, textCell_(pass), textCell_(msg), now_(), by];
   for (var i = 0; i < rows.length; i++) {
     if (String(rows[i].id).trim() === id) {
       sh.getRange(rows[i]._row, 1, 1, vals.length).setValues([vals]);
@@ -1101,10 +1157,10 @@ function saveSegment_(b, by) {
     var order = maxOrder + 1;
   }
   var vals = [id, row ? (Number(row.order) || 0) : order, after,
-    String(s.eyebrow || '').trim().slice(0, 80), title,
-    String(s.description || '').trim().slice(0, 600),
+    textCell_(String(s.eyebrow || '').trim().slice(0, 80)), textCell_(title),
+    textCell_(String(s.description || '').trim().slice(0, 600)),
     urls.thumbnail_url, urls.embed_url, urls.link_url,
-    String(s.link_label || '').trim().slice(0, 40),
+    textCell_(String(s.link_label || '').trim().slice(0, 40)),
     /* 'yes' | 'locked' | 'no' -- the column keeps its name and its old values
        still read correctly through sectionMode_ */
     (s.mode ? sectionMode_(s.mode) === 'locked' ? 'locked' : sectionMode_(s.mode) === 'hidden' ? 'no' : 'yes'
@@ -1588,7 +1644,7 @@ function docSave_(b, by) {
   var vals = [id, order, textCell_(title), textCell_(String(d.description || '').trim().slice(0, 400)), cell_(body),
               JSON.stringify(fields), textCell_(String(d.our_name || '').trim().slice(0, 80)),
               textCell_(String(d.our_title || '').trim().slice(0, 80)), textCell_(String(d.our_email || '').trim().slice(0, 120)),
-              sig, wa, stored, String(d.passcode || '').trim().slice(0, 64), now_(), by, folder,
+              sig, wa, stored, textCell_(String(d.passcode || '').trim().slice(0, 64)), now_(), by, folder,
               d.button === false || /^(no|off)$/i.test(String(d.button)) ? 'no' : 'yes'];
   if (row) sh.getRange(row._row, 1, 1, vals.length).setValues([vals]);
   else sh.appendRow(vals);
@@ -1682,7 +1738,7 @@ function docSign_(b) {
     var fallback = !!r.drive_folder && !file;
     if (!file) {
       try { file = signedFolder_().createFile(blob); }
-      catch (e) { return json_({ ok: false, error: 'Drive refused the file: ' + String(e && e.message || e) }); }
+      catch (e) { console.error('signed copy not kept: ' + (e && e.message || e)); return json_({ ok: false, error: 'the signed copy could not be kept; please tell the FACERINNA team' }); }
     }
     /* private by default, and said so: a signed contract is nobody's to open but ours */
     try { file.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE); } catch (e) {}
@@ -1937,7 +1993,7 @@ function adminSettings_(b, me) {
           (stranded.length ? stranded[0].label : lockedSegs[0].title) + ' is locked' });
   }
 
-  changed.forEach(function (k) { setSetting_(k, k === 'active_event' ? textCell_(next[k]) : next[k], email); });
+  changed.forEach(function (k) { setSetting_(k, next[k], email); });
   /* a different event changes what is locked: make Drive agree before answering */
   var out = { ok: true, changed: changed, settings: settingsFor_(me), public: publicSettings_() };
   if (changed.indexOf('active_event') >= 0) {
@@ -1978,19 +2034,19 @@ function giftLive_(rows, device) {
 }
 
 /* The device id is whatever the visitor's browser sends -- nothing stops a
-   script from minting a fresh random one on every call and walking away with
-   a gift per call, since each new id looks like a never-seen device. There is
-   no visitor IP available to an Apps Script web app to key a per-visitor
-   limit on, so this is a script-wide throttle instead: no more than
-   GIFT_ISSUE_MAX fresh gifts (a device that has never held a live claim
-   before) in any GIFT_ISSUE_WINDOW_MS window, across every device and every
-   game. A real booth, even a busy one, is nowhere near this; a script trying
-   to empty the wheel in a tight loop is throttled to a rate an attacker gains
-   nothing by exceeding. Devices re-asking for a claim they already hold are
-   never counted or blocked here -- this only guards the creation of a NEW
-   row. */
-var GIFT_ISSUE_WINDOW_MS = 10000;
-var GIFT_ISSUE_MAX = 300;
+   script from minting a fresh random one on every call, since each new id
+   looks like a never-seen device. There is no visitor IP available to an Apps
+   Script web app to key a per-visitor limit on, so two things keep the wheel
+   standing instead:
+
+   - a script-wide pace: no more than GIFT_ISSUE_MAX fresh gifts (a device that
+     has never held a live claim before) in any GIFT_ISSUE_WINDOW_MS, across
+     every device and every game. A hall in which everybody opens the wheel at
+     once still gets through; a loop is held to that pace. Devices re-asking for
+     a claim they already hold are never counted or blocked here.
+   - a spin nobody collects does not keep its unit: giftSweep_ below. */
+var GIFT_ISSUE_WINDOW_MS = 60000;
+var GIFT_ISSUE_MAX = 100;
 function giftIssueAllowed_() {
   /* CacheService increments are not perfectly atomic across concurrent
      executions, so under real contention the count this throttle sees can be
@@ -2007,6 +2063,32 @@ function giftIssueAllowed_() {
   if (n >= GIFT_ISSUE_MAX) return false;
   cache.put(key, String(n + 1), Math.ceil(GIFT_ISSUE_WINDOW_MS / 1000) + 5);
   return true;
+}
+
+/* A Lucky Wheel spin sets its unit aside. One not collected at the counter within GIFT_HOLD_MIN minutes puts it
+   back in stock, so a wheel somebody emptied from afar fills again by itself. The visitor loses nothing: their code
+   still works at the counter while that product is in stock (giftRedeem_), and their phone may spin again.
+   Call it with the lock held. */
+var GIFT_HOLD_MIN = 30, GIFT_SWEEP_MAX = 200, NOT_COLLECTED = 'not collected in time';
+function giftSweep_(rows) {
+  var before = Date.now() - GIFT_HOLD_MIN * 60000, back = {}, sh = null, t = now_(), n = 0;
+  rows.forEach(function (r) {
+    if (n >= GIFT_SWEEP_MAX || String(r.game) !== LUCKY || !r.product || r.redeemed || r.reset) return;
+    var at = new Date(r.created).getTime();
+    if (!isFinite(at) || at > before) return;
+    sh = sh || sheet_(T_GIFTS);
+    sh.getRange(r._row, 10, 1, 2).setValues([[t, NOT_COLLECTED]]);
+    r.reset = t; r.reset_by = NOT_COLLECTED;
+    var p = String(r.product); back[p] = (back[p] || 0) + 1; n++;
+  });
+  if (!n) return 0;
+  var st = stock_();
+  Object.keys(back).forEach(function (p) {
+    var x = stockFind_(st, p);
+    if (x && x.quantity !== null) sheet_(T_STOCK).getRange(x._row, 2, 1, 3).setValues([[x.quantity + back[p], t, NOT_COLLECTED]]);
+  });
+  dropWheel_();
+  return n;
 }
 
 /* ------------------------------------------------------------------- stock */
@@ -2230,7 +2312,8 @@ function giftClaim_(b) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return json_({ ok: false, reason: 'busy' });
   try {
-    var have = giftLive_(giftRows_(), device);
+    var given = giftRows_(); giftSweep_(given);
+    var have = giftLive_(given, device);
     if (have) return json_(giftPublic_(have));
     /* nothing left to give: no code, rather than one the counter cannot honour */
     if (!wheel_().length) return json_({ ok: false, reason: 'nostock' });
@@ -2257,6 +2340,7 @@ function giftWheel_() {
   if (!lock.tryLock(5000)) return json_({ ok: false, reason: 'busy' });
   try {
     seedCatalogue_(true);
+    giftSweep_(giftRows_());
     var text = JSON.stringify({ ok: true, products: wheel_().map(function (x) { return x.product; }) });
     if (c) { try { c.put(WHEEL_KEY, text, WHEEL_SECS); } catch (e) {} }
     return configText_(text);
@@ -2283,8 +2367,9 @@ function giftSpin_(b) {
   if (!lock.tryLock(10000)) return json_({ ok: false, reason: 'busy' });
   try {
     seedCatalogue_(true);
+    var given = giftRows_(); giftSweep_(given);
     var wheel = wheel_(), products = wheel.map(function (x) { return x.product; });
-    var have = giftLive_(giftRows_(), device);
+    var have = giftLive_(given, device);
     if (have) {
       if (String(have.game) === LUCKY && have.product) {
         var list = products.slice(), at = list.indexOf(String(have.product));
@@ -2318,7 +2403,8 @@ function giftSpin_(b) {
 function giftRedeem_(b, email) {
   var claim = String(b.claim || '').trim();
   if (!validKey_(claim)) return json_({ ok: false, error: 'not a claim code' });
-  var row = giftFind_(giftRows_(), 'claim', claim);
+  var given = giftRows_(); giftSweep_(given);
+  var row = giftFind_(given, 'claim', claim);
   if (!row) return json_({ ok: false, error: 'no such claim' });
 
   var wheel = wheel_();
@@ -2336,7 +2422,16 @@ function giftRedeem_(b, email) {
     return json_({ ok: true, already: !again, again: again, product: String(row.product), index: idx,
                    products: again ? list : products, at: row.redeemed, score: row.score, name: String(row.name || '') });
   }
-  if (row.reset) return json_({ ok: false, error: 'This code was cancelled when the device was reset. The visitor can play again for a new one.' });
+  /* collected late: the unit went back in stock, so it is taken off again now, if there is one, and if the phone has not spun a new one since */
+  var late = !!row.reset && String(row.reset_by) === NOT_COLLECTED;
+  if (late) {
+    var unit = stockFind_(stock_(), row.product);
+    if (giftLive_(given, String(row.device || '').trim())) return json_({ ok: false, error: 'This phone has spun again since. Ask the visitor for the newer code.' });
+    if (!unit || (unit.quantity !== null && unit.quantity < 1)) return json_({ ok: false, error: String(row.product) + ' has run out: this spin was not collected within ' + GIFT_HOLD_MIN + ' minutes. The visitor can spin again.' });
+    if (unit.quantity !== null) { sheet_(T_STOCK).getRange(unit._row, 2, 1, 3).setValues([[unit.quantity - 1, now_(), email]]); if (unit.quantity === 1) dropWheel_(); }
+    sheet_(T_GIFTS).getRange(row._row, 10, 1, 2).setValues([['', '']]);
+  }
+  if (row.reset && !late) return json_({ ok: false, error: 'This code was cancelled when the device was reset. The visitor can play again for a new one.' });
   if (row.product) {
     /* A Lucky Wheel code: the visitor's own spin chose the product and took it off
        the count. Scanning it hands that product over -- no second pick, no second
@@ -2344,7 +2439,7 @@ function giftRedeem_(b, email) {
     var have = products.slice(), at = have.indexOf(String(row.product));
     if (at < 0) { have.push(String(row.product)); at = have.length - 1; }
     var gs = sheet_(T_GIFTS);
-    gs.getRange(row._row, 7, 1, 3).setValues([[now_(), String(row.product), email]]);
+    gs.getRange(row._row, 7, 1, 3).setValues([[now_(), cell_(row.product), email]]);
     if (attempt) gs.getRange(row._row, 12, 1, 1).setValues([[attempt]]);
     return json_({ ok: true, already: false, product: String(row.product), index: at, left: null,
                    products: have, spun: true, score: row.score, name: String(row.name || '') });
@@ -2359,7 +2454,7 @@ function giftRedeem_(b, email) {
   /* one write per tab, not one per cell: the lock is held for as long as this
      takes, and every other counter in the queue waits behind it */
   var sh = sheet_(T_GIFTS);
-  sh.getRange(row._row, 7, 1, 3).setValues([[now_(), chosen.product, email]]);
+  sh.getRange(row._row, 7, 1, 3).setValues([[now_(), cell_(chosen.product), email]]);
   if (attempt) sh.getRange(row._row, 12, 1, 1).setValues([[attempt]]);
   if (chosen.quantity !== null) {
     left = chosen.quantity - 1;
@@ -2409,6 +2504,7 @@ var GUIDE = [
     'Scan that code like any other. The counter wheel turns to the product the visitor already won -- hand that one over. There is no second pick and no second unit.',
     'A phone that already earned a code from another game is shown that code instead of a spin: still one gift per phone.',
     '*Let play again* on a Lucky Wheel spin that was never collected puts its unit back in stock.',
+    'A spin nobody collects within 30 minutes puts its unit back by itself. Its code still works after that, for as long as that product is in stock.',
     'Switch it off under *Games* like the others.'
   ] },
 
@@ -2608,9 +2704,10 @@ function visitorsCsv_(b) {
 }
 
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-24';
+var SCRIPT_VERSION = '2026-12-26';
 
 function doPost(e) {
+  var me = null;
   try {
     var b = {};
     try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
@@ -2639,7 +2736,7 @@ function doPost(e) {
 
     /* the admin ones: every write takes the lock */
     if (action.indexOf('admin.') !== 0) return json_({ ok: false, error: 'unknown action' });
-    var me = auth_(b);
+    me = auth_(b);
     if (!me) return json_({ ok: false, error: 'signed out' });
     var email = me.email;
     if (ACTION_AREA[action] && !can_(me, ACTION_AREA[action])) return refuse_(ACTION_AREA[action]);
@@ -2684,7 +2781,9 @@ function doPost(e) {
       lock.releaseLock();
     }
   } catch (err) {
-    return json_({ ok: false, error: String(err && err.message || err) });
+    /* An error from Google can name the workbook. It goes to the log, and to somebody signed in to the controls; a stranger is told less. */
+    console.error('booth script error: ' + (err && err.message || err));
+    return json_({ ok: false, error: me ? String(err && err.message || err) : 'script error' });
   }
 }
 

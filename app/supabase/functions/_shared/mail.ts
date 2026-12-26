@@ -43,46 +43,48 @@ const subjectLine = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[\u0000-\
 /** A display name with nothing in it that could close the quotes. */
 const safeName = (s: string) => s.replace(/["<>\r\n]/g, '').trim().slice(0, 60) || 'FACERINNA';
 
-let client: SMTPClient | null = null;
-function smtp(): SMTPClient {
-  if (!mailReady()) throw new Error('mail is not set up: GMAIL_USER and GMAIL_APP_PASSWORD are needed');
-  if (!client) {
+/** A connection to the mail server that belongs to whoever opened it. One function instance answers several requests at once, and they
+    used to share one connection: the first to finish closed it under the others. So each piece of work that sends more than one mail has
+    a postbox of its own, and closes it when it is done; one mail alone goes through sendMail(). */
+export interface Postbox { send(m: Mail): Promise<void>; close(): Promise<void> }
+export function postbox(): Postbox {
+  let client: SMTPClient | null = null;
+  const smtp = () => {
+    if (!mailReady()) throw new Error('mail is not set up: GMAIL_USER and GMAIL_APP_PASSWORD are needed');
     /* No `pool` option, on purpose: with one, denomailer runs the connection in a Web Worker, which the Supabase
-       runtime does not offer. Without it the client opens one TLS connection itself and sends on it directly;
-       a function instance is short-lived, and closeMail() shuts it when a request is done. */
-    client = new SMTPClient({
+       runtime does not offer. Without it the client opens one TLS connection itself, with the first mail, and sends on it directly. */
+    return client ??= new SMTPClient({
       connection: { hostname: 'smtp.gmail.com', port: 465, tls: true, auth: { username: MAIL_USER, password: MAIL_PASS } },
       client: { warning: 'ignore' },
     });
-  }
-  return client;
+  };
+  const close = async () => { const c = client; client = null; if (c) { try { await c.close(); } catch { /* closed already */ } } };
+  return {
+    close,
+    /* plain text. Throws when it cannot: callers decide what one failure means for the rest */
+    async send(m) {
+      const to = cleanEmail(m.to);
+      if (!to) throw new Error('no address to send to');
+      const c = smtp();
+      try {
+        await c.send({
+          from: `"${safeName(m.fromName ?? 'FACERINNA')}" <${MAIL_USER}>`,
+          to,
+          ...(m.replyTo && cleanEmail(m.replyTo) ? { replyTo: cleanEmail(m.replyTo) } : {}),
+          subject: subjectLine(m.subject),
+          content: m.text.replace(/\r?\n/g, '\r\n'),
+        });
+      } catch (err) {
+        await close();   // a dead connection is thrown away, so the next mail opens a fresh one
+        await recordFailure(m.job ?? 'mail', m.kind ?? 'mail', err);
+        throw err;
+      }
+    },
+  };
 }
 
-/** Sends one plain-text mail. Throws when it cannot: callers decide what one failure means for the rest. */
+/** One mail, on a connection of its own. */
 export async function sendMail(m: Mail): Promise<void> {
-  const to = cleanEmail(m.to);
-  if (!to) throw new Error('no address to send to');
-  const c = smtp();
-  try {
-    await c.send({
-      from: `"${safeName(m.fromName ?? 'FACERINNA')}" <${MAIL_USER}>`,
-      to,
-      ...(m.replyTo && cleanEmail(m.replyTo) ? { replyTo: cleanEmail(m.replyTo) } : {}),
-      subject: subjectLine(m.subject),
-      content: m.text.replace(/\r?\n/g, '\r\n'),
-    });
-  } catch (err) {
-    /* a dead connection is thrown away so the next call opens a fresh one */
-    try { await c.close(); } catch { /* already closed */ }
-    client = null;
-    await recordFailure(m.job ?? 'mail', m.kind ?? 'mail', err);
-    throw err;
-  }
-}
-
-/** Closes the connection when a function has sent everything it will send on this request. */
-export async function closeMail(): Promise<void> {
-  if (!client) return;
-  const c = client; client = null;
-  try { await c.close(); } catch { /* nothing to do */ }
+  const post = postbox();
+  try { await post.send(m); } finally { await post.close(); }
 }
