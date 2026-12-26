@@ -1244,12 +1244,12 @@ var HUE_BASE = 185, HUE_SPREAD = 55;
       .then(function(r){ return r.json(); })
       .then(function(res){
         if(!res || res.ok!==true) throw new Error((res && res.error) || "rejected");
-        /* The script returns the existing code when this email is already
-           registered for this event. Saying "you are registered" as though a
-           new ticket had just been issued would send somebody hunting for an
-           email that is not coming. */
+        /* No code comes back when this email is already registered for this
+           event: anybody can type somebody else's address. Saying "you are
+           registered" as though a new ticket had just been issued would send
+           somebody hunting for an email that is not coming. */
         state.done=true; state.code=res.code||""; state.dup=res.duplicate===true;
-        state.resent=res.resent===true;
+        state.resent=res.resent===true; state.mailed=res.mailed!==false;
         state.busy=false; render();
       })
       .catch(function(err){
@@ -1270,9 +1270,12 @@ var HUE_BASE = 185, HUE_SPREAD = 55;
            + 'sent it to '+esc(state.data.email)+' again. Check your spam '
            + 'folder if it does not appear.';
     } else if(state.dup){
-      line = esc(first)+', you are already registered for this one. Your code '
-           + 'is below, and it is the same one we emailed to '
-           + esc(state.data.email)+'. That is all you need at the door.';
+      line = esc(first)+', you are already registered for this one. Use the '
+           + 'code you were given the first time. If you cannot find it, ask us '
+           + 'at the door.';
+    } else if(state.mailed===false){
+      line = esc(first)+', you are registered. We could not email this ticket, '
+           + 'so keep a picture of the code below and show it at the door.';
     } else {
       line = esc(first)+', your ticket is on its way to '
            + esc(state.data.email)+'. Show it at the door.';
