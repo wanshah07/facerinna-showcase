@@ -38,6 +38,21 @@ for(const vp of [{width:1366,height:800},{width:360,height:740}]){
   chk('no stray entries, no shared notification numbers'+tag, facts.extra.length===0&&facts.dupNot===0, facts);
   chk('entries are well formed (NOT number, water first, actives)'+tag, facts.badNot.length===0, facts.badNot);
   chk('hero cards quote the same NPRA number as their ingredients'+tag, facts.heroNot.length===0&&facts.heroes.length===0, facts);
+  /* the clinical data sheets: what a visitor reads there is a result with its report, never a note to ourselves */
+  const sheets=await pg.evaluate(()=>{
+    const all=Object.entries(CLIN).flatMap(([n,c])=>c.studies.map(s=>({n,s})));
+    const words=s=>JSON.stringify(s);
+    return {without:PRODUCTS.map(p=>p.name).filter(n=>!CLIN[n]||!CLIN[n].studies.length),
+      more:Object.keys(CLIN).filter(n=>!PRODUCTS.some(p=>p.name===n)).sort(),
+      unsigned:all.filter(x=>!x.s.report||!x.s.lab).map(x=>[x.n,x.s.title]),
+      internal:all.filter(x=>/do not claim|substantiat|internal use|check before use/i.test(words(x.s))).map(x=>[x.n,x.s.title]),
+      figures:all.filter(x=>(x.s.metrics||[]).some(m=>typeof m[1]!=='number'||!isFinite(m[1])||Math.abs(m[1])>150)).map(x=>x.s.report),
+      spf:all.filter(x=>x.s.achieved&&!((x.s.stats||[])[0]||[])[0].startsWith(String(x.s.achieved))).map(x=>x.s.report)};
+  });
+  chk('every product has a clinical data sheet, and so have the three that only the live range has'+tag, sheets.without.length===0
+    && JSON.stringify(sheets.more)===JSON.stringify(['2% Salicylic Acid Dual-Action Acne Spot Gel','FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION','Tinted Serum Sunscreen SPF50']), sheets);
+  chk('every study names its report and its laboratory, and no note to ourselves is among them'+tag, sheets.unsigned.length===0&&sheets.internal.length===0, sheets);
+  chk('the figures are numbers, and an SPF bar shows the value written beside it'+tag, sheets.figures.length===0&&sheets.spf.length===0, sheets);
   let shown=0, fits=0, order=0; const names=await pg.evaluate(()=>PRODUCTS.map(p=>p.name));
   for(const n of names){
     const r=await pg.evaluate(n=>{ openClin(n);

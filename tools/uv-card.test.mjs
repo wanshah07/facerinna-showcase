@@ -28,7 +28,7 @@ async function open(size, query=''){
   p.on('console',m=>{ if(m.type()==='error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
   await p.route('**/*', r=>{const u=r.request().url();
     return (u.startsWith('file://')||u.startsWith('data:')||u.startsWith('blob:'))?r.continue():r.abort();});
-  await p.goto(PAGE+query,{waitUntil:'load'});
+  await p.goto(FILE+query,{waitUntil:'load'});
   await sleep(300);
   return {c,p,errs};
 }
