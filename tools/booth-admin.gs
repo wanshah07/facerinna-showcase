@@ -2041,12 +2041,13 @@ function giftLive_(rows, device) {
 
    - a script-wide pace: no more than GIFT_ISSUE_MAX fresh gifts (a device that
      has never held a live claim before) in any GIFT_ISSUE_WINDOW_MS, across
-     every device and every game. A hall in which everybody opens the wheel at
-     once still gets through; a loop is held to that pace. Devices re-asking for
-     a claim they already hold are never counted or blocked here.
+     every device and every game. It is set above a hall in which three hundred
+     phones earn a gift in the same moment (tools/stress.test.mjs plays that);
+     a loop is held to that pace. Devices re-asking for a claim they already
+     hold are never counted or blocked here.
    - a spin nobody collects does not keep its unit: giftSweep_ below. */
 var GIFT_ISSUE_WINDOW_MS = 60000;
-var GIFT_ISSUE_MAX = 100;
+var GIFT_ISSUE_MAX = 400;
 function giftIssueAllowed_() {
   /* CacheService increments are not perfectly atomic across concurrent
      executions, so under real contention the count this throttle sees can be

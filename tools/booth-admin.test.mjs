@@ -639,7 +639,7 @@ console.log('\na spin nobody collects gives its unit back');
   const C2 = spin('phone-c1'); check('a phone whose spin ran out may spin again, and its older code is then refused', C2.ok === true && C2.claim !== C.claim && /newer code/.test(scan(C.claim).error) && scan(C2.claim).ok === true && left('Test gift') === 0);
   set('Test gift', 1); const E = spin('phone-e1'); NOW += 31 * 60e3; CACHE.clear(); const G = spin('phone-g1'); const gone = scan(E.claim); check('late, and the last one went to somebody else: said plainly', E.ok && G.ok && gone.ok === false && /has run out/.test(gone.error), [E, G, gone]);
   NOW -= 62 * 60e3; CACHE.clear();
-  let given = 0, busy = 0; set('Test gift', 500); for (let i = 0; i < 130; i++) { const r = spin('robot-' + String(i).padStart(4, '0')); if (r.ok) given++; else if (r.reason === 'busy') busy++; } check('a loop gets a hundred a minute at most', given === 100 && busy === 30, [given, busy]);
+  let given = 0, busy = 0; set('Test gift', 500); for (let i = 0; i < 430; i++) { const r = spin('robot-' + String(i).padStart(4, '0')); if (r.ok) given++; else if (r.reason === 'busy') busy++; } check('a loop gets four hundred a minute at most, more than a full hall', given === 400 && busy === 30, [given, busy]);
   NOW += 61e3; check('...and a visitor a minute later is served', spin('visitor-1').ok === true); call({ action:'admin.settings', token:t, settings:{ gift_active:'no' } });
 }
 
