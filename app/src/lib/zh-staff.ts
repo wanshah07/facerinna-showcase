@@ -1648,7 +1648,7 @@ export const ZH_STAFF: Record<string, string> = {
   'Other document': '其他文件',
   'The clinical and dermatological evidence: the heading and the four headline figures. The studies of each product are under Clinical data sheets.': '临床与皮肤科实证：标题和四个主要数字。每个产品的研究在“临床数据表”下。',
   'Clinical data sheets': '临床数据表',
-  'What opens when a visitor presses a product: its ingredients and what its tests showed. Write it in plain words, without the laboratory or how many people took part: the full data is under Test reports.': '访客点按产品时打开的内容：成分和测试结果。请用浅显文字书写，不写实验室名称或参与人数：完整数据在“测试报告”中。',
+  'What opens when a visitor presses a product: its ingredients and what its tests showed. Write it in plain words: how many people took part and whether a dermatologist was involved, but no laboratory and no report number. The full data is under Test reports.': '访客点按产品时打开的内容：成分和测试结果。请用浅显文字书写：写明参与人数和是否有皮肤科医生参与，但不写实验室名称和报告编号。完整数据在“测试报告”中。',
   'For staff: kept here to look it up, not shown on the page.': '供员工使用：保存在此以便查找，不会显示在页面上。',
   'Summary of the tests': '测试摘要',
   'Report': '报告',

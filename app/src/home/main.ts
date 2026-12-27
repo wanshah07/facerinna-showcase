@@ -2384,113 +2384,114 @@ addEventListener('scroll',()=>{
 /* ============================================================
    WHAT THE TESTS SHOWED: the sheet of every product, for a visitor.
 
-   Plain words only: what changed on the skin, and after how long. The laboratory, how many people took
-   part, the day-by-day figures and the statistics are in the portal, under Test reports, for the people
+   Plain words only: what changed on the skin, after how long, on how many people, and whether a dermatologist
+   had a part in the test. The laboratory, the report number, the day-by-day figures and the statistics are in the portal, under Test reports, for the people
    who may read them; none of that is written here, because this file is public. `report` is the number
    to look a card up by there. It is not drawn on the page.
    A figure is the change that report measured (minus is a fall); the page rounds it and says "more" or "less".
    Words follow the cosmetic claims guideline: no cure, no treatment, nothing "safe", no SPF above the label's 50.
    ============================================================ */
-const BEFORE='Measured on skin, compared with before use';
-function after(when,metrics,report,said){return {kind:'efficacy',title:'After '+when,sub:BEFORE,metrics:metrics,...(said?{selfEval:said}:{}),report:report};}
-function gentle(report,note){return {kind:'patch',title:'Gentle on sensitive skin',sub:'Patch test on sensitive skin',notes:[note||'No irritation was seen'],report:report};}
-function clearPores(report){return {kind:'patch',title:'Does not clog pores',sub:'Skin checked by a dermatologist over 28 days',notes:['Tested as non-comedogenic'],report:report};}
-function sun(report,notes,stats){return {kind:'spf',title:'Sun protection',sub:'Tested on real skin',stats:[['SPF 50','Label value confirmed on skin'],...(stats||[])],...(notes?{notes:notes}:{}),report:report};}
+const BEFORE='dermatologist involved · compared with before use';
+function after(when,people,metrics,report,said){return {kind:'efficacy',title:'After '+when,sub:people+' people · '+BEFORE,metrics:metrics,...(said?{selfEval:said}:{}),report:report};}
+/* one patch test, or two: how many people were in each */
+function gentle(people,report,note){return {kind:'patch',title:'Gentle on sensitive skin',sub:(Array.isArray(people)?'2 patch tests, on '+people.join(' and '):'Patch test on '+people)+' people with sensitive skin · dermatologist involved',notes:[note||'No irritation was seen'],report:report};}
+function clearPores(people,report){return {kind:'patch',title:'Does not clog pores',sub:people+' people, over 28 days · dermatologist involved',notes:['Tested as non-comedogenic'],report:report};}
+function sun(who,report,notes,stats){return {kind:'spf',title:'Sun protection',sub:who,stats:[['SPF 50','Label value confirmed on skin'],...(stats||[])],...(notes?{notes:notes}:{}),report:report};}
 const CLIN = {
  "2% Niacinamide Power Bright Cleanser":{studies:[
-   after('28 days',[['Stinging feeling',-43.16],['Oil',-40.29],['Moisture',30.95],['Glow',26.64],['Look of acne marks',-14.57]],'E202501348'),
-   gentle('GZCPCH25005558-08_EN')]},
+   after('28 days',31,[['Stinging feeling',-43.16],['Oil',-40.29],['Moisture',30.95],['Glow',26.64],['Look of acne marks',-14.57]],'E202501348'),
+   gentle(33,'GZCPCH25005558-08_EN')]},
  "10% Niacinamide 3% TXA Bright Dark Spot Serum":{studies:[
-   after('28 days',[['Oil',-52.25],['Moisture',49.41],['Look of dark spots',-18.97],['Visible pores',-9.31],['Brightness',3.42]],'E202501288',['100% said their skin stays moisturised','100% said their skin feels smoother','97% said their skin looks brighter','97% said dark spots look faded']),
-   clearPores('E202501288'),
-   gentle('GZCPCH25005558-07_EN')]},
+   after('28 days',30,[['Oil',-52.25],['Moisture',49.41],['Look of dark spots',-18.97],['Visible pores',-9.31],['Brightness',3.42]],'E202501288',['100% said their skin stays moisturised','100% said their skin feels smoother','97% said their skin looks brighter','97% said dark spots look faded']),
+   clearPores(30,'E202501288'),
+   gentle(33,'GZCPCH25005558-07_EN')]},
  "5% Niacinamide 1% TXA Bright Dark Spot Moisturizer":{studies:[
-   after('28 days',[['Glow',69.24],['Moisture',25.67],['Rough texture',-12.02],['Look of dark spots',-10.30],['Visible pores',-7.27]],'E202501278',['100% were happy with moisture, brightness and smoothness']),
-   clearPores('E202501278'),
-   gentle('GZCPCH25004742-01_EN')]},
+   after('28 days',32,[['Glow',69.24],['Moisture',25.67],['Rough texture',-12.02],['Look of dark spots',-10.30],['Visible pores',-7.27]],'E202501278',['100% were happy with moisture, brightness and smoothness']),
+   clearPores(32,'E202501278'),
+   gentle(33,'GZCPCH25004742-01_EN')]},
  "Niacinamide Brightening Serum Sunscreen SPF50 PA++++":{studies:[
-   sun('SPF.PDD.R.590 · SPF.PDD.R.591',null,[['PA++++','Highest UVA rating, confirmed on skin']]),
-   after('28 days',[['Stinging feeling',-48.8],['Even skin tone',12.5],['Look of dark spots',-11.1],['Brightness',4.1]],'E202501295',['100% said it does not feel sticky']),
-   gentle('GZCPCH25005220-01_EN')]},
+   sun('2 tests on skin, 10 people each · dermatologist involved','SPF.PDD.R.590 · SPF.PDD.R.591',null,[['PA++++','Highest UVA rating, confirmed on skin']]),
+   after('28 days',32,[['Stinging feeling',-48.8],['Even skin tone',12.5],['Look of dark spots',-11.1],['Brightness',4.1]],'E202501295',['100% said it does not feel sticky']),
+   gentle(33,'GZCPCH25005220-01_EN')]},
  "5% B5 Centella Calming Gel Cream":{studies:[
-   after('1 hour, one use',[['Moisture loss',-22.34],['Redness',-18.05]],'E202600150'),
-   after('7 days',[['Size of acne bumps',-47.10],['Moisture loss',-24.37],['Redness',-17.02],['Rough texture',-12.42],['Visible pores',-7.67]],'E202600150'),
-   clearPores('E202600615'),
-   gentle('(6626) 014-0790 · CR.205E/EQL/2025')]},
+   after('1 hour, one use',30,[['Moisture loss',-22.34],['Redness',-18.05]],'E202600150'),
+   after('7 days',30,[['Size of acne bumps',-47.10],['Moisture loss',-24.37],['Redness',-17.02],['Rough texture',-12.42],['Visible pores',-7.67]],'E202600150'),
+   clearPores(33,'E202600615'),
+   gentle([31,25],'(6626) 014-0790 · CR.205E/EQL/2025')]},
  "5% B5 Niacinamide Bright Barrier Cream":{studies:[
-   after('3 minutes, one use',[['Moisture',56.35]],'E202600151'),
-   after('7 days',[['Redness',-57.38],['Stinging feeling',-39.29],['Look of dark spots',-17.30],['Moisture loss',-13.70],['Visible pores',-6.32]],'E202600151'),
-   clearPores('E202600614'),
-   gentle('(6626) 014-0791 · CR.205E/EQL/2025')]},
+   after('3 minutes, one use',31,[['Moisture',56.35]],'E202600151'),
+   after('7 days',31,[['Redness',-57.38],['Stinging feeling',-39.29],['Look of dark spots',-17.30],['Moisture loss',-13.70],['Visible pores',-6.32]],'E202600151'),
+   clearPores(31,'E202600614'),
+   gentle([31,25],'(6626) 014-0791 · CR.205E/EQL/2025')]},
  "5% B5 Intensive Barrier Cream":{studies:[
-   after('15 minutes, one use',[['Moisture',37.46],['Redness',-16.19],['Moisture loss',-13.71]],'E202600409a'),
-   after('7 days',[['Moisture',29.99],['Redness',-18.63]],'E202600409a'),
-   clearPores('E202600613'),
-   gentle('(6626) 099-1225 · CR.205G/EQL/2025')]},
+   after('15 minutes, one use',30,[['Moisture',37.46],['Redness',-16.19],['Moisture loss',-13.71]],'E202600409a'),
+   after('7 days',30,[['Moisture',29.99],['Redness',-18.63]],'E202600409a'),
+   clearPores(32,'E202600613'),
+   gentle([31,25],'(6626) 099-1225 · CR.205G/EQL/2025')]},
  "FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION":{studies:[
-   {...after('5 minutes, one use',[['Moisture',42.43],['Moisture loss',-32.07],['Redness',-11.17]],'E202600843c'),sub:'On skin that was first warmed or made red for the test'},
-   after('7 days',[['Stinging feeling',-25.59],['Redness',-15.61],['Moisture loss',-13.42],['Moisture',11.60],['Glow',11.48]],'E202600843c',['100% said their skin is better moisturised','100% said it feels light, not greasy','100% said it suits sensitive skin']),
-   clearPores('E202600843c'),
-   gentle('66261831329')]},
+   {...after('5 minutes, one use',31,[['Moisture',42.43],['Moisture loss',-32.07],['Redness',-11.17]],'E202600843c'),sub:'31 people · dermatologist involved · on skin first warmed or made red for the test'},
+   after('7 days',31,[['Stinging feeling',-25.59],['Redness',-15.61],['Moisture loss',-13.42],['Moisture',11.60],['Glow',11.48]],'E202600843c',['100% said their skin is better moisturised','100% said it feels light, not greasy','100% said it suits sensitive skin']),
+   clearPores(31,'E202600843c'),
+   gentle(31,'66261831329')]},
  "Retinol Anti-Aging Serum":{studies:[
-   after('28 days',[['Stinging feeling',-48.72],['Look of wrinkles',-44.40],['Wrinkle depth',-42.47],['Moisture loss',-41.32],['Firmness',29.13],['Redness',-15.79],['Rough texture',-15.39],['Skin bounce',14.33],['Even skin tone',7.85]],'E202501286',['100% positive on wrinkles','100% positive on firmness','100% positive on brightness','100% said it suits sensitive skin']),
-   clearPores('E202501286'),
-   gentle('GZCPCH25005558-06_EN')]},
+   after('28 days',30,[['Stinging feeling',-48.72],['Look of wrinkles',-44.40],['Wrinkle depth',-42.47],['Moisture loss',-41.32],['Firmness',29.13],['Redness',-15.79],['Rough texture',-15.39],['Skin bounce',14.33],['Even skin tone',7.85]],'E202501286',['100% positive on wrinkles','100% positive on firmness','100% positive on brightness','100% said it suits sensitive skin']),
+   clearPores(30,'E202501286'),
+   gentle(33,'GZCPCH25005558-06_EN')]},
  "Retinol Anti-Aging Moisturizer":{studies:[
-   after('28 days',[['Glow',70.79],['Moisture',41.27],['Wrinkle depth',-39.19],['Firmness',29.77],['Skin bounce',14.72],['Rough texture',-12.37],['Even skin tone',7.20]],'E202501279'),
-   clearPores('E202501279'),
-   gentle('GZCPCH25004933-02_EN')]},
+   after('28 days',31,[['Glow',70.79],['Moisture',41.27],['Wrinkle depth',-39.19],['Firmness',29.77],['Skin bounce',14.72],['Rough texture',-12.37],['Even skin tone',7.20]],'E202501279'),
+   clearPores(31,'E202501279'),
+   gentle(33,'GZCPCH25004933-02_EN')]},
  "Ceramide B5 Balancing Moisturizer":{studies:[
-   after('4 hours, one use',[['Moisture',85.1]],'E202501296'),
-   after('28 days',[['Stinging feeling',-59.6],['Moisture',57.9],['Oil',-53.4],['Redness',-13.5]],'E202501296',['100% positive on moisture','100% positive on oil balance','100% said it suits sensitive skin']),
-   gentle('GZCPCH25004933-01_EN','97% had no reaction at all'),
+   after('4 hours, one use',31,[['Moisture',85.1]],'E202501296'),
+   after('28 days',31,[['Stinging feeling',-59.6],['Moisture',57.9],['Oil',-53.4],['Redness',-13.5]],'E202501296',['100% positive on moisture','100% positive on oil balance','100% said it suits sensitive skin']),
+   gentle(33,'GZCPCH25004933-01_EN','97% had no reaction at all'),
    {kind:'invitro',title:'Checked in the laboratory, not on animals',sub:'Tested on lab-grown human skin and eye tissue',notes:['Did not irritate the skin or eye tissue','No sign of skin allergy in the tests'],report:'INB/FITO/2026/03 · 04 · 05 · 06'}]},
  "Ceramide B5 Balancing Toner":{studies:[
-   after('28 days',[['Oil',-59.73],['Moisture',47.01],['Stinging feeling',-32.19],['Moisture loss',-24.28],['Redness',-12.23]],'E202501297'),
-   clearPores('E202501297'),
-   gentle('GZCPCH25005558-02_EN')]},
+   after('28 days',30,[['Oil',-59.73],['Moisture',47.01],['Stinging feeling',-32.19],['Moisture loss',-24.28],['Redness',-12.23]],'E202501297'),
+   clearPores(30,'E202501297'),
+   gentle(33,'GZCPCH25005558-02_EN')]},
  "Low pH B5 Gel Cleanser":{studies:[
-   after('28 days',[['Stinging feeling',-46.58],['Moisture',25.79],['Redness',-19.52]],'E202501350'),
-   clearPores('E202501350'),
-   gentle('GZCPCH25005558-01_EN')]},
+   after('28 days',30,[['Stinging feeling',-46.58],['Moisture',25.79],['Redness',-19.52]],'E202501350'),
+   clearPores(30,'E202501350'),
+   gentle(33,'GZCPCH25005558-01_EN')]},
  "Salicylic Acid Acne Gel Cleanser":{studies:[
-   after('28 days',[['Size of acne bumps',-80.59],['Height of acne bumps',-59.62],['Stinging feeling',-40.01],['Oil',-24.87],['Moisture',22.65],['Look of acne marks',-13.65]],'E202501349',['100% said it is mild','100% said their skin is moisturised and smooth','100% said it suits sensitive skin']),
-   gentle('GZCPCH25005558-03_EN')]},
+   after('28 days',31,[['Size of acne bumps',-80.59],['Height of acne bumps',-59.62],['Stinging feeling',-40.01],['Oil',-24.87],['Moisture',22.65],['Look of acne marks',-13.65]],'E202501349',['100% said it is mild','100% said their skin is moisturised and smooth','100% said it suits sensitive skin']),
+   gentle(33,'GZCPCH25005558-03_EN')]},
  "Salicylic Acid Acne Toner":{studies:[
-   after('28 days',[['Size of acne bumps',-69.61],['Height of acne bumps',-57.24],['Oil',-49.15],['Stinging feeling',-45.28],['Blackheads',-38.81],['Moisture',38.28],['Moisture loss',-20.10],['Rough texture',-14.90]],'E202501298',['97% were happy with it overall']),
-   clearPores('E202501298'),
-   gentle('GZCPCH25005558-04_EN')]},
+   after('28 days',31,[['Size of acne bumps',-69.61],['Height of acne bumps',-57.24],['Oil',-49.15],['Stinging feeling',-45.28],['Blackheads',-38.81],['Moisture',38.28],['Moisture loss',-20.10],['Rough texture',-14.90]],'E202501298',['97% were happy with it overall']),
+   clearPores(31,'E202501298'),
+   gentle(33,'GZCPCH25005558-04_EN')]},
  "2% Salicylic Acid Acne Serum":{studies:[
-   after('28 days',[['Size of acne bumps',-76.72],['Height of acne bumps',-59.58],['Glow',50.61],['Stinging feeling',-44.92],['Moisture loss',-28.36],['Look of acne marks',-24.87],['Redness',-17.43]],'E202501287',['100% said rough skin, acne and marks look better','100% said it is mild and suits sensitive skin']),
-   gentle('GZCPCH25005558-05_EN')]},
+   after('28 days',30,[['Size of acne bumps',-76.72],['Height of acne bumps',-59.58],['Glow',50.61],['Stinging feeling',-44.92],['Moisture loss',-28.36],['Look of acne marks',-24.87],['Redness',-17.43]],'E202501287',['100% said rough skin, acne and marks look better','100% said it is mild and suits sensitive skin']),
+   gentle(33,'GZCPCH25005558-05_EN')]},
  "Salicylic Acid Acne Moisturizer":{studies:[
-   after('28 days',[['Size of acne bumps',-80.98],['Height of acne bumps',-61.98],['Stinging feeling',-43.49],['Glow',41.82],['Moisture loss',-32.92],['Moisture',24.34],['Look of acne marks',-20.45],['Redness',-17.45],['Rough texture',-15.76]],'E202501289',['100% were happy with it overall','100% said their skin is smoother and brighter','100% said it is mild']),
-   clearPores('E202501289'),
-   gentle('GZCPCH25004964-01_EN')]},
+   after('28 days',30,[['Size of acne bumps',-80.98],['Height of acne bumps',-61.98],['Stinging feeling',-43.49],['Glow',41.82],['Moisture loss',-32.92],['Moisture',24.34],['Look of acne marks',-20.45],['Redness',-17.45],['Rough texture',-15.76]],'E202501289',['100% were happy with it overall','100% said their skin is smoother and brighter','100% said it is mild']),
+   clearPores(30,'E202501289'),
+   gentle(33,'GZCPCH25004964-01_EN')]},
  "2% Salicylic Acid Dual-Action Acne Spot Gel":{studies:[
-   after('12 hours, one use',[['Size of acne bumps',-15.60],['Redness',-15.56],['Height of acne bumps',-13.63]],'E202600579'),
-   after('14 days',[['Size of acne bumps',-63.89],['Height of acne bumps',-47.68],['Stinging feeling',-38.61],['Moisture loss',-33.34],['Redness',-25.42],['Look of acne marks',-24.33],['Rough texture',-16.13]],'E202600153',['100% said it calms acne','100% said it helps fade acne marks','100% said their skin feels smoother']),
-   clearPores('E202600816'),
-   gentle('CR.205G/EQL/2025')]},
+   after('12 hours, one use',10,[['Size of acne bumps',-15.60],['Redness',-15.56],['Height of acne bumps',-13.63]],'E202600579'),
+   after('14 days',30,[['Size of acne bumps',-63.89],['Height of acne bumps',-47.68],['Stinging feeling',-38.61],['Moisture loss',-33.34],['Redness',-25.42],['Look of acne marks',-24.33],['Rough texture',-16.13]],'E202600153',['100% said it calms acne','100% said it helps fade acne marks','100% said their skin feels smoother']),
+   clearPores(30,'E202600816'),
+   gentle(25,'CR.205G/EQL/2025')]},
  "Tinted Serum Sunscreen SPF50":{studies:[
-   sun('SPF.PDD.R.129 · SIG.LHP.I.2026.151013061',['UVA protection was rated PA++++ in a laboratory test, not on skin']),
-   gentle('66263091524')]},
+   sun('Tested on the skin of 10 people · dermatologist involved','SPF.PDD.R.129 · SIG.LHP.I.2026.151013061',['UVA protection was rated PA++++ in a laboratory test, not on skin']),
+   gentle(31,'66263091524')]},
  "Acne Defense Matte Serum Sunscreen SPF50":{studies:[
-   after('7 days',[['Size of acne bumps',-48.26],['Height of acne bumps',-32.28],['Moisture',28.25],['Redness',-17.53],['Oil',-16.52]],'E202600747'),
-   after('28 days',[['Glow',44.04],['Stinging feeling',-34.68],['Rough texture',-18.76],['Visible pores',-10.10]],'E202600747',['97% were happy with it overall']),
-   clearPores('E202600747'),
-   gentle('66261741562'),
+   after('7 days',31,[['Size of acne bumps',-48.26],['Height of acne bumps',-32.28],['Moisture',28.25],['Redness',-17.53],['Oil',-16.52]],'E202600747'),
+   after('28 days',31,[['Glow',44.04],['Stinging feeling',-34.68],['Rough texture',-18.76],['Visible pores',-10.10]],'E202600747',['97% were happy with it overall']),
+   clearPores(31,'E202600747'),
+   gentle(31,'66261741562'),
    {kind:'spf',title:'Sun protection',sub:'',notes:['Sun protection test results for this product will be added here'],report:'none yet'}]},
  "Physical Defense Barrier Serum Sunscreen SPF50":{studies:[
-   sun('GXYZ2606090009EN · SPF.PDD.R.309',['Put it on again after swimming or sweating','UVA test results on skin will be added here'],[['40 minutes','Water resistant']]),
-   after('7 days',[['Oil',-29.47],['Moisture loss',-18.20]],'E202600686'),
-   after('28 days',[['Stinging feeling',-45.22],['Redness',-25.84]],'E202600686',['100% said it feels light, not greasy','100% said it suits sensitive skin','100% were happy with it overall']),
-   clearPores('E202600686'),
-   gentle('66261741561')]},
+   sun('2 tests on skin, 10 people each · a dermatologist supervised one','GXYZ2606090009EN · SPF.PDD.R.309',['Put it on again after swimming or sweating','UVA test results on skin will be added here'],[['40 minutes','Water resistant']]),
+   after('7 days',32,[['Oil',-29.47],['Moisture loss',-18.20]],'E202600686'),
+   after('28 days',32,[['Stinging feeling',-45.22],['Redness',-25.84]],'E202600686',['100% said it feels light, not greasy','100% said it suits sensitive skin','100% were happy with it overall']),
+   clearPores(32,'E202600686'),
+   gentle(31,'66261741561')]},
  "Amino Acid pH-Balanced Cream Cleanser":{studies:[
-   after('28 days',[['Moisture',71.56],['Stinging feeling',-40.74],['Redness',-24.55]],'E202600532',['100% said their skin feels clean, not tight','100% said it is mild','100% said it suits sensitive skin']),
-   clearPores('E202600532'),
-   gentle('(6626) 072-0816 · CR.205H/EQL/2025')]},
+   after('28 days',31,[['Moisture',71.56],['Stinging feeling',-40.74],['Redness',-24.55]],'E202600532',['100% said their skin feels clean, not tight','100% said it is mild','100% said it suits sensitive skin']),
+   clearPores(31,'E202600532'),
+   gentle([31,25],'(6626) 072-0816 · CR.205H/EQL/2025')]},
 };
 
 /* ============================================================

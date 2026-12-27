@@ -142,8 +142,8 @@ export const SECTIONS: Section[] = [
   },
   {
     key: 'sheets', label: 'Clinical data sheets', ms: 'Helaian data klinikal', anchor: 'range', hideable: false,
-    about: 'What opens when a visitor presses a product: its ingredients and what its tests showed. Write it in plain words, without the laboratory or how many people took part: the full data is under Test reports.',
-    aboutMs: 'Apa yang dibuka apabila pelawat menekan satu produk: ramuannya dan keputusan ujiannya. Tulis dalam bahasa mudah, tanpa nama makmal atau bilangan peserta: data penuh ada di bawah Laporan ujian.',
+    about: 'What opens when a visitor presses a product: its ingredients and what its tests showed. Write it in plain words: how many people took part and whether a dermatologist was involved, but no laboratory and no report number. The full data is under Test reports.',
+    aboutMs: 'Apa yang dibuka apabila pelawat menekan satu produk: ramuannya dan keputusan ujiannya. Tulis dalam bahasa mudah: bilangan peserta dan sama ada pakar dermatologi terlibat, tetapi tanpa nama makmal atau nombor laporan. Data penuh ada di bawah Laporan ujian.',
     fields: [
       { k: 'sheets', label: 'Products', ms: 'Produk', type: 'list', title: 'name', max: 60, item: [
         { k: 'name', label: 'Product name (exactly as in the range)', ms: 'Nama produk (tepat seperti dalam rangkaian)', type: 'text', max: 120, suggest: 'products' },
