@@ -762,7 +762,7 @@ console.log('\nsubscribe, the hover menus, and the header for someone already lo
   const shut = await g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility);
   await g.hover(); await sleep(400);
   const open1 = await g.locator('.nav-drop').evaluate(e => ({ v: getComputedStyle(e).visibility, o: getComputedStyle(e).opacity, inside: e.getBoundingClientRect().right <= innerWidth && e.getBoundingClientRect().left >= 0 }));
-  chk('a header menu is shut until the pointer is on it, then opens with its links', shut === 'hidden' && open1.v === 'visible' && open1.o === '1' && open1.inside && await g.locator('.nav-drop a').count() === 2, { shut, open1 });
+  chk('a header menu is shut until the pointer is on it, then opens with its links', shut === 'hidden' && open1.v === 'visible' && open1.o === '1' && open1.inside && await g.locator('.nav-drop a').count() === 4, { shut, open1 });
   await m.p.mouse.move(800, 700); await sleep(400);
   await g.locator('.nav-grp-btn').focus(); await m.p.keyboard.press('Enter'); await until(() => g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility === 'visible'));
   chk('...and with the keyboard, saying so to a screen reader', await g.locator('.nav-grp-btn').getAttribute('aria-expanded') === 'true' && await g.locator('.nav-drop').evaluate(e => getComputedStyle(e).visibility) === 'visible');
