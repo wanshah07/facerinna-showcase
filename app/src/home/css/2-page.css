@@ -2178,9 +2178,9 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
    answer when the content does not fit: a menu, not an overlap. */
 @media(max-width:1459px){
   .nav-links{display:none;position:absolute;top:64px;left:0;right:0;background:var(--surface);flex-direction:column;
-    padding:14px;gap:4px;box-shadow:var(--shadow-md);border-bottom:1px solid var(--line)}
+    padding:14px;gap:1px;box-shadow:var(--shadow-md);border-bottom:1px solid var(--line)}
   .nav-links.open{display:flex}
-  .nav-links a{padding:12px 14px;font-size:.9rem}
+  .nav-links a{padding:10.5px 14px;font-size:.9rem}
   .burger{display:block}
 }
 @media(max-width:520px){
@@ -2252,7 +2252,7 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
   .nav-grp,.nav-drop{display:contents}
   .nav-drop{visibility:visible}   /* a box that is not drawn still hands its hidden state to the links inside it */
   .nav-grp-btn,.nav-drop::before,.nav-links .nav-drop a small{display:none}
-  .nav-links .nav-drop a{padding:12px 14px;font-size:.9rem;font-weight:500;color:var(--ink-2);border-radius:999px}
+  .nav-links .nav-drop a{padding:10.5px 14px;font-size:.9rem;font-weight:500;color:var(--ink-2);border-radius:999px}
 }
 
 /* ---- subscribe ----------------------------------------------------------------------------------------------
