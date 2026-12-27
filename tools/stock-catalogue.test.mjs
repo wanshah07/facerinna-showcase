@@ -26,23 +26,23 @@ const gsNames = ((gs.match(/var CATALOGUE = \[([\s\S]*?)\];/)||[])[1]||'').match
 const pageBlock = html.slice(html.indexOf('const PRODUCTS = ['), html.indexOf('];', html.indexOf('const PRODUCTS = [')));
 const pageNames = [...pageBlock.matchAll(/\{name:"([^"]+)"/g)].map(m=>m[1]);
 chk('the script lists the same products as the page, in the same order', JSON.stringify(gsNames)===JSON.stringify(pageNames), { gs:gsNames.length, page:pageNames.length });
-chk('nineteen of them', gsNames.length===19, gsNames.length);
+chk('twenty-two of them', gsNames.length===22, gsNames.length);
 chk('every one has a picture under the name the wheel looks for', gsNames.every(n=>fs.existsSync(ROOT+'products/'+slug(n)+'.webp')),
   gsNames.filter(n=>!fs.existsSync(ROOT+'products/'+slug(n)+'.webp')));
 chk('...and the page itself points at that same file', [...pageBlock.matchAll(/\{name:"([^"]+)"[^}]*?img:"products\/([^"]+)\.webp"/g)].every(m=>slug(m[1])===m[2]));
 /* the list an editor keeps in the portal can name any pack picture here: each has to be there without a network too */
 const packs=fs.readdirSync(ROOT+'products').filter(f=>f.endsWith('.webp')), offline=fs.readFileSync(ROOT+'sw.js','utf8');
-chk('every pack picture is kept for when there is no network ('+packs.length+')', packs.length>=23 && packs.every(f=>offline.includes("'./products/"+f+"'")), packs.filter(f=>!offline.includes("'./products/"+f+"'")));
+chk('every pack picture is kept for when there is no network ('+packs.length+')', packs.length>=25 && packs.every(f=>offline.includes("'./products/"+f+"'")), packs.filter(f=>!offline.includes("'./products/"+f+"'")));
 
 console.log('\nthe stock list fills itself');
 const H = load({ catalogue:true }), own = H.signIn(OWNER), A = o => H.call({ token:own.token, ...o });
 const stockRows = () => H.tabs['Gift stock'].rows.slice(1).filter(r=>r[0]);
 let g = A({ action:'admin.get' });
 chk('opening the admin lists every catalogue product, none counted and none on the wheel',
-  g.stock.length===19 && gsNames.every(n=>g.stock.filter(x=>x.product===n).length===1) && g.stock.every(x=>x.quantity===null && !x.on_wheel), g.stock.map(x=>x.product));
+  g.stock.length===22 && gsNames.every(n=>g.stock.filter(x=>x.product===n).length===1) && g.stock.every(x=>x.quantity===null && !x.on_wheel), g.stock.map(x=>x.product));
 chk('...so the wheel is empty until the admin puts a number on a product', H.call({ action:'gift.wheel' }).products.length===0);
 chk('the first eight came from the old product list, the rest from the catalogue',
-  g.stock.filter(x=>/before stock/.test(x.by)).length===8 && g.stock.filter(x=>x.by==='product catalogue').length===11);
+  g.stock.filter(x=>/before stock/.test(x.by)).length===8 && g.stock.filter(x=>x.by==='product catalogue').length===14);
 const n0 = stockRows().length; A({ action:'admin.get' });
 chk('asking again adds nothing', stockRows().length===n0);
 
@@ -56,7 +56,7 @@ const by = n => g.stock.find(x=>x.product===n);
 chk('a count she set stays', by('5% B5 Centella Calming Gel Cream').quantity===101 && by('Ceramide B5 Balancing Moisturizer').quantity===0);
 chk('a product removed is not brought back', !by('Retinol Anti-Aging Serum'));
 chk('a product that is not in the catalogue stays', by('A product typed by hand')?.quantity===7);
-chk('the list is the 19, less the one removed, plus the one typed', g.stock.length===19);
+chk('the list is the 22, less the one removed, plus the one typed', g.stock.length===22);
 
 console.log('\nthe wheel the visitor sees');
 const wheelNow = () => H.call({ action:'gift.wheel' });
@@ -101,14 +101,14 @@ const b=await chromium.launch();
   await p.goto(BASE+'/admin.html',{waitUntil:'load'});
   await until(()=>p.evaluate(()=>!document.getElementById('app').hidden));
   await p.click('#tabGifts');
-  await until(()=>p.evaluate(()=>document.querySelectorAll('#stockList .stock').length>=19));
+  await until(()=>p.evaluate(()=>document.querySelectorAll('#stockList .stock').length>=22));
   await sleep(600);
   const cards = await p.evaluate(()=>[...document.querySelectorAll('#stockList .stock')].map(c=>({
     name:c.dataset.product, img:!!c.querySelector('img.pic'), loaded:!!(c.querySelector('img.pic')&&c.querySelector('img.pic').naturalWidth>0), ph:!!c.querySelector('.pic.none') })));
-  chk('the Gifts tab shows every product, 19 cards', cards.length===19, cards.length);
+  chk('the Gifts tab shows every product, 22 cards', cards.length===22, cards.length);
   chk('every catalogue product shows its own picture, loaded', cards.filter(x=>gsNames.includes(x.name)).every(x=>x.loaded), cards.filter(x=>gsNames.includes(x.name)&&!x.loaded));
   chk('one that has no picture shows a gift mark, not a broken image', cards.filter(x=>!gsNames.includes(x.name)).every(x=>x.ph && !x.img), cards.filter(x=>!gsNames.includes(x.name)));
-  chk('the tab says how many are on the wheel', await p.evaluate(()=>/\d+ of 19 on the wheel/.test(document.getElementById('stockList').textContent)));
+  chk('the tab says how many are on the wheel', await p.evaluate(()=>/\d+ of 22 on the wheel/.test(document.getElementById('stockList').textContent)));
   chk('no page errors (admin)', errs.length===0, errs);
   await c.close();
 }

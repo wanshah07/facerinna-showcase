@@ -25,7 +25,7 @@ for(const vp of [{width:1366,height:800},{width:360,height:740}]){
   const facts=await pg.evaluate(()=>{
     const names=PRODUCTS.map(p=>p.name);
     const missing=names.filter(n=>!INCI[n]);
-    const extra=Object.keys(INCI).filter(n=>!names.includes(n)&&!CLIN[n]);   /* the three only the live range has are listed with their sheet */
+    const extra=Object.keys(INCI).filter(n=>!names.includes(n));
     const nots=Object.values(INCI).map(x=>x.not);
     const heroes=HEROES.map(h=>h.name).filter(n=>!INCI[n]);
     const badNot=Object.entries(INCI).filter(([n,x])=>!/^NOT\d{9}K(, NOT\d{9}K)*$/.test(x.not)||!x.inci.startsWith('AQUA')||!x.actives).map(([n])=>n);
@@ -34,7 +34,7 @@ for(const vp of [{width:1366,height:800},{width:360,height:740}]){
     return {count:names.length,lists:Object.keys(INCI).length,missing,extra,dupNot:nots.length-new Set(nots).size,heroes,badNot,heroNot};
   });
   const tag=' @'+vp.width;
-  chk('every catalogue product has an ingredients entry'+tag, facts.missing.length===0&&facts.count===19&&facts.lists===22, facts);
+  chk('every catalogue product has an ingredients entry'+tag, facts.missing.length===0&&facts.count===22&&facts.lists===22, facts);
   chk('no stray entries, no shared notification numbers'+tag, facts.extra.length===0&&facts.dupNot===0, facts);
   chk('entries are well formed (NOT number, water first, actives)'+tag, facts.badNot.length===0, facts.badNot);
   chk('hero cards quote the same NPRA number as their ingredients'+tag, facts.heroNot.length===0&&facts.heroes.length===0, facts);
@@ -62,12 +62,13 @@ people:all.filter(x=>/efficacy|patch|spf/.test(x.s.kind)&&x.s.report!=='none yet
       untraced:all.filter(x=>!x.s.report).map(x=>[x.n,x.s.title]), lab:all.filter(x=>x.s.lab||x.s.date).length,
       figures:all.filter(x=>(x.s.metrics||[]).some(m=>typeof m[1]!=='number'||!isFinite(m[1])||Math.abs(m[1])>100)).map(x=>x.s.report)};
   });
-  const THREE=['2% Salicylic Acid Dual-Action Acne Spot Gel','FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION','Tinted Serum Sunscreen SPF50'];
-  chk('every product has a sheet, and so have the three that only the live range has'+tag, sheets.without.length===0&&JSON.stringify(sheets.more)===JSON.stringify(THREE), sheets);
+  chk('every product has a sheet, and no sheet is without its product'+tag, sheets.without.length===0&&sheets.more.length===0, sheets);
   chk('every test says how many people were in it and that a dermatologist had a part'+tag, !sheets.people.length, sheets);
   chk('a visitor reads no laboratory and no report number'+tag, !sheets.labs.length&&!sheets.split.length&&!sheets.codes.length&&sheets.lab===0, sheets);
   chk('...plain words, no statistics, and no word a cosmetic may not use'+tag, !sheets.dull.length&&!sheets.claims.length, sheets);
   chk('every card can be looked up, and its figures are numbers'+tag, !sheets.untraced.length&&!sheets.figures.length, sheets);
+  const said=await pg.evaluate(()=>[...document.querySelectorAll('.thumb')].filter(t=>{ const w=[...t.childNodes].map(n=>n.textContent.replace(/\s+/g,' ').trim()).filter(Boolean).join(' '); return !t.getAttribute('aria-label').startsWith(w); }).map(t=>t.dataset.name));
+  chk('the name a card is given for a screen reader holds every word on it'+tag, !said.length, said);
   let shown=0, fits=0, order=0; const names=await pg.evaluate(()=>PRODUCTS.map(p=>p.name));
   for(const n of names){
     const r=await pg.evaluate(n=>{ openClin(n);
@@ -86,9 +87,9 @@ people:all.filter(x=>/efficacy|patch|spf/.test(x.s.kind)&&x.s.report!=='none yet
     if(r.ok&&r.chipsIn&&r.uvOne&&r.round) shown++; if(r.fits) fits++; if(r.before) order++;
     if(!(r.ok&&r.chipsIn&&r.uvOne&&r.round&&r.fits&&r.before)) console.log('    ', n, JSON.stringify(r));
   }
-  chk('the sheet shows rounded actives (UV filters as one total) and the full INCI for all 19'+tag, shown===19, shown);
-  chk('ingredients sit above the clinical studies'+tag, order===19, order);
-  chk('the INCI list wraps inside the panel'+tag, fits===19, fits);
+  chk('the sheet shows rounded actives (UV filters as one total) and the full INCI for all 22'+tag, shown===22, shown);
+  chk('ingredients sit above the clinical studies'+tag, order===22, order);
+  chk('the INCI list wraps inside the panel'+tag, fits===22, fits);
   await c.close();
 }
 await b.close(); srv.close();

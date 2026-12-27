@@ -396,19 +396,19 @@ await p.click('[data-key="hero"]');
 chk('hero: the moving line starts as the page has it', await p.inputValue('[data-field="marquee"]') === 'WELCOME TO FACERINNA BOOTH');
 chk('hero: seven slides, as the page has', (await p.textContent('[data-list="slides"] legend')).includes('(7)'));
 await p.click('[data-key="range"]');
-chk('range: nineteen products', (await p.textContent('[data-list="products"] legend')).includes('(19)'));
+chk('range: twenty-two products', (await p.textContent('[data-list="products"] legend')).includes('(22)'));
 chk('range: seven series', (await p.textContent('[data-list="series"] legend')).includes('(7)'));
 chk('range: the heading as the page has it', await p.inputValue('[data-field="title"]') === 'A complete, layer-able routine');
 await p.click('[data-testid="add-products"]');
-chk('add: a twentieth product, opened for editing', (await p.textContent('[data-list="products"] legend')).includes('(20)') && await p.locator('[data-list="products"] [data-editing="19"] [data-field="name"]').count() === 1);
-await p.click('[data-list="products"] li[data-row="19"] button[aria-label^="Remove"]');
-chk('remove: back to nineteen', (await p.textContent('[data-list="products"] legend')).includes('(19)'));
+chk('add: one more product, opened for editing', (await p.textContent('[data-list="products"] legend')).includes('(23)') && await p.locator('[data-list="products"] [data-editing="22"] [data-field="name"]').count() === 1);
+await p.click('[data-list="products"] li[data-row="22"] button[aria-label^="Remove"]');
+chk('remove: back to twenty-two', (await p.textContent('[data-list="products"] legend')).includes('(22)'));
 const firstTwo = () => p.$$eval('[data-list="products"] [data-row] [data-name]', bs => bs.slice(0, 2).map(x => x.textContent.trim()));
 const before = await firstTwo();
 await p.click('[data-list="products"] li[data-row="1"] button[aria-label="Move up"]');
 const after = await firstTwo();
 chk('reorder: the second product moves to the top', after[0] === before[1] && after[1] === before[0], { before, after });
-chk('cards: every product shows its picture, which zooms', await p.locator('[data-list="products"] li[data-row] [data-zoom]').count() === 19);
+chk('cards: every product shows its picture, which zooms', await p.locator('[data-list="products"] li[data-row] [data-zoom]').count() === 22);
 await p.click('[data-list="products"] li[data-row="2"] [data-zoom]');
 chk('...pressing a picture opens it full screen', await p.locator('[data-testid="zoom"]').isVisible());
 await p.click('[data-testid="zoom"] [aria-label="Zoom in"]');
@@ -416,7 +416,7 @@ chk('...and it zooms in', (await p.textContent('[data-testid="zoom"] [aria-live]
 await p.keyboard.press('Escape');
 chk('...Escape closes it', await p.locator('[data-testid="zoom"]').count() === 0);
 await p.click('[data-list="products"] [data-view-btn="table"]');
-chk('table: one row per product, with picture, name and series', await p.locator('[data-list="products"] tbody tr').count() === 19 && (await p.textContent('[data-list="products"] thead')).includes('Series'));
+chk('table: one row per product, with picture, name and series', await p.locator('[data-list="products"] tbody tr').count() === 22 && (await p.textContent('[data-list="products"] thead')).includes('Series'));
 await p.click('[data-list="products"] [data-view-btn="cards"]');
 const asked = dialogs.length;
 await p.click('[data-key="heroes"]');
@@ -471,7 +471,7 @@ chk('a link that is not an address is not kept', site.get('extra')?.data.blocks?
 const m2 = await open('/?site=1');
 await sleep(2500);
 chk('the heading changed', (await mainText(m2.p, '[data-site="range.title"]')) === 'The whole routine');
-chk('the product line changed, the clinical sheet still found by name', await m2.p.evaluate(() => PRODUCTS[0].active === 'Test actives line' && PRODUCTS.length === 19));
+chk('the product line changed, the clinical sheet still found by name', await m2.p.evaluate(() => PRODUCTS[0].active === 'Test actives line' && PRODUCTS.length === 22));
 chk('the products were reordered as saved', await m2.p.evaluate(n => PRODUCTS[0].name === n, after[0]));
 chk('the moving line changed', (await mainText(m2.p, '.marquee-track span')) === 'HELLO FROM THE PORTAL');
 chk('classic style: no orbit, the slideshow runs', await m2.p.evaluate(() => !document.getElementById('heroOrbit') && !document.getElementById('heroShow').hidden && document.querySelectorAll('#heroShow .slide').length === 7));
@@ -1544,13 +1544,13 @@ console.log('\nthe 360 view: turntable photos of a product');
 
   const h0 = await open('/'); await sleep(1500);
   const first = await h0.p.evaluate(() => ({ name: PRODUCTS[0].name, cat: PRODUCTS[0].cat, active: PRODUCTS[0].active, img: PRODUCTS[0].img, second: PRODUCTS[1].name }));
-  chk('a product with no turntable photos has no 360 button and no badge', await h0.p.evaluate(n => { openClin(n); return !document.querySelector('.cimg-spin') && !document.querySelector('.tag-spin'); }, first.name));
+  chk('a product with no turntable photos has no 360 button and no badge', await h0.p.evaluate(n => { openClin(n); return !document.querySelector('.cimg-spin') && !document.querySelector('.tag-spin:not(.tag-shades)'); }, first.name));
   await h0.c.close();
   const frames = Array.from({ length: 12 }, (_, i) => `docs/booklet-${i + 1}.webp`);
   site.set('range', { key: 'range', live: true, data: { products: [{ name: first.name, cat: first.cat, active: first.active, img: first.img, spin: frames },
     { name: first.second, cat: first.cat, active: '', img: first.img, spin: ["docs/booklet-1.webp", "javascript:alert(1)"] }] }, updated_at: new Date().toISOString() });
   const h = await open('/?site=1'); await sleep(2500);
-  chk('with photos saved, the product card carries a 360 badge', await h.p.evaluate(() => document.querySelectorAll('.thumb .tag-spin').length) >= 1);
+  chk('with photos saved, the product card carries a 360 badge', await h.p.evaluate(() => document.querySelectorAll('.thumb .tag-spin:not(.tag-shades)').length) >= 1);
   await h.p.evaluate(n => openClin(n), first.name);
   chk('...and its sheet a 360 button', await h.p.locator('.cimg-spin').count() === 1);
   await h.p.click('.cimg-spin');
@@ -5338,7 +5338,7 @@ console.log('\nclinical data sheets of the products, questions that fold, and My
   const wire = async x => { await x.c.route(/\/rest\/v1\/fx_site(\?|$)/, r => { const m = r.request().method(); if (m === 'OPTIONS') return json(r, {}); if (m === 'POST') { saved = JSON.parse(r.request().postData()); if (Array.isArray(saved)) saved = saved[0]; return json(r, { ...saved, updated_at: '2026-12-10T00:00:00Z' }); } return json(r, saved ? [{ ...saved, updated_at: '2026-12-10T00:00:00Z' }] : []); });
     await x.c.route(/\/storage\/v1\/object\/(sign\/)?fx-lab-reports/, r => { const q = r.request(), m = q.method(), u = decodeURIComponent(new URL(q.url()).pathname); if (m === 'OPTIONS') return json(r, {}); lab.push([m, u.split('/fx-lab-reports')[1], m === 'DELETE' ? JSON.parse(q.postData()).prefixes : null]); return json(r, m === 'DELETE' ? [] : { Key: 'x', Id: 'x' }); }); };
   const e = await open('/portal/#/', { signedIn: true }); await wire(e); e.p.on('dialog', d => d.accept()); await e.p.goto('about:blank'); await e.p.goto(`${BASE}/portal/#/admin/site?section=sheets&product=${encodeURIComponent(NAME)}`, { waitUntil: 'load' }); const S = '[data-list="sheets"]', T = S + ' [data-list="studies"]'; await there(e, T);
-  chk('a product leads straight to its own sheet, with the studies the page has', await e.p.inputValue(S + ' [data-field="name"]') === NAME && await e.p.locator(T + ' li[data-row]').count() === 2 && /After 28 days/.test(await txt(e.p, T)), await txt(e.p, T)); chk('every product of the page has its sheet, with its ingredients, and so have the three that only the live range has', await e.p.locator(`${S} > ol > li[data-row]`).count() === 22 && await e.p.inputValue(S + ' [data-field="not"]') === 'NOT250505383K', await e.p.locator(`${S} > ol > li[data-row]`).count());
+  chk('a product leads straight to its own sheet, with the studies the page has', await e.p.inputValue(S + ' [data-field="name"]') === NAME && await e.p.locator(T + ' li[data-row]').count() === 2 && /After 28 days/.test(await txt(e.p, T)), await txt(e.p, T)); chk('every product of the page has its sheet, with its ingredients', await e.p.locator(`${S} > ol > li[data-row]`).count() === 22 && await e.p.inputValue(S + ' [data-field="not"]') === 'NOT250505383K', await e.p.locator(`${S} > ol > li[data-row]`).count());
   await e.p.click(T + ' li[data-row="0"] [data-title]'); const M = T + ' [data-list="metrics"]'; await there(e, M); chk('a result is a name and a figure', await e.p.locator(M + ' [data-row]').count() === 5 && await e.p.inputValue(M + ' [data-row="0"] [data-field="value"]') === '-43.16'); await e.p.fill(M + ' [data-row="0"] [data-field="value"]', '12.5'); await e.p.click(M + ' [data-row="4"] button[aria-label^="Remove"]');
   await e.p.setInputFiles(T + ' [data-testid="doc-file"]', { name: 'Client secret.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }); await there(e, T + ' [role="alert"]'); chk('only a PDF is taken', /A PDF, please/.test(await txt(e.p, T + ' [role="alert"]')) && lab.length === 0);
   await e.p.setInputFiles(T + ' [data-testid="doc-file"]', { name: 'Client secret.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') }); await there(e, T + ' [data-testid="doc-open"]'); chk('the test report goes to the private store under a name that says nothing', lab.length === 1 && lab[0][0] === 'POST' && /^\/[0-9a-f-]{36}\.pdf$/.test(lab[0][1]), lab); await shot(e, 'sheet-edit');
@@ -5357,7 +5357,7 @@ console.log('\nclinical data sheets of the products, questions that fold, and My
   const read = async v => { await until(() => v.p.evaluate(() => typeof openClin === 'function')); return v.p.evaluate(() => Object.fromEntries(PRODUCTS.map(p => { openClin(p.name); return [p.name, document.getElementById('cpanel').textContent.replace(/\s+/g, ' ')]; }))); };
   const o1 = await open('/?site=1'); const own = await read(o1); await o1.c.close(); const e2 = await open('/portal/#/', { signedIn: true }); await wire(e2); await e2.p.goto('about:blank'); await e2.p.goto(`${BASE}/portal/#/admin/site?section=sheets`, { waitUntil: 'load' }); await there(e2, '[data-testid="site-live"]'); await e2.p.click('[data-testid="site-live"]'); await until(() => saved !== null); await e2.c.close();
   const o2 = await open('/portal/#/'); await wire(o2); await o2.p.goto('about:blank'); await o2.p.goto(BASE + '/?site=1', { waitUntil: 'load' }); await until(() => o2.p.evaluate(() => Boolean(window.__FX_SITE && window.__FX_SITE.sheets))); const again = await read(o2); await o2.c.close(); const differ = Object.keys(own).filter(k => own[k] !== again[k]);
-  chk('saved without a change, every sheet reads as before, to the letter', Object.keys(own).length === 19 && differ.length === 0 && /43% less/.test(again[NAME]), differ.map(k => { let i = 0; while (own[k][i] === again[k][i]) i++; return [k, own[k].slice(i - 30, i + 60), again[k].slice(i - 30, i + 60)]; }).slice(0, 4)); saved = null;
+  chk('saved without a change, every sheet reads as before, to the letter', Object.keys(own).length === 22 && differ.length === 0 && /43% less/.test(again[NAME]), differ.map(k => { let i = 0; while (own[k][i] === again[k][i]) i++; return [k, own[k].slice(i - 30, i + 60), again[k].slice(i - 30, i + 60)]; }).slice(0, 4)); saved = null;
 
   /* questions fold once answered */
   const PT = (n, over) => ({ id: 'en' + n, ticket: 'FX-TEST-000' + n, study_id: 'st1', study_code: 'FXA', study_title: 'Barrier repair study', visits: [0, 14], instruments: ['iga', 'mmasi'], full_name: 'Test Person ' + n, phone: '0100000000', birth_year: 1990, gender: 'female', state: 'Selangor', skin_type: 'dry', concerns: [], concern_note: '', current_treatment: '', allergies: '', pregnant_or_nursing: 'no', status: 'active', consented_at: '2026-12-01T00:00:00Z', started_on: '2026-12-01', stop_intent_at: null, doctor_id: null, products: ['Test Cream'], ...over });
