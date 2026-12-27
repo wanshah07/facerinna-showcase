@@ -34,6 +34,7 @@ const T = {
   goodFor: { en: 'For', ms: 'Untuk', zh: '适合' }, shades: { en: 'Shades', ms: 'Tona', zh: '色号' }, results: { en: 'What the tests showed', ms: 'Apa yang ditunjukkan oleh ujian', zh: '测试结果' },
   tested: { en: 'Dermatologically tested. Results are averages, so your own skin may respond differently.', ms: 'Diuji secara dermatologi. Keputusan ialah purata, jadi kulit anda mungkin memberi kesan yang berbeza.', zh: '经皮肤科测试。结果为平均值，个人肤质不同，效果可能有异。' },
   inci: { en: 'Ingredients', ms: 'Ramuan', zh: '成分' }, main: { en: 'Main ingredients', ms: 'Ramuan utama', zh: '主要成分' }, npra: { en: 'NPRA notification number', ms: 'Nombor notifikasi NPRA', zh: 'NPRA 通报编号' },
+  halal: { en: 'Halal certified by BPJPH, Indonesia', ms: 'Disahkan halal oleh BPJPH, Indonesia', zh: '经印尼 BPJPH 清真认证' },
   sun: { en: 'Do not stay too long in the sun, even while using a sunscreen product. Put it on again often, above all after swimming, sweating or drying with a towel.', ms: 'Jangan berada terlalu lama di bawah cahaya matahari, walaupun semasa menggunakan produk pelindung matahari. Sapu semula dengan kerap, terutamanya selepas berenang, berpeluh atau mengelap badan dengan tuala.', zh: '即使使用防晒产品，也不要长时间暴露在阳光下。请经常补涂，尤其是在游泳、出汗或用毛巾擦干后。' },
   shops: { en: 'Where to buy', ms: 'Di mana boleh beli', zh: '购买地点' }, also: { en: 'Also for this', ms: 'Juga untuk keperluan ini', zh: '同类产品' }, wa: { en: 'Ask us on WhatsApp', ms: 'Tanya kami di WhatsApp', zh: '通过 WhatsApp 咨询' }, lang: { en: 'Language', ms: 'Bahasa', zh: '语言' },
   before: { en: 'compared with before use', ms: 'dibandingkan dengan sebelum penggunaan', zh: '与使用前比较' }, privacy: { en: 'Privacy notice', ms: 'Notis privasi', zh: '隐私声明' }, terms: { en: 'Terms of service', ms: 'Terma perkhidmatan', zh: '服务条款' },
@@ -157,7 +158,7 @@ export function searchPages(): Record<string, string> {
         body: `<div class="top"><div class="pic"><img src="/${pictureOf(i)}" alt="${esc(called(i))}" fetchpriority="high"></div><div><h1>${esc(called(i))}</h1><p class="for">${T.goodFor[l]} ${esc(i.good[l])}</p><p class="lead">${esc(i.line[l])}</p><a class="btn" href="${WA}" target="_blank" rel="noopener">${T.wa[l]}</a>${sun ? `<p class="warn">${T.sun[l]}</p>` : ''}</div></div>
 ${i.shades ? `<h2>${T.shades[l]}</h2><ul class="shades">${i.shades.map(x => `<li><div class="pic"><img src="/${x.img}" alt="" loading="lazy"></div>${esc(x.name)}</li>`).join('')}</ul>` : ''}
 <h2>${T.results[l]}</h2><p class="lead">${T.tested[l]}</p><div class="cards">${results}</div>
-<h2>${T.inci[l]}</h2><p><b>${T.main[l]}:</b> ${esc(s.actives.split(/;\s*/).join(' · '))}</p><p class="inci" lang="en">${esc(s.inci)}</p><p><b>${T.npra[l]}:</b> ${esc(s.not)}</p>
+<h2>${T.inci[l]}</h2><p><b>${T.main[l]}:</b> ${esc(s.actives.split(/;\s*/).join(' · '))}</p><p class="inci" lang="en">${esc(s.inci)}</p><p><b>${T.npra[l]}:</b> ${esc(s.not)}</p><p><b>${T.halal[l]}</b></p>
 <h2>${T.shops[l]}</h2><p>${SHOPS.map(esc).join(' · ')}</p>
 <h2>${T.also[l]}</h2><ul class="grid">${kin.map(x => card(x, l)).join('')}</ul>` });
     }

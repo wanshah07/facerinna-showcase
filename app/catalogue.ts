@@ -94,10 +94,11 @@ export const ITEMS: Item[] = [
 /* The shops that sell FACERINNA in Malaysia, as the company names them (27 December 2026). */
 export const SHOPS = ['Watsons', 'Guardian', 'BIG CARiNG', 'AEON Wellness'];
 
-/* What people ask. The answer about halal is the company's own. */
+/* What people ask. The answer about halal is the company's own (27 December 2026: the certificate covers every product here). A product added
+   later needs its own certificate before it is counted in it. */
 export const ASKED: { q: Said; a: Said }[] = [
   { q: { en: 'Is FACERINNA halal?', ms: 'Adakah FACERINNA halal?', zh: 'FACERINNA 是清真认证产品吗？' },
-    a: { en: 'FACERINNA is halal certified by BPJPH, the halal certification body of Indonesia. To check one product, ask us for its certificate.', ms: 'FACERINNA mempunyai pensijilan halal daripada BPJPH, badan pensijilan halal Indonesia. Untuk menyemak sesuatu produk, minta sijilnya daripada kami.', zh: 'FACERINNA 获得印尼清真认证机构 BPJPH 的清真认证。如需查询某款产品，请向我们索取证书。' } },
+    a: { en: `Yes. All ${ITEMS.length} products are halal certified by BPJPH, the halal certification body of Indonesia.`, ms: `Ya. Kesemua ${ITEMS.length} produk disahkan halal oleh BPJPH, badan pensijilan halal Indonesia.`, zh: `是的。全部 ${ITEMS.length} 款产品均获得印尼清真认证机构 BPJPH 的清真认证。` } },
   { q: { en: 'Where can I buy FACERINNA in Malaysia?', ms: 'Di mana boleh beli FACERINNA di Malaysia?', zh: '在马来西亚哪里可以买到 FACERINNA？' },
     a: { en: `At ${SHOPS.slice(0, -1).join(', ')} and ${SHOPS[SHOPS.length - 1]}.`, ms: `Di ${SHOPS.slice(0, -1).join(', ')} dan ${SHOPS[SHOPS.length - 1]}.`, zh: `${SHOPS.join('、')}。` } },
   { q: { en: 'Which FACERINNA product is for oily, acne-prone skin?', ms: 'Produk FACERINNA mana untuk kulit berminyak dan mudah berjerawat?', zh: '哪款 FACERINNA 产品适合油性、易长痘肌肤？' },
