@@ -67,6 +67,8 @@ people:all.filter(x=>/efficacy|patch|spf/.test(x.s.kind)&&x.s.report!=='none yet
   chk('a visitor reads no laboratory and no report number'+tag, !sheets.labs.length&&!sheets.split.length&&!sheets.codes.length&&sheets.lab===0, sheets);
   chk('...plain words, no statistics, and no word a cosmetic may not use'+tag, !sheets.dull.length&&!sheets.claims.length, sheets);
   chk('every card can be looked up, and its figures are numbers'+tag, !sheets.untraced.length&&!sheets.figures.length, sheets);
+  const said=await pg.evaluate(()=>[...document.querySelectorAll('.thumb')].filter(t=>{ const w=[...t.childNodes].map(n=>n.textContent.replace(/\s+/g,' ').trim()).filter(Boolean).join(' '); return !t.getAttribute('aria-label').startsWith(w); }).map(t=>t.dataset.name));
+  chk('the name a card is given for a screen reader holds every word on it'+tag, !said.length, said);
   let shown=0, fits=0, order=0; const names=await pg.evaluate(()=>PRODUCTS.map(p=>p.name));
   for(const n of names){
     const r=await pg.evaluate(n=>{ openClin(n);

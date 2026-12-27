@@ -296,7 +296,9 @@ siteList(SERIES, 'range', 'series', x => (x.key ? { ...x, accent: x.accent || '#
   if(line) line.textContent=line.textContent.replace(/\d+(?=\s+(?:Series|Siri)\b)/i, SERIES.length).replace(/\d+(?=\s+(?:Products?|Produk)\b)/i, PRODUCTS.length);
 }
 function thumbHTML(p, accent){
-  return `<div class="thumb" tabindex="0" role="button" aria-label="${p.name}: see its test results" data-name="${p.name}" style="--accent:${accent}">
+  /* the name a screen reader says holds every word the card shows, in the order it shows them */
+  const said = [p.best&&'BEST-SELLER', spinFrames(p.spin).length&&'360°', shadesOf(p).length&&shadesOf(p).length+' shades', p.name, p.active].filter(Boolean).join(' ');
+  return `<div class="thumb" tabindex="0" role="button" aria-label="${said}: see its test results" data-name="${p.name}" style="--accent:${accent}">
     ${p.best?'<span class="tag-best">BEST-SELLER</span>':''}${spinFrames(p.spin).length?'<span class="tag-spin" aria-hidden="true">360°</span>':''}
     ${shadesOf(p).length?`<span class="tag-spin tag-shades" aria-hidden="true">${shadesOf(p).length} shades</span>`:''}
     <div class="art"><img src="${p.img}" alt="${p.name}" loading="lazy"></div>
