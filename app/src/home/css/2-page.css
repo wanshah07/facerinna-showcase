@@ -1960,7 +1960,10 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
 
 /* FOOTER */
 .footer{background:var(--navy);color:#D7E5F2;padding:52px 0 30px}
-.footer-grid{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:34px}
+.footer-grid{display:grid;grid-template-columns:1.3fr 1.35fr 1.1fr;gap:34px}
+/* Explore: two short columns, read down and then across; a link that is off leaves no gap */
+.f-explore{columns:2;column-gap:24px}
+.f-explore a{break-inside:avoid}
 .footer .brand{color:#fff}
 /* #6FB6E8, not var(--brand): the brand blue read 4.2:1 on the navy under 12px capitals; this is 6:1 */
 .footer h4{font-family:'Inter';font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;color:#6FB6E8;margin:0 0 14px}
@@ -2163,7 +2166,7 @@ body.slides.bleed-slide .halal-fab{bottom:var(--fab-bottom,22px);right:98px}
    then breaks the e-mail address mid-word ("facerinnamalaysi / a.com"). The
    Reach us column takes the whole row there. */
 @media(max-width:480px){
-  .footer-grid > div:last-child{grid-column:1 / -1}
+  .footer-grid > div:nth-child(2),.footer-grid > div:last-child{grid-column:1 / -1}
 }
 /* The links hand over to the burger at 1460.
    It was 1060, and that was too low by about four hundred pixels: measured on

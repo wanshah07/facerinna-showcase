@@ -97,7 +97,7 @@ html.ph:not(.slides-on){
   /* the footer: the address, the phone and the mail stand just above it, and the menu holds the parts of the page */
   & .footer{padding:28px 0 24px}
   & .footer-grid{display:flex;flex-wrap:wrap;gap:4px 20px}
-  & .footer-grid > div{display:contents}
+  & .footer-grid > div,& .f-explore{display:contents}
   & .footer-grid h4,& .footer-grid .f-contact,& .footer-grid a[href^="#"],& .footer-grid [data-site="footer.about"]{display:none!important}
   & .footer-grid .logo-footer{margin-right:auto}
   & .footer-grid .footer-soc{margin:0;gap:10px;width:100%;padding:10px 0 6px}
