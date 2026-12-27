@@ -61,7 +61,7 @@ export function readDefaults(): Record<string, Row> {
   put('hero', 'slides', [...(kv ? [{ img: kv[1], alt: decode(kv[2]), title: '', caption: '', tags: [] }] : []), ...slides]);
 
   put('range', 'series', (arrayOf(js, 'SERIES') as Row[]).map(s => strip({ key: s.key, desc: s.desc, accent: s.accent })));
-  put('range', 'products', (arrayOf(js, 'PRODUCTS') as Row[]).map(p => strip({ name: p.name, cat: p.cat, active: p.active, img: p.img, best: p.best === true })));
+  put('range', 'products', (arrayOf(js, 'PRODUCTS') as Row[]).map(p => strip({ name: p.name, cat: p.cat, active: p.active, img: p.img, best: p.best === true, ...(p.shades ? { shades: p.shades } : {}) })));
   put('heroes', 'products', (arrayOf(js, 'HEROES') as Row[]).map(h => strip({ rank: h.rank, name: h.name, tag: h.tag, img: h.img, blurb: h.blurb, chips: h.chips, benefits: h.benefits, kmsg: h.kmsg })));
   put('sheets', 'sheets', sheetsOf(js));
   put('gallery', 'docs', (arrayOf(js, 'GALLERY_DOCS') as Row[]).map(d => strip({ name: d.name, meta: d.meta, url: d.url, cover: '' })));

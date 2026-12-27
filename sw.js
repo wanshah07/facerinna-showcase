@@ -93,6 +93,7 @@ const CORE = [
   './products/salicylic-acid-acne-gel-cleanser.webp',
   './products/salicylic-acid-acne-moisturizer.webp',
   './products/salicylic-acid-acne-toner.webp',
+  './products/tinted-serum-sunscreen-spf50.webp',
   './products/tinted-serum-sunscreen-spf50-01-light.webp',
   './products/tinted-serum-sunscreen-spf50-02-neutral.webp',
   './products/tinted-serum-sunscreen-spf50-03-medium-tan.webp',

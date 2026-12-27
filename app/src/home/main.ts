@@ -38,6 +38,7 @@ const PRODUCTS = [
   {name:"Salicylic Acid Acne Toner", cat:"Salicylic Acid", active:"0.5% Salicylic Acid", img:"products/salicylic-acid-acne-toner.webp"},
   {name:"2% Salicylic Acid Acne Serum", cat:"Salicylic Acid", active:"2% Salicylic Acid · Madecassoside", img:"products/2-salicylic-acid-acne-serum.webp"},
   {name:"Salicylic Acid Acne Moisturizer", cat:"Salicylic Acid", active:"0.5% Salicylic Acid · 2% Niacinamide", img:"products/salicylic-acid-acne-moisturizer.webp"},
+  {name:"2% Salicylic Acid Dual-Action Acne Spot Gel", cat:"Salicylic Acid", active:"2% Salicylic Acid · Niacinamide · Centella", img:"products/2-salicylic-acid-dual-action-acne-spot-gel.webp"},
   // Ceramide
   {name:"Low pH B5 Gel Cleanser", cat:"Ceramide", active:"pH 5.5 · B5 · Amino Acid", img:"products/low-ph-b5-gel-cleanser.webp", best:true},
   {name:"Ceramide B5 Balancing Toner", cat:"Ceramide", active:"Ceramide · B5 · Hyaluronic Acid", img:"products/ceramide-b5-balancing-toner.webp"},
@@ -46,6 +47,7 @@ const PRODUCTS = [
   {name:"Retinol Anti-Aging Serum", cat:"Retinol", active:"Retinol · MVE Technology", img:"products/retinol-anti-aging-serum.webp"},
   {name:"Retinol Anti-Aging Moisturizer", cat:"Retinol", active:"Retinol · Ceramide NP", img:"products/retinol-anti-aging-moisturizer.webp"},
   // B5 Barrier
+  {name:"FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION", cat:"B5 Barrier", active:"Ceramide · B5 · Beta-Glucan", img:"products/facerinna-b5-triple-barrier-repair-face-body-lotion.webp"},
   {name:"5% B5 Centella Calming Gel Cream", cat:"B5 Barrier", active:"5% B5 · CICA · Ectoin", img:"products/5-b5-centella-calming-gel-cream.webp"},
   {name:"5% B5 Niacinamide Bright Barrier Cream", cat:"B5 Barrier", active:"5% B5 · 2% Niacinamide · Squalane", img:"products/5-b5-niacinamide-bright-barrier-cream.webp"},
   {name:"5% B5 Intensive Barrier Cream", cat:"B5 Barrier", active:"5% B5 · Zinc PCA · Squalane", img:"products/5-b5-intensive-barrier-cream.webp"},
@@ -54,6 +56,8 @@ const PRODUCTS = [
   // Sunscreen
   {name:"Acne Defense Matte Serum Sunscreen SPF50", cat:"Sunscreen", active:"SPF50 PA++++ · Centella · Bisabolol", img:"products/acne-defense-matte-serum-sunscreen-spf50.webp"},
   {name:"Physical Defense Barrier Serum Sunscreen SPF50", cat:"Sunscreen", active:"100% Mineral · AvoBrite™ · B5", img:"products/physical-defense-barrier-serum-sunscreen-spf50.webp"},
+  {name:"Tinted Serum Sunscreen SPF50", cat:"Sunscreen", active:"SPF50 PA++++ · Seamless finish · 3 shades", img:"products/tinted-serum-sunscreen-spf50.webp",
+   shades:[{img:"products/tinted-serum-sunscreen-spf50-01-light.webp", name:"01 Light"}, {img:"products/tinted-serum-sunscreen-spf50-02-neutral.webp", name:"02 Neutral"}, {img:"products/tinted-serum-sunscreen-spf50-03-medium-tan.webp", name:"03 Medium Tan"}]},
 ];
 siteList(PRODUCTS, 'range', 'products', p => (p.name ? { ...p, best: p.best === true } : null));
 

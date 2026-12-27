@@ -2122,17 +2122,20 @@ var CATALOGUE = [
   'Salicylic Acid Acne Toner',
   '2% Salicylic Acid Acne Serum',
   'Salicylic Acid Acne Moisturizer',
+  '2% Salicylic Acid Dual-Action Acne Spot Gel',
   'Low pH B5 Gel Cleanser',
   'Ceramide B5 Balancing Toner',
   'Ceramide B5 Balancing Moisturizer',
   'Retinol Anti-Aging Serum',
   'Retinol Anti-Aging Moisturizer',
+  'FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION',
   '5% B5 Centella Calming Gel Cream',
   '5% B5 Niacinamide Bright Barrier Cream',
   '5% B5 Intensive Barrier Cream',
   'Amino Acid pH-Balanced Cream Cleanser',
   'Acne Defense Matte Serum Sunscreen SPF50',
-  'Physical Defense Barrier Serum Sunscreen SPF50'
+  'Physical Defense Barrier Serum Sunscreen SPF50',
+  'Tinted Serum Sunscreen SPF50'
 ];
 var CATALOGUE_KEY = 'stock_catalogue_seen';
 var WHEEL_KEY = 'gift_wheel', WHEEL_SECS = 20;
