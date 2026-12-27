@@ -1135,7 +1135,7 @@ body.space-theme .nav-trust::before{background:rgba(255,255,255,.22)}
   background:var(--surface);cursor:pointer;font-size:1.05rem;color:var(--ink-2);z-index:5;box-shadow:var(--shadow-sm)}
 .cedit{float:right;margin:4px 10px 0 0;padding:6px 14px;border:1px solid var(--line);border-radius:999px;font-size:.8rem;font-weight:700;color:var(--brand-deep);background:#fff;text-decoration:none}
 .cedit:hover{border-color:var(--brand)}
-.rep-pdf{display:inline-block;margin-top:8px;font-size:.8rem;font-weight:700;color:var(--brand-deep)}
+:is(.rep-pdf,.own-page){display:inline-block;margin-top:8px;font-size:.8rem;font-weight:700;color:var(--brand-deep)}
 .cclose:hover{color:var(--brand-deep);border-color:var(--brand)}
 /* The question mark beside the games heading, and the panel behind it. The
    panel arrives from the booth script and is built from text nodes, so these

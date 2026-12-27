@@ -3328,7 +3328,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await Promise.all([m.p.waitForNavigation({ waitUntil: 'load' }), m.p.selectOption('#navLang', 'zh')]); await sleep(2500);
   const zhMain = await body(m.p);
   chk('choosing 中文 is kept in the browser and sets <html lang="zh-Hans">', await stored(m.p) === 'zh' && await htmlLang(m.p) === 'zh-Hans' && await m.p.inputValue('#navLang') === 'zh', [await stored(m.p), await htmlLang(m.p)]);
-  chk('main page in Chinese: the menu, the range, the evidence, the clinic section, contact and the footer', (await mainText(m.p, '[data-site="range.title"]')) === '可层层叠加的完整护肤程序' && /临床与皮肤科实证/.test(zhMain) && /零刺激/.test(zhMain) && /联系我们/.test(zhMain) && /专为东南亚肌肤而设/.test(zhMain) && /产品/.test(await mainText(m.p, '#navLinks')), zhMain.slice(0, 200));
+  chk('main page in Chinese: the menu, the range, the evidence, the clinic section, contact and the footer', (await mainText(m.p, '[data-site="range.title"]')) === '可层层叠加的完整护肤程序' && /测试结果/.test(zhMain) && /经皮肤测试确认/.test(zhMain) && /联系我们/.test(zhMain) && /专为东南亚肌肤而设/.test(zhMain) && /产品/.test(await mainText(m.p, '#navLinks')), zhMain.slice(0, 200));
   const tmZh = await mainText(m.p, '#testimonials');
   chk('...and What people say: its heading, its line, "from 1 testimonial" and Anonymous', /用户怎么说/.test(tmZh) && /来自 1 则评价/.test(tmZh) && /5\.0 分（满分 5 分）/.test(tmZh) && /匿名/.test(tmZh) && /TEST ONLY made-up words\./.test(tmZh), tmZh);
   chk('...the subscribe box too', /订阅/.test(await mainText(m.p, '#subscribe')) && (await m.p.getAttribute('#subEmail', 'placeholder')) !== null && CJK.test(await mainText(m.p, '#subscribe .footer-sub-title')));
@@ -3342,7 +3342,7 @@ console.log('\nthree languages: English, Bahasa Malaysia and Chinese, on the mai
   await m.p.setViewportSize({ width: 1280, height: 900 });
   await Promise.all([m.p.waitForNavigation({ waitUntil: 'load' }), m.p.selectOption('#navLang', 'ms')]); await sleep(2500);
   const msMain = await m.p.evaluate(() => document.body.textContent), tmMs = await mainText(m.p, '#testimonials');
-  chk('main page in Bahasa Malaysia, with <html lang="ms">', await htmlLang(m.p) === 'ms' && await stored(m.p) === 'ms' && (await mainText(m.p, '[data-site="range.title"]')) === 'Rutin lengkap yang boleh dilapis' && /Bukti Klinikal & Dermatologi/.test(msMain) && /Hubungi kami/.test(msMain) && /Dibuat untuk kulit Asia Tenggara/.test(msMain), msMain.slice(0, 200));
+  chk('main page in Bahasa Malaysia, with <html lang="ms">', await htmlLang(m.p) === 'ms' && await stored(m.p) === 'ms' && (await mainText(m.p, '[data-site="range.title"]')) === 'Rutin lengkap yang boleh dilapis' && /Apa yang ditunjukkan oleh ujian/.test(msMain) && /Hubungi kami/.test(msMain) && /Dibuat untuk kulit Asia Tenggara/.test(msMain), msMain.slice(0, 200));
   chk('...What people say in Bahasa Malaysia', /Apa kata orang ramai/.test(tmMs) && /daripada 1 testimoni/.test(tmMs) && /5\.0 daripada 5/.test(tmMs) && /Tanpa nama/.test(tmMs) && /Dalam kata-kata mereka sendiri/.test(tmMs), tmMs);
   chk('...the admin\'s own words stay as typed where no Bahasa Malaysia version was written', (await mainText(m.p, '[data-site="clinic.title"]')) === 'Words the admin typed' && (await mainText(m.p, '[data-site="clinic.intro"]')).length > 10 && !CJK.test(await mainText(m.p, '[data-site="clinic.intro"]')));
   await m.p.click('#subOpen'); await sleep(500);

@@ -4,5 +4,9 @@ User-agent: *
 Disallow: /app/
 Disallow: /tools/
 Disallow: /worker/
+# For healthcare professionals: open to whoever is given the link, not for a search to lead to.
+Disallow: /medical-detailing-aid.pdf
+Disallow: /clinic-partnership-brochure.pdf
+Disallow: /docs/detailing-
 
 Sitemap: https://my.facerinna.com/sitemap.xml
