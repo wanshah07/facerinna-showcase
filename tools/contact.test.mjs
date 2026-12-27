@@ -80,7 +80,7 @@ console.log('\n── desktop 1440×900');
   chk('clicking it brings the Contact section up', await p.evaluate(()=>{const r=document.getElementById('contact').getBoundingClientRect();return r.top<innerHeight*.5&&r.bottom>0;}));
   await p.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
   await until(()=>p.evaluate(()=>scrollY<50)); await stopped(p);  /* let the globe see it left */
-  chk('footer Explore has Contact us', await p.evaluate(()=>[...document.querySelectorAll('.footer a')].some(a=>a.getAttribute('href')==='#contact'&&/Contact us/.test(a.textContent))));
+  chk('the footer names the company and its number, and leaves Contact and Log in to the header', await p.evaluate(()=>{ const f=document.querySelector('.footer'); return /MY VIRTUE RINNA SDN\. BHD\. 202401036836 \(1582683-K\)/.test(f.textContent)&&!/®/.test(f.textContent)&&!f.querySelector('.footer-grid a[href="#contact"],.footer-grid a[href^="portal/"]'); }));
   chk('nav links still fit the bar at 1440', await p.evaluate(()=>{const n=document.getElementById('navLinks');
     const r=n.getBoundingClientRect();return n.scrollWidth<=n.clientWidth+1&&r.right<=innerWidth;}),
     await p.evaluate(()=>{const n=document.getElementById('navLinks');return [n.scrollWidth,n.clientWidth,n.getBoundingClientRect().right];}));

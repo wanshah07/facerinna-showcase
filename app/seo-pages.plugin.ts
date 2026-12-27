@@ -129,7 +129,7 @@ ${LANGS.map(x => `<link rel="alternate" hreflang="${TAG[x]}" href="${SITE}${p.sa
 <main class="w">
 ${p.body}
 </main>
-<footer><div class="w"><a href="${home}">${T.home[l]}</a><a href="${listAt(l)}">${T.products[l]}</a><a href="${askAt(l)}">${T.questions[l]}</a><a href="/privacy.html">${T.privacy[l]}</a><a href="/terms.html">${T.terms[l]}</a><p>© 2026 FACERINNA® Malaysia</p></div></footer>
+<footer><div class="w"><a href="${home}">${T.home[l]}</a><a href="${listAt(l)}">${T.products[l]}</a><a href="${askAt(l)}">${T.questions[l]}</a><a href="/privacy.html">${T.privacy[l]}</a><a href="/terms.html">${T.terms[l]}</a><p>© 2026 FACERINNA · MY VIRTUE RINNA SDN. BHD. 202401036836 (1582683-K)</p></div></footer>
 </body>
 </html>
 `;
