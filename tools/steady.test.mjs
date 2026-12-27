@@ -55,6 +55,7 @@ console.log('\na link that is shared, and a search engine');
   const atOf = u => path.join(ROOT, new URL(u).pathname, 'index.html'), plain = t => t.replace(/&amp;/g, '&');
   chk('...and the address of its own page, which carries that name', names.every(n => plain(/<h1>([^<]+)<\/h1>/.exec(fs.readFileSync(atOf(n.url), 'utf8'))?.[1] ?? '') === n.name));
   chk('...and no price, rating or review: there is none', !/price|rating|review/i.test(JSON.stringify(facts)));
+  chk('Google Search Console can still see that the site is ours', /<meta name="google-site-verification" content="[\w-]{43}">/.test(html.slice(0, html.indexOf('</head>'))));
   const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8'), map = fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8'), locs = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(m[1]).pathname);
   chk('the list of pages names pages that are there and may be found', locs.length >= 4 && locs.every(l => { const f = path.join(ROOT, l.endsWith('/') ? l + 'index.html' : l); return fs.existsSync(f) && !/name="robots" content="[^"]*noindex/.test(fs.readFileSync(f, 'utf8')); }) && robots.includes('Sitemap: https://my.facerinna.com/sitemap.xml'));
   chk('...and none that a search engine is asked to leave alone', robots.split('\n').filter(l => l.startsWith('Disallow: ')).every(l => l.length > 11 && !locs.some(p => p.startsWith(l.slice(10)))));
