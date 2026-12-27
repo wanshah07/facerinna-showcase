@@ -84,6 +84,7 @@ const CORE = [
   './products/amino-acid-ph-balanced-cream-cleanser.webp',
   './products/ceramide-b5-balancing-moisturizer.webp',
   './products/ceramide-b5-balancing-toner.webp',
+  './products/facerinna-b5-triple-barrier-repair-face-body-lotion.webp',
   './products/low-ph-b5-gel-cleanser.webp',
   './products/niacinamide-brightening-serum-sunscreen-spf50-pa.webp',
   './products/physical-defense-barrier-serum-sunscreen-spf50.webp',
