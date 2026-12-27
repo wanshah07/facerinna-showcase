@@ -103,6 +103,7 @@ async function open(url, {admin=null, w=1280, h=900, mob=false, cache=null}={}){
     try{ localStorage.setItem('fx.player','Aina');
          if(t) { sessionStorage.setItem('fx.admin.token',t); localStorage.setItem('fx.portal.auth','{"access_token":"x","user":{"email":"owner@facerinna.test"}}'); }
          if(cfg) localStorage.setItem('fx.booth.config', JSON.stringify(cfg)); }catch(e){} }, [API, admin, cache]);
+  await c.route(u=>!u.href.startsWith(BASE), r=>r.abort());   /* never the live scripts: the real leaderboard's names came in here when it answered in time */
   const p=await c.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
   p.on('dialog', d=>d.accept());
   await p.goto(BASE+url,{waitUntil:'load'});

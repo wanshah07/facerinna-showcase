@@ -2382,189 +2382,116 @@ addEventListener('scroll',()=>{
 
 
 /* ============================================================
-   CLINICAL DATA — from FACERINNA clinic booklets (Niacinamide
-   & B5 Series) and the brand dossier reference list. Each study
-   cites its lab + report number.
+   WHAT THE TESTS SHOWED: the sheet of every product, for a visitor.
+
+   Plain words only: what changed on the skin, after how long, on how many people, and whether a dermatologist
+   had a part in the test. The laboratory, the report number, the day-by-day figures and the statistics are in the portal, under Test reports, for the people
+   who may read them; none of that is written here, because this file is public. `report` is the number
+   to look a card up by there. It is not drawn on the page.
+   A figure is the change that report measured (minus is a fall); the page rounds it and says "more" or "less".
+   Words follow the cosmetic claims guideline: no cure, no treatment, nothing "safe", no SPF above the label's 50.
    ============================================================ */
-const SGS='SGS-CSTC Standards Technical Services, Guangzhou';
-const BAOHUA='Guangdong Baohua Testing Center Co., Ltd';
-function patchSGS(report,date){return {kind:'patch',title:'Patch test — zero irritation',
-  sub:'Single application, 24h occlusion · sensitive skin · dermatologically tested',
-  stats:[['0%','Irritation observed (erythema, scaling, oedema)'],['33','Sensitive-skin subjects'],['3','Timepoints: 0.5h · 24h · 48h']],
-  tps:['0.5h','24h','48h'], tpLabel:'No reaction',
-  report:report, lab:SGS, date:date};}
-function colipa(subjects,report,date,lab){return {kind:'patch',title:'COLIPA 48H patch test — Grade 0',
-  sub:'Dermatologist-supervised patch test on sensitive-skin subjects',
-  stats:[['0%','Irritation observed in all subjects'],[String(subjects),'Sensitive-skin subjects'],['Grade 0','At every evaluation timepoint']],
-  tps:['0.5h','48h','72h'], tpLabel:'Grade 0 · No reaction',
-  report:report, lab:lab||'Bureau Veritas', date:date};}
+const BEFORE='dermatologist involved · compared with before use';
+function after(when,people,metrics,report,said){return {kind:'efficacy',title:'After '+when,sub:people+' people · '+BEFORE,metrics:metrics,...(said?{selfEval:said}:{}),report:report};}
+/* one patch test, or two: how many people were in each */
+function gentle(people,report,note){return {kind:'patch',title:'Gentle on sensitive skin',sub:(Array.isArray(people)?'2 patch tests, on '+people.join(' and '):'Patch test on '+people)+' people with sensitive skin · dermatologist involved',notes:[note||'No irritation was seen'],report:report};}
+function clearPores(people,report){return {kind:'patch',title:'Does not clog pores',sub:people+' people, over 28 days · dermatologist involved',notes:['Tested as non-comedogenic'],report:report};}
+function sun(who,report,notes,stats){return {kind:'spf',title:'Sun protection',sub:who,stats:[['SPF 50','Label value confirmed on skin'],...(stats||[])],...(notes?{notes:notes}:{}),report:report};}
 const CLIN = {
  "2% Niacinamide Power Bright Cleanser":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy',sub:'31 subjects (24–50 y) · continuous use · Aug–Sep 2025',
-    metrics:[['Skin hydration',30.95],['Skin glossiness (radiance)',26.64],['Sebum level (oil control)',-40.29],['Melanin — acne marks',-14.57],['Lactic-acid sting score',-43.16]],
-    notes:['>85% of subjects positive on all efficacy areas','0 adverse events · non-comedogenic'],
-    report:'E202501348',lab:BAOHUA},
-   patchSGS('GZCPCH25005558-08_EN','Aug 2025')]},
+   after('28 days',31,[['Stinging feeling',-43.16],['Oil',-40.29],['Moisture',30.95],['Glow',26.64],['Look of acne marks',-14.57]],'E202501348'),
+   gentle(33,'GZCPCH25005558-08_EN')]},
  "10% Niacinamide 3% TXA Bright Dark Spot Serum":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — all endpoints P < 0.01',sub:'30 subjects (21–49 y, avg 33.6) · dullness, spots, oiliness, enlarged pores',
-    metrics:[['Skin hydration',49.41],['Sebum level (oil control)',-52.25],['Melanin (dark-spot fading)',-18.97],['Pore count',-9.31],['Pore area',-9.17],['Brightness (L* value)',3.42],['Skin lesions (non-comedogenic)',-46.15]],
-    notes:['No adverse events reported during the study'],
-    selfEval:['100% — long-lasting hydration','96.67% — skin looks brighter','96.67% — dark spots look faded','100% — smoother, more refined skin'],
-    report:'E202501288',lab:BAOHUA},
-   patchSGS('GZCPCH25005558-07_EN','Aug 2025')]},
+   after('28 days',30,[['Oil',-52.25],['Moisture',49.41],['Look of dark spots',-18.97],['Visible pores',-9.31],['Brightness',3.42]],'E202501288',['100% said their skin stays moisturised','100% said their skin feels smoother','97% said their skin looks brighter','97% said dark spots look faded']),
+   clearPores(30,'E202501288'),
+   gentle(33,'GZCPCH25005558-07_EN')]},
  "5% Niacinamide 1% TXA Bright Dark Spot Moisturizer":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — all endpoints P < 0.01',sub:'32 subjects (29–50 y, avg 40.4) · facial dullness, roughness, dryness, spots',
-    metrics:[['Skin hydration',25.67],['Skin glossiness',69.24],['Melanin (dark-spot fading)',-10.30],['Texture roughness (Ra)',-12.02],['Pore count',-7.27],['Pore area',-5.85],['Skin lesions (non-comedogenic)',-76.92]],
-    notes:['No increase in skin lesions — no acne or clogged pores observed'],
-    selfEval:['100% — satisfied with moisture, brightness & smoothness','100% — does not cause acne or clog pores'],
-    report:'E202501278',lab:BAOHUA},
-   patchSGS('GZCPCH25004742-01_EN','Jul 2025')]},
+   after('28 days',32,[['Glow',69.24],['Moisture',25.67],['Rough texture',-12.02],['Look of dark spots',-10.30],['Visible pores',-7.27]],'E202501278',['100% were happy with moisture, brightness and smoothness']),
+   clearPores(32,'E202501278'),
+   gentle(33,'GZCPCH25004742-01_EN')]},
  "Niacinamide Brightening Serum Sunscreen SPF50 PA++++":{studies:[
-   {kind:'efficacy',title:'28-day brightening & comfort profile',sub:'32 subjects · sensitive-skin-screened · NPRA NOT250607035K',
-    metrics:[['Sting tolerance',48.8],['Skin tone (ITA°)',12.5],['Melanin',-11.1],['Dullness (b*)',6.2],['Brightness (L*)',4.1]],
-    notes:['5 UV filters independently assayed — 13.71% total organic filter load','Free from heavy metals & 1,4-dioxane · verified by two independent sensitive-skin panels (SGS & EQUILAB)','Consumer panel (n=32, D28): 100% agreement on non-sticky feel, brightening & non-comedogenic'],
-    report:'G. Baohua, 2025',lab:BAOHUA},
-   {kind:'spf',title:'In-vivo SPF evaluation — ISO 24444:2019',sub:'10 healthy subjects · double-blind · dermatologist-supervised (Dr. Indrawati Widjaja, Sp.KK)',
-    target:50, achieved:63.8,
-    stats:[['63.8','Mean in-vivo SPF value'],['+13.8','Above the SPF 50 target'],['CI < 17%','Meets ISO 24444 requirements']],
-    notes:['Individual SPFi range: 50.0 – 72.7','Official conclusion: complies with ISO 24444'],
-    report:'SPF.PDD.R.590',lab:'Skinproof Clinical Testing Laboratory',date:'Aug 2025'},
-   patchSGS('GZCPCH25005220-01_EN','Jul 2025')]},
+   sun('2 tests on skin, 10 people each · dermatologist involved','SPF.PDD.R.590 · SPF.PDD.R.591',null,[['PA++++','Highest UVA rating, confirmed on skin']]),
+   after('28 days',32,[['Stinging feeling',-48.8],['Even skin tone',12.5],['Look of dark spots',-11.1],['Brightness',4.1]],'E202501295',['100% said it does not feel sticky']),
+   gentle(33,'GZCPCH25005220-01_EN')]},
  "5% B5 Centella Calming Gel Cream":{studies:[
-   {kind:'efficacy',title:'Immediate relief — single application',sub:'30 subjects · post redness-challenge · NPRA NOT260105619K',
-    metrics:[['Barrier (TEWL) @1h',-22.34],['Redness (hemoglobin) @1h',-18.05],['Redness @15min',-8.80],['Red area @1h',-21.52]],
-    notes:['Powered by SymCalmin® — patented anti-redness active (INCI: Hydroxyphenyl Propamidobenzoic Acid), targets histamine release'],
-    report:'E202600150',lab:BAOHUA,date:'Mar 2026'},
-   {kind:'efficacy',title:'7-day sustained results',sub:'30 subjects · continuous use',
-    metrics:[['Papule volume',-47.10],['Barrier (TEWL)',-24.37],['Redness (hemoglobin)',-17.02],['Pore count',-7.67],['Roughness',-12.42]],
-    notes:['Consumer panel (n=30, D3 & D7): 100% agreement across all 20 self-assessment items','ISGA response: 60% of subjects at Day 7'],
-    report:'E202600150',lab:BAOHUA,date:'Mar 2026'},
-   colipa('31 (6M/25F, 25–59 y)','(6626) 014-0790','Jan 2026'),
-   colipa('25 (48h occlusive Finn-chamber, ICDRG)','CR.205E/EQL/2025','Apr 2026','PT Equilab International')]},
+   after('1 hour, one use',30,[['Moisture loss',-22.34],['Redness',-18.05]],'E202600150'),
+   after('7 days',30,[['Size of acne bumps',-47.10],['Moisture loss',-24.37],['Redness',-17.02],['Rough texture',-12.42],['Visible pores',-7.67]],'E202600150'),
+   clearPores(33,'E202600615'),
+   gentle([31,25],'(6626) 014-0790 · CR.205E/EQL/2025')]},
  "5% B5 Niacinamide Bright Barrier Cream":{studies:[
-   {kind:'efficacy',title:'Immediate hydration — single application',sub:'31 subjects',
-    metrics:[['Hydration @15sec',112.03],['Hydration @3min',56.35]],
-    report:'E202600151',lab:BAOHUA,date:'Mar 2026'},
-   {kind:'efficacy',title:'7-day clinical efficacy',sub:'31 subjects · continuous use',
-    metrics:[['Redness (hemoglobin)',-57.38],['Sting tolerance',39.29],['Dark spots (melanin)',-17.30],['Barrier (TEWL)',-13.70],['Pore count',-6.32],['Pore area',-5.29],['Skin tone (ITA°) @3d',1.37]],
-    notes:['Brightness (L*) +0.83% and dullness (b*) +2.20% measured at Day 3','Consumer panel (n=31, D7): 100% agreement across texture, hydration, brightening, redness, sensitivity, tolerance & comedogenicity'],
-    report:'E202600151',lab:BAOHUA,date:'Mar 2026'},
-   colipa('31 (25–59 y, avg 42.1)','(6626) 014-0791','Jan 2026'),
-   colipa('25 — no subject reached a positive ICDRG grade','CR.205E/EQL/2025','Apr 2026','PT Equilab International')]},
+   after('3 minutes, one use',31,[['Moisture',56.35]],'E202600151'),
+   after('7 days',31,[['Redness',-57.38],['Stinging feeling',-39.29],['Look of dark spots',-17.30],['Moisture loss',-13.70],['Visible pores',-6.32]],'E202600151'),
+   clearPores(31,'E202600614'),
+   gentle([31,25],'(6626) 014-0791 · CR.205E/EQL/2025')]},
  "5% B5 Intensive Barrier Cream":{studies:[
-   {kind:'efficacy',title:'Immediate relief & anti-itch — single application',sub:'30 subjects · post redness-modeling · anti-itch histamine-challenge sub-study (forearm)',
-    metrics:[['Redness',-16.19],['Barrier (TEWL)',-13.71],['Hydration',37.46],['Redness (hemoglobin)',-10.29],['Itch (pruritus, forearm)',-85.56],['Barrier (TEWL, forearm)',-36.97]],
-    notes:['Anti-itch sub-study measured on a tape-stripped, histamine-challenged forearm site, not the face'],
-    report:'E202600409a',lab:BAOHUA,date:'May 2026'},
-   {kind:'efficacy',title:'7-day sustained results',sub:'30 subjects · continuous use',
-    metrics:[['Hydration',29.99],['Redness (hemoglobin)',-18.63]],
-    notes:['Consumer panel (n=30, D7): 100% agreement on 16 of 19 self-assessment items'],
-    report:'E202600409a',lab:BAOHUA,date:'May 2026'},
-   colipa('31 (4M/27F, 20–57 y)','(6626) 099-1225','Apr 2026'),
-   colipa('25 — MCII 0.00, matches saline exactly','CR.205G/EQL/2025','Apr 2026','PT Equilab International')]},
+   after('15 minutes, one use',30,[['Moisture',37.46],['Redness',-16.19],['Moisture loss',-13.71]],'E202600409a'),
+   after('7 days',30,[['Moisture',29.99],['Redness',-18.63]],'E202600409a'),
+   clearPores(32,'E202600613'),
+   gentle([31,25],'(6626) 099-1225 · CR.205G/EQL/2025')]},
+ "FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION":{studies:[
+   {...after('5 minutes, one use',31,[['Moisture',42.43],['Moisture loss',-32.07],['Redness',-11.17]],'E202600843c'),sub:'31 people · dermatologist involved · on skin first warmed or made red for the test'},
+   after('7 days',31,[['Stinging feeling',-25.59],['Redness',-15.61],['Moisture loss',-13.42],['Moisture',11.60],['Glow',11.48]],'E202600843c',['100% said their skin is better moisturised','100% said it feels light, not greasy','100% said it suits sensitive skin']),
+   clearPores(31,'E202600843c'),
+   gentle(31,'66261831329')]},
  "Retinol Anti-Aging Serum":{studies:[
-   {kind:'efficacy',title:'28-day clinical study — all endpoints P < 0.001',sub:'30 subjects (27–50 y) · sensitive skin included · Antera 3D, VISIA, TEWL & elasticity probes',
-    metrics:[['Wrinkle depression volume',-44.40],['Average wrinkle depth',-42.47],['Sting-test tolerance',48.72],['Skin barrier (TEWL)',41.32],['Skin firmness (F4)',29.13],['Roughness (Ra)',-15.39],['Skin elasticity (R2)',14.33],['Skin tone (ITA°)',7.85]],
-    notes:['Dermatologist grading: significant improvement in crow\'s feet, under-eye wrinkles & nasolabial folds','Redness: haemoglobin −15.79%, a* value −12.86%','Non-comedogenic · 0 adverse events · satisfaction > 90%','See the interactive VISIA before/after in the Clinical Evidence section'],
-    selfEval:['100% positive — anti-wrinkle','100% — firming & elasticity','100% — brightening & repairing','100% — sensitive-skin suitability'],
-    report:'E202501286',lab:BAOHUA,date:'2025'},
-   patchSGS('GZCPCH25005558-06_EN','Aug 2025')]},
+   after('28 days',30,[['Stinging feeling',-48.72],['Look of wrinkles',-44.40],['Wrinkle depth',-42.47],['Moisture loss',-41.32],['Firmness',29.13],['Redness',-15.79],['Rough texture',-15.39],['Skin bounce',14.33],['Even skin tone',7.85]],'E202501286',['100% positive on wrinkles','100% positive on firmness','100% positive on brightness','100% said it suits sensitive skin']),
+   clearPores(30,'E202501286'),
+   gentle(33,'GZCPCH25005558-06_EN')]},
  "Retinol Anti-Aging Moisturizer":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy',sub:'31 subjects · continuous use · Jul 17 – Aug 14 2025',
-    metrics:[['Skin gloss',70.79],['Skin hydration',41.27],['Wrinkle depth',-39.19],['Skin firmness (F4)',29.77],['Skin elasticity (R2)',14.72],['Roughness (Ra)',-12.37],['Skin tone (ITA°)',7.20]],
-    notes:['0 new acne — clinically non-comedogenic','No adverse events reported during the study'],
-    report:'E202501279',lab:BAOHUA,date:'Aug 2025'},
-   patchSGS('GZCPCH25004933-02_EN','Jul 2025')]},
+   after('28 days',31,[['Glow',70.79],['Moisture',41.27],['Wrinkle depth',-39.19],['Firmness',29.77],['Skin bounce',14.72],['Rough texture',-12.37],['Even skin tone',7.20]],'E202501279'),
+   clearPores(31,'E202501279'),
+   gentle(33,'GZCPCH25004933-02_EN')]},
  "Ceramide B5 Balancing Moisturizer":{studies:[
-   {kind:'efficacy',title:'28-day barrier & hydration profile',sub:'31 subjects · sensitive-skin-screened · NPRA NOT251008925K',
-    metrics:[['Hydration @4h (single use)',85.1],['Sting tolerance',59.6],['Hydration',57.9],['Excess oil',-53.4],['Barrier (TEWL)',-28.8],['Redness',-13.5]],
-    notes:['Zero positive reactions on an independent 25-subject panel (Equilab, 2025)','48h patch test reviewed under dermatological control by Dr. H. Tian (SGS-CSTC)','Non-sensitizing — OECD 2-of-3 Defined Approach · no adverse events across the study','Consumer panel (n=31, D28): 100% agreement on hydration, oil balance, sensitivity & tolerance'],
-    report:'E202501296',lab:BAOHUA},
-   {kind:'patch',title:'Patch test — 96.97% no reaction',
-    sub:'Single application, 24h occlusion · 33 sensitive-skin subjects (25F/8M, 25–57 y)',
-    stats:[['96.97%','No reaction (32/33 subjects)'],['3.03%','One subject: mild grade-1 erythema (0.5–48h)'],['0','Reactions in negative control']],
-    report:'GZCPCH25004933-01_EN',lab:SGS,date:'Jul 16 2025'},
-   {kind:'invitro',title:'In-vitro skin sensitization — ARE-Nrf2 KeratinoSens™',sub:'OECD TG 442D · Defined Approach Key Event 2 (part 1 of 2)',
-    notes:['No luciferase induction above 1.5-fold at any of 12 tested concentrations (Imax 1.09) — prediction NEGATIVE / non-sensitizer','Non-animal / cruelty-free test method'],
-    report:'INB/FITO/2026/06',lab:'INBIOSIS, Universiti Kebangsaan Malaysia',date:'May 2026'},
-   {kind:'invitro',title:'In-chemico skin sensitization — ADRA',sub:'OECD TG 442C Appendix 1 · Defined Approach Key Event 1 (part 2 of 2)',
-    notes:['Mean peptide depletion 1.4% — well under the 4.9% cut-off — prediction NEGATIVE / non-sensitizer','Combined "2-out-of-3 Defined Approach" non-sensitizer conclusion together with the KeratinoSens™ result above','Non-animal / cruelty-free test method'],
-    report:'INB/FITO/2026/05',lab:'INBIOSIS, Universiti Kebangsaan Malaysia',date:'May 2026'},
-   {kind:'invitro',title:'In-vitro eye irritation — EpiOcular™ EIT',sub:'OECD TG 492 · reconstructed human cornea-like epithelium',
-    stats:[['85.0%','Mean relative tissue viability — classified NON-IRRITANT'],['100%','Negative-control viability'],['23.2%','Positive-control viability (confirms assay validity)']],
-    notes:['Non-animal eye-safety testing method'],
-    report:'INB/FITO/2026/04',lab:'INBIOSIS, Universiti Kebangsaan Malaysia',date:'May 2026'},
-   {kind:'invitro',title:'In-vitro skin irritation — EpiDerm™ SIT',sub:'OECD TG 439 · reconstructed human epidermis model',
-    stats:[['102.4%','Mean relative tissue viability — classified NON-IRRITANT'],['100.0%','Negative-control viability'],['8.5%','Positive-control viability (confirms assay validity)']],
-    notes:['Well above the 50% viability non-irritant threshold','Non-animal skin-safety testing method'],
-    report:'INB/FITO/2026/03',lab:'INBIOSIS, Universiti Kebangsaan Malaysia',date:'May 2026'}]},
+   after('4 hours, one use',31,[['Moisture',85.1]],'E202501296'),
+   after('28 days',31,[['Stinging feeling',-59.6],['Moisture',57.9],['Oil',-53.4],['Redness',-13.5]],'E202501296',['100% positive on moisture','100% positive on oil balance','100% said it suits sensitive skin']),
+   gentle(33,'GZCPCH25004933-01_EN','97% had no reaction at all'),
+   {kind:'invitro',title:'Checked in the laboratory, not on animals',sub:'Tested on lab-grown human skin and eye tissue',notes:['Did not irritate the skin or eye tissue','No sign of skin allergy in the tests'],report:'INB/FITO/2026/03 · 04 · 05 · 06'}]},
  "Ceramide B5 Balancing Toner":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — statistically significant',sub:'30 subjects (4M/26F, 23–45 y, avg 36.5) · Jul 20 – Aug 17 2025',
-    metrics:[['Skin hydration',47.01],['Oil control',-59.73],['Redness & sting',-32.19],['Skin barrier (TEWL)',-24.28]],
-    notes:['>90% positive feedback on all key parameters','Non-comedogenic · no adverse events'],
-    report:'E202501297',lab:BAOHUA},
-   patchSGS('GZCPCH25005558-02_EN (33/33 no reaction)','Aug 2025')]},
+   after('28 days',30,[['Oil',-59.73],['Moisture',47.01],['Stinging feeling',-32.19],['Moisture loss',-24.28],['Redness',-12.23]],'E202501297'),
+   clearPores(30,'E202501297'),
+   gentle(33,'GZCPCH25005558-02_EN')]},
  "Low pH B5 Gel Cleanser":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — P < 0.001',sub:'30 subjects (25F/5M) · dermatological test',
-    metrics:[['Skin hydration',25.79],['Sting score (6 → 3)',-46.58],['Redness — a* value',-19.52],['Redness — haemoglobin',-12.05]],
-    notes:['Non-comedogenic — no increase in acne lesions','Zero adverse reactions · >90% subject approval'],
-    report:'E202501350',lab:BAOHUA},
-   patchSGS('GZCPCH25005558-01_EN (33/33 no reaction · sample at 1%)','Aug 2025')]},
+   after('28 days',30,[['Stinging feeling',-46.58],['Moisture',25.79],['Redness',-19.52]],'E202501350'),
+   clearPores(30,'E202501350'),
+   gentle(33,'GZCPCH25005558-01_EN')]},
  "Salicylic Acid Acne Gel Cleanser":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — P < 0.01',sub:'31 subjects (9M/22F, 18–50 y, avg 34.6) · instrumental + dermatologist assessment',
-    metrics:[['Acne bump volume',-80.59],['Acne bump height',-59.62],['Sting score (tolerance)',-40.01],['Oil content',-24.87],['Skin hydration',22.65],['Melanin — acne marks',-13.65]],
-    notes:['Dermatologist assessment: 64.52% of subjects cured or significantly improved at day 28 (38.71% at day 14)'],
-    selfEval:['100% — mild & non-irritating','100% — reduces acne symptoms','100% — hydration & smoothness','100% — suitable for sensitive skin'],
-    report:'E202501349',lab:BAOHUA,date:'Aug 2025'},
-   patchSGS('GZCPCH25005558-03_EN','Aug 2025')]},
+   after('28 days',31,[['Size of acne bumps',-80.59],['Height of acne bumps',-59.62],['Stinging feeling',-40.01],['Oil',-24.87],['Moisture',22.65],['Look of acne marks',-13.65]],'E202501349',['100% said it is mild','100% said their skin is moisturised and smooth','100% said it suits sensitive skin']),
+   gentle(33,'GZCPCH25005558-03_EN')]},
  "Salicylic Acid Acne Toner":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — P < 0.01',sub:'31 subjects (23F/8M, 18–45 y, avg 31.9) · acne-prone & sensitive skin',
-    metrics:[['Acne bulge volume',-69.61],['Max acne height',-57.24],['Oil content',-49.15],['Sting score (sensitivity)',-45.28],['Blackhead count',-38.81],['Skin hydration',38.28],['Barrier (TEWL)',-20.10],['Texture roughness (Ra)',-14.90]],
-    notes:['Acne clinic improvement: 61.29% at day 28 (29.03% at day 14)','Non-comedogenic — lesion count decreased throughout'],
-    selfEval:['96.77% — overall satisfaction','>85% — oil control, acne & blackheads, pores, mildness'],
-    report:'E202501298',lab:BAOHUA},
-   patchSGS('GZCPCH25005558-04_EN','Aug 2025')]},
+   after('28 days',31,[['Size of acne bumps',-69.61],['Height of acne bumps',-57.24],['Oil',-49.15],['Stinging feeling',-45.28],['Blackheads',-38.81],['Moisture',38.28],['Moisture loss',-20.10],['Rough texture',-14.90]],'E202501298',['97% were happy with it overall']),
+   clearPores(31,'E202501298'),
+   gentle(33,'GZCPCH25005558-04_EN')]},
  "2% Salicylic Acid Acne Serum":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — P < 0.001',sub:'30 subjects (25F/5M, 18–45 y, avg 34.2) · Antera 3D + VISIA imaging',
-    metrics:[['Acne bump volume',-76.72],['Acne bump height',-59.58],['Skin glossiness',50.61],['Sting score (tolerance)',-44.92],['Barrier (TEWL)',-28.36],['Melanin — acne marks',-24.87],['Redness (chromaticity)',-17.43],['Redness (haemoglobin)',-14.06]],
-    notes:['ISGA grading at Day 28: 70% of subjects cured or markedly effective','NPRA notification NOT260703065K · composition verified by CTI (pH 5.6, heavy metals & 1,4-dioxane not detected)','Zero reactions in two independent safety panels — 33/33 each (SGS & EQUILAB) · sting tolerance +44.9%','No adverse events reported during the study'],
-    selfEval:['100% — roughness, acne & marks improved','100% — mild, non-irritating, sensitive-skin suitable','94–100% — improvements across all categories'],
-    report:'E202501287',lab:BAOHUA},
-   patchSGS('GZCPCH25005558-05_EN','Aug 2025')]},
+   after('28 days',30,[['Size of acne bumps',-76.72],['Height of acne bumps',-59.58],['Glow',50.61],['Stinging feeling',-44.92],['Moisture loss',-28.36],['Look of acne marks',-24.87],['Redness',-17.43]],'E202501287',['100% said rough skin, acne and marks look better','100% said it is mild and suits sensitive skin']),
+   gentle(33,'GZCPCH25005558-05_EN')]},
  "Salicylic Acid Acne Moisturizer":{studies:[
-   {kind:'efficacy',title:'28-day clinical efficacy — P < 0.001',sub:'30 subjects (8M/22F, 18–44 y) · Jul 19 – Aug 16 2025',
-    metrics:[['Acne bump volume',-80.98],['Acne bump height',-61.98],['Sting tolerance',43.49],['Skin glossiness',41.82],['Barrier (TEWL)',-32.92],['Skin hydration',24.34],['Melanin — dark spots',-20.45],['Redness (haemoglobin)',-17.45],['Texture roughness (Ra)',-15.76]],
-    notes:['Clinical skin-lesion improvement: 76.67% of subjects cured or significantly improved at day 28','Non-comedogenic · no adverse events'],
-    selfEval:['100% — overall satisfaction','100% — moisturising, brighter & glowing, smoother','100% — mild, non-irritating, no clogged pores'],
-    report:'E202501289',lab:BAOHUA},
-   patchSGS('GZCPCH25004964-01_EN','Jul 2025')]},
+   after('28 days',30,[['Size of acne bumps',-80.98],['Height of acne bumps',-61.98],['Stinging feeling',-43.49],['Glow',41.82],['Moisture loss',-32.92],['Moisture',24.34],['Look of acne marks',-20.45],['Redness',-17.45],['Rough texture',-15.76]],'E202501289',['100% were happy with it overall','100% said their skin is smoother and brighter','100% said it is mild']),
+   clearPores(30,'E202501289'),
+   gentle(33,'GZCPCH25004964-01_EN')]},
+ "2% Salicylic Acid Dual-Action Acne Spot Gel":{studies:[
+   after('12 hours, one use',10,[['Size of acne bumps',-15.60],['Redness',-15.56],['Height of acne bumps',-13.63]],'E202600579'),
+   after('14 days',30,[['Size of acne bumps',-63.89],['Height of acne bumps',-47.68],['Stinging feeling',-38.61],['Moisture loss',-33.34],['Redness',-25.42],['Look of acne marks',-24.33],['Rough texture',-16.13]],'E202600153',['100% said it calms acne','100% said it helps fade acne marks','100% said their skin feels smoother']),
+   clearPores(30,'E202600816'),
+   gentle(25,'CR.205G/EQL/2025')]},
+ "Tinted Serum Sunscreen SPF50":{studies:[
+   sun('Tested on the skin of 10 people · dermatologist involved','SPF.PDD.R.129 · SIG.LHP.I.2026.151013061',['UVA protection was rated PA++++ in a laboratory test, not on skin']),
+   gentle(31,'66263091524')]},
  "Acne Defense Matte Serum Sunscreen SPF50":{studies:[
-   {kind:'patch',title:'COLIPA 48h patch test — 0% reactions',
-    sub:'31 sensitive-skin subjects (20–58 y), Bergman-screened',
-    stats:[['0/31','Adverse reactions reported'],['100%','Reaction-free']],
-    notes:['Dermatologically tested · suitable for sensitive skin','Formulated with next-gen filters (Tinosorb S/M, Uvinul A Plus)','SPF50 / PA++++ label claim not yet substantiated — in-vivo SPF, water-resistance and UVA reports pending; full dossier available at the booth'],
-    report:'66261741562',lab:'Bureau Veritas',date:'Jul 2026'}]},
+   after('7 days',31,[['Size of acne bumps',-48.26],['Height of acne bumps',-32.28],['Moisture',28.25],['Redness',-17.53],['Oil',-16.52]],'E202600747'),
+   after('28 days',31,[['Glow',44.04],['Stinging feeling',-34.68],['Rough texture',-18.76],['Visible pores',-10.10]],'E202600747',['97% were happy with it overall']),
+   clearPores(31,'E202600747'),
+   gentle(31,'66261741562'),
+   {kind:'spf',title:'Sun protection',sub:'',notes:['Sun protection test results for this product will be added here'],report:'none yet'}]},
  "Physical Defense Barrier Serum Sunscreen SPF50":{studies:[
-   {kind:'spf',title:'In-vivo SPF evaluation — ISO 24444',sub:'100% mineral · Zinc Oxide + Titanium Dioxide · AvoBrite™ photostable UV-boosting technology',
-    target:50, achieved:56.3,
-    stats:[['56.3','Mean in-vivo SPF value'],['+6.3','Above the SPF 50 target'],['55.5%','Water resistance retained after 40-min immersion (ISO 16217)']],
-    notes:['SPF 31.7 measured after 40-minute water immersion','US-patented AvoBrite™ photostable UV-boosting technology','PA++++ / UVA rating not yet tested — do not claim broad-spectrum until an ISO 24442 report is on file'],
-    report:'GXYZ2606090009EN',lab:'Guangdong Youzhi Testing Technology Co., Ltd.',date:'Aug 2026'},
-   {kind:'patch',title:'COLIPA 48h patch test — 0% reactions',
-    sub:'31 sensitive-skin subjects (20–58 y), Bergman-screened',
-    stats:[['0/31','Adverse reactions reported'],['100%','Reaction-free']],
-    notes:['Dermatologically tested · suitable for sensitive skin'],
-    report:'66261741561',lab:'Bureau Veritas',date:'Jul 2026'}]},
+   sun('2 tests on skin, 10 people each · a dermatologist supervised one','GXYZ2606090009EN · SPF.PDD.R.309',['Put it on again after swimming or sweating','UVA test results on skin will be added here'],[['40 minutes','Water resistant']]),
+   after('7 days',32,[['Oil',-29.47],['Moisture loss',-18.20]],'E202600686'),
+   after('28 days',32,[['Stinging feeling',-45.22],['Redness',-25.84]],'E202600686',['100% said it feels light, not greasy','100% said it suits sensitive skin','100% were happy with it overall']),
+   clearPores(32,'E202600686'),
+   gentle(31,'66261741561')]},
  "Amino Acid pH-Balanced Cream Cleanser":{studies:[
-   {kind:'patch',title:'COLIPA 48h patch test — 0% reactions',
-    sub:'1% dilution · 31 sensitive-skin subjects (25–59 y)',
-    stats:[['0/31','Adverse reactions reported'],['100%','Reaction-free']],
-    notes:['Dermatologically tested · suitable for sensitive skin','No efficacy report on file yet — cleansing-performance and pH-balancing claims pending substantiation'],
-    report:'(6626) 072-0816',lab:'Bureau Veritas',date:'Mar 2026'},
-   {kind:'patch',title:'48h occlusive patch test — non-irritating',
-    sub:'25 sensitive-skin subjects (20–47 y)',
-    notes:['Categorised non-irritating / negligible — dermatologically and clinically tested'],
-    report:'CR.205H/EQL/2025',lab:'PT Equilab International',date:'Apr 2026'}]},
+   after('28 days',31,[['Moisture',71.56],['Stinging feeling',-40.74],['Redness',-24.55]],'E202600532',['100% said their skin feels clean, not tight','100% said it is mild','100% said it suits sensitive skin']),
+   clearPores(31,'E202600532'),
+   gentle([31,25],'(6626) 072-0816 · CR.205H/EQL/2025')]},
 };
 
 /* ============================================================
@@ -2612,6 +2539,13 @@ const INCI = {
    inci:"AQUA, ETHYLHEXYL METHOXYCINNAMATE, DICAPRYLYL ETHER, BIS-ETHYLHEXYLOXYPHENOL METHOXYPHENYL TRIAZINE, SILICA, PHENYLBENZIMIDAZOLE SULFONIC ACID, DIMETHICONE, METHYLENE BIS-BENZOTRIAZOLYL TETRAMETHYLBUTYLPHENOL, GLYCERYL STEARATE, PEG-100 STEARATE, DIETHYLAMINO HYDROXYBENZOYL HEXYL BENZOATE, POLYMETHYLSILSESQUIOXANE, TRIACONTANYL PVP, CETEARYL OLIVATE, CENTELLA ASIATICA LEAF EXTRACT, BISABOLOL, SPIRAEA ULMARIA FLOWER EXTRACT, SALIX ALBA (WILLOW) BARK EXTRACT, HOUTTUYNIA CORDATA EXTRACT, TOCOPHEROL, SORBITAN OLIVATE, CARBOMER, SODIUM HYDROXIDE, 1,2-HEXANEDIOL, DECYL GLUCOSIDE, CITRIC ACID, SODIUM STEAROYL GLUTAMATE, BEHENYL ALCOHOL, ACRYLATES/C10-30 ALKYL ACRYLATE CROSSPOLYMER, BUTYLENE GLYCOL, XANTHAN GUM, BHT, HYDROXYACETOPHENONE, PROPYLENE GLYCOL"},
   "Physical Defense Barrier Serum Sunscreen SPF50":{not:"NOT260600667K", actives:"UV filters 18% total (100% mineral)",
    inci:"AQUA, DIMETHICONE, ZINC OXIDE, BUTYLOCTYL SALICYLATE, TITANIUM DIOXIDE, BUTYLENE GLYCOL, ISODODECANE, PEG-10 DIMETHICONE, PROPYLENE GLYCOL, POLYMETHYLSILSESQUIOXANE, SILICA, TRIMETHYLSILOXYSILICATE, CETYL PEG/PPG-10/1 DIMETHICONE, ACRYLATES COPOLYMER, PANTHENOL, QUATERNIUM-18 BENTONITE, POLYGLYCERYL-2 ISOSTEARATE, POLYHYDROXYSTEARIC ACID, HYDROGEN DIMETHICONE, STYRENE/ACRYLATES COPOLYMER, DIMETHICONE/VINYL DIMETHICONE CROSSPOLYMER, DISTEARDIMONIUM HECTORITE, LACTOBACILLUS/SOYMILK FERMENT FILTRATE, PROPYLENE CARBONATE, XANTHAN GUM, DISODIUM EDTA, PENTYLENE GLYCOL, TRIETHOXYCAPRYLYLSILANE, HYDROXYACETOPHENONE, PEG-8 LAURATE, PHENOXYETHANOL"},
+  /* the three below are read from the printed label (artwork), which gives a level for the salicylic acid only */
+  "2% Salicylic Acid Dual-Action Acne Spot Gel":{not:"NOT260900964K", actives:"Salicylic Acid 2%; Niacinamide; Centella Asiatica Extract; Tranexamic Acid",
+   inci:"AQUA, BUTYLENE GLYCOL, DIMETHICONE, GLYCERETH-26, NIACINAMIDE, SALICYLIC ACID, PROPYLHEPTYL CAPRYLATE, 2,3-BUTANEDIOL, C14-22 ALCOHOLS, PROPANEDIOL, CETEARYL ALCOHOL, CENTELLA ASIATICA EXTRACT, TRANEXAMIC ACID, TOCOPHEROL, BETA-GLUCAN, ALLANTOIN, TAMARINDUS INDICA SEED POLYSACCHARIDE, AMPELOPSIS GROSSEDENTATA LEAF EXTRACT, AVENA SATIVA KERNEL FLOUR, ILLICIUM VERUM FRUIT EXTRACT, DIMETHYL ISOSORBIDE, POLYACRYLATE CROSSPOLYMER-6, C12-20 ALKYL GLUCOSIDE, GLYCERYL STEARATE, METHYL DIISOPROPYL PROPIONAMIDE, C13-14 ISOPARAFFIN, 10-HYDROXYDECANOIC ACID, SODIUM DIETHYLENETRIAMINE PENTAMETHYLENE PHOSPHONATE, ETHYLHEXYLGLYCERIN, SODIUM GLUCEPTATE, SCLAREOLIDE, CEREUS GRANDIFLORUS EXTRACT, TETRAHYDROPIPERINE, GLYCOLIPIDS, GLYCYRRHIZA URALENSIS ROOT EXTRACT, DEXTRIN, 1,2-HEXANEDIOL, PENTYLENE GLYCOL, SALVIA OFFICINALIS EXTRACT, PHENOXYETHANOL, HYDROXYACETOPHENONE, PEG-100 STEARATE, POLYACRYLAMIDE, LAURETH-7, GLYCERIN"},
+  "Tinted Serum Sunscreen SPF50":{not:"NOT260900717K, NOT260900718K, NOT260900719K", actives:"UV filters; Panthenol; Hyaluronic Acid; Bisabolol",
+   inci:"AQUA, CYCLOPENTASILOXANE, ETHYLHEXYL METHOXYCINNAMATE, BUTYLENE GLYCOL, ISONONYL ISONONANOATE, TRIMETHYLSILOXYSILICATE, C12-15 ALKYL BENZOATE, GLYCERIN, LAURYL PEG-10 TRIS(TRIMETHYLSILOXY)SILYLETHYL DIMETHICONE, DIMETHICONE, CETYL PEG/PPG-10/1 DIMETHICONE, BIS-ETHYLHEXYLOXYPHENOL METHOXYPHENYL TRIAZINE, MAGNESIUM SULFATE, CAPRYLYL METHICONE, POLYGLYCERYL-3 DIISOSTEARATE, PANTHENOL, TOCOPHEROL, HYALURONIC ACID, BISABOLOL, LACTOBACILLUS FERMENT LYSATE, FARNESOL, ZINC OXIDE, ALUMINUM HYDROXIDE, DISTEARDIMONIUM HECTORITE, TITANIUM DIOXIDE, DIMETHICONE/VINYL DIMETHICONE CROSSPOLYMER, SILICA, POLYMETHYLSILSESQUIOXANE, POLYSILICONE-11, ETHYLHEXYLGLYCERIN, STEARIC ACID, 1,2-HEXANEDIOL, TREMELLA FUCIFORMIS EXTRACT, BHT, TRIETHOXYCAPRYLYLSILANE, PHENOXYETHANOL, CI 77891, CI 77492, CI 77491, CI 77499"},
+  "FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION":{not:"NOT260604914K", actives:"Panthenol; Beta-Glucan; Ceramide NP",
+   inci:"AQUA, GLYCERIN, CETEARYL ALCOHOL, CAPRYLIC/CAPRIC TRIGLYCERIDE, DIMETHICONE, PEG/PPG-18/4 COPOLYMER, BETA-GLUCAN, PANTHENOL, CERAMIDE NP, CERAMIDE NG, CERAMIDE AS, CERAMIDE EOP, CERAMIDE AP, SODIUM HYALURONATE, BISABOLOL, BUTYROSPERMUM PARKII BUTTER, ZINGIBER OFFICINALE ROOT EXTRACT, GLYCERYL STEARATE, DIETHYLHEXYL ADIPATE, 1,2-HEXANEDIOL, XANTHAN GUM, SODIUM HYDROXIDE, DISODIUM EDTA, HYDROGENATED LECITHIN, HYDROXYACETOPHENONE, PEG-100 STEARATE, CARBOMER"},
 };
 siteSheets(CLIN, INCI);
 
@@ -2629,17 +2563,16 @@ function studyHTML(s){
     </div>`;
   if(s.metrics){
     const mx=Math.max(...s.metrics.map(m=>Math.abs(m[1])));
+    const much=v=>{ const a=Math.abs(v); return (a<1?a.toFixed(1):String(Math.round(a)))+(v<0?'% less':'% more'); };
     body+=`<div class="mbars">${s.metrics.map(m=>`<div class="mbar"><span>${m[0]}</span>
       <div class="mtrack"><div class="mfill mfill-anim" data-w="${Math.abs(m[1])/mx*100}"></div></div>
-      <span class="mval">${m[1]>0?'+':''}${m[1].toFixed(2)}%</span></div>`).join('')}</div>
-      <div style="font-size:.7rem;color:var(--muted)">+ increase · − reduction vs Day 0 (reductions in wrinkles, oil, melanin, pores, roughness and lesions are improvements)</div>`;
+      <span class="mval">${much(m[1])}</span></div>`).join('')}</div>`;
   }
   if(s.tps) body+=`<div class="tp-row">${s.tps.map(t=>`<div class="tp"><b>${t}</b>${s.tpLabel}</div>`).join('')}</div>`;
   if(s.selfEval) body+=`<div class="se-row">${s.selfEval.map(x=>`<span class="se">${x}</span>`).join('')}</div>`;
-  if(s.notes) body+=`<div style="font-size:.8rem;color:var(--ink-2);margin-top:10px">${s.notes.map(n=>'• '+n).join('<br>')}</div>`;
-  const rep=[s.report?('Report: '+s.report):null,s.lab||null,s.date||null].filter(Boolean).join(' · ');
-  if(rep) body+=`<div class="rep">${rep}</div>`;
-  if(s.pdf) body+=`<a class="rep-pdf" href="${s.pdf}" target="_blank" rel="noopener">Open the report (PDF)</a>`;
+  if(s.notes) body+=`<ul class="st-notes">${s.notes.map(n=>`<li>${n}</li>`).join('')}</ul>`;
+  /* the report number, the laboratory and the date an editor may have written stay in the portal: a visitor is not shown them */
+  if(s.pdf) body+=`<a class="rep-pdf" href="${s.pdf}" target="_blank" rel="noopener">Open the PDF</a>`;
   return `<div class="study">
     <div class="st-head"><div class="st-ic" style="background:${ICON_BG[s.kind]}">${ICONS[s.kind]}</div>
       <div><h4>${s.title}</h4><div class="st-sub">${s.sub||''}</div></div></div>
@@ -2648,6 +2581,8 @@ function studyHTML(s){
 /* whoever may edit the main page, and is logged in to the portal in this browser, gets a way there from the sheet. It is a
    shortcut only: the portal and its database decide what they may change. */
 function mayEdit(){ try{ return localStorage.getItem('fx.can.content')==='1' && !!document.querySelector('[data-signed-in]'); }catch(e){ return false; } }
+/* the whole data behind a sheet is in the portal: whoever may read the test reports there, and is logged in, gets a way to it */
+function mayRead(){ try{ return localStorage.getItem('fx.can.reports')==='1' && !!document.querySelector('[data-signed-in]'); }catch(e){ return false; } }
 function openClin(name){
   const p=PRODUCTS.find(x=>x.name===name)||HEROES.find(x=>x.name===name);
   if(!p) return;
@@ -2666,15 +2601,9 @@ function openClin(name){
       <div class="ingr-lbl">Full ingredients (INCI)${ing.not?' · NPRA '+ing.not:''}</div>
       <p class="ingr-list">${ing.inci}</p>
     </div>`:'';
-  /* on a phone the hero products are cards of the row: what their own card says is said here */
-  const hero=document.documentElement.classList.contains('ph') ? HEROES.find(x=>x.name===name) : null;
-  const heroHTML=hero?`<div class="chero">
-      <div class="hp-benefits">${hero.benefits.map(b=>`<div><svg class="tick" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>${b}</div>`).join('')}</div>
-      ${hero.blurb?`<p>${hero.blurb}</p>`:''}${hero.kmsg?`<blockquote class="kmsg">“${hero.kmsg}”</blockquote>`:''}
-    </div>`:'';
   const studies=data?data.studies.map(studyHTML).join(''):
     `<div class="study"><div class="st-head"><div class="st-ic" style="background:var(--muted)">📄</div>
-      <div><h4>Clinical dossier</h4><div class="st-sub">Available at the FACERINNA booth on request</div></div></div></div>`;
+      <div><h4>Test results</h4><div class="st-sub">Ask us at the FACERINNA booth</div></div></div></div>`;
   document.getElementById('cpanel').innerHTML=`
     <button class="cclose" id="cmClose" aria-label="Close">✕</button>
     ${mayEdit()?`<a class="cedit" href="portal/#/admin/site?section=sheets&product=${encodeURIComponent(name)}">Edit</a>`:''}
@@ -2682,10 +2611,11 @@ function openClin(name){
       <div class="cimg"><button type="button" class="cimg-zoom" aria-label="Look closer at ${name}"><img src="${img}" alt="${name}"></button>${spin.length?'<button type="button" class="cimg-spin" aria-label="Turn '+name+' round: 360 view">360° view</button>':''}</div>
       <div><div class="cat">${cat}</div><h3>${name}</h3><div class="active">${active}</div></div>
     </div>
-    ${heroHTML}
     ${ingHTML}
-    <div class="eyebrow" style="margin-bottom:10px">Clinical Data Sheet</div>
-    ${studies}`;
+    <div class="eyebrow" style="margin-bottom:10px">What the tests showed</div>
+    ${studies}
+    ${data?'<p class="st-foot">Results are averages. Your own skin may respond differently.</p>':''}
+    ${mayRead()?`<a class="rep-pdf" data-full href="portal/#/reports?name=${encodeURIComponent(name)}">Full test data in the portal</a>`:''}`;
   showShades(document.getElementById('cpanel'), PRODUCTS.find(x=>x.name===name)||p);   /* one card, and every shade of it here */
   const m=document.getElementById('cmodal');
   m.classList.add('open');document.body.style.overflow='hidden';
@@ -3402,7 +3332,7 @@ function launchConfetti(){
     if(p){
       var has=CLIN[p.name];
       bot('Here\'s <b>'+esc(p.name)+'</b> ('+esc(p.cat)+' series) — '+esc(p.active)+'.'+
-        prodCard(p.name)+(has?'<br>It has its own clinical data sheet — tap the button above. 🔬':'<br>Full dossier available at the booth.'));
+        prodCard(p.name)+(has?'<br>Tap the button above to see what its tests showed. 🔬':'<br>Full dossier available at the booth.'));
       setChips(['Clinical proof','Find my routine','Hero products']);
       return;
     }
@@ -3413,7 +3343,7 @@ function launchConfetti(){
       setChips(['Clinical proof','Find my routine','Play a game']);return;
     }
     if(m.indexOf('clinical')>=0||m.indexOf('proof')>=0||m.indexOf('study')>=0||m.indexOf('data')>=0||m.indexOf('bukti')>=0){
-      bot('FACERINNA\'s evidence base: <b>330/330 zero irritation</b> in SGS patch tests, in-vivo <b>SPF 63.8</b> (ISO 24444), and 28-day efficacy studies with every endpoint at <b>P&lt;0.01</b> or better — plus EpiOcular/EpiDerm in-vitro safety with Universiti Kebangsaan Malaysia. 🧪<br><br>Click any product card on the page (or ask me about one) for its full data sheet with report numbers.');
+      bot('FACERINNA\'s evidence base: <b>330/330 zero irritation</b> in SGS patch tests, in-vivo <b>SPF 63.8</b> (ISO 24444), and 28-day efficacy studies with every endpoint at <b>P&lt;0.01</b> or better — plus EpiOcular/EpiDerm in-vitro safety with Universiti Kebangsaan Malaysia. 🧪<br><br>Click any product card on the page (or ask me about one) to see what its tests showed.');
       setChips(['Hero products','Find my routine','Visit the booth']);return;
     }
     if(m.indexOf('routine')>=0||m.indexOf('recommend')>=0||m.indexOf('which product')>=0||m.indexOf('skin type')>=0){
@@ -3615,5 +3545,5 @@ if (window.top !== window.self) {
 /* When this was an inline script, its top-level functions were properties of window and its data could be
    read by name from anywhere on the page. A module keeps its names to itself, so they are handed back
    here: the tests, and anything typed into the console at the booth, find them where they always were. */
-Object.assign(window, { thumbHTML, sizeHeroPeek, runCounter, patchSGS, colipa, studyHTML, openClin, closeClin, startGame, renderQ, choose, next, showResult, iqStore, iqRead, iqDevice, iqPost, iqBoard, launchConfetti, PRODUCTS, HEROES, SERIES, QUESTIONS, GALLERY_DOCS, CLIN, INCI });
+Object.assign(window, { thumbHTML, sizeHeroPeek, runCounter, studyHTML, openClin, closeClin, startGame, renderQ, choose, next, showResult, iqStore, iqRead, iqDevice, iqPost, iqBoard, launchConfetti, PRODUCTS, HEROES, SERIES, QUESTIONS, GALLERY_DOCS, CLIN, INCI });
 }

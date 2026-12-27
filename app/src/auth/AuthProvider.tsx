@@ -123,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [waiting, session, load]);
 
   /* whether the main page, in this browser, offers a way into its own editor (home/main.ts, mayEdit): a shortcut, never a right */
-  useEffect(() => { if (loading || finding) return; const may = Boolean(session && profile?.status === 'active' && (profile.role === 'admin' || (profile.role === 'staff' && profile.areas.includes('content')))); try { if (may) localStorage.setItem('fx.can.content', '1'); else localStorage.removeItem('fx.can.content'); } catch { /* private window */ } }, [loading, finding, session, profile]);
+  useEffect(() => { if (loading || finding) return; const may = Boolean(session && profile?.status === 'active' && (profile.role === 'admin' || (profile.role === 'staff' && profile.areas.includes('content')))); try { if (may) localStorage.setItem('fx.can.content', '1'); else localStorage.removeItem('fx.can.content'); const read = Boolean(session && profile?.status === 'active' && (profile.role === 'admin' || profile.role === 'staff' || profile.vault === true)); if (read) localStorage.setItem('fx.can.reports', '1'); else localStorage.removeItem('fx.can.reports'); } catch { /* private window */ } }, [loading, finding, session, profile]);
 
   const value = useMemo<AuthState>(() => {
     const active = profile?.status === 'active';

@@ -142,8 +142,8 @@ export const SECTIONS: Section[] = [
   },
   {
     key: 'sheets', label: 'Clinical data sheets', ms: 'Helaian data klinikal', anchor: 'range', hideable: false,
-    about: 'What opens when a visitor presses a product: its ingredients and its studies. Add, change, hide or remove a study, and keep the laboratory\'s report with it.',
-    aboutMs: 'Apa yang dibuka apabila pelawat menekan satu produk: ramuannya dan kajiannya. Tambah, ubah, sembunyikan atau buang kajian, dan simpan laporan makmal bersamanya.',
+    about: 'What opens when a visitor presses a product: its ingredients and what its tests showed. Write it in plain words: how many people took part and whether a dermatologist was involved, but no laboratory and no report number. The full data is under Test reports.',
+    aboutMs: 'Apa yang dibuka apabila pelawat menekan satu produk: ramuannya dan keputusan ujiannya. Tulis dalam bahasa mudah: bilangan peserta dan sama ada pakar dermatologi terlibat, tetapi tanpa nama makmal atau nombor laporan. Data penuh ada di bawah Laporan ujian.',
     fields: [
       { k: 'sheets', label: 'Products', ms: 'Produk', type: 'list', title: 'name', max: 60, item: [
         { k: 'name', label: 'Product name (exactly as in the range)', ms: 'Nama produk (tepat seperti dalam rangkaian)', type: 'text', max: 120, suggest: 'products' },
@@ -159,12 +159,12 @@ export const SECTIONS: Section[] = [
           { k: 'achieved', label: 'SPF measured (sun protection only)', ms: 'SPF yang diukur (perlindungan matahari sahaja)', type: 'number', min: 0, max: 200 },
           { k: 'tps', label: 'Time points', ms: 'Titik masa', type: 'tags', max: 6 }, { k: 'tpLabel', label: 'Result at every time point', ms: 'Keputusan pada setiap titik masa', type: 'text', max: 60 },
           { k: 'notes', label: 'Notes', ms: 'Nota', type: 'tags', max: 8, len: 400 }, { k: 'selfEval', label: 'What the subjects said', ms: 'Apa kata subjek', type: 'tags', max: 8, len: 400 },
-          { k: 'report', label: 'Report number', ms: 'Nombor laporan', type: 'text', max: 60 }, { k: 'lab', label: 'Laboratory', ms: 'Makmal', type: 'text', max: 120 }, { k: 'date', label: 'Date of the report', ms: 'Tarikh laporan', type: 'text', max: 40 },
+          { k: 'report', label: 'Report number', ms: 'Nombor laporan', type: 'text', max: 60, hint: 'For staff: kept here to look it up, not shown on the page.', hintMs: 'Untuk kakitangan: disimpan di sini sebagai rujukan, tidak ditunjukkan di laman.' }, { k: 'lab', label: 'Laboratory', ms: 'Makmal', type: 'text', max: 120, hint: 'For staff: kept here to look it up, not shown on the page.', hintMs: 'Untuk kakitangan: disimpan di sini sebagai rujukan, tidak ditunjukkan di laman.' }, { k: 'date', label: 'Date of the report', ms: 'Tarikh laporan', type: 'text', max: 40, hint: 'For staff: kept here to look it up, not shown on the page.', hintMs: 'Untuk kakitangan: disimpan di sini sebagai rujukan, tidak ditunjukkan di laman.' },
           { k: 'doc', label: 'Test report (PDF), for staff only', ms: 'Laporan ujian (PDF), untuk kakitangan sahaja', type: 'doc',
             hint: 'Kept privately: visitors cannot open it. Every figure above has to come from this report.', hintMs: 'Disimpan secara peribadi: pelawat tidak boleh membukanya. Setiap angka di atas mesti datang daripada laporan ini.' },
           { k: 'pdf', label: 'A PDF that visitors may open (public, optional)', ms: 'PDF yang boleh dibuka oleh pelawat (awam, pilihan)', type: 'file' },
         ] },
-        { k: 'not', label: 'NPRA notification number', ms: 'Nombor notifikasi NPRA', type: 'text', max: 30 },
+        { k: 'not', label: 'NPRA notification number', ms: 'Nombor notifikasi NPRA', type: 'text', max: 90 },
         { k: 'actives', label: 'Key actives, with ; between them', ms: 'Bahan aktif utama, dengan ; di antaranya', type: 'text', max: 300 },
         { k: 'inci', label: 'Full ingredients (INCI)', ms: 'Ramuan penuh (INCI)', type: 'textarea', max: 4000 },
       ] },
