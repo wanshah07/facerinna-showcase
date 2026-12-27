@@ -21,7 +21,7 @@ const { chromium } = pkg;
 const PORT = Number(process.env.TEST_PORT) || 8362, BASE = 'http://127.0.0.1:' + PORT;
 const BASELINE = ROOT + 'tools/a11y-baseline.json';
 const MODE = process.argv.includes('--update') ? 'update' : process.argv.includes('--list') ? 'list' : 'check';
-const PAGES = [['main page', '/'], ['portal sign-in', '/portal/'], ['privacy notice', '/privacy.html']];
+const PAGES = [['main page', '/'], ['portal sign-in', '/portal/'], ['privacy notice', '/privacy.html'], ['product page', '/products/niacinamide-brightening-serum-sunscreen-spf50-pa/'], ['product list', '/ms/']];
 const WIDTHS = [['phone', { width: 375, height: 812 }, true], ['desk', { width: 1280, height: 800 }, false]];
 const SETTLE_MS = Number(process.env.A11Y_SETTLE_MS) || 2500;
 

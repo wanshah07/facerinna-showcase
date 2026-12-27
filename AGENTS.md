@@ -45,6 +45,14 @@ the `.html`, shared behaviour in small `fx-*.js` files that the pages include.
 - `tools/*.test.mjs` — 50 Playwright checks
 - `tools/qr-test.py` — decodes every embedded QR with zbar AND OpenCV
 
+**The pages a search leads to** are built too and not in the repository: one a product (`/products/<name>/`), the list (`/products/`) and
+the questions (`/questions/`), the same in Bahasa Malaysia (`/ms/`) and Chinese (`/zh/`), and `sitemap.xml`. `app/catalogue.ts` holds what is
+written for them (who a product is for, one sentence, the questions); the results and ingredients come from `CLIN` and `INCI` in
+`src/home/main.ts`; `app/seo-pages.plugin.ts` writes them. A new product needs an entry in all three, or the build stops. A product added or
+taken off in the portal does not change these pages: change the catalogue. Their words follow the cosmetic claims rules and
+`tools/steady.test.mjs` checks them in all three languages (no treat, heal, cure, safe; the sunscreen warning on every sunscreen).
+Game pages say `noindex`; papers for healthcare professionals are named in `robots.txt`.
+
 **The test reports and claims are read only inside the portal** (`app/src/pages/Reports.tsx`, rows from the
 reports script at run time, never in a build). The folder `facerinna-test-reports-claims/` is still synced
 here from another repository and is never edited here, but it is not what is published: the Pages workflow

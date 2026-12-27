@@ -45,7 +45,7 @@ const GAMES=['lab-run','deep-lab','match-lab','pack-match','shelf-shot','facy-ru
 /* The vault is written in wanshah07/facerinna and copied here (the "Refresh the moved pages" commits),
    so a fix made here is overwritten by the next copy: it is looked at there, not here. The two benchmark
    pages are not published any more (staff only, inside the portal); their addresses hold a small notice. */
-const SITE=['index.html','admin.html','privacy.html','terms.html','cookies.html','redeem.html','scan.html','sign.html','uv-card.html','lucky-wheel.html','events/index.html'];
+const SITE=['index.html','admin.html','privacy.html','terms.html','cookies.html','redeem.html','scan.html','sign.html','uv-card.html','lucky-wheel.html','events/index.html','products/index.html','ms/products/tinted-serum-sunscreen-spf50/index.html','zh/questions/index.html'];
 
 const T={'.html':'text/html; charset=utf-8','.js':'text/javascript','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.webmanifest':'application/manifest+json','.svg':'image/svg+xml'};
 const srv=http.createServer((q,r)=>{ let f=decodeURIComponent(new URL(q.url,BASE).pathname); if(f.endsWith('/')) f+='index.html'; const fp=path.join(ROOT,f);

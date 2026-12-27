@@ -9,6 +9,7 @@ import { zoomImage } from './zoom';
 import { openSpin, spinFrames } from './spin';
 import { shadesOf, showShades } from './shades';
 import { loadChunk } from './chunks';
+import { tongue } from './lang';
 /* Run by index.ts, in the page's order, once the editable sections are read (see index.ts). */
 export default function run() {
 /* Document pictures are ordinary files next to this page. A build that has
@@ -2583,6 +2584,8 @@ function studyHTML(s){
 function mayEdit(){ try{ return localStorage.getItem('fx.can.content')==='1' && !!document.querySelector('[data-signed-in]'); }catch(e){ return false; } }
 /* the whole data behind a sheet is in the portal: whoever may read the test reports there, and is logged in, gets a way to it */
 function mayRead(){ try{ return localStorage.getItem('fx.can.reports')==='1' && !!document.querySelector('[data-signed-in]'); }catch(e){ return false; } }
+/* the product's own page (app/seo-pages.plugin.ts), for one that has it: a product added in the portal has none until the next build */
+const PAGES=__FX_PAGES__;
 function openClin(name){
   const p=PRODUCTS.find(x=>x.name===name)||HEROES.find(x=>x.name===name);
   if(!p) return;
@@ -2615,6 +2618,7 @@ function openClin(name){
     <div class="eyebrow" style="margin-bottom:10px">What the tests showed</div>
     ${studies}
     ${data?'<p class="st-foot">Results are averages. Your own skin may respond differently.</p>':''}
+    ${PAGES[name]?`<a class="rep-pdf" data-page href="${tongue(PAGES[name])}">Open this product’s page</a>`:''}
     ${mayRead()?`<a class="rep-pdf" data-full href="portal/#/reports?name=${encodeURIComponent(name)}">Full test data in the portal</a>`:''}`;
   showShades(document.getElementById('cpanel'), PRODUCTS.find(x=>x.name===name)||p);   /* one card, and every shade of it here */
   const m=document.getElementById('cmodal');

@@ -2,6 +2,8 @@ import { build, defineConfig, type Plugin, type Rollup } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { ITEMS } from './catalogue';
+import seoPages, { itemAt, pictureOf } from './seo-pages.plugin';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
@@ -42,7 +44,7 @@ const shared = {
   resolve: { alias: { '@': here('./src') } },
   /* React (the orbit hero and the series runway, src/home/islands.tsx) asks process.env.NODE_ENV, which a
      library build does not fill in. */
-  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+  define: { 'process.env.NODE_ENV': JSON.stringify('production'), __FX_PAGES__: JSON.stringify(Object.fromEntries(ITEMS.map(p => [p.name, itemAt('en', p).slice(1)]))) },
 };
 
 /* Builds the parts loaded later, keeps them in memory until the page is written, and gives the page's
@@ -89,16 +91,13 @@ function lazyParts(): Plugin {
   };
 }
 
-/* Who we are and what the range is, for search engines (schema.org). The names are read from the page's own list (PRODUCTS in src/home/main.ts),
-   so the two cannot differ. No price, no rating and no claim: there is none to give here. */
+/* Who we are and what the range is, for search engines (schema.org). The names are the catalogue's (catalogue.ts), each with the address of its
+   own page. No price, no rating and no claim: there is none to give here. */
 function facts(): string {
-  const src = readFileSync(here('./src/home/main.ts'), 'utf8'), list = src.slice(src.indexOf('const PRODUCTS = ['), src.indexOf('\n];', src.indexOf('const PRODUCTS = [')));
-  const range = [...list.matchAll(/\{name:"([^"]+)"[^\n]*?img:"([^"]+)"/g)].map(m => ({ name: m[1], img: m[2] }));
-  if (range.length < 10) throw new Error(`Only ${range.length} products were found in src/home/main.ts for the search engines' list.`);
   const site = 'https://my.facerinna.com/';
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': [
     { '@type': 'Organization', '@id': `${site}#facerinna`, name: 'FACERINNA Malaysia', url: site, logo: `${site}icon-512.png`, sameAs: ['https://www.instagram.com/facerinnamy/', 'https://www.tiktok.com/@facerinnamy'],
-      hasOfferCatalog: { '@type': 'OfferCatalog', name: 'The FACERINNA range', itemListElement: range.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.name, image: site + p.img })) } },
+      hasOfferCatalog: { '@type': 'OfferCatalog', name: 'The FACERINNA range', itemListElement: ITEMS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.show ?? p.name, url: site.slice(0, -1) + itemAt('en', p), image: site + pictureOf(p) })) } },
     { '@type': 'WebSite', '@id': `${site}#site`, name: 'FACERINNA Malaysia Official Website', url: site, inLanguage: ['en', 'ms', 'zh-Hans'], publisher: { '@id': `${site}#facerinna` } },
   ] }).replace(/</g, '\\u003c');
 }
@@ -133,7 +132,7 @@ function writePage(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [lazyParts(), writePage()],
+  plugins: [lazyParts(), writePage(), seoPages()],
   publicDir: false,
   ...shared,
   build: {

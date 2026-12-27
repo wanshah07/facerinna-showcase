@@ -63,6 +63,9 @@ function sweep(root: Node) {
   for (let n = w.nextNode(); n; n = w.nextNode()) textNode(n as Text);
 }
 
+/** The address of a product's page, the list or the questions in the visitor's language: products/... is ms/products/..., the list itself is ms/. */
+export function tongue(at: string): string { return now === 'en' ? at : at === 'products/' ? `${now}/` : `${now}/${at}`; }
+
 function choose(l: Lang) {
   if (l === now) return;
   try { localStorage.setItem(KEY, l); } catch { return; }   // nowhere to keep it: the page stays as it is
@@ -75,6 +78,7 @@ export default function run() {
   const sel = document.getElementById('navLang') as HTMLSelectElement | null;
   if (sel) { sel.value = now; sel.addEventListener('change', () => choose(sel.value === 'ms' || sel.value === 'zh' ? sel.value : 'en')); }
   if (now === 'en') return;
+  document.querySelectorAll<HTMLAnchorElement>('a[data-tongue]').forEach(a => a.setAttribute('href', tongue(a.getAttribute('href') || '')));
   sweep(document.body);
   new MutationObserver(list => {
     for (const m of list) {
