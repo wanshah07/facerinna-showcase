@@ -237,7 +237,7 @@ export const SECTIONS: Section[] = [
 /** Settings that are not on the page as text: their defaults, as the page behaves today. */
 export const SETTINGS: Record<string, SiteData> = {
   hero: { style: 'orbit', fit: 'contain', interval: 7 },
-  range: { lookbook: true, lookTitle: 'No.', lookBlurb: 'Tap the product for its clinical data' },
+  range: { lookbook: true, lookTitle: 'No.', lookBlurb: 'Tap the product to see its test results' },
   extra: { blocks: [] },
 };
 

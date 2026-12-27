@@ -128,7 +128,7 @@ for (const [name, opt] of [['desktop', { w: 1920, h: 1080 }], ['phone', { w: 390
     chk(name + ': ...and the hidden segment is not on the page', !(await shown(p, '#talk')));
     await c.close();
   }
-  /* and an ordinary tap once the page is in: Clinical Study, under the header, not Hero Products or Gallery */
+  /* and an ordinary tap once the page is in: Test Results, under the header, not Hero Products or Gallery */
   {
     const { c, p } = await open({ ...opt, delay: 300 });
     await sleep(2500);
@@ -138,7 +138,7 @@ for (const [name, opt] of [['desktop', { w: 1920, h: 1080 }], ['phone', { w: 390
     await p.click('.nav-links a[href="#evidence"]');
     await sleep(3500);
     const r = await p.evaluate(() => { const t = document.getElementById('evidence'); const n = document.getElementById('heroes'); return { top: Math.round(t.getBoundingClientRect().top), prevBottom: Math.round(n.getBoundingClientRect().bottom), y: Math.round(scrollY) }; });
-    chk(name + ': a header link lands on its own segment (Clinical Study at the top, Hero Products just above it)', r.top >= -4 && r.top <= 80 && r.prevBottom <= 90, r);
+    chk(name + ': a header link lands on its own segment (Test Results at the top, Hero Products just above it)', r.top >= -4 && r.top <= 80 && r.prevBottom <= 90, r);
     await c.close();
   }
 }

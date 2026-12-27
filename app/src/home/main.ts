@@ -58,25 +58,25 @@ siteList(PRODUCTS, 'range', 'products', p => (p.name ? { ...p, best: p.best === 
 
 const HEROES = [
   {rank:"01", name:"Niacinamide Brightening Serum Sunscreen SPF50 PA++++", tag:"Brightening Sunscreen · NPRA NOT250607035K", img:"products/niacinamide-brightening-serum-sunscreen-spf50-pa.webp",
-   blurb:"Daily broad-spectrum UVA/UVB defence measured in-vivo at SPF 63.8 against a label claim of 50 (ISO 24444:2019) — with a documented 11.1% drop in melanin over 28 days on a sensitive-skin-screened panel. Five UV filters independently assayed; alcohol-free, fragrance-free, non-comedogenic.",
-   chips:["SPF 63.8 in-vivo","2% Niacinamide + Bisabolol","5 UV filters · 13.71%"],
-   benefits:["Melanin −11.1% @28d","Skin tone (ITA°) +12.5%","Sting tolerance +48.8%","33/33 zero reactions (SGS)"],
-   kmsg:"Measured in vivo at 63.8 vs. a label claim of 50 — under ISO 24444:2019 — plus an 11% drop in melanin after 28 days."},
-  {rank:"02", name:"2% Salicylic Acid Acne Serum", tag:"Targeted Acne Control · NPRA NOT260703065K", img:"products/2-salicylic-acid-acne-serum.webp",
-   blurb:"Clinically proven, visibly transformative in 28 days: acne bump volume down 76.7%, with 70% of subjects graded cured or markedly effective (ISGA) — on a sensitive-skin-screened cohort. Zero reactions across two independent safety panels (SGS & EQUILAB).",
+   blurb:"A light sunscreen for every day, with 2% Niacinamide to brighten. In tests on skin it met the SPF 50 and PA++++ on its label. After 28 days of use by 32 people, the look of dark spots was 11% less. A dermatologist was involved in the tests. No alcohol or fragrance.",
+   chips:["2% Niacinamide + Bisabolol","5 UV filters","SPF 50 PA++++"],
+   benefits:["Look of dark spots 11% less","Even skin tone 13% more","Stinging feeling 49% less","No irritation seen on 33 people"],
+   kmsg:"SPF 50 and PA++++, both confirmed on skin."},
+  {rank:"02", name:"2% Salicylic Acid Acne Serum", tag:"Acne Care · NPRA NOT260703065K", img:"products/2-salicylic-acid-acne-serum.webp",
+   blurb:"An acne care serum for skin that breaks out. After 28 days of use by 30 people with a dermatologist involved, the size of acne bumps was 77% less and the look of acne marks was 25% less, on average.",
    chips:["2% Salicylic Acid","2% Niacinamide","Madecassoside"],
-   benefits:["Bump volume −76.7% @28d","ISGA: 70% cured/markedly effective","Acne marks −24.9%","33/33 zero reactions ×2 panels"],
-   kmsg:"76.7% fewer acne bumps and 70% graded cured or markedly effective by Day 28 — on a sensitive-skin-screened cohort."},
-  {rank:"03", name:"Ceramide B5 Balancing Moisturizer", tag:"Barrier Repair · NPRA NOT251008925K", img:"products/ceramide-b5-balancing-moisturizer.webp",
-   blurb:"Barrier repair and deep hydration with a non-animal safety package: hydration up 57.9% in 28 days (and +85.1% four hours after a single use), TEWL down 28.8%. Reviewed under dermatological control by Dr. H. Tian (SGS-CSTC), plus a zero-reaction 25-subject Equilab panel.",
-   chips:["Panthenol (B5)","Ceramide","OECD 2-of-3 · EpiDerm/EpiOcular"],
-   benefits:["Hydration +57.9% @28d","Single-use hydration +85.1% @4h","TEWL −28.8%","Sting tolerance +59.6%"],
-   kmsg:"Reviewed under dermatological control by Dr. H. Tian (SGS-CSTC), plus zero positive reactions on an independent 25-subject panel — a 58% hydration jump after 28 days."},
+   benefits:["Size of acne bumps 77% less","Look of acne marks 25% less","Glow 51% more","No irritation seen on 33 people"],
+   kmsg:"After 28 days, the size of acne bumps was 77% less."},
+  {rank:"03", name:"Ceramide B5 Balancing Moisturizer", tag:"Barrier Care · NPRA NOT251008925K", img:"products/ceramide-b5-balancing-moisturizer.webp",
+   blurb:"A daily moisturiser with ceramide and B5 to support the skin barrier. Moisture was 85% more four hours after one use, and 58% more after 28 days. Tested on 31 people with a dermatologist involved.",
+   chips:["Panthenol (B5)","Ceramide","Checked in the laboratory, not on animals"],
+   benefits:["Moisture 58% more after 28 days","Moisture 85% more, 4 hours after one use","Oil 53% less after 28 days","Stinging feeling 60% less after 28 days"],
+   kmsg:"58% more moisture after 28 days."},
   {rank:"04", name:"5% B5 Centella Calming Gel Cream", tag:"Soothing Care · NPRA NOT260105619K", img:"products/5-b5-centella-calming-gel-cream.webp",
-   blurb:"Powered by SymCalmin® — a patented anti-redness active — with measurable calm within minutes: redness down 18.1% one hour after a single application, papule volume down 47.1% by day 7. Two independent safety panels (Bureau Veritas 31 + Equilab 25), both clean.",
+   blurb:"A light gel cream that soothes the look of redness. One hour after a single use, redness was 18% less. After 7 days, the size of acne bumps was 47% less. Tested on 30 people with a dermatologist involved.",
    chips:["5% B5 + Cica","SymCalmin®","Allantoin"],
-   benefits:["Redness −18.1% @1h","Papule volume −47.1% @7d","TEWL −24.4% @7d","0% irritation · 56 subjects"],
-   kmsg:"SymCalmin-powered calm within minutes — redness down 18% in just 1 hour — backed by zero irritation across 56 subjects from two independent labs."},
+   benefits:["Redness 18% less, 1 hour after one use","Size of acne bumps 47% less after 7 days","Moisture loss 24% less after 7 days","No irritation seen in 2 patch tests"],
+   kmsg:"Redness 18% less, one hour after a single use."},
 ];
 siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [], ...h } : null));
 
@@ -250,26 +250,26 @@ siteList(HEROES, 'heroes', 'products', h => (h.name ? { chips: [], benefits: [],
 })();
 
 const QUESTIONS = [
-  {q:"FACERINNA's Bright Dark Spot Serum pairs 10% niacinamide with which active, known for reducing melanin transfer to fade dark spots?",
-   sub:"It's also used by dermatologists for melasma.",
+  {q:"FACERINNA's Bright Dark Spot Serum pairs 10% niacinamide with which active, known for helping to fade the look of dark spots?",
+   sub:"Dermatologists know this one well.",
    opts:["Tranexamic acid (TXA)","Glycolic acid","Benzoyl peroxide","Hyaluronic acid"], a:0,
-   why:"Tranexamic acid (TXA) interrupts the plasmin pathway, reducing melanin transfer — pairing with niacinamide to target hyperpigmentation and post-acne marks."},
+   why:"Tranexamic acid (TXA) works with niacinamide on the look of dark spots and the marks left after acne."},
   {q:"The Low pH B5 Gel Cleanser sits at pH ~5.5. Why does that matter for the skin barrier?",
-   sub:"Think about the acid mantle.",
-   opts:["It exfoliates more aggressively","It respects the skin's acid mantle & barrier","It boosts fragrance","It adds SPF"], a:1,
-   why:"Healthy skin sits around pH 4.7–5.5. Cleansing near that range helps preserve the acid mantle and barrier lipids — key for sensitive or compromised skin."},
+   sub:"Think about the skin's natural, slightly acidic surface.",
+   opts:["It exfoliates more aggressively","It is close to the skin's own pH","It boosts fragrance","It adds SPF"], a:1,
+   why:"Skin is naturally a little acidic, at around pH 4.7 to 5.5. A cleanser close to that is gentler on the skin barrier, which matters most for sensitive skin."},
   {q:"FACERINNA's Serum Sunscreen is SPF 50 PA++++. What does 'PA++++' primarily grade?",
    sub:"Two different parts of the spectrum.",
    opts:["Water resistance","Highest UVA protection grade","Vitamin content","Fragrance level"], a:1,
-   why:"SPF grades UVB; the PA system (up to ++++) grades UVA protection — critical for pigmentation and photo-ageing in high-UV Southeast Asia."},
+   why:"SPF is about UVB, the rays that burn. PA, up to ++++, is about UVA, the rays linked to dark spots and early lines. In Malaysia's strong sun you want both."},
   {q:"Which FACERINNA series is built on a patented Pure Ceramide to restore the barrier?",
-   sub:"Naturally occurring barrier lipids.",
+   sub:"These are found naturally in the skin.",
    opts:["Retinol Series","Ceramide Series","Salicylic Acid Series","Vitamin-C Series"], a:1,
-   why:"The Ceramide Series uses FACERINNA's patented Pure Ceramide with B5 and hyaluronic acid to strengthen and repair the skin's natural moisture barrier."},
-  {q:"In FACERINNA's 14-day VISIA study, the Retinol Anti-Aging Serum visibly reduced which two signs?",
-   sub:"Shown in the evidence section above.",
+   why:"The Ceramide Series uses FACERINNA's patented Pure Ceramide with B5 and hyaluronic acid to help strengthen the skin's natural moisture barrier."},
+  {q:"In a 14-day test, which two signs looked reduced with the Retinol Anti-Aging Serum?",
+   sub:"Look at the test results above.",
    opts:["Redness & under-eye wrinkles","Oiliness & pore count only","Sunburn & freckles","Nothing measurable"], a:0,
-   why:"VISIA imaging at day 14 showed visibly reduced redness and reduced wrinkles under the eyes for the Retinol Anti-Aging Serum."},
+   why:"On day 14, skin photos showed less visible redness, and wrinkles under the eyes looked reduced."},
 ];
 
 /* ============================================================
@@ -291,7 +291,7 @@ siteList(SERIES, 'range', 'series', x => (x.key ? { ...x, accent: x.accent || '#
   if(line) line.textContent=line.textContent.replace(/\d+(?=\s+(?:Series|Siri)\b)/i, SERIES.length).replace(/\d+(?=\s+(?:Products?|Produk)\b)/i, PRODUCTS.length);
 }
 function thumbHTML(p, accent){
-  return `<div class="thumb" tabindex="0" role="button" aria-label="${p.name} — view clinical data" data-name="${p.name}" style="--accent:${accent}">
+  return `<div class="thumb" tabindex="0" role="button" aria-label="${p.name}: see its test results" data-name="${p.name}" style="--accent:${accent}">
     ${p.best?'<span class="tag-best">BEST-SELLER</span>':''}${spinFrames(p.spin).length?'<span class="tag-spin" aria-hidden="true">360°</span>':''}
     ${shadesOf(p).length?`<span class="tag-spin tag-shades" aria-hidden="true">${shadesOf(p).length} shades</span>`:''}
     <div class="art"><img src="${p.img}" alt="${p.name}" loading="lazy"></div>
@@ -3296,7 +3296,7 @@ function launchConfetti(){
     var p=PRODUCTS.find(function(x){return x.name===name;});
     if(!p)return '';
     return '<div class="cprod"><img src="'+p.img+'" alt=""><div><div class="n">'+esc(p.name)+'</div>'+
-      '<button type="button" data-clin="'+esc(p.name)+'">📋 View clinical data</button></div></div>';
+      '<button type="button" data-clin="'+esc(p.name)+'">📋 See its test results</button></div></div>';
   }
   /* the name travels as data and is read back from it: a name from the site's saved words is never part of a script */
   msgs.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('[data-clin]'); if(b) openClin(b.getAttribute('data-clin')); });
@@ -3306,10 +3306,10 @@ function launchConfetti(){
       b.addEventListener('click',function(){handle(b.textContent);});
     });
   }
-  var HOME_CHIPS=['Hero products','Clinical proof','Find my routine','Play a game','Visit the booth'];
+  var HOME_CHIPS=['Hero products','Test results','Find my routine','Play a game','Visit the booth'];
 
   function welcome(){
-    bot('Hai! 👋 I\'m <b>Prof Facy</b>, the FACERINNA lab assistant. Ask me about any product, its <b>clinical data</b>, or let me match a routine to your skin concern.',500);
+    bot('Hai! 👋 I\'m <b>Prof Facy</b>, the FACERINNA lab assistant. Ask me about any product, its <b>test results</b>, or let me match a routine to your skin concern.',500);
     setChips(HOME_CHIPS);
   }
 
@@ -3331,19 +3331,19 @@ function launchConfetti(){
     var p=matchProduct(m);
     if(p){
       var has=CLIN[p.name];
-      bot('Here\'s <b>'+esc(p.name)+'</b> ('+esc(p.cat)+' series) — '+esc(p.active)+'.'+
-        prodCard(p.name)+(has?'<br>Tap the button above to see what its tests showed. 🔬':'<br>Full dossier available at the booth.'));
-      setChips(['Clinical proof','Find my routine','Hero products']);
+      bot('Here\'s <b>'+esc(p.name)+'</b> ('+esc(p.cat)+' series): '+esc(p.active)+'.'+
+        prodCard(p.name)+(has?'<br>Tap the button above to see what its tests showed. 🔬':'<br>Ask us at the booth about this one.'));
+      setChips(['Test results','Find my routine','Hero products']);
       return;
     }
     if(/^(hi|hello|hey|hai|salam|helo)\b/.test(m)){welcome();return;}
     if(m.indexOf('hero')>=0||m.indexOf('best')>=0){
-      bot('Our four heroes from the 2026 Medical Detailing Aid: 🏆'+prodCard('Niacinamide Brightening Serum Sunscreen SPF50 PA++++')+
+      bot('Our four hero products: 🏆'+prodCard('Niacinamide Brightening Serum Sunscreen SPF50 PA++++')+
         prodCard('2% Salicylic Acid Acne Serum')+prodCard('Ceramide B5 Balancing Moisturizer')+prodCard('5% B5 Centella Calming Gel Cream'));
-      setChips(['Clinical proof','Find my routine','Play a game']);return;
+      setChips(['Test results','Find my routine','Play a game']);return;
     }
-    if(m.indexOf('clinical')>=0||m.indexOf('proof')>=0||m.indexOf('study')>=0||m.indexOf('data')>=0||m.indexOf('bukti')>=0){
-      bot('FACERINNA\'s evidence base: <b>330/330 zero irritation</b> in SGS patch tests, in-vivo <b>SPF 63.8</b> (ISO 24444), and 28-day efficacy studies with every endpoint at <b>P&lt;0.01</b> or better — plus EpiOcular/EpiDerm in-vitro safety with Universiti Kebangsaan Malaysia. 🧪<br><br>Click any product card on the page (or ask me about one) to see what its tests showed.');
+    if(m.indexOf('test')>=0||m.indexOf('result')>=0||m.indexOf('keputusan')>=0||m.indexOf('clinical')>=0||m.indexOf('proof')>=0||m.indexOf('study')>=0||m.indexOf('data')>=0||m.indexOf('bukti')>=0){
+      bot('We test our products on people, with dermatologists involved. 🧪<br>Patch tests on sensitive skin check for irritation.<br>28-day tests measure changes you can see and feel, such as moisture and dark spots.<br><br>Tap any product card on the page, or ask me about one, to see what its tests showed.');
       setChips(['Hero products','Find my routine','Visit the booth']);return;
     }
     if(m.indexOf('routine')>=0||m.indexOf('recommend')>=0||m.indexOf('which product')>=0||m.indexOf('skin type')>=0){
@@ -3351,34 +3351,34 @@ function launchConfetti(){
       setChips(['Acne & oily skin','Dark spots & dullness','Sensitive / redness','Dry & dehydrated','Fine lines & ageing']);return;
     }
     if(m.indexOf('acne')>=0||m.indexOf('jerawat')>=0||m.indexOf('oily')>=0||m.indexOf('breakout')>=0){
-      bot('For breakout-prone skin, the <b>Salicylic Acid series</b> — clinically, acne bump volume dropped up to <b>−80.98%</b> in 28 days. 💚'+
+      bot('For breakout-prone skin, the <b>Salicylic Acid series</b>. The size of acne bumps was up to <b>81% less</b> after 28 days. 💚'+
         prodCard('Salicylic Acid Acne Gel Cleanser')+prodCard('2% Salicylic Acid Acne Serum')+prodCard('Salicylic Acid Acne Moisturizer'));
-      setChips(['Clinical proof','Dark spots & dullness','Visit the booth']);return;
+      setChips(['Test results','Dark spots & dullness','Visit the booth']);return;
     }
     if(m.indexOf('dark spot')>=0||m.indexOf('pigment')>=0||m.indexOf('dull')>=0||m.indexOf('jeragat')>=0||m.indexOf('kusam')>=0||m.indexOf('bright')>=0){
-      bot('For dark spots and dull tone: the <b>10% Niacinamide + 3% TXA</b> pair — melanin <b>−18.97%</b> and hydration <b>+49.41%</b> in 28 days (P&lt;0.01). ✨'+
+      bot('For dark spots and dull tone: the <b>Niacinamide + TXA</b> pair. After 28 days with the serum, the look of dark spots was <b>19% less</b> and moisture was <b>49% more</b>. ✨'+
         prodCard('10% Niacinamide 3% TXA Bright Dark Spot Serum')+prodCard('5% Niacinamide 1% TXA Bright Dark Spot Moisturizer'));
-      setChips(['Clinical proof','Sunscreen & SPF','Visit the booth']);return;
+      setChips(['Test results','Sunscreen & SPF','Visit the booth']);return;
     }
     if(m.indexOf('sensitive')>=0||m.indexOf('redness')>=0||m.indexOf('merah')>=0||m.indexOf('barrier')>=0||m.indexOf('irritat')>=0){
-      bot('For sensitive, reactive skin: the <b>B5 barrier range</b> — COLIPA 48H tested with <b>Grade 0 irritation</b> in all 31 subjects. 🛡️'+
+      bot('For sensitive skin: the <b>B5 barrier range</b>. The barrier creams were patch tested on 31 people with sensitive skin, and no irritation was seen. 🛡️'+
         prodCard('5% B5 Centella Calming Gel Cream')+prodCard('5% B5 Intensive Barrier Cream')+prodCard('Low pH B5 Gel Cleanser'));
-      setChips(['Clinical proof','Dry & dehydrated','Visit the booth']);return;
+      setChips(['Test results','Dry & dehydrated','Visit the booth']);return;
     }
     if(m.indexOf('dry')>=0||m.indexOf('kering')>=0||m.indexOf('dehydrat')>=0||m.indexOf('hydrat')>=0){
-      bot('For dryness: the <b>Ceramide B5 series</b> — toner hydration <b>+47.01%</b> and barrier (TEWL) <b>−24.28%</b> in 28 days. 💧'+
+      bot('For dryness: the <b>Ceramide B5 series</b>. After 28 days with the toner, moisture was <b>47% more</b> and moisture loss was <b>24% less</b>. 💧'+
         prodCard('Ceramide B5 Balancing Toner')+prodCard('Ceramide B5 Balancing Moisturizer'));
-      setChips(['Clinical proof','Sensitive / redness','Visit the booth']);return;
+      setChips(['Test results','Sensitive / redness','Visit the booth']);return;
     }
     if(m.indexOf('aging')>=0||m.indexOf('ageing')>=0||m.indexOf('wrinkle')>=0||m.indexOf('kedut')>=0||m.indexOf('fine line')>=0||m.indexOf('retinol')>=0){
-      bot('For first signs of ageing: the <b>Retinol series</b> — wrinkle depth <b>−42.47%</b> in 28 days (P&lt;0.001), with significant dermatologist-graded improvement in crow\'s feet and under-eye lines. 🕰️'+
+      bot('For first signs of ageing: the <b>Retinol series</b>. After 28 days with the serum, wrinkle depth was <b>42% less</b>. 🕰️'+
         prodCard('Retinol Anti-Aging Serum')+prodCard('Retinol Anti-Aging Moisturizer'));
-      setChips(['Clinical proof','Sunscreen & SPF','Visit the booth']);return;
+      setChips(['Test results','Sunscreen & SPF','Visit the booth']);return;
     }
     if(m.indexOf('spf')>=0||m.indexOf('sunscreen')>=0||m.indexOf('sun')>=0||m.indexOf('uv')>=0||m.indexOf('matahari')>=0){
-      bot('Our Serum Sunscreen achieved a mean in-vivo <b>SPF 63.8</b> against the 50 target (ISO 24444:2019, double-blind, dermatologist-supervised). ☀️'+
+      bot('Our Niacinamide Brightening Serum Sunscreen met its <b>SPF 50 PA++++</b> label in tests on skin, with a dermatologist involved. ☀️'+
         prodCard('Niacinamide Brightening Serum Sunscreen SPF50 PA++++')+prodCard('Acne Defense Matte Serum Sunscreen SPF50')+prodCard('Physical Defense Barrier Serum Sunscreen SPF50'));
-      setChips(['Clinical proof','Find my routine','Visit the booth']);return;
+      setChips(['Test results','Find my routine','Visit the booth']);return;
     }
     if(m.indexOf('game')>=0||m.indexOf('play')>=0||m.indexOf('main')>=0||m.indexOf('quiz')>=0||m.indexOf('bubble')>=0){
       {
@@ -3406,22 +3406,22 @@ function launchConfetti(){
       setChips(['Hero products','Visit the booth']);return;
     }
     if(m.indexOf('booth')>=0||m.indexOf('sample')>=0||m.indexOf('prize')>=0||m.indexOf('reward')>=0||m.indexOf('visit')>=0){
-      bot('Come find the <b>FACERINNA booth</b> when we are at an event! 🎁 Play the Skin IQ Challenge (score 4+) and show your result screen to claim a deluxe sample. Our team can also walk you through any clinical dossier in person.');
-      setChips(['Play a game','Hero products','Clinical proof']);return;
+      bot('Come find the <b>FACERINNA booth</b> when we are at an event! 🎁 Play the Skin IQ Challenge (score 4+) and show your result screen to claim a deluxe sample. Our team can also go through any test results with you.');
+      setChips(['Play a game','Hero products','Test results']);return;
     }
     if(m.indexOf('price')>=0||m.indexOf('harga')>=0||m.indexOf('buy')>=0||m.indexOf('beli')>=0||m.indexOf('order')>=0){
       bot('Pricing and trade terms are handled by the team at the booth — drop by, or ask them for the distributor pack. 🛍️');
       setChips(['Visit the booth','Hero products']);return;
     }
     if(m.indexOf('ingredient')>=0||m.indexOf('free')>=0||m.indexOf('paraben')>=0||m.indexOf('halal')>=0||m.indexOf('kandungan')>=0){
-      bot('Every FACERINNA formula is <b>paraben-free, alcohol-free, fragrance-free and colourant-free</b>, built on the patented Pure Ceramide platform. Full INCI lists are in each product dossier at the booth. 🌿');
-      setChips(['Hero products','Clinical proof']);return;
+      bot('Every FACERINNA formula is <b>paraben-free, alcohol-free and fragrance-free</b>. Only the tinted sunscreen has added colour. Tap a product card to see its full ingredient list. 🌿');
+      setChips(['Hero products','Test results']);return;
     }
     if(m.indexOf('thank')>=0||m.indexOf('terima kasih')>=0||m.indexOf('tq')>=0){
       bot('Sama-sama! 💙 Anything else — products, data, or games — I\'m right here.');
       setChips(HOME_CHIPS);return;
     }
-    bot('Hmm, I\'m not sure about that one 😅 — I\'m best at <b>products</b>, <b>clinical data</b>, <b>routines</b> and the <b>booth games</b>. Try one of these:');
+    bot('Hmm, I\'m not sure about that one 😅 I\'m best at <b>products</b>, <b>test results</b>, <b>routines</b> and the <b>booth games</b>. Try one of these:');
     setChips(HOME_CHIPS);
   }
 

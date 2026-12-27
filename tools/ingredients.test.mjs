@@ -38,6 +38,15 @@ for(const vp of [{width:1366,height:800},{width:360,height:740}]){
   chk('no stray entries, no shared notification numbers'+tag, facts.extra.length===0&&facts.dupNot===0, facts);
   chk('entries are well formed (NOT number, water first, actives)'+tag, facts.badNot.length===0, facts.badNot);
   chk('hero cards quote the same NPRA number as their ingredients'+tag, facts.heroNot.length===0&&facts.heroes.length===0, facts);
+  /* and so is the rest of the page: the sections, the hero cards, the quiz and what the chat answers. A lab's own
+     mark in the "Tested by" strip is a picture, not words. */
+  const page=await pg.evaluate(()=>{ const d=document.body.cloneNode(true); d.querySelectorAll('script,style,noscript,template').forEach(e=>e.remove());
+    const t=d.textContent.replace(/\s+/g,' ')+' '+JSON.stringify([HEROES,QUESTIONS]), q=['heroes','evidence'].map(i=>document.getElementById(i).textContent).join(' ')+JSON.stringify([HEROES,QUESTIONS]);
+    const all=(x,re)=>[...x.matchAll(re)].map(m=>x.slice(Math.max(0,m.index-25),m.index+30));
+    return {tech:all(t,/SGS|Baohua|Bureau Veritas|Equilab|Skinproof|INBIOSIS|Kebangsaan|VISIA|COLIPA|ISGA|TEWL|ITA°|in-vivo|ISO \d|\bP ?< ?0|n=\d|dossier|clinical data/gi),
+      claims:all(q,/\bcure|\btreat|\bheal(s|ed|ing)?\b|papule|\bsafe\b|adverse|clinically proven|SPF (5[1-9]|[6-9]\d)/gi)}; });
+  chk('the rest of the page is in plain words: no lab, method or statistics'+tag, page.tech.length===0, page.tech);
+  chk('...and the hero cards, the results and the quiz claim no cure and no SPF above the label'+tag, page.claims.length===0, page.claims);
   /* the sheets are for a visitor: plain words, and nothing of the laboratory, the report number or what did not change */
   const sheets=await pg.evaluate(()=>{
     const all=Object.entries(CLIN).flatMap(([n,c])=>c.studies.map(s=>({n,s})));
