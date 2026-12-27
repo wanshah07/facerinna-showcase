@@ -41,6 +41,6 @@ jobs:
             return 1
           }
           bad=0
-          check 'https://my.facerinna.com/' '<title>FACERINNA Malaysia Official Website</title>' 'id="gameRing"' || bad=1
+          check 'https://my.facerinna.com/' '<title>FACERINNA Malaysia | Dermatologist Care for Sensitive Skin</title>' 'id="gameRing"' || bad=1
           check 'https://my.facerinna.com/portal/' '<title>FACERINNA Portal</title>' 'id="root"' || bad=1
           exit $bad
