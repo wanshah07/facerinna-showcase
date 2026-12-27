@@ -2,7 +2,7 @@ import type { Plugin } from 'vite';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname } from 'node:path';
-import { ASKED, ITEMS, SERIES, type Item, type L } from './catalogue';
+import { ASKED, ITEMS, SERIES, SHOPS, type Item, type L } from './catalogue';
 import { readDefaults } from './site-defaults.plugin';
 import { WORDS } from './src/home/words';
 
@@ -35,7 +35,7 @@ const T = {
   tested: { en: 'Dermatologically tested. Results are averages, so your own skin may respond differently.', ms: 'Diuji secara dermatologi. Keputusan ialah purata, jadi kulit anda mungkin memberi kesan yang berbeza.', zh: '经皮肤科测试。结果为平均值，个人肤质不同，效果可能有异。' },
   inci: { en: 'Ingredients', ms: 'Ramuan', zh: '成分' }, main: { en: 'Main ingredients', ms: 'Ramuan utama', zh: '主要成分' }, npra: { en: 'NPRA notification number', ms: 'Nombor notifikasi NPRA', zh: 'NPRA 通报编号' },
   sun: { en: 'Do not stay too long in the sun, even while using a sunscreen product. Put it on again often, above all after swimming, sweating or drying with a towel.', ms: 'Jangan berada terlalu lama di bawah cahaya matahari, walaupun semasa menggunakan produk pelindung matahari. Sapu semula dengan kerap, terutamanya selepas berenang, berpeluh atau mengelap badan dengan tuala.', zh: '即使使用防晒产品，也不要长时间暴露在阳光下。请经常补涂，尤其是在游泳、出汗或用毛巾擦干后。' },
-  also: { en: 'Also for this', ms: 'Juga untuk keperluan ini', zh: '同类产品' }, wa: { en: 'Ask us on WhatsApp', ms: 'Tanya kami di WhatsApp', zh: '通过 WhatsApp 咨询' }, lang: { en: 'Language', ms: 'Bahasa', zh: '语言' },
+  shops: { en: 'Where to buy', ms: 'Di mana boleh beli', zh: '购买地点' }, also: { en: 'Also for this', ms: 'Juga untuk keperluan ini', zh: '同类产品' }, wa: { en: 'Ask us on WhatsApp', ms: 'Tanya kami di WhatsApp', zh: '通过 WhatsApp 咨询' }, lang: { en: 'Language', ms: 'Bahasa', zh: '语言' },
   before: { en: 'compared with before use', ms: 'dibandingkan dengan sebelum penggunaan', zh: '与使用前比较' }, privacy: { en: 'Privacy notice', ms: 'Notis privasi', zh: '隐私声明' }, terms: { en: 'Terms of service', ms: 'Terma perkhidmatan', zh: '服务条款' },
 } satisfies Record<string, Record<L, string>>;
 /* the words of the results that are in no other place: the popups' own, without the part about the dermatologist */
@@ -85,7 +85,7 @@ h1,h2{font-family:Fraunces,Georgia,serif;line-height:1.15;text-wrap:balance}h1{f
 .top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,5vw,56px);align-items:center;padding-top:28px}.pic{background:var(--soft);border-radius:24px;padding:24px;display:grid;place-items:center}.pic img{max-height:380px;width:auto}
 .for{color:var(--teal);font-weight:600;margin:0 0 8px}.act{margin:16px 0 0}.btn{display:inline-flex;align-items:center;min-height:48px;margin-top:20px;padding:0 22px;border-radius:12px;background:var(--brand);color:#fff;text-decoration:none;font-weight:600}
 .warn{margin:20px 0 0;padding:12px 16px;border-radius:12px;background:#FFF6E3;color:#6B4C08}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:16px}.card{border:1px solid var(--line);border-radius:16px;padding:18px}.who{margin:2px 0 0;color:var(--ink2);font-size:.9rem}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:16px;align-items:start}.card{border:1px solid var(--line);border-radius:16px;padding:18px}.who{margin:2px 0 0;color:var(--ink2);font-size:.9rem}
 dl{margin:12px 0 0}dl div{display:flex;justify-content:space-between;gap:16px;padding:6px 0;border-top:1px solid var(--line)}dt{color:var(--ink2)}dd{margin:0;font-weight:600;text-align:right;white-space:nowrap}.card ul{margin:10px 0 0;padding-left:18px}
 .inci{color:var(--ink2);font-size:.9rem;overflow-wrap:anywhere;max-width:90ch}
 .grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:16px}.grid a{display:block;height:100%;text-decoration:none;color:inherit;border-radius:18px}.grid .pic{padding:16px;border-radius:18px;height:200px}.grid .pic img{max-height:168px}.grid b{display:block;margin-top:10px;font-weight:600;line-height:1.35}.grid span{display:block;color:var(--ink2);font-size:.92rem}.grid a:hover b{color:var(--brand);text-decoration:underline}
@@ -104,7 +104,7 @@ function shell(p: Page): string {
 <html lang="${TAG[l]}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.text)}">
 <link rel="canonical" href="${url}">
@@ -158,6 +158,7 @@ export function searchPages(): Record<string, string> {
 ${i.shades ? `<h2>${T.shades[l]}</h2><ul class="shades">${i.shades.map(x => `<li><div class="pic"><img src="/${x.img}" alt="" loading="lazy"></div>${esc(x.name)}</li>`).join('')}</ul>` : ''}
 <h2>${T.results[l]}</h2><p class="lead">${T.tested[l]}</p><div class="cards">${results}</div>
 <h2>${T.inci[l]}</h2><p><b>${T.main[l]}:</b> ${esc(s.actives.split(/;\s*/).join(' · '))}</p><p class="inci" lang="en">${esc(s.inci)}</p><p><b>${T.npra[l]}:</b> ${esc(s.not)}</p>
+<h2>${T.shops[l]}</h2><p>${SHOPS.map(esc).join(' · ')}</p>
 <h2>${T.also[l]}</h2><ul class="grid">${kin.map(x => card(x, l)).join('')}</ul>` });
     }
   }

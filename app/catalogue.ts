@@ -91,8 +91,15 @@ export const ITEMS: Item[] = [
     line: { en: 'A moisturiser with retinol and ceramide, for dry skin with the first fine lines.', ms: 'Pelembap dengan retinol dan ceramide, untuk kulit kering dengan garis halus pertama.', zh: '含 retinol 和 ceramide 的保湿霜，适合干燥并开始出现细纹的肌肤。' } },
 ];
 
-/* What people ask. Three they ask most (is it halal, which country is it from, where to buy) are NOT here: they need the company's own answer. */
+/* The shops that sell FACERINNA in Malaysia, as the company names them (27 December 2026). */
+export const SHOPS = ['Watsons', 'Guardian', 'BIG CARiNG', 'Wellness'];
+
+/* What people ask. The answer about halal is the company's own. */
 export const ASKED: { q: Said; a: Said }[] = [
+  { q: { en: 'Is FACERINNA halal?', ms: 'Adakah FACERINNA halal?', zh: 'FACERINNA 是清真认证产品吗？' },
+    a: { en: 'FACERINNA is halal certified by BPJPH, the halal certification body of Indonesia. To check one product, ask us for its certificate.', ms: 'FACERINNA mempunyai pensijilan halal daripada BPJPH, badan pensijilan halal Indonesia. Untuk menyemak sesuatu produk, minta sijilnya daripada kami.', zh: 'FACERINNA 获得印尼清真认证机构 BPJPH 的清真认证。如需查询某款产品，请向我们索取证书。' } },
+  { q: { en: 'Where can I buy FACERINNA in Malaysia?', ms: 'Di mana boleh beli FACERINNA di Malaysia?', zh: '在马来西亚哪里可以买到 FACERINNA？' },
+    a: { en: `At ${SHOPS.slice(0, -1).join(', ')} and ${SHOPS[SHOPS.length - 1]}.`, ms: `Di ${SHOPS.slice(0, -1).join(', ')} dan ${SHOPS[SHOPS.length - 1]}.`, zh: `${SHOPS.join('、')}。` } },
   { q: { en: 'Which FACERINNA product is for oily, acne-prone skin?', ms: 'Produk FACERINNA mana untuk kulit berminyak dan mudah berjerawat?', zh: '哪款 FACERINNA 产品适合油性、易长痘肌肤？' },
     a: { en: 'The Salicylic Acid products: a face wash, a toner, a serum, a moisturiser and a spot gel. In the day, add the Acne Defense Matte Serum Sunscreen.', ms: 'Produk Salicylic Acid: pencuci muka, toner, serum, pelembap dan gel jerawat. Pada siang hari, tambah Acne Defense Matte Serum Sunscreen.', zh: 'Salicylic Acid 系列：洁面、爽肤水、精华、保湿霜和点涂凝胶。白天再加上 Acne Defense Matte Serum Sunscreen。' } },
   { q: { en: 'Which one is for dark spots and dull skin?', ms: 'Produk mana untuk bintik gelap dan kulit kusam?', zh: '哪款适合黑斑和暗沉？' },

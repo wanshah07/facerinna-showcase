@@ -2618,7 +2618,7 @@ function openClin(name){
     <div class="eyebrow" style="margin-bottom:10px">What the tests showed</div>
     ${studies}
     ${data?'<p class="st-foot">Results are averages. Your own skin may respond differently.</p>':''}
-    ${PAGES[name]?`<a class="rep-pdf" data-page href="${tongue(PAGES[name])}">Open this product’s page</a>`:''}
+    ${PAGES[name]?`<a class="own-page" data-page href="${tongue(PAGES[name])}">Open this product’s page</a>`:''}
     ${mayRead()?`<a class="rep-pdf" data-full href="portal/#/reports?name=${encodeURIComponent(name)}">Full test data in the portal</a>`:''}`;
   showShades(document.getElementById('cpanel'), PRODUCTS.find(x=>x.name===name)||p);   /* one card, and every shade of it here */
   const m=document.getElementById('cmodal');
