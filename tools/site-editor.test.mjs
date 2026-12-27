@@ -1544,13 +1544,13 @@ console.log('\nthe 360 view: turntable photos of a product');
 
   const h0 = await open('/'); await sleep(1500);
   const first = await h0.p.evaluate(() => ({ name: PRODUCTS[0].name, cat: PRODUCTS[0].cat, active: PRODUCTS[0].active, img: PRODUCTS[0].img, second: PRODUCTS[1].name }));
-  chk('a product with no turntable photos has no 360 button and no badge', await h0.p.evaluate(n => { openClin(n); return !document.querySelector('.cimg-spin') && !document.querySelector('.tag-spin'); }, first.name));
+  chk('a product with no turntable photos has no 360 button and no badge', await h0.p.evaluate(n => { openClin(n); return !document.querySelector('.cimg-spin') && !document.querySelector('.tag-spin:not(.tag-shades)'); }, first.name));
   await h0.c.close();
   const frames = Array.from({ length: 12 }, (_, i) => `docs/booklet-${i + 1}.webp`);
   site.set('range', { key: 'range', live: true, data: { products: [{ name: first.name, cat: first.cat, active: first.active, img: first.img, spin: frames },
     { name: first.second, cat: first.cat, active: '', img: first.img, spin: ["docs/booklet-1.webp", "javascript:alert(1)"] }] }, updated_at: new Date().toISOString() });
   const h = await open('/?site=1'); await sleep(2500);
-  chk('with photos saved, the product card carries a 360 badge', await h.p.evaluate(() => document.querySelectorAll('.thumb .tag-spin').length) >= 1);
+  chk('with photos saved, the product card carries a 360 badge', await h.p.evaluate(() => document.querySelectorAll('.thumb .tag-spin:not(.tag-shades)').length) >= 1);
   await h.p.evaluate(n => openClin(n), first.name);
   chk('...and its sheet a 360 button', await h.p.locator('.cimg-spin').count() === 1);
   await h.p.click('.cimg-spin');
