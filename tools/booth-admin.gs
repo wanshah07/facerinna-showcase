@@ -2708,7 +2708,7 @@ function visitorsCsv_(b) {
 }
 
 /* Changed whenever this file changes, so the portal's Scripts page can tell a script left on an older version. */
-var SCRIPT_VERSION = '2026-12-26';
+var SCRIPT_VERSION = '2026-12-27';
 
 function doPost(e) {
   var me = null;
