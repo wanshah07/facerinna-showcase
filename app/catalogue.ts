@@ -24,7 +24,7 @@ export const ITEMS: Item[] = [
     line: { en: 'A light daily sunscreen with 2% Niacinamide, for brighter, more even-looking skin.', ms: 'Sunscreen harian yang ringan dengan 2% Niacinamide, untuk kulit yang kelihatan lebih cerah dan sekata.', zh: '含 2% Niacinamide 的轻盈日常防晒，让肌肤看起来更明亮、更均匀。' } },
   { name: 'Physical Defense Barrier Serum Sunscreen SPF50', series: 'sun',
     good: { en: 'sensitive skin', ms: 'kulit sensitif', zh: '敏感肌肤' },
-    line: { en: 'A physical sunscreen: its UV filters are all mineral. Water resistant for 40 minutes.', ms: 'Sunscreen fizikal: semua penapis UV di dalamnya ialah mineral. Rintang air selama 40 minit.', zh: '物理防晒：所含防晒剂均为矿物成分。防水 40 分钟。' } },
+    line: { en: 'A physical sunscreen: its UV filters are all mineral. Water resistant for 40 minutes.', ms: 'Sunscreen fizikal: semua penapis UV di dalamnya ialah mineral. Rintang air selama 40 minit.', zh: '物理防晒：所含防晒剂均为矿物成分。耐水 40 分钟。' } },
   { name: 'Tinted Serum Sunscreen SPF50', series: 'sun',
     good: { en: 'an even look without foundation', ms: 'rupa kulit sekata tanpa bedak asas', zh: '不用粉底也想肤色均匀的你' },
     line: { en: 'A tinted sunscreen with SPF 50 PA++++ in 3 shades: 01 Light, 02 Neutral and 03 Medium Tan.', ms: 'Tinted sunscreen SPF 50 PA++++ dalam 3 tona: 01 Light, 02 Neutral dan 03 Medium Tan.', zh: '润色防晒 SPF 50 PA++++，共 3 个色号：01 Light、02 Neutral 和 03 Medium Tan。' },
