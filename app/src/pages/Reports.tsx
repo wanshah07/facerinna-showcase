@@ -4,7 +4,7 @@ import { ArrowLeft, FileText, FlaskConical, Lock, Package, RefreshCw, Search } f
 import { useAuth } from '../auth/AuthProvider';
 import { useLang, z } from '../lib/i18n';
 import { keptRows, readRows, type VaultRows } from '../lib/vault';
-import { buildView, itemHas, parseList, reportHas, type VItem, type VReport, type VSeries, type VaultView } from '../lib/reportsView';
+import { buildView, firstPercent, itemByName, itemHas, parseList, reportHas, takingPart, type VItem, type VReport, type VSeries, type VaultView } from '../lib/reportsView';
 import { Empty, Note, Page, Spinner } from '../components/ui';
 
 /* The test reports and claims, read inside the portal. FACERINNA staff and admins may always open them; anyone
@@ -66,7 +66,8 @@ function Viewer({ view, ms, staff }: { view: VaultView; ms: boolean; staff: bool
   const [q, setQ] = useState(''); const [series, setSeries] = useState(''); const [lab, setLab] = useState(''); const [chosen, setTab] = useState<Tab>('products');
   const tabs: [Tab, string][] = [['products', tt('Products', 'Produk')], ['compare', tt('Compare', 'Banding')], ['glossary', tt('Glossary', 'Glosari')], ...(staff ? [['benchmark', tt('Benchmark', 'Penanda aras')] as [Tab, string]] : [])];
   const tab: Tab = chosen === 'benchmark' && !staff ? 'products' : chosen;
-  const picked = sp.get('p') || ''; const item = picked ? view.items.find(x => x.key === picked) ?? null : null;
+  const picked = sp.get('p') || ''; const asked = sp.get('name') || ''; /* from the product's sheet on the main page, which knows it by name only */
+  const item = picked ? view.items.find(x => x.key === picked) ?? null : asked ? itemByName(view, asked) : null;
   const pick = (key: string) => { setSp(key ? { p: key } : {}); window.scrollTo({ top: 0 }); };
   const needle = q.trim().toLowerCase();
   const shown = useMemo(() => view.items.filter(it => (!series || it.series === series) && (!lab || it.reports.some(r => r.lab === lab)) && itemHas(it, needle)), [view, series, lab, needle]);
@@ -84,7 +85,7 @@ function Viewer({ view, ms, staff }: { view: VaultView; ms: boolean; staff: bool
       {item ? (
         <Detail key={item.key} item={item} series={ser(item.series)} siblings={view.items.filter(x => item.series && x.series === item.series)} onPick={pick} ms={ms} />
       ) : (<>
-        {picked && <Note tone="warn">{tt('That product is no longer in the reports.', 'Produk itu tiada lagi dalam laporan.')}</Note>}
+        {(picked || asked) && <Note tone="warn">{tt('That product is no longer in the reports.', 'Produk itu tiada lagi dalam laporan.')}</Note>}
         <div className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 sm:mx-0 sm:px-0" role="group" aria-label={tt('Parts of the reports', 'Bahagian laporan')} data-testid="reports-tabs">
           {tabs.map(([k, label]) => <button key={k} type="button" aria-pressed={tab === k} data-reports-tab={k} onClick={() => setTab(k)}
             className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-semibold ${tab === k ? 'border-brand-deep text-brand-deep' : 'border-transparent text-ink-soft hover:text-brand-deep'}`}>{label}</button>)}
@@ -165,11 +166,46 @@ function Lines({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** The instrument's results: every line in full, with a bar for its first figure so the large ones stand out. */
+function Results({ label, text, note }: { label: string; text: string; note: string }) {
+  const items = parseList(text); if (!items.length) return null;
+  return (
+    <div className="min-w-0" data-testid="report-results">
+      <h4 className="label !mb-1">{label}</h4>
+      <ol className="grid gap-2 text-sm text-ink sm:grid-cols-2 sm:gap-x-6">{items.map((x, i) => { const v = firstPercent(x); return (
+        <li key={i} className="min-w-0"><span className="whitespace-pre-line break-words">{i + 1}. {x}</span>
+          {v !== null && <span aria-hidden data-bar={v} className="mt-1 block h-1.5 overflow-hidden rounded-full bg-brand-soft"><span className="block h-full rounded-full bg-brand-deep" style={{ width: `${Math.min(100, v)}%` }} /></span>}</li>); })}</ol>
+      <p className="mt-2 text-xs text-ink-mute">{note}</p>
+    </div>
+  );
+}
+
+/** Every test of a product in one table: what, where, when and who. Pressing a row goes to its card. */
+function Summary({ reports, ms }: { reports: VReport[]; ms: boolean }) {
+  const tt = (en: string, my: string) => (ms ? my : z(en)); const go = (no: number) => document.getElementById(`report-${no}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const th = 'px-3 py-2 text-left font-semibold';
+  return (
+    <section className="card p-4 sm:p-5" data-testid="reports-summary">
+      <h3 className="mb-2 font-display text-lg font-semibold text-ink">{tt('Summary of the tests', 'Ringkasan ujian')}</h3>
+      <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" tabIndex={0} role="group" aria-label={tt('Summary of the tests', 'Ringkasan ujian')}>
+        <table className="w-full min-w-[46rem] text-sm">
+          <thead><tr className="border-b border-line text-xs uppercase tracking-wide text-ink-soft"><th className={th}>{tt('Report', 'Laporan')}</th><th className={th}>{tt('What was tested', 'Apa yang diuji')}</th><th className={th}>{tt('Laboratory', 'Makmal')}</th><th className={th}>{tt('Date', 'Tarikh')}</th><th className={th}>{tt('People in the test', 'Peserta ujian')}</th></tr></thead>
+          <tbody>{reports.map(r => { const what = parseList(r.param); return (
+            <tr key={r.no} className="border-b border-line align-top last:border-0">
+              <td className="px-3 py-2"><button type="button" className="break-words text-left font-semibold text-brand-deep hover:underline" onClick={() => go(r.no)}>{r.reportNo || r.no}</button></td>
+              <td className="px-3 py-2 text-ink">{what.slice(0, 3).join('; ')}{what.length > 3 ? ` +${what.length - 3}` : ''}</td><td className="px-3 py-2 text-ink-soft">{r.lab}</td><td className="px-3 py-2 text-ink-soft">{r.date}</td><td className="px-3 py-2 text-ink-soft">{takingPart(r.subject)}</td>
+            </tr>); })}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function ReportCard({ r, ms, of }: { r: VReport; ms: boolean; of?: ReactNode }) {
   const tt = (en: string, my: string) => (ms ? my : z(en));
   const claims = r.claimsInstrument || r.claimsPanel || r.claimsOther;
   return (
-    <article className="card grid gap-3 p-4 sm:p-5" data-report={r.reportNo || String(r.no)}>
+    <article id={`report-${r.no}`} className="card grid scroll-mt-24 gap-3 p-4 sm:p-5" data-report={r.reportNo || String(r.no)}>
       <header className="flex items-start gap-3">
         <FileText className="mt-0.5 h-5 w-5 shrink-0 text-brand-deep" aria-hidden />
         <div className="min-w-0">
@@ -185,8 +221,8 @@ function ReportCard({ r, ms, of }: { r: VReport; ms: boolean; of?: ReactNode }) 
         <Lines label={tt('Test subject', 'Subjek ujian')} text={r.subject} />
         <Lines label={tt('Parameters tested', 'Parameter diuji')} text={r.param} />
       </div>}
-      {claims && <div className="grid gap-3 rounded-xl border border-line bg-page/50 p-3 md:grid-cols-3" data-testid="report-claims">
-        <Lines label={tt('Claims: instrument results', 'Tuntutan: keputusan instrumen')} text={r.claimsInstrument} />
+      {claims && <div className="grid gap-3 rounded-xl border border-line bg-page/50 p-3 md:grid-cols-2" data-testid="report-claims">
+        {r.claimsInstrument && <div className="min-w-0 md:col-span-2"><Results label={tt('Claims: instrument results', 'Tuntutan: keputusan instrumen')} text={r.claimsInstrument} note={tt('The longer the bar, the larger the first figure of that line.', 'Semakin panjang bar, semakin besar angka pertama pada baris itu.')} /></div>}
         <Lines label={tt('Claims: panel results', 'Tuntutan: keputusan panel')} text={r.claimsPanel} />
         <Lines label={tt('Claims: other', 'Tuntutan: lain-lain')} text={r.claimsOther} />
       </div>}
@@ -239,7 +275,7 @@ function Detail({ item, series, siblings, onPick, ms }: { item: VItem; series: V
       </div>
       {item.reports.length === 0
         ? <Empty>{tt('No test report is recorded for this product yet.', 'Belum ada laporan ujian direkodkan untuk produk ini.')}</Empty>
-        : item.reports.map(r => <ReportCard key={r.no} r={r} ms={ms} />)}
+        : <>{item.reports.length > 1 && <Summary reports={item.reports} ms={ms} />}{item.reports.map(r => <ReportCard key={r.no} r={r} ms={ms} />)}</>}
       {series && <SeriesBlock series={series} ms={ms}>
         {siblings.length > 1 && <div>
           <h4 className="label !mb-1">{tt('Products in this series', 'Produk dalam siri ini')}</h4>

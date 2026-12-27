@@ -27,9 +27,9 @@ function arrayOf(src: string, name: string): unknown[] {
   throw new Error(`site defaults: ${name} does not close`);
 }
 
-/* the clinical data sheets and the ingredients are objects by product name, and use two small helpers of main.ts */
+/* the clinical data sheets and the ingredients are objects by product name, and use a few small helpers of main.ts, which start at BEFORE */
 function sheetsOf(src: string): Row[] {
-  const a = src.indexOf("const SGS='"), b = src.indexOf('const INCI = {'); let depth = 0, end = -1; if (a < 0 || b < a) throw new Error('site defaults: the clinical data is no longer in main.ts');
+  const a = src.indexOf("const BEFORE='"), b = src.indexOf('const INCI = {'); let depth = 0, end = -1; if (a < 0 || b < a) throw new Error('site defaults: the clinical data is no longer in main.ts');
   for (let k = src.indexOf('{', b); k < src.length; k++) { if (src[k] === '{') depth++; else if (src[k] === '}' && --depth === 0) { end = k + 1; break; } } if (end < 0) throw new Error('site defaults: INCI does not close');
   const { CLIN, INCI } = new Function(`${src.slice(a, end)};\nreturn { CLIN, INCI };`)() as { CLIN: Record<string, { studies: Row[] }>; INCI: Record<string, Row> };
   const pairs = (v: unknown, x: string, y: string) => (Array.isArray(v) ? v : []).map(p => ({ [x]: typeof p[0] === 'string' ? decode(p[0]) : p[0], [y]: typeof p[1] === 'string' ? decode(p[1]) : p[1] }));

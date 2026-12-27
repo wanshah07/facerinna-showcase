@@ -99,3 +99,17 @@ export function compareRows(view: VaultView, by: CompareBy, series = ''): Compar
   const unplaced = by === 'product' && series ? 0 : Math.max(0, view.reportCount - total);
   return { rows, total, max: rows.reduce((m, r) => Math.max(m, r.value), 0), merged, unplaced };
 }
+
+/** The product a visitor's page means by its name: the same words, or the one product whose name begins with them ("... SPF50" and "... SPF50 PA++++"). */
+export function itemByName(view: VaultView, name: string): VItem | null {
+  const k = norm(name); if (!k) return null; const names = (it: VItem) => [it.name, ...it.variants].map(norm);
+  const same = view.items.find(it => names(it).includes(k)); if (same) return same;
+  const near = view.items.filter(it => names(it).some(x => x.startsWith(k + ' ') || k.startsWith(x + ' '))); return near.length === 1 ? near[0] : null;
+}
+/** The first percentage of a result line, for the bar beside it; null when the line has none. */
+export const firstPercent = (line: string): number | null => { const m = /(\d+(?:\.\d+)?)\s?%/.exec(line); return m ? Number(m[1]) : null; };
+/** "3. Quantity: 32 enrolled / 31 completed" and the ages of a report's subjects, in one short line. */
+export function takingPart(subject: string): string {
+  const l = parseList(subject); const pick = (re: RegExp) => l.map(x => re.exec(x)?.[1]?.trim()).find(Boolean) ?? '';
+  const parts = [pick(/^Quantity:\s*(.+)$/i), pick(/^Sex:\s*(.+)$/i), pick(/^Age:\s*(.+)$/i)].filter(Boolean); return parts.length ? parts.join(' · ') : l[0] ?? '';
+}

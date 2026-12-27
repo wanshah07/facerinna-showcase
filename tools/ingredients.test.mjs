@@ -25,34 +25,38 @@ for(const vp of [{width:1366,height:800},{width:360,height:740}]){
   const facts=await pg.evaluate(()=>{
     const names=PRODUCTS.map(p=>p.name);
     const missing=names.filter(n=>!INCI[n]);
-    const extra=Object.keys(INCI).filter(n=>!names.includes(n));
+    const extra=Object.keys(INCI).filter(n=>!names.includes(n)&&!CLIN[n]);   /* the three only the live range has are listed with their sheet */
     const nots=Object.values(INCI).map(x=>x.not);
     const heroes=HEROES.map(h=>h.name).filter(n=>!INCI[n]);
-    const badNot=Object.entries(INCI).filter(([n,x])=>!/^NOT\d{9}K$/.test(x.not)||!x.inci.startsWith('AQUA')||!x.actives).map(([n])=>n);
+    const badNot=Object.entries(INCI).filter(([n,x])=>!/^NOT\d{9}K(, NOT\d{9}K)*$/.test(x.not)||!x.inci.startsWith('AQUA')||!x.actives).map(([n])=>n);
     // a hero's quoted NPRA number must be the one its ingredients come from
     const heroNot=HEROES.filter(h=>{const m=/NOT\d{9}K/.exec(h.tag); return m&&INCI[h.name]&&INCI[h.name].not!==m[0];}).map(h=>h.name);
-    return {count:names.length,missing,extra,dupNot:nots.length-new Set(nots).size,heroes,badNot,heroNot};
+    return {count:names.length,lists:Object.keys(INCI).length,missing,extra,dupNot:nots.length-new Set(nots).size,heroes,badNot,heroNot};
   });
   const tag=' @'+vp.width;
-  chk('every catalogue product has an ingredients entry'+tag, facts.missing.length===0&&facts.count===19, facts);
+  chk('every catalogue product has an ingredients entry'+tag, facts.missing.length===0&&facts.count===19&&facts.lists===22, facts);
   chk('no stray entries, no shared notification numbers'+tag, facts.extra.length===0&&facts.dupNot===0, facts);
   chk('entries are well formed (NOT number, water first, actives)'+tag, facts.badNot.length===0, facts.badNot);
   chk('hero cards quote the same NPRA number as their ingredients'+tag, facts.heroNot.length===0&&facts.heroes.length===0, facts);
-  /* the clinical data sheets: what a visitor reads there is a result with its report, never a note to ourselves */
+  /* the sheets are for a visitor: plain words, and nothing of who tested it, on how many, or what did not change */
   const sheets=await pg.evaluate(()=>{
     const all=Object.entries(CLIN).flatMap(([n,c])=>c.studies.map(s=>({n,s})));
-    const words=s=>JSON.stringify(s);
-    return {without:PRODUCTS.map(p=>p.name).filter(n=>!CLIN[n]||!CLIN[n].studies.length),
-      more:Object.keys(CLIN).filter(n=>!PRODUCTS.some(p=>p.name===n)).sort(),
-      unsigned:all.filter(x=>!x.s.report||!x.s.lab).map(x=>[x.n,x.s.title]),
-      internal:all.filter(x=>/do not claim|substantiat|internal use|check before use/i.test(words(x.s))).map(x=>[x.n,x.s.title]),
-      figures:all.filter(x=>(x.s.metrics||[]).some(m=>typeof m[1]!=='number'||!isFinite(m[1])||Math.abs(m[1])>150)).map(x=>x.s.report),
-      spf:all.filter(x=>x.s.achieved&&!((x.s.stats||[])[0]||[])[0].startsWith(String(x.s.achieved))).map(x=>x.s.report)};
+    const drawn=Object.keys(CLIN).map(n=>{ const d=document.createElement('div'); d.innerHTML=CLIN[n].studies.map(studyHTML).join(' '); return [n,d.textContent.replace(/\s+/g,' ')]; });
+    const bad=re=>drawn.filter(([,t])=>re.test(t)).map(([n,t])=>[n,(re.exec(t)||[''])[0]]);
+    return {without:PRODUCTS.map(p=>p.name).filter(n=>!CLIN[n]||!CLIN[n].studies.length), more:Object.keys(CLIN).filter(n=>!PRODUCTS.some(p=>p.name===n)).sort(),
+      labs:bad(/SGS|Baohua|Bureau Veritas|Equilab|Skinproof|INBIOSIS|Kebangsaan|Saraswanti|Youzhi|Laborator(y|ies) (Co|Standards)|Dr\./i),
+      people:bad(/subjects?\b|volunteers?|participants?|\d+ (women|men|people|users)|\bn ?=|\d+M\/\d+F|\d+\/\d+/i),
+      dull:bad(/significan|\bP ?[<=]|not on file|TEWL|haemoglobin|hemoglobin|\bRa\b|\bITA\b|erythema|comedo(?!genic)|in-vivo|in-vitro|ISO \d|OECD/i),
+      claims:bad(/\bcure|\btreat|\bheal(s|ed|ing)?\b|papule|\bsafe\b|itch|inflamm|SPF (5[1-9]|[6-9]\d)/i),
+      codes:drawn.filter(([n,t])=>CLIN[n].studies.some(x=>x.report&&x.report!=='none yet'&&t.includes(x.report))).map(x=>x[0]),
+      untraced:all.filter(x=>!x.s.report).map(x=>[x.n,x.s.title]), lab:all.filter(x=>x.s.lab||x.s.date).length,
+      figures:all.filter(x=>(x.s.metrics||[]).some(m=>typeof m[1]!=='number'||!isFinite(m[1])||Math.abs(m[1])>100)).map(x=>x.s.report)};
   });
-  chk('every product has a clinical data sheet, and so have the three that only the live range has'+tag, sheets.without.length===0
-    && JSON.stringify(sheets.more)===JSON.stringify(['2% Salicylic Acid Dual-Action Acne Spot Gel','FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION','Tinted Serum Sunscreen SPF50']), sheets);
-  chk('every study names its report and its laboratory, and no note to ourselves is among them'+tag, sheets.unsigned.length===0&&sheets.internal.length===0, sheets);
-  chk('the figures are numbers, and an SPF bar shows the value written beside it'+tag, sheets.figures.length===0&&sheets.spf.length===0, sheets);
+  const THREE=['2% Salicylic Acid Dual-Action Acne Spot Gel','FACERINNA B5 TRIPLE BARRIER REPAIR FACE & BODY LOTION','Tinted Serum Sunscreen SPF50'];
+  chk('every product has a sheet, and so have the three that only the live range has'+tag, sheets.without.length===0&&JSON.stringify(sheets.more)===JSON.stringify(THREE), sheets);
+  chk('a visitor reads no laboratory, no number of people, no report number'+tag, !sheets.labs.length&&!sheets.people.length&&!sheets.codes.length&&sheets.lab===0, sheets);
+  chk('...plain words, no statistics, and no word a cosmetic may not use'+tag, !sheets.dull.length&&!sheets.claims.length, sheets);
+  chk('every card can be looked up, and its figures are numbers'+tag, !sheets.untraced.length&&!sheets.figures.length, sheets);
   let shown=0, fits=0, order=0; const names=await pg.evaluate(()=>PRODUCTS.map(p=>p.name));
   for(const n of names){
     const r=await pg.evaluate(n=>{ openClin(n);
