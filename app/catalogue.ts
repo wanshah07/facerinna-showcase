@@ -92,7 +92,7 @@ export const ITEMS: Item[] = [
 ];
 
 /* The shops that sell FACERINNA in Malaysia, as the company names them (27 December 2026). */
-export const SHOPS = ['Watsons', 'Guardian', 'BIG CARiNG', 'Wellness'];
+export const SHOPS = ['Watsons', 'Guardian', 'BIG CARiNG', 'AEON Wellness'];
 
 /* What people ask. The answer about halal is the company's own. */
 export const ASKED: { q: Said; a: Said }[] = [
