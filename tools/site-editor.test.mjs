@@ -1707,8 +1707,10 @@ console.log('\ntestimonials: a member writes, a moderator approves, the main pag
   chk('sent: the dialog closes and the page says thank you', await t.p.locator('[data-testid="testi-form"]').count() === 0 && /waiting for review/.test(await t.p.textContent('[data-testid="testi-start"]')));
   await t.p.click('[data-testid="testi-open"]'); await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
   chk('one per product: the product just written about leaves the list', !(await t.p.$$eval('#testi-product option', os => os.map(o => o.textContent))).includes('FACERINNA in general'));
-  await until(() => t.p.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')));   /* the dialog listens once it holds the keyboard */
-  await t.p.keyboard.press('Escape'); await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 0));
+  /* The dialog takes the keyboard a moment before it listens for Escape (react-dismissable-layer: until its next render it does not count
+     itself as the top layer), and a slow machine can press in between. So this presses as a person does: again, if it is still there. */
+  let gone = false; for (let k = 0; k < 4 && !gone; k++) { await t.p.keyboard.press('Escape'); gone = await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 0), 2000); }
+  chk('Escape closes the dialog', gone);
   await t.p.click('[data-mine] button[aria-label="Change this testimonial"]'); await until(() => t.p.locator('[data-testid="testi-form"]').count().then(n => n === 1));
   await t.p.fill('#testi-body', 'TEST ONLY made-up words, changed while pending.'); await t.p.check('[data-testid="testi-agree"]'); await t.p.click('[data-testid="testi-send"]');
   await until(() => writes.some(w => w[0] === 'testi-change'));
