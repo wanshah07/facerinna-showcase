@@ -22,6 +22,13 @@ export function whatOf(e: unknown): string {
 export function placeOf(stack: unknown): string {
   const m = /\/([A-Za-z0-9_-]{1,50}\.js):(\d{1,7}):(\d{1,7})/.exec(String(stack ?? '')); return m ? `${m[1]}:${m[2]}:${m[3]}` : '';
 }
-/** Not a fault of the page: no connection, a request that was called off, a browser's own chatter, or a script an add-on brought. */
+/** Where in the page's own markup, for a script written into the page and so without a file: "page:1234:5". The numbers only. */
+export function spotOf(stack: unknown): string {
+  const m = /\/(?:[a-z0-9-]{1,40}\.html)?(?:[?#][^\s)]*)?:(\d{1,7}):(\d{1,7})\)?\s*$/m.exec(String(stack ?? '')); return m ? `page:${m[1]}:${m[2]}` : '';
+}
+/* The words of the small engines robots read pages with. A visitor's browser never says these: Chrome, Safari and Firefox all name what is not
+   a function, and begin "Cannot read" with a capital. Such a robot calls itself Chrome all the same, so its name does not give it away. */
+const ROBOT = /^TypeError (not a function$|cannot read property )/;
+/** Not a fault of the page: no connection, a request that was called off, a browser's own chatter, a script an add-on brought, or a robot's engine. */
 export const notOurs = (e: unknown): boolean => { const s = `${(e as { name?: unknown } | null)?.name ?? ''} ${(e as { message?: unknown } | null)?.message ?? e ?? ''}`;
-  return /failed to fetch|networkerror|load failed|abort|dynamically imported|importing a module script|ResizeObserver|^\s*Script error/i.test(s); };
+  return ROBOT.test(s) || /failed to fetch|networkerror|load failed|abort|dynamically imported|importing a module script|ResizeObserver|^\s*Script error/i.test(s); };
