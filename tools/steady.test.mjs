@@ -14,7 +14,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)); const until = async (f,
 
 console.log('what may be said of a fault');
 {
-  const { pageOf, whatOf, placeOf, notOurs } = await import(pathToFileURL(path.join(ROOT, 'app/src/lib/fault-words.ts')).href);
+  const { pageOf, whatOf, placeOf, spotOf, notOurs } = await import(pathToFileURL(path.join(ROOT, 'app/src/lib/fault-words.ts')).href);
   const E = (name, message) => Object.assign(new Error(message), { name });
   chk('a page is its address with every id, code and question taken out', pageOf('/case-studies/3f2504e0-4f89-11d3-9a0c-0305e82c3301/join', '/portal') === '/portal/case-studies/:id/join' && pageOf('/admin/members?who=9&x=ali@test.invalid', '/portal') === '/portal/admin/members' && pageOf('/study-report/ZQXT/Klinik%20Ali') === '/study-report/:id/:id' && pageOf('/lucky-wheel.html') === '/lucky-wheel.html' && pageOf('/') === '/');
   chk('...and a log in link in the address gives nothing of itself away', pageOf('access_token=eyJhbGciOi&refresh_token=x', '/portal') === '/portal');
@@ -23,6 +23,8 @@ console.log('what may be said of a fault');
   let j; try { JSON.parse('Siti Ali'); } catch (e) { j = e; } chk('what a server or a form said is not kept, nor what a reader quotes', whatOf(E('Error', 'duplicate key (email)=(siti@test.invalid)')) === 'Error' && whatOf(j) === 'SyntaxError' && whatOf('just words') === 'Error' && whatOf(null) === 'Error');
   chk('the place is a file of the program and where in it', placeOf('TypeError: x\n    at F (https://my.facerinna.com/portal/assets/Faq-2-PpKfun.js:1:234)\n at b') === 'Faq-2-PpKfun.js:1:234' && placeOf('') === '' && placeOf(undefined) === '');
   chk('no connection is not a fault of the page', notOurs(new TypeError('Failed to fetch')) && notOurs(new TypeError('Load failed')) && notOurs(E('AbortError', 'x')) && !notOurs(new TypeError('x is not a function')));
+  chk('a script written into the page is found by its line, and nothing of the address is kept', spotOf('TypeError: x\n    at F (https://my.facerinna.com/?ref=siti#x:12:345)\n    at https://my.facerinna.com/:9:8') === 'page:12:345' && spotOf('F@https://my.facerinna.com/index.html:12:345\nG') === 'page:12:345' && spotOf('') === '' && spotOf(undefined) === '');
+  chk('a robot\'s engine is not a visitor\'s browser', notOurs(new TypeError('not a function')) && notOurs(new TypeError("cannot read property 'x' of undefined")) && ['a.b is not a function', "undefined is not a function (near '...x...')", "Cannot read property 'x' of undefined", "Cannot read properties of undefined (reading 'x')", 'can\'t access property "x", a is undefined'].every(m => !notOurs(new TypeError(m))));
   /* the database holds the same line by itself (migration 0068): what these make must pass it */
   const sql = fs.readFileSync(path.join(ROOT, 'app/supabase/migrations/0068_fx_faults_reminders.sql'), 'utf8'); chk('the database asks for the same shape', sql.includes("page ~ '^/[A-Za-z0-9/_:.-]{0,80}$'") && sql.includes("place ~ '^[A-Za-z0-9_.:-]{0,80}$'"));
   const long = whatOf(new TypeError('x '.repeat(400))); chk('...and never longer than it takes', long.length <= 160 && pageOf('/' + 'abc/'.repeat(60), '/portal').length <= 80);
@@ -92,6 +94,11 @@ console.log('\nwhich products are opened');
 
 console.log('\na fault of the main page');
 {
+  /* a part of the page that does not start is caught by the page itself: its place comes from the error's own trail */
+  const lost = () => { document.createDocumentFragment = undefined; }, robot = () => { document.createDocumentFragment = () => { throw new TypeError('not a function'); }; };
+  const [m, z] = await Promise.all([open('/', lost), open('/', robot)]); await until(() => m.faults.length > 0); await sleep(300);
+  chk('a part that does not start is told with its place in the page', m.faults.length > 0 && m.faults.every(f => f.p_page === '/' && /^TypeError: /.test(f.p_what) && /^page:\d+:\d+$/.test(f.p_place)), m.faults);
+  chk('...and a robot that cannot run the page raises no alarm', z.faults.length === 0, z.faults); await m.c.close(); await z.c.close();
   const x = await open('/?ref=siti@test.invalid'); await x.p.evaluate(() => { const s = document.createElement('script'); s.textContent = 'setTimeout(() => { null.siti; }, 0); setTimeout(() => { null.siti; }, 50); setTimeout(() => { throw new Error("Siti Ali 0123456789"); }, 90);'; document.head.append(s); }); await until(() => x.faults.length >= 2); await sleep(200);
   chk('it is told, the page and the engine’s words, and nothing of what was in the address or the message', x.faults.length >= 2 && x.faults.every(f => f.p_page === '/' && f.p_kind === 'script') && /^TypeError: Cannot read/.test(x.faults[0].p_what) && !/test\.invalid|Siti|0123/.test(JSON.stringify(x.faults)), x.faults);
   await x.p.evaluate(() => { for (let i = 0; i < 40; i++) setTimeout(new Function('null.' + 'abcdefghij'[i % 10] + 'x' + 'klmnopqrst'[Math.floor(i / 10)]), 0); }); await sleep(500); chk('five at most in one visit', x.faults.length <= 5, x.faults.length); await x.c.close();
