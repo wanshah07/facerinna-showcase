@@ -12,7 +12,7 @@ import { Empty, Note, Spinner, fmtDate } from '../components/ui';
    This file is fetched only for them (Reports.tsx does not even name the tab for anyone else), and it asks for
    one page at a time.
 
-   The stored page is shown in a frame that may run its own script but is given no origin (sandbox="allow-scripts",
+   The stored page is handed to an empty page of ours (public/frame.html, which says why) in a frame that may run its own script but is given no origin (sandbox="allow-scripts",
    never allow-same-origin). Inside it the page cannot read the portal's sign-in, its storage or its address, and
    cannot open windows or send forms. It is also told to load nothing from anywhere except pictures over https
    (the pages show a few stock photographs): no script, style, font or frame from outside, and no fetch, so a page
@@ -32,6 +32,15 @@ export function framed(html: string): string {
   const at = /<head[^>]*>/i.exec(html) ?? /^\s*<!doctype[^>]*>/i.exec(html);
   const i = at ? at.index + at[0].length : 0;
   return html.slice(0, i) + GUARD + html.slice(i);
+}
+/** The frame: it asks for its page once it is there, and only that frame is answered. */
+function Framed({ doc, title, className }: { doc: string; title: string; className: string }) {
+  const f = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const on = (e: MessageEvent) => { const w = f.current?.contentWindow; if (w && e.source === w && e.data === 'fx-frame') w.postMessage(doc, '*'); };
+    window.addEventListener('message', on); return () => window.removeEventListener('message', on);
+  }, [doc]);
+  return <iframe ref={f} data-testid="benchmark-frame" title={title} sandbox="allow-scripts" referrerPolicy="no-referrer" src={`${import.meta.env.BASE_URL}frame.html`} className={className} />;
 }
 const kb = (n: number) => `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-MY')} KB`;
 
@@ -131,7 +140,7 @@ export function Benchmark({ ms }: { ms: boolean }) {
               {full ? tt('Close full screen', 'Tutup skrin penuh') : tt('Open full screen', 'Buka skrin penuh')}
             </button>
           </div>
-          <iframe key={key} data-testid="benchmark-frame" title={`${tt('Benchmark', 'Penanda aras')}: ${kind.name}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={doc}
+          <Framed key={key} doc={doc} title={`${tt('Benchmark', 'Penanda aras')}: ${kind.name}`}
             className={full ? 'min-h-0 w-full flex-1 border-0 bg-white' : 'h-[78vh] min-h-[26.25rem] w-full border-0 bg-white'} />
         </div>)}
 

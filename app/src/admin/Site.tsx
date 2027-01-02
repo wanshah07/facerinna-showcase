@@ -427,7 +427,7 @@ function ListEdit({ f, value, onChange, sec }: { f: Extract<Field, { type: 'list
         </ol>
       )}
       {value.length > 0 && view === 'table' && (
-        <div className="overflow-x-auto rounded-xl border border-line">
+        <div className="relative overflow-x-auto rounded-xl border border-line">
           <table className="w-full min-w-[32.5rem] text-left text-sm">
             <thead className="border-b border-line bg-page/60 text-xs uppercase tracking-wide text-ink-soft"><tr>
               <th className="w-10 px-2 py-2">#</th>{picKey && <th className="px-2 py-2">{tt('Picture', 'Gambar')}</th>}<th className="px-2 py-2">{(() => { const g = f.item.find(x => x.k === f.title); return g ? lab(g).split(' (')[0] : tt('Title', 'Tajuk'); })()}</th>

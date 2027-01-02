@@ -295,6 +295,11 @@ siteList(SERIES, 'range', 'series', x => (x.key ? { ...x, accent: x.accent || '#
   const line=document.querySelector('[data-site="range.eyebrow"]');
   if(line) line.textContent=line.textContent.replace(/\d+(?=\s+(?:Series|Siri)\b)/i, SERIES.length).replace(/\d+(?=\s+(?:Products?|Produk)\b)/i, PRODUCTS.length);
 }
+/* the year in the fine print is this year's, also in the words an editor wrote: nobody has to remember it on 1 January */
+{
+  const fine=document.querySelector('.fine-c'), now=new Date().getFullYear();
+  if(fine) fine.textContent=fine.textContent.replace(/(©\s*)(20\d\d)(?!\d)/, (all, c, y)=>Number(y)<now ? c+now : all);
+}
 function thumbHTML(p, accent){
   /* the name a screen reader says holds every word the card shows, in the order it shows them */
   const said = [p.best&&'BEST-SELLER', spinFrames(p.spin).length&&'360°', shadesOf(p).length&&shadesOf(p).length+' shades', p.name, p.active].filter(Boolean).join(' ');

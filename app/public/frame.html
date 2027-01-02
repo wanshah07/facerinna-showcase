@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Frame</title>
+</head>
+<body>
+<script>
+/* An empty page for the frame under Test reports > Benchmark. The portal runs no script but its own files (the rule in
+   app/vite.config.ts), and a frame written from the portal's own page would be held to that rule too, so the stored page is
+   handed to this one instead. It is only ever useful inside a sandboxed frame of the portal: opened by itself, or by any other site, it
+   stays empty. What it is given carries its own rule: load nothing, send nothing (ReportsBenchmark.tsx, GUARD). */
+(function () {
+  if (window.parent === window || window.origin !== 'null') return;
+  var from = location.ancestorOrigins ? location.ancestorOrigins[0] : '';
+  if (from && from !== location.protocol + '//' + location.host) return;
+  addEventListener('message', function once(e) {
+    if (e.source !== window.parent || typeof e.data !== 'string') return;
+    removeEventListener('message', once);
+    document.open(); document.write(e.data); document.close();
+  });
+  window.parent.postMessage('fx-frame', '*');
+})();
+</script>
+</body>
+</html>
