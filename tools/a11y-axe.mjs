@@ -41,7 +41,8 @@ await new Promise(r => srv.listen(PORT, '127.0.0.1', r));
 const b = await chromium.launch();
 /** One page at one width: the serious and critical findings, one entry per rule. */
 async function scan(url, vp, mobile) {
-  const c = await b.newContext({ viewport: vp, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce', locale: 'en-GB' });
+  /* the portal runs no script but its own (app/vite.config.ts), the checker's included: the browser is told to let it in, here only */
+  const c = await b.newContext({ bypassCSP: true, viewport: vp, isMobile: mobile, hasTouch: mobile, reducedMotion: 'reduce', locale: 'en-GB' });
   /* the order matters: the newest route is asked first. Anything but this machine is refused; the portal's database and
      sign-in calls get an empty answer, so the sign-in page draws without a project behind it. */
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());
