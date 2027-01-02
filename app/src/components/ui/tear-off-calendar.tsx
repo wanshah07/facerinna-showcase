@@ -574,11 +574,11 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
     e.currentTarget.style.cursor = "";
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     if (s.mode !== "drag") {
-      // a plain click on a grab zone: hand it to the day underneath
+      // a plain click on a grab zone: hand it to what can be pressed underneath, a day or a month
       const target = e.target as HTMLElement;
       if (e.type === "pointerup" && target.classList.contains("toc-zone")) {
-        const below = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n instanceof HTMLElement && n.dataset.tocDay && wrap.current?.contains(n));
-        if (below instanceof HTMLElement) below.click();
+        const below = document.elementsFromPoint(e.clientX, e.clientY).map((n) => n.closest<HTMLButtonElement>("button:not([disabled])")).find((n) => n && n.tabIndex >= 0 && wrap.current?.contains(n));
+        below?.click();
       }
       return;
     }
@@ -1185,11 +1185,31 @@ export function TearOffCalendar({
     setFresh(false);
     setLeaving(false);
     later(() => {
+      back.current = key;
       setZoomKey(null);
       setDraft(null);
-      root.current?.querySelector<HTMLElement>(`[data-toc-day="${key}"]`)?.focus({ preventScroll: true });
     }, 740);
   }, []);
+  // the day that was closed has the keyboard again: once it is drawn, since until then it cannot be pressed
+  const back = React.useRef("");
+  React.useEffect(() => {
+    if (zoomKey || !back.current) return;
+    const day = root.current?.querySelector<HTMLElement>(`[data-toc-day="${back.current}"]:not([disabled])`);
+    back.current = "";
+    if (!document.activeElement || document.activeElement === document.body || root.current?.contains(document.activeElement)) day?.focus({ preventScroll: true });
+  }, [zoomKey]);
+  // Esc closes the day from the moment it opens, also before the keyboard is in it
+  React.useEffect(() => {
+    if (!zoomKey || !zoomOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.activeElement !== document.body && !root.current?.contains(document.activeElement)) return;
+      e.preventDefault();
+      closeZoom(false);
+    };
+    document.addEventListener("keydown", onEsc);
+    return () => document.removeEventListener("keydown", onEsc);
+  }, [zoomKey, zoomOpen, closeZoom]);
   const onSave = React.useCallback(() => closeZoom(true), [closeZoom]);
   const onCancel = React.useCallback(() => closeZoom(false), [closeZoom]);
   const onPin = React.useCallback(() => {
@@ -1208,14 +1228,6 @@ export function TearOffCalendar({
   }, []);
   const onDraft = React.useCallback((note: CalendarNote) => setDraft(note), []);
 
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    props.onKeyDown?.(e);
-    if (e.key === "Escape" && zoomKey && zoomOpen) {
-      e.preventDefault();
-      closeZoom(false);
-    }
-  };
-
   /* ----- derived ----- */
   const monthNotes = Object.keys(notes)
     .filter((key) => key.startsWith(monthPrefix))
@@ -1230,7 +1242,6 @@ export function TearOffCalendar({
     <div
       {...props}
       ref={root}
-      onKeyDown={onKeyDown}
       className={cn("toc-root relative mx-auto w-full max-w-[1040px] select-none rounded-[34px] border border-line bg-page p-2.5 text-ink shadow-[0_40px_80px_-50px_rgba(0,0,0,.5)] min-[760px]:p-3", className)}
       style={{ fontFamily, ["--toc-accent" as string]: accent, ["--toc-note-font" as string]: noteFontFamily, ...style }}
     >

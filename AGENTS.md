@@ -103,6 +103,8 @@ search engines, whose list of products the build reads from `PRODUCTS` in `src/h
 `sitemap.xml` are files at the root. A page that should not be found says `noindex` itself. `fx-visit.js` counts a page view and, as
 `/product/<name>`, which product's window is opened; the Visitors tab of `admin.html` lists the two apart. `tools/steady.test.mjs` checks all of this.
 
+**What the portal may run.** The built portal carries a content rule (`RULE` in `app/vite.config.ts`): scripts from its own files and Cloudflare Turnstile only, no inline script. Something new from outside needs its address there. The stored benchmark pages do have inline script, so they are shown through `app/public/frame.html`, an empty page in a sandboxed frame. The portal and `admin.html` show nothing to press inside another site's page. Signed out, only the `pdpa.*` rows of `fx_content` and two `auth.*` switches can be read (migration `0070_fx_public_settings.sql`): a setting a signed-out page needs has to be named there.
+
 **The three web scripts and who is asking.** `tools/vault-access.gs`, `tools/booth-admin.gs` and `tools/case-photos.gs` answer anybody, and each question
 to the portal counts against the day's allowance of the Google account they run as. So a sign-in is looked at first (`signInWorthAsking_`: written by our
 portal, not run out, not refused a moment ago; forty refusals in ten minutes and only known ones are asked about). The lines are the same in all three and

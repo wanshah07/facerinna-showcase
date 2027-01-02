@@ -49,8 +49,8 @@
 @keyframes toc-sheen{from{transform:translateX(-75%)}to{transform:translateX(75%)}}
 
 .toc-ui{position:absolute;inset:0;z-index:5;pointer-events:none}
-.toc-ui>*{opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .4s cubic-bezier(.2,.9,.3,1)}
-.toc-ui[data-on="true"]>*{opacity:1;transform:none;transition-delay:.3s}
+.toc-ui>*{opacity:0;visibility:hidden;transform:translateY(8px);transition:opacity .25s ease,transform .4s cubic-bezier(.2,.9,.3,1),visibility 0s .25s}
+.toc-ui[data-on="true"]>*{opacity:1;visibility:visible;transform:none;transition-delay:.3s}
 .toc-ui[data-on="true"] .toc-bar{pointer-events:auto}
 .toc-tool{display:grid;place-items:center;height:36px;min-width:36px;border:0;border-radius:999px;background:transparent;color:inherit;font-size:17px;cursor:pointer;outline:none;transition:background-color .2s ease,transform .15s ease}
 .toc-tool:hover{background:color-mix(in srgb,currentColor 9%,transparent)}

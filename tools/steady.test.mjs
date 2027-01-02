@@ -94,6 +94,10 @@ console.log('\nwhich products are opened');
 
 console.log('\na fault of the main page');
 {
+  /* nobody has to remember the fine print on 1 January: it has the year of the visitor's own calendar, in every language */
+  const later = l => `(() => { const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super('2031-02-03T04:00:00Z'); } static now() { return D.parse('2031-02-03T04:00:00Z'); } }; localStorage.setItem('fx.portal.lang', '${l}'); })()`;
+  const fine = await Promise.all(['en', 'ms', 'zh'].map(async l => { const y = await open('/', later(l)); await sleep(500); const t = await y.p.textContent('.fine-c'); await y.c.close(); return t; }));
+  chk('the fine print has this year, and is in the visitor\'s language', fine.every(t => t.startsWith('© 2031 FACERINNA') && /202401036836 \(1582683-K\)/.test(t)) && /Dibuat untuk/.test(fine[1]) && /东南亚/.test(fine[2]), fine);
   /* a part of the page that does not start is caught by the page itself: its place comes from the error's own trail */
   const lost = () => { document.createDocumentFragment = undefined; }, robot = () => { document.createDocumentFragment = () => { throw new TypeError('not a function'); }; };
   const [m, z] = await Promise.all([open('/', lost), open('/', robot)]); await until(() => m.faults.length > 0); await sleep(300);
@@ -103,4 +107,21 @@ console.log('\na fault of the main page');
   chk('it is told, the page and the engine’s words, and nothing of what was in the address or the message', x.faults.length >= 2 && x.faults.every(f => f.p_page === '/' && f.p_kind === 'script') && /^TypeError: Cannot read/.test(x.faults[0].p_what) && !/test\.invalid|Siti|0123/.test(JSON.stringify(x.faults)), x.faults);
   await x.p.evaluate(() => { for (let i = 0; i < 40; i++) setTimeout(new Function('null.' + 'abcdefghij'[i % 10] + 'x' + 'klmnopqrst'[Math.floor(i / 10)]), 0); }); await sleep(500); chk('five at most in one visit', x.faults.length <= 5, x.faults.length); await x.c.close();
 }
+console.log('\nthe portal runs its own files only, and is nobody else’s page');
+{
+  const c = await b.newContext({ serviceWorkers: 'block' }); await c.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, r => r.abort()); const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE + '/portal/index.html#/login', { waitUntil: 'load' }); await until(() => p.locator('input[type=password]').count().then(n => n > 0));
+  const ran = await p.evaluate(async () => { const said = []; document.addEventListener('securitypolicyviolation', e => said.push(e.effectiveDirective)); window.__ran = 0;
+    const box = document.createElement('div'); box.innerHTML = '<img src="data:image/png;base64,x" onerror="window.__ran++"><svg onload="window.__ran++"></svg>'; document.body.append(box);
+    const s = document.createElement('script'); s.textContent = 'window.__ran++'; document.head.append(s); const o = document.createElement('script'); o.src = 'https://elsewhere.invalid/x.js'; document.head.append(o); const u = document.createElement('base'); u.href = 'https://elsewhere.invalid/'; document.head.append(u);
+    await new Promise(r => setTimeout(r, 600)); return { ran: window.__ran, said: [...new Set(said)], base: document.baseURI.startsWith(location.origin) }; });
+  chk('words that got into the page as markup start nothing, from here or from elsewhere', ran.ran === 0 && ran.base && ran.said.some(d => /script-src/.test(d)), ran); chk('...and the log in page itself works', errs.length === 0, errs);
+  /* the same portal inside a page with another address */
+  const trap = http.createServer((_, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(`<!doctype html><iframe id="a" src="${BASE}/portal/index.html#/login" width="600" height="600"></iframe><iframe id="b" src="${BASE}/admin.html" width="600" height="600"></iframe>`); }); await new Promise(r => trap.listen(PORT + 1, '127.0.0.1', r));
+  const q = await c.newPage(); await q.goto('http://127.0.0.1:' + (PORT + 1) + '/', { waitUntil: 'load' }); await until(() => q.frameLocator('#a').locator('a').count().then(n => n > 0)); await sleep(400);
+  chk('inside somebody else’s page the portal shows a way to itself and nothing to press', await q.frameLocator('#a').locator('input, button').count() === 0 && await q.frameLocator('#a').locator('a').count() === 1, await q.frameLocator('#a').locator('body').innerHTML());
+  chk('...and the booth admin shows nothing', await q.frameLocator('#b').locator('body').isVisible() === false);
+  const w = await c.newPage(); await w.goto(BASE + '/portal/frame.html'); await w.evaluate(() => window.postMessage('<p id="x">x</p>', '*')); await sleep(200); chk('the empty page for the benchmark takes nothing when it is opened by itself', await w.locator('#x').count() === 0); await c.close(); trap.close();
+}
+
 await b.close(); srv.close(); console.log(bad ? `\n${bad} FAILED` : '\nall passed'); process.exit(bad ? 1 : 0);

@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#1a2f4a">
 <link rel="icon" href="icon-192.png">
 <title>FACERINNA Booth — Admin</title>
+<script>/* inside somebody else's page this one could be laid under buttons of theirs: there it stays empty. The portal shows it in a frame of its own. */
+if (window.top !== window.self) { var own = false; try { own = window.top.location.origin === location.origin; } catch (e) {} if (!own) { document.write('<style>body{display:none!important}</style>'); } }</script>
 <style>
   /* The booth's admin. One page, no framework: a sign-in by e-mail link,
      then tabs -- Settings, Sections, Segments, People -- drawn like the

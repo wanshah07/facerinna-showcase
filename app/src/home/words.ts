@@ -383,7 +383,7 @@ export const WORDS: Record<string, readonly [ms: string, zh: string]> = {
   "Subscribe": ["Langgan", "订阅"],
   "I agree to receive e-mails from FACERINNA and have read the": ["Saya bersetuju menerima e-mel daripada FACERINNA dan telah membaca", "我同意接收 FACERINNA 的电邮，并已阅读"],
   "Privacy notice": ["Notis privasi", "隐私声明"],
-  "© 2026 FACERINNA · MY VIRTUE RINNA SDN. BHD. 202401036836 (1582683-K) · Dermatologist Care · Made for Southeast Asian skin.": ["© 2026 FACERINNA · MY VIRTUE RINNA SDN. BHD. 202401036836 (1582683-K) · Dermatologist Care · Dibuat untuk kulit Asia Tenggara.", "© 2026 FACERINNA · MY VIRTUE RINNA SDN. BHD. 202401036836 (1582683-K) · Dermatologist Care · 专为东南亚肌肤而设。"],
+  "© # FACERINNA · MY VIRTUE RINNA SDN. BHD. # (#-K) · Dermatologist Care · Made for Southeast Asian skin.": ["© # FACERINNA · MY VIRTUE RINNA SDN. BHD. # (#-K) · Dermatologist Care · Dibuat untuk kulit Asia Tenggara.", "© # FACERINNA · MY VIRTUE RINNA SDN. BHD. # (#-K) · Dermatologist Care · 专为东南亚肌肤而设。"],
   "Terms of service": ["Terma perkhidmatan", "服务条款"],
   "Cookie settings": ["Tetapan kuki", "Cookie 设置"],
   "Please enter your e-mail address.": ["Sila masukkan alamat e-mel anda.", "请输入您的电邮地址。"],
